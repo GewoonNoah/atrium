@@ -6,6 +6,7 @@ package bridges
 import (
 	"context"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -100,7 +101,9 @@ type Manager struct {
 	nets   map[string]*netBridge
 	logins map[string]*loginSession
 	held   map[string]bool // networks that stay off, see move.go
-	ctx    context.Context
+	// closing has the databases of held networks that may still have a connection open.
+	closing map[string][]*sql.DB
+	ctx     context.Context
 
 	// accountMu keeps a late connection state from bringing back an account that
 	// is being removed, see SendBridgeStatus.

@@ -46,6 +46,37 @@ func (m *Manager) Hold(network string) {
 	m.mu.Unlock()
 	if nb != nil {
 		nb.stop()
+		m.mu.Lock()
+		if m.closing == nil {
+			m.closing = map[string][]*sql.DB{}
+		}
+		m.closing[network] = append(m.closing[network], nb.db.RawDB)
+		m.mu.Unlock()
+	}
+}
+
+// closeWait is how long a held network gets to finish what it was doing. A variable for the tests.
+var closeWait = 10 * time.Second
+
+// closed waits until nothing uses the files of a held network any more. A pool that closes does not
+// wait for a connection that is still in use. When that one closes later, SQLite tidies up by the
+// name of the file, and damages the one that took its place.
+func (m *Manager) closed(network string) error {
+	for end := time.Now().Add(closeWait); ; time.Sleep(10 * time.Millisecond) {
+		m.mu.Lock()
+		open := slices.DeleteFunc(m.closing[network], func(db *sql.DB) bool { return db.Stats().OpenConnections == 0 })
+		if len(open) == 0 {
+			delete(m.closing, network)
+		} else {
+			m.closing[network] = open
+		}
+		m.mu.Unlock()
+		if len(open) == 0 {
+			return nil
+		}
+		if time.Now().After(end) {
+			return errors.New("the network is still busy, try again in a moment")
+		}
 	}
 }
 
@@ -111,6 +142,9 @@ func (m *Manager) ExportNetwork(ctx context.Context, network, dir string) error 
 	if !m.isHeld(network) {
 		return errors.New("the network is still on")
 	}
+	if err := m.closed(network); err != nil {
+		return err
+	}
 	from := filepath.Join(m.bridgesDir(), network+".db")
 	if _, err := os.Stat(from); err != nil {
 		return err
@@ -151,8 +185,10 @@ func (m *Manager) CheckNetwork(ctx context.Context, network, dir string) error {
 	}
 	defer theirs.Close()
 	var ok string
-	if err = theirs.QueryRowContext(ctx, `PRAGMA quick_check(1)`).Scan(&ok); err != nil || ok != "ok" {
-		return errors.New("the copy is damaged")
+	if err = theirs.QueryRowContext(ctx, `PRAGMA quick_check(1)`).Scan(&ok); err != nil {
+		return fmt.Errorf("the copy cannot be read: %w", err)
+	} else if ok != "ok" {
+		return fmt.Errorf("the copy is damaged: %s", ok)
 	}
 	have, err := versions(ctx, nb.db.RawDB)
 	if err != nil {
@@ -231,6 +267,9 @@ func (m *Manager) InstallNetwork(network, dir string) error {
 func (m *Manager) ForgetNetwork(network string) error {
 	if !m.isHeld(network) {
 		return errors.New("the network is still on")
+	}
+	if err := m.closed(network); err != nil {
+		return err
 	}
 	var all error
 	for _, end := range []string{"-wal", "-shm", ""} {

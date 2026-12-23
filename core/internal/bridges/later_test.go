@@ -279,5 +279,7 @@ func TestAnAskedFileGoesFirst(t *testing.T) {
 	}
 	close(net.hold)
 	wait("oldest", "")
-	wait("file0", "")
+	for i := range laterAtOnce + 5 { // all of them, or one is still written while the test cleans up
+		wait(fmt.Sprintf("file%d", i), "")
+	}
 }
