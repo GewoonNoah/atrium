@@ -48,7 +48,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Hold Ctrl or Cmd to see which number opens which of the first nine chats.
 - Drop files on a chat in the inbox: it opens with the files in the message field. Nothing is sent until you do.
 - Long messages are folded, with Show more for the rest. A search hit opens them by itself.
-- Chats you have read are quieter in the inbox, and the message field has its text on top and its buttons below. Compact keeps it on one line.
+- Chats you have read are quieter in the inbox.
 - Esc closes the open chat, also from the message field. What you typed stays as a draft.
 - Microsoft Teams: sign in on the Microsoft page or with a code in your browser, for work, school and personal accounts. Direct, group and meeting chats come in, and channels start under Low priority. No calls or meetings. Not yet tested with a real account.
 - Settings are easier to find: the menu is grouped and has icons, every page says what is on it, and the search (Ctrl+F) also finds shortcuts, puts the best match first and works with the arrow keys.
@@ -61,7 +61,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - An Infaris look in Settings, Appearance: warm graphite or paper, one red and straight corners.
 - Atrium stickers: a pack of sixteen of our own, in the sticker tab next to the ones people sent you.
 - Polls, locations, stickers and voice messages work on every network. Where a network lacks one, a poll goes as a numbered list, a location as a map link, and a sticker or voice message as an ordinary picture or audio file.
-- A Zinc look in Settings, Appearance, in the manner of T3 Code: black or near-white, neutral greys, one blue, a two-line message field and your own messages in grey.
+- A Zinc look in Settings, Appearance, in the manner of T3 Code: black or near-white, neutral greys, one blue and your own messages in grey.
 - With several accounts on one network, the side bar shows your profile photo on each of them. A letter stays where there is no photo, or everywhere when you turn it off in Settings, Appearance, Photos of your accounts.
 - Network logos can be quiet: one colour, without a coloured tile. They are in their own colours unless you pick Quiet in Settings, Appearance, Logo colours.
 - Desktop app (Electron, React) and local core `atriumd` (Go, SQLite) with built-in connectors for WhatsApp, Telegram, Instagram, Messenger, Slack, LinkedIn, Google Messages, X and Bluesky. Not yet tested with real accounts on every network.
@@ -104,6 +104,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- More room for messages: the message field is one line until you write more, the header is lower, and the line “Reading privately” above the field is gone. The eye in the header shows it, and turns it on or off.
 - “Sign in with 1Password” goes on when Microsoft waits for the Authenticator app on your phone: if the login in 1Password has a verification code, Atrium chooses that way and fills it in.
 - Web mailboxes are ready sooner after a start: Atrium loads them side by side instead of one after another. It keeps more of them open on a computer with more memory (Settings, Accounts: Automatic), and one that sleeps starts to load when you point at it.
 - Voice messages become text about three to four times as fast on your own computer, and the first words show at once while the rest is still being worked on. One you ask for goes before those that Atrium does by itself. Macs with Intel keep the slower way, but show the first words early too.

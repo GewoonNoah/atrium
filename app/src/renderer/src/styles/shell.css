@@ -820,7 +820,7 @@
   flex-shrink: 0;
   align-items: center;
   gap: 12px;
-  height: 64px;
+  height: 56px;
   padding: 0 14px 0 20px;
   border-bottom: 1px solid var(--border);
 }
@@ -875,25 +875,9 @@
   padding: 4px 6px;
 }
 
-.icon-btn.incognito {
-  gap: 6px;
-  width: auto;
-  padding: 0 9px;
-}
-
-.icon-btn.incognito:not(.on) {
-  width: 36px;
-  padding: 0;
-}
-
 .icon-btn.incognito.on {
   background: color-mix(in srgb, var(--accent) 14%, transparent);
   color: var(--link);
-}
-
-.incognito-label {
-  font-size: var(--fs-sm);
-  font-weight: 600;
 }
 
 .tip {
@@ -966,15 +950,6 @@
 }
 
 @media (max-width: 1100px) {
-  .incognito-label {
-    display: none;
-  }
-
-  .icon-btn.incognito.on {
-    width: 36px;
-    padding: 0;
-  }
-
   .chat-head {
     gap: 8px;
     padding-left: 14px;

@@ -25,11 +25,11 @@
   .thread .chat-head {
     flex-wrap: wrap;
     height: auto;
-    min-height: 64px;
+    min-height: 56px;
   }
 
   .chat-who {
-    min-height: 63px;
+    min-height: 55px;
   }
 
   /* The networks of a merged chat get a line of their own, or no name would fit. */
@@ -943,9 +943,7 @@
     left: 26px;
   }
 
-  .icon-btn,
-  .icon-btn.incognito,
-  .icon-btn.incognito:not(.on) {
+  .icon-btn {
     min-width: 44px;
     height: 44px;
   }

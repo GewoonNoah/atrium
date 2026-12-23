@@ -406,7 +406,6 @@ function Header({ conversation, lane, onLane }: HeaderProps) {
               onClick={() => toggleIncognito(conversation.key)}
             >
               {incognito ? <EyeOff size={18} /> : <Eye size={18} />}
-              {incognito && <span className="incognito-label">Private</span>}
             </button>
           </Tip>
         )}

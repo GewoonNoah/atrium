@@ -660,7 +660,7 @@ mark {
   flex-shrink: 0;
   align-items: center;
   gap: 8px;
-  height: 64px;
+  height: 56px;
   padding: 0 12px 0 20px;
   border-bottom: 1px solid var(--border);
 }
@@ -1020,7 +1020,7 @@ mark {
 /* Narrow windows: details, thread and files are a sheet over the conversation, below the header. */
 .sheet-scrim {
   position: absolute;
-  inset: 64px 0 0;
+  inset: 56px 0 0;
   z-index: 29;
   background: var(--scrim);
   animation: fade var(--dur-fast, 100ms) ease-out;
@@ -1028,7 +1028,7 @@ mark {
 
 .sheet {
   position: absolute;
-  top: 64px;
+  top: 56px;
   right: 0;
   bottom: 0;
   z-index: 30;

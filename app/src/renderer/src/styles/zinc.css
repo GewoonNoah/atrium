@@ -102,7 +102,6 @@
 }
 
 :root[data-variant='zinc'] .icon-btn.incognito.on {
-  width: auto;
   color: var(--link);
 }
 
