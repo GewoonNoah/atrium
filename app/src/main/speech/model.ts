@@ -60,4 +60,5 @@ export interface SpeechRequest {
   samples: Float32Array
 }
 
-export type SpeechReply = { text: string } | { error: string }
+/** `sofar` is what was heard up to now, while the rest is still being worked on. */
+export type SpeechReply = { sofar: string } | { text: string } | { error: string }

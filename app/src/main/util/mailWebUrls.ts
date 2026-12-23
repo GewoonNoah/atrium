@@ -80,6 +80,14 @@ export function signInUrl(box: Box): string | null {
   return null
 }
 
+/**
+ * Steps of a Microsoft sign-in only take a form. Asked for in another way they are a page with this
+ * error, and nothing on it goes on.
+ */
+export const isDeadSignIn = (url: string, text: string): boolean =>
+  /^login\.(microsoftonline|microsoft)\.com$/.test(parse(url)?.hostname ?? '') &&
+  text.includes('AADSTS900561')
+
 /** A page of the provider that is neither the mail nor a sign-in. */
 export function isAdvertisement(url: string): boolean {
   const host = parse(url)?.hostname ?? ''

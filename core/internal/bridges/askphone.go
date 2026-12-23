@@ -166,12 +166,7 @@ func (nb *netBridge) makeLater(ctx context.Context, r *waRow, k *msgconv.FailedM
 	if _, err = nb.db.Exec(ctx, `UPDATE message SET metadata = $1 WHERE mxid = $2`, string(meta), r.mxid); err != nil {
 		return nil, err
 	}
-	version := k.EncSHA256
-	if len(version) == 0 {
-		version = k.SHA256
-	}
-	info := &types.MessageInfo{ID: r.id.ID, MessageSource: types.MessageSource{Chat: r.id.Chat, Sender: r.id.Sender}}
-	mc.URL, mc.File = laterURI(waid.MakeMediaID(info, "", r.receiver, version, r.part)), nil
+	mc.URL, mc.File = laterURI(r.mediaID(k)), nil
 	atts := nb.mx.attachments(ctx, mc, kind)
 	if len(atts) == 0 {
 		return nil, errNotAFile

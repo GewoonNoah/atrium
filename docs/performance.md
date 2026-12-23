@@ -208,7 +208,7 @@ Each item has a measurement behind it.
 1. (Done by the coordinator: transitions at 0s under reduced motion.)
 2. Done in round 3: `known` in `features/CommandPalette.tsx` is made once per chat list.
 3. Done in round 3: `counts` in `features/Inbox.tsx` is one loop and `focusKey` builds no array.
-4. Done: failed avatar URLs are remembered (`components/Avatar.tsx`).
+4. Done: failed avatar URLs are remembered for a minute (`components/Avatar.tsx`).
 5. Done in this pass: `hooks/useConversations.ts` shares one `buildConversations` result among
    the Rail, Inbox, palette and conversation hooks instead of one per hook.
 6. Done: the timeline asks for photos at the width it shows them (`thread-parts/Attachments.tsx`);

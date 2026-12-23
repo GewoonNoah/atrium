@@ -62,6 +62,9 @@ type localMX struct {
 	// channelsAt is when the channels of an account were last asked for, see channels.go.
 	channelsMu sync.Mutex
 	channelsAt map[networkid.UserLoginID]time.Time
+	// photosAt is when the lost photos of an account were last asked for, see lostfiles.go.
+	photosMu sync.Mutex
+	photosAt map[networkid.UserLoginID]time.Time
 	// groupsBusy has the accounts whose groups are being added, see allchats.go.
 	groupsBusy sync.Map
 	resolveMu  sync.Mutex
@@ -101,6 +104,7 @@ func newLocalMX(m *Manager, network string) *localMX {
 		resolved:  make(map[id.RoomID]bool),
 		resolveCh: make(chan id.RoomID, 4096),
 		stopCh:    make(chan struct{}),
+		photosAt:  make(map[networkid.UserLoginID]time.Time),
 		later:     newLaterQueue(),
 	}
 	mx.prov = &provisioning{mx: mx, router: http.NewServeMux()}
@@ -278,6 +282,7 @@ func (mx *localMX) SendBridgeStatus(ctx context.Context, st *status.BridgeState)
 		mx.resolveStatus(ctx, st.RemoteID)
 		mx.resolveChannels(st.RemoteID)
 		mx.resolveOwnPhoto(st.RemoteID)
+		mx.restorePhotos(st.RemoteID)
 		mx.addJoinedGroups(st.RemoteID)
 	}
 	accountID := AccountID(mx.network, st.RemoteID)

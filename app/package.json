@@ -43,6 +43,7 @@
     "electron-updater": "^6.8.11",
     "emojibase-data": "^18.0.0",
     "lucide-react": "^1.94.0",
+    "onnxruntime-node": "^1.31.1",
     "onnxruntime-web": "^1.31.1",
     "qrcode": "^1.5.4",
     "react": "^19.3.1",

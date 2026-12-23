@@ -88,6 +88,16 @@ func (s *Store) OlderThan(id string, d time.Duration) bool {
 	return errors.Is(err, os.ErrNotExist) || (err == nil && time.Since(st.ModTime()) > d)
 }
 
+// Lost tells whether id names a stored file that is not on the disk.
+func (s *Store) Lost(id string) bool {
+	p, err := s.Path(id)
+	if err != nil {
+		return false
+	}
+	_, err = os.Stat(p)
+	return errors.Is(err, os.ErrNotExist)
+}
+
 // Remove deletes a stored file; one that is already gone is fine.
 func (s *Store) Remove(id string) error {
 	p, err := s.Path(id)

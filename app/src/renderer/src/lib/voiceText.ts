@@ -13,7 +13,10 @@ const SAMPLE_RATE = 16_000
 const RECENT_MS = 7 * 24 * 60 * 60 * 1000
 
 export type Job =
-  { state: 'busy' } | { state: 'done'; text: string } | { state: 'error'; error: string }
+  /** `text` is what was heard up to now. One that is `queued` can still go first. */
+  | { state: 'busy'; queued?: boolean; text?: string }
+  | { state: 'done'; text: string }
+  | { state: 'error'; error: string }
 
 interface VoiceText {
   model: SpeechState
@@ -62,35 +65,58 @@ async function samplesOf(url: string): Promise<Float32Array> {
   return mono
 }
 
-/** What is said in a recording of the core; empty when nobody speaks. */
-export async function textOf(url: string): Promise<string> {
+const clean = (text: string): string => (isNoise(text) ? '' : text.trim())
+
+/**
+ * What is said in a recording of the core; empty when nobody speaks. On this computer `heard` gets
+ * the first words while the rest is still being worked on.
+ */
+export async function textOf(url: string, heard?: (sofar: string) => void): Promise<string> {
   let text: string
   if (hereReady()) {
     const samples = await samplesOf(url)
-    text = await window.atrium!.transcribeHere(samples).catch((e: unknown) => {
-      throw new Error(bridgeError(e, 'Could not turn this into text.'))
-    })
+    text = await window
+      .atrium!.transcribeHere(samples, (sofar) => clean(sofar) && heard?.(clean(sofar)))
+      .catch((e: unknown) => {
+        throw new Error(bridgeError(e, 'Could not turn this into text.'))
+      })
   } else text = await transcribe(url)
-  return isNoise(text) ? '' : text.trim()
+  return clean(text)
 }
 
 /** One at a time, so ten new voice messages do not hold ten recordings in memory. */
-let last: Promise<void> = Promise.resolve()
+const queue: { message: Message; a: Attachment; quiet: boolean }[] = []
+let working: Promise<void> | null = null
 
 const setJob = (key: string, job: Job | null): void =>
   useVoiceText.setState(({ jobs: { [key]: _, ...rest } }) => ({
     jobs: job ? { ...rest, [key]: job } : rest,
   }))
 
-/** Turns a voice message into text and keeps it with the message. */
+/** Turns a voice message into text and keeps it with the message. One you ask for goes first. */
 export function makeText(message: Message, a: Attachment, quiet = false): Promise<void> {
   const key = jobKey(message, a)
-  if (useVoiceText.getState().jobs[key]?.state === 'busy') return last
-  setJob(key, { state: 'busy' })
-  last = last.then(async () => {
+  const at = queue.findIndex((q) => jobKey(q.message, q.a) === key)
+  const busy = useVoiceText.getState().jobs[key]?.state === 'busy'
+  if (working && busy && (quiet || at < 0)) return working
+  if (at >= 0) queue.splice(at, 1)
+  const firstQuiet = queue.findIndex((q) => q.quiet)
+  queue.splice(quiet || firstQuiet < 0 ? queue.length : firstQuiet, 0, { message, a, quiet })
+  setJob(key, { state: 'busy', queued: true })
+  working ??= work().finally(() => (working = null))
+  return working
+}
+
+async function work(): Promise<void> {
+  for (let next = queue.shift(); next; next = queue.shift()) {
+    const { message, a, quiet } = next
+    const key = jobKey(message, a)
+    setJob(key, { state: 'busy' })
     try {
       const client = getClient()
-      const text = await textOf(client.mediaUrl(a.url))
+      const text = await textOf(client.mediaUrl(a.url), (sofar) =>
+        setJob(key, { state: 'busy', text: sofar }),
+      )
       await client.setTranscript(message.id, a.id, text)
       // The message itself comes as an event, a moment later.
       setJob(key, { state: 'done', text })
@@ -99,8 +125,7 @@ export function makeText(message: Message, a: Attachment, quiet = false): Promis
       if (quiet) console.warn('Voice message:', error)
       setJob(key, quiet ? null : { state: 'error', error })
     }
-  })
-  return last
+  }
 }
 
 /** Tried by itself once: a recording that cannot be read must not be tried again on every event. */

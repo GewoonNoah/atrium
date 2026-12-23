@@ -77,6 +77,17 @@ it('says what went wrong, and goes on with the next one', async () => {
   expect(jobs[jobKey(b, b.attachments[0]!)]?.state).toBe('done')
 })
 
+it('does the one you ask for before those that wait', async () => {
+  const [a, b, c] = [message('q1', voice()), message('q2', voice()), message('q3', voice())]
+  void makeText(a, a.attachments[0]!, true)
+  void makeText(b, b.attachments[0]!, true)
+  void makeText(c, c.attachments[0]!, true)
+  expect(useVoiceText.getState().jobs[jobKey(c, c.attachments[0]!)]).toMatchObject({ queued: true })
+  await makeText(c, c.attachments[0]!)
+  const order = (setTranscript.mock.calls as unknown as [string][]).map(([id]) => id)
+  expect(order).toEqual(['q1', 'q3', 'q2'])
+})
+
 it('keeps no text that a model made of silence', async () => {
   transcribe.mockResolvedValueOnce('Ondertiteld door Amara.org')
   expect(await textOf('http://core/x')).toBe('')

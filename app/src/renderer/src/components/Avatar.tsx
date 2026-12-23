@@ -1,5 +1,5 @@
 import { UserRound } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { NetworkID } from '@/api/types'
 import { getClient } from '@/api/session'
 import { avatarColor, initials } from '@/lib/colors'
@@ -20,12 +20,28 @@ interface Props {
 /** Network logos grow with the avatar but stay small enough to leave the face free. */
 const badgeSize = (avatar: number): number => Math.min(24, Math.max(14, Math.round(avatar * 0.45)))
 
-/** Avatars that failed to load stay failed, so a row that scrolls back in does not retry them. */
-const failedUrls = new Set<string>()
+/**
+ * When avatars failed to load, so a row that scrolls back in does not retry them at once. After a
+ * while they get another chance: Atrium fetches photos again of which the file is gone.
+ */
+const failedUrls = new Map<string, number>()
+const RETRY_AFTER = 60_000
 
 export function Avatar({ name, seed, url, size = 40, networks, zoom }: Props) {
-  const [, setFailed] = useState(0)
-  const src = url && !failedUrls.has(url) ? getClient().mediaUrl(url, size) : null
+  const [, redraw] = useState(0)
+  const failedAt = url ? failedUrls.get(url) : undefined
+  const src = url && failedAt === undefined ? getClient().mediaUrl(url, size) : null
+  useEffect(() => {
+    if (!url || failedAt === undefined) return
+    const timer = setTimeout(
+      () => {
+        if (failedUrls.get(url) === failedAt) failedUrls.delete(url)
+        redraw((n) => n + 1)
+      },
+      Math.max(0, failedAt + RETRY_AFTER - Date.now()),
+    )
+    return () => clearTimeout(timer)
+  }, [url, failedAt])
   const content = (
     <>
       <span
@@ -43,8 +59,8 @@ export function Avatar({ name, seed, url, size = 40, networks, zoom }: Props) {
             loading="lazy"
             decoding="async"
             onError={() => {
-              if (url) failedUrls.add(url)
-              setFailed((n) => n + 1)
+              if (url) failedUrls.set(url, Date.now())
+              redraw((n) => n + 1)
             }}
           />
         ) : (
