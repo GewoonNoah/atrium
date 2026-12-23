@@ -676,16 +676,15 @@ func (s *Sender) filesOf(f *files, limit *rate.Limiter) error {
 }
 
 func (s *Sender) file(h Host, id string, limit *rate.Limiter) error {
-	f, err := s.Media.Open(id)
+	f, size, _, err := s.Media.Reader(id)
 	if err != nil {
 		return nil //nolint:nilerr // cleaned up here, so there is nothing to send
 	}
 	defer f.Close()
-	st, err := f.Stat()
-	if err != nil || st.Size() > maxFile || st.Size() == 0 {
-		return nil //nolint:nilerr // see above
+	if size > maxFile || size == 0 {
+		return nil
 	}
-	status, answer, err := s.send(s.ctx, fileTime, h, "PUT", "/v1/move/files/"+id, &slow{s.ctx, f, limit}, st.Size())
+	status, answer, err := s.send(s.ctx, fileTime, h, "PUT", "/v1/move/files/"+id, &slow{s.ctx, f, limit}, size)
 	if err != nil {
 		return err
 	}

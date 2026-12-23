@@ -35,6 +35,9 @@ func (s *Server) makeBackup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sources := []backup.Source{s.Store}
+	if s.Vault != nil {
+		sources = append(sources, s.Vault)
+	}
 	if b, ok := s.Backend.(backup.Source); ok {
 		sources = append(sources, b)
 	}

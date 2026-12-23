@@ -87,7 +87,7 @@ export function confirmDeleteMessage(message: Message): void {
   useStore.getState().openDialog({
     type: 'confirm',
     title: 'Delete this message?',
-    text: 'It is removed for everyone in this chat. This cannot be undone.',
+    text: 'It is removed for everyone in this chat. You can still read it yourself.',
     action: 'Delete',
     danger: true,
     run: () => useStore.getState().deleteMessage(message),

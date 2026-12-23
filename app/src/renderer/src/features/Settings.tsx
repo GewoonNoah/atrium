@@ -162,6 +162,12 @@ const INDEX: SettingEntry[] = [
   },
   { id: 'hide-deleted', section: 'privacy', title: 'Hide deleted messages', words: 'removed' },
   {
+    id: 'keep-vanishing',
+    section: 'privacy',
+    title: 'Keep view-once and disappearing messages',
+    words: 'save encrypted timer expire',
+  },
+  {
     id: 'notify',
     section: 'notifications',
     title: 'Notify me about new messages',
@@ -403,6 +409,12 @@ const INDEX: SettingEntry[] = [
   },
   { id: 'storage', section: 'system', title: 'Storage', words: 'disk space media clean up' },
   { id: 'export', section: 'system', title: 'Export a chat', words: 'save backup download' },
+  {
+    id: 'star',
+    section: 'about',
+    title: 'Give Atrium a star on GitHub',
+    words: 'support rate review like',
+  },
   { id: 'update', section: 'about', title: 'Check for updates', words: 'version new release' },
   { id: 'auto-update', section: 'about', title: 'Update automatically', words: 'download version' },
   { id: 'beta-updates', section: 'about', title: 'Get betas', words: 'beta stable version early' },

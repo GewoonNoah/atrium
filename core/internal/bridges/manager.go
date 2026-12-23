@@ -27,6 +27,7 @@ import (
 	"maunium.net/go/mautrix/bridgev2/commands"
 	"maunium.net/go/mautrix/bridgev2/networkid"
 
+	"github.com/IAMichan/atrium/core/internal/dbidle"
 	"github.com/IAMichan/atrium/core/internal/media"
 	"github.com/IAMichan/atrium/core/internal/model"
 	"github.com/IAMichan/atrium/core/internal/networks"
@@ -46,6 +47,9 @@ type Connector struct {
 	// MarksViewOnce is set for a connector that has no way to leave view-once media out. It then
 	// marks them, and localMX keeps only a card.
 	MarksViewOnce bool
+	// CanMarkViewOnce is set for a connector that leaves view-once media out, but can also mark them.
+	// It does when the person wants to keep them, see keep.go.
+	CanMarkViewOnce bool
 	// Later is set for a connector that can fetch files after the message came in, see later.go.
 	Later bool
 	// Renew is set for a connector whose clients stay off once they were disconnected. A
@@ -82,6 +86,7 @@ type netBridge struct {
 	db      *dbutil.Database
 	phone   phone              // only set by tests, see phoneOf
 	cancel  context.CancelFunc // ends what goes on next to the bridge
+	unwatch func()             // see dbidle
 }
 
 // Manager owns all bridges and implements the API backend.
@@ -239,6 +244,7 @@ func (m *Manager) startNetwork(ctx context.Context, dir string, c Connector) err
 	if wa, ok := nc.(*whatsapp.WhatsAppConnector); ok {
 		nc = &waConnector{WhatsAppConnector: wa, m: m}
 	}
+	marks := c.MarksViewOnce || m.marksViewOnce(ctx, c, nc)
 	db, err := dbutil.NewWithDialect(bridgeDSN(filepath.Join(dir, c.Network+".db")), "sqlite")
 	if err != nil {
 		return err
@@ -249,14 +255,14 @@ func (m *Manager) startNetwork(ctx context.Context, dir string, c Connector) err
 	ctx, cancel := context.WithCancel(ctx)
 	mx := newLocalMX(m, c.Network)
 	cfg := bridgeConfig()
-	cfg.ViewLimitedMedia = c.MarksViewOnce
+	cfg.ViewLimitedMedia = marks
 	br := bridgev2.NewBridge(networkid.BridgeID(c.Network), db, log, cfg, mx, nc, func(br *bridgev2.Bridge) bridgev2.CommandProcessor {
 		return commands.NewProcessor(br)
 	})
 	if dl, ok := nc.(bridgev2.DirectMediableNetwork); ok && c.Later {
 		dl.SetUseDirectMedia()
 	}
-	nb := &netBridge{network: c.Network, conn: c, dir: dir, br: br, mx: mx, db: db, cancel: cancel}
+	nb := &netBridge{network: c.Network, conn: c, dir: dir, br: br, mx: mx, db: db, cancel: cancel, unwatch: dbidle.Watch(db.RawDB)}
 	nb.ready.Store(c.Setup == nil || c.Setup.Load(nc, dir))
 	m.mu.Lock()
 	m.nets[c.Network] = nb
@@ -265,6 +271,7 @@ func (m *Manager) startNetwork(ctx context.Context, dir string, c Connector) err
 		m.mu.Lock()
 		delete(m.nets, c.Network)
 		m.mu.Unlock()
+		nb.unwatch()
 		cancel()
 		_ = db.Close()
 		return err

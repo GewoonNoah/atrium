@@ -34,4 +34,4 @@ The `app-core` jobs in `.github/workflows/build.yml` build the core for the inst
 
 - You link Atrium like Signal Desktop: on your phone, Settings, Linked devices, Link a new device. Signal allows a limited number of linked devices.
 - A linked device starts with the history your phone offers while linking; what is not offered stays on the phone.
-- View-once photos and videos are not kept. The chat shows that there was one.
+- View-once photos and videos are not kept, unless you turn that on in Settings, Privacy. The chat shows that there was one.

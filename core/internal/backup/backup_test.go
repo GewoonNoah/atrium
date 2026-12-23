@@ -66,7 +66,7 @@ func make1(t *testing.T, media bool) []byte {
 	put(t, dir, "media/tmp/up-1", "half an upload")
 	put(t, dir, "sync/credentials.json", "sealed for this computer")
 	var out bytes.Buffer
-	src := files{"atrium.db": "new messages", "bridges/whatsapp.db": "new session", "bridges/telegram-app.json": "{}"}
+	src := files{"atrium.db": "new messages", "bridges/whatsapp.db": "new session", "bridges/telegram-app.json": "{}", "kept-key.json": "new key"}
 	if err := Write(context.Background(), &out, dir, password, Info{MadeAt: 5, Version: "1", Media: media}, src); err != nil {
 		t.Fatal(err)
 	}
@@ -88,9 +88,13 @@ func TestBackupAndRestore(t *testing.T) {
 	put(t, dir, "atrium.db-wal", "old journal")
 	put(t, dir, "bridges/whatsapp.db", "old session")
 	put(t, dir, "sync/credentials.json", "mine")
+	put(t, dir, "kept-key.json", "old key")
 	info, err := Stage(context.Background(), bytes.NewReader(raw), dir, password, nil)
 	if err != nil || info.MadeAt != 5 || !info.Media {
 		t.Fatalf("stage: %+v %v", info, err)
+	}
+	if got := content(t, dir, "kept-key.json"); got != "old key" {
+		t.Errorf("checking a backup changed the key: %q", got)
 	}
 	if got := content(t, dir, "atrium.db"); got != "old messages" {
 		t.Errorf("checking a backup changed the data: %q", got)
@@ -98,6 +102,9 @@ func TestBackupAndRestore(t *testing.T) {
 	applied, err := ApplyPending(dir, time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC))
 	if err != nil || !applied {
 		t.Fatalf("apply: %v %v", applied, err)
+	}
+	if got := content(t, dir, "kept-key.json"); got != "new key" {
+		t.Errorf("the key of kept messages did not come along: %q", got)
 	}
 	if got := content(t, dir, "atrium.db") + content(t, dir, "bridges/whatsapp.db") + content(t, dir, "sync/credentials.json"); got != "new messagesnew sessionmine" {
 		t.Errorf("restored: %q", got)
@@ -196,6 +203,7 @@ func TestDamagedFilesAreRefused(t *testing.T) {
 func TestOnlyKnownPlacesAreWritten(t *testing.T) {
 	for name, want := range map[string]bool{
 		"atrium.db": true, "bridges/signal.db": true, "bridges/telegram-app.json": true, mediaName: true,
+		mediaName + ".sealed": true, "kept-key.json": true, mediaName + ".exe": false,
 		"../atrium.db": false, "bridges/../../x.db": false, "/etc/passwd": false, `bridges\x.db`: false,
 		"sync/credentials.json": false, "media/tmp/up-1": false, "bridges/x.exe": false, ".ready": false,
 	} {

@@ -406,6 +406,18 @@ export const MessageRow = memo(function MessageRow(props: MessageRowProps) {
                 {m.deleted ? (
                   <>
                     <Ban size={13} aria-hidden="true" /> Message deleted
+                    {m.kept && (
+                      <button
+                        type="button"
+                        className="show-deleted"
+                        aria-label="Show the deleted message"
+                        onClick={() =>
+                          useStore.getState().openDialog({ type: 'deleted', message: m })
+                        }
+                      >
+                        Show
+                      </button>
+                    )}
                   </>
                 ) : (
                   <Foldable id={m.id} text={m.text} open={highlighted}>

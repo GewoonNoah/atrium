@@ -300,6 +300,20 @@ export function BookmarksDialog() {
   )
 }
 
+/** The versions of a message from before it was edited, as items of a list, newest first. */
+export function EarlierVersions({ list }: { list: Edit[] }) {
+  const now = Date.now()
+  const earlier = [...list].sort((a, b) => b.replaced_at - a.replaced_at)
+  return earlier.map((edit) => (
+    <li key={edit.replaced_at}>
+      <span className="dlg-meta">
+        Until {formatDayLabel(edit.replaced_at, now)} at {formatClock(edit.replaced_at)}
+      </span>
+      <p>{edit.text || 'No text'}</p>
+    </li>
+  ))
+}
+
 export function EditsDialog({ message }: { message: Message }) {
   const [state, setState] = useState<{ status: 'loading' | 'ready' | 'error'; list: Edit[] }>({
     status: 'loading',
@@ -325,7 +339,6 @@ export function EditsDialog({ message }: { message: Message }) {
   }, [message.id, attempt, setError])
 
   const now = Date.now()
-  const earlier = [...state.list].sort((a, b) => b.replaced_at - a.replaced_at)
   return (
     <Modal
       label="Edit history"
@@ -358,15 +371,8 @@ export function EditsDialog({ message }: { message: Message }) {
             </span>
             <p>{message.text || 'No text'}</p>
           </li>
-          {earlier.map((edit) => (
-            <li key={edit.replaced_at}>
-              <span className="dlg-meta">
-                Until {formatDayLabel(edit.replaced_at, now)} at {formatClock(edit.replaced_at)}
-              </span>
-              <p>{edit.text || 'No text'}</p>
-            </li>
-          ))}
-          {earlier.length === 0 && <li className="dlg-meta">No earlier versions were kept.</li>}
+          <EarlierVersions list={state.list} />
+          {state.list.length === 0 && <li className="dlg-meta">No earlier versions were kept.</li>}
         </ol>
       )}
     </Modal>

@@ -459,9 +459,13 @@ type Message struct {
 	Reactions   []Reaction   `json:"reactions"`
 	EditedAt    int64        `json:"edited_at,omitempty"`
 	Deleted     bool         `json:"deleted,omitempty"`
-	Status      string       `json:"status"`
-	Error       string       `json:"error,omitempty"`
-	ClientTxnID string       `json:"client_txn_id,omitempty"`
+	// Kept is set on a deleted message when this computer still has what it said.
+	Kept bool `json:"kept,omitempty"`
+	// DeletedAt is only filled in where the content of a deleted message is asked for.
+	DeletedAt   int64  `json:"deleted_at,omitempty"`
+	Status      string `json:"status"`
+	Error       string `json:"error,omitempty"`
+	ClientTxnID string `json:"client_txn_id,omitempty"`
 
 	Poll     *Poll         `json:"poll,omitempty"`
 	Location *Location     `json:"location,omitempty"`

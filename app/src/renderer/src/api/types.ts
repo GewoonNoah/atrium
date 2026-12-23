@@ -328,6 +328,11 @@ export interface Mention {
   name: string
 }
 
+export interface Keeping {
+  /** View-once and disappearing messages. */
+  vanishing: boolean
+}
+
 export interface Storage {
   media_bytes: number
   unused_bytes: number
@@ -372,6 +377,10 @@ export interface Message {
   reactions: Reaction[]
   edited_at?: number
   deleted?: boolean
+  /** Of a deleted or view-once message: what it said can still be read. */
+  kept?: boolean
+  /** Only in the answer with what such a message said: when it was kept. */
+  deleted_at?: number
   status: MessageStatus
   error?: string
   client_txn_id?: string

@@ -32,15 +32,18 @@ var WebHost = webhost.New()
 //
 // archive_tag m.lowpriority is what localMX understands as "archived".
 //
-// request_full_sync asks the phone for a year of WhatsApp instead of three months. It only counts
-// while linking.
+// request_full_sync and full_sync_config ask the phone for as much of WhatsApp as it wants to send in
+// large blocks, about three years, instead of three months. What is not in there comes with 50 messages
+// at a time (see wholehistory.go), so this saves hours. It only counts while linking.
 //
 // The other connectors make only the newest 10 to 25 chats after signing in, and older ones not
 // before somebody writes. For an inbox that is a hole, so the limits below are far higher. They are
 // not off: an account with thousands of chats would ask so much at once that it stands out.
 //
 // disable_view_once keeps photos and videos that may be opened once out of the store: the sender
-// chose that they do not stay. The chat shows a card that says so instead.
+// chose that they do not stay. The chat shows a card that says so instead. A person can choose to
+// keep them after all (keep.go). That works where a network sends them to linked devices and the
+// connector marks them: WhatsApp does not send them, and Messenger does not mark them.
 func init() {
 	Register(Connector{
 		Network: "whatsapp",
@@ -54,12 +57,17 @@ archive_tag: m.lowpriority
 extev_polls: true
 disable_view_once: true
 animated_sticker: {target: disable}
-history_sync: {dispatch_wait: 5s, backwards_on_demand: true, request_full_sync: true}
+history_sync:
+  dispatch_wait: 5s
+  backwards_on_demand: true
+  request_full_sync: true
+  full_sync_config: {days_limit: 3650, size_mb_limit: 10240, storage_quota_mb: 10240}
 `),
 	})
 	Register(Connector{
-		Network: "instagram",
-		Flows:   []string{instagram.FlowIDCookies, instagram.FlowIDWebNative, instagram.FlowIDAndroidNative},
+		Network:         "instagram",
+		Flows:           []string{instagram.FlowIDCookies, instagram.FlowIDWebNative, instagram.FlowIDAndroidNative},
+		CanMarkViewOnce: true,
 		New: configured(func() bridgev2.NetworkConnector { return &instagram.IGConnector{} }, `
 disable_view_once: true
 thread_backfill: {batch_count: 100, batch_delay: 3s, max_concurrent: 1}

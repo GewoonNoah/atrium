@@ -33,6 +33,10 @@ func TestWhatsAppHistoryConfig(t *testing.T) {
 	if hs.DispatchWait != 5*time.Second || hs.MaxInitialConversations != -1 || !hs.RequestFullSync {
 		t.Fatalf("history sync: wait %v, conversations %d, full %v", hs.DispatchWait, hs.MaxInitialConversations, hs.RequestFullSync)
 	}
+	// The connector leaves the whole block out when one of these is 0.
+	if c := hs.FullSyncConfig; c.DaysLimit < 3*365 || c.SizeLimit == 0 || c.StorageQuota == 0 {
+		t.Fatalf("full sync: %+v", c)
+	}
 }
 
 // By themselves the connectors stop after the newest 10 to 25 chats.

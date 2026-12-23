@@ -9,6 +9,26 @@ const release = (tag: string, extra = {}) => ({
   ...extra,
 })
 
+// The repository went from "atrium" to "Atrium", and no Atrium found an update any more.
+describe('a repository whose name got other capitals', () => {
+  const renamed = 'https://github.com/O/R/releases/tag/v1.1.0'
+  it('is still ours', () => {
+    const list = [release('v1.1.0', { html_url: renamed })]
+    expect(pickUpdate(list, '1.0.0', repo, false)).toMatchObject({
+      version: '1.1.0',
+      url: `${repo}/releases/tag/v1.1.0`,
+    })
+    expect(releasesInFeed(`<link href="${renamed}"/>`, repo)).toEqual([{ tag_name: 'v1.1.0' }])
+    expect(releaseInAddress(renamed, repo)).toEqual({ tag_name: 'v1.1.0' })
+  })
+  it('does not let another one in', () => {
+    const other = 'https://github.com/O/R2/releases/tag/v1.1.0'
+    expect(pickUpdate([release('v1.1.0', { html_url: other })], '1.0.0', repo, false)).toBeNull()
+    expect(releasesInFeed(`<link href="${other}"/>`, repo)).toEqual([])
+    expect(releaseInAddress(other, repo)).toBeNull()
+  })
+})
+
 describe('releasesPath', () => {
   it('only shows betas to someone who wants them', () => {
     expect(releasesPath(true)).toBe('/releases?per_page=10')

@@ -27,6 +27,7 @@ import (
 	"github.com/IAMichan/atrium/core/internal/push"
 	"github.com/IAMichan/atrium/core/internal/store"
 	"github.com/IAMichan/atrium/core/internal/sync"
+	"github.com/IAMichan/atrium/core/internal/vault"
 	"github.com/IAMichan/atrium/core/internal/version"
 	"github.com/IAMichan/atrium/core/internal/webhost"
 )
@@ -102,9 +103,11 @@ type Scheduler interface {
 
 // Options configures a Server.
 type Options struct {
-	Log       zerolog.Logger
-	Store     *store.Store
-	Media     *media.Store
+	Log   zerolog.Logger
+	Store *store.Store
+	Media *media.Store
+	// Vault has the key of kept messages, for a backup; nil when not available.
+	Vault     *vault.Vault
 	Hub       *events.Hub
 	Backend   Backend
 	Scheduler Scheduler
@@ -232,6 +235,8 @@ func (s *Server) routes() *http.ServeMux {
 	route("PATCH /v1/messages/{id}", s.editMessage)
 	route("GET /v1/messages/{id}/thread", s.thread)
 	route("GET /v1/messages/{id}/edits", s.edits)
+	route("GET /v1/messages/{id}/deleted", s.deletedMessage)
+	route("DELETE /v1/messages/{id}/deleted", s.forgetDeleted)
 	route("GET /v1/messages/{id}/reads", s.reads)
 	route("GET /v1/messages/{id}/deliveries", s.deliveries)
 	route("POST /v1/messages/{id}/vote", s.vote)
@@ -273,6 +278,8 @@ func (s *Server) routes() *http.ServeMux {
 	route("DELETE /v1/reminders/{id}", s.deleteReminder)
 	route("GET /v1/accounts/{id}/groups", s.groupSpecs)
 	route("POST /v1/accounts/{id}/groups", s.createGroup)
+	route("GET /v1/keep", s.keeping)
+	route("PUT /v1/keep", s.setKeeping)
 	route("GET /v1/storage", s.storage)
 	route("POST /v1/storage/clean", s.cleanStorage)
 	mux.HandleFunc("POST /v1/backup", s.makeBackup)

@@ -427,7 +427,13 @@ button.msg-sender:hover {
   font-size: var(--fs-xs);
 }
 
-.edited:hover {
+.show-deleted {
+  color: var(--link);
+  font-size: var(--fs-xs);
+  font-style: normal;
+}
+
+:is(.edited, .show-deleted):hover {
   text-decoration: underline;
 }
 

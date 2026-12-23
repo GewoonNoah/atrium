@@ -65,6 +65,8 @@ var remoteRoutes = map[string]bool{
 	"DELETE /v1/messages/{id}":                   true,
 	"GET /v1/messages/{id}/thread":               true,
 	"GET /v1/messages/{id}/edits":                true,
+	"GET /v1/messages/{id}/deleted":              true,
+	"DELETE /v1/messages/{id}/deleted":           true,
 	"GET /v1/messages/{id}/reads":                true,
 	"GET /v1/messages/{id}/deliveries":           true,
 	"POST /v1/messages/{id}/vote":                true,
@@ -108,6 +110,7 @@ var remoteRoutes = map[string]bool{
 	"GET /v1/reminders":                          true,
 	"PUT /v1/reminders/{id}":                     true,
 	"DELETE /v1/reminders/{id}":                  true,
+	"GET /v1/keep":                               true,
 	"GET /v1/storage":                            true,
 	"GET /v1/media/{id}":                         true,
 	"GET /v1/sync/status":                        true,
@@ -126,6 +129,7 @@ var connectRoutes = map[string]bool{
 	"DELETE /v1/logins/{id}":      true,
 	"DELETE /v1/accounts/{id}":    true,
 	"POST /v1/storage/clean":      true,
+	"PUT /v1/keep":                true,
 }
 
 // moveInRoutes are open on an always-on Atrium for the computers of the account that move their

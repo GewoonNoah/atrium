@@ -252,6 +252,8 @@ A message does not fail because the account happens to have no connection: it st
 | `PATCH /v1/messages/{id}` | `{text}` | The edited `Message`. Only your own, needs `capabilities.edit`. |
 | `DELETE /v1/messages/{id}` | | `204`. Only your own, needs `capabilities.delete`. Deleting twice is fine. |
 | `GET /v1/messages/{id}/edits` | | List of `{text, replaced_at}`, the earlier versions. |
+| `GET /v1/messages/{id}/deleted` | | The deleted or view-once `Message` with what it said, and `deleted_at`: when it was kept. `404` when nothing is kept. |
+| `DELETE /v1/messages/{id}/deleted` | | `204`. Removes what is kept of it, with its earlier versions. |
 | `GET /v1/messages/{id}/reads` | | List of `{person_id, name, avatar_url?, read_at?}`: who has read the message, latest first. `read_at` is left out when it is known that they read it but not when. |
 | `GET /v1/messages/{id}/deliveries` | | `{complete, people: [{person_id, name, avatar_url?, delivered_at}]}`: who in a group got your message, latest first. WhatsApp only. With `complete` whoever is missing did not get it yet; without it nothing is known about them, as with messages from before Atrium kept this. Someone can have read a message without being in this list. |
 | `GET /v1/messages/{id}/thread` | | The messages of the thread. |
@@ -264,7 +266,7 @@ A message does not fail because the account happens to have no connection: it st
 | `PUT /v1/messages/{id}/transcripts/{media}` | `{text}` | The `Message`, with this text as `transcript` of the attachment with id `media`. The app makes the text, the core keeps it and finds it in search. Empty when nobody speaks. `404` when the message has no such recording. |
 | `GET /v1/bookmarks` | | List of bookmarked `Message`. |
 
-A `Message` has `id`, `chat_id`, `account_id`, `network`, `sender: {id, name, is_me, avatar_url?}`, `timestamp`, `kind` (`text`, `media`, `poll`, `location`, `contact`, `view_once`, `notice` or `system`), `text`, `html?`, `attachments`, `reply_to?`, `reactions` (each with `people`: who reacted), `edited_at?`, `deleted?`, `status` (`pending`, `sent`, `delivered`, `read` or `failed`; in a group `read` means that everyone has read it), `error?`, `client_txn_id?`, `poll?`, `location?`, `previews?`, `thread_root?`, `thread_count?` and `bookmarked_at?`. Search and bookmark results also carry `chat_title`.
+A `Message` has `id`, `chat_id`, `account_id`, `network`, `sender: {id, name, is_me, avatar_url?}`, `timestamp`, `kind` (`text`, `media`, `poll`, `location`, `contact`, `view_once`, `notice` or `system`), `text`, `html?`, `attachments`, `reply_to?`, `reactions` (each with `people`: who reacted), `edited_at?`, `deleted?`, `kept?` (of a deleted or view-once message: `/deleted` has what it said), `status` (`pending`, `sent`, `delivered`, `read` or `failed`; in a group `read` means that everyone has read it), `error?`, `client_txn_id?`, `poll?`, `location?`, `previews?`, `thread_root?`, `thread_count?` and `bookmarked_at?`. Search and bookmark results also carry `chat_title`.
 
 An `Attachment` is `{id, kind: "image" | "video" | "audio" | "file" | "sticker", mime, name, size?, width?, height?, duration_ms?, voice?, waveform?, transcript?, url, state?, retry_ref?}`. `transcript` is what is said in a recording, once it was turned into text. `state` is left out for a stored file. Otherwise `id` and `url` are empty: `"queued"` comes in soon, `"on_demand"` is over 25 MB and waits until it is asked for, `"failed"` could not be fetched, `"gone"` is not on the servers and not on the phone anymore, `"too_large"` and `"low_disk"` were refused. `retry_ref` goes to `POST /v1/messages/{id}/retry-media`. Only WhatsApp and Snapchat have the first four; other networks download everything at once.
 
@@ -348,6 +350,8 @@ For [Atrium in the browser](web.md). A device is a push subscription of a browse
 
 | Route | Answer |
 | --- | --- |
+| `GET /v1/keep` | `{vanishing}`: whether view-once and disappearing messages are kept, encrypted, after they are gone. `false` until somebody turns it on. |
+| `PUT /v1/keep` | `{vanishing: bool}`. The new value, for messages from now on. |
 | `GET /v1/storage` | `{media_bytes, unused_bytes}`. Unused files are not used by any message or person and are older than an hour. |
 | `POST /v1/storage/clean` | `{freed_bytes}`. Removes the unused files. |
 

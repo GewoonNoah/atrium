@@ -90,7 +90,7 @@ export function SelectionBar({ messages }: { messages: Message[] }) {
             openDialog({
               type: 'confirm',
               title: `Delete ${list.length} messages?`,
-              text: 'They are removed for everyone in this chat. This cannot be undone.',
+              text: 'They are removed for everyone in this chat. You can still read them yourself.',
               action: 'Delete',
               danger: true,
               run: async () => {

@@ -14,15 +14,16 @@ import (
 
 // The import of everything. For a network whose older messages are on the user's own phone, such
 // as WhatsApp, this asks for them chat by chat until the start of each. What the phone sent while
-// linking but was never imported goes first, and needs no phone. It is slow on purpose, stops and
-// goes on across restarts, and leaves photos and files where they are until someone looks at them.
+// linking but was never imported goes first, and needs no phone. It goes as fast as the phone answers
+// (see historypace.go), stops and goes on across restarts, and leaves photos and files where they are
+// until someone looks at them.
 
 const (
 	historyFlag = "import_history"
 	// What the flag holds. "1" is from before there was a choice, and does not ask the phone.
 	historyLocal = "here"
 	historyAll   = "phone"
-	// historyAtOnce is how many chats are asked for side by side.
+	// historyAtOnce is how many chats come in side by side from this computer; phonePace is for the phone.
 	historyAtOnce = 2
 	// historyMisses is how often in a row the phone may stay silent before the import rests.
 	historyMisses = 3
@@ -30,7 +31,7 @@ const (
 
 // The pauses are variables for the tests.
 var (
-	historyPause = func() time.Duration { return 1500*time.Millisecond + rand.N(1500*time.Millisecond) }
+	historyPause = func() time.Duration { return 100*time.Millisecond + rand.N(200*time.Millisecond) }
 	historyRest  = 5 * time.Minute
 	// historyBack is how long to wait for an account that is not connected.
 	historyBack = 20 * time.Second
@@ -43,6 +44,8 @@ type historyImport struct {
 	status model.HistoryImport
 	shown  time.Time
 	misses int
+	pace   *phonePace
+	restTo time.Time // nothing is asked before this
 }
 
 func (m *Manager) historyNetworks() []string {
@@ -136,6 +139,7 @@ func (m *Manager) startHistoryImport(askPhone bool) {
 	}
 	ctx, cancel := context.WithCancel(m.ctx)
 	h.stop, h.misses, h.status = cancel, 0, model.HistoryImport{State: model.HistoryRunning, AskPhone: askPhone}
+	h.pace, h.restTo = newPhonePace(), time.Time{}
 	go func() {
 		defer cancel()
 		done := m.importHistory(ctx)
@@ -199,7 +203,11 @@ func (m *Manager) asksPhone() bool {
 }
 
 func (m *Manager) importChats(ctx context.Context, nb *netBridge, todo []*model.Chat, askPhone bool) {
-	slots := make(chan struct{}, historyAtOnce)
+	atOnce := historyAtOnce
+	if askPhone {
+		atOnce = paceMost
+	}
+	slots := make(chan struct{}, atOnce)
 	var wg sync.WaitGroup
 	defer wg.Wait()
 	for _, chat := range todo {
@@ -224,7 +232,7 @@ func (m *Manager) importChat(ctx context.Context, nb *netBridge, chat *model.Cha
 			return
 		}
 		m.showHistory(ctx, chat.Title, false)
-		more, err := m.LoadHistory(ctx, chat)
+		more, err := m.loadAtPace(ctx, chat, here)
 		switch {
 		case ctx.Err() != nil:
 			return
@@ -261,6 +269,34 @@ func (m *Manager) importChat(ctx context.Context, nb *netBridge, chat *model.Cha
 	}
 }
 
+// loadAtPace loads one batch, and waits for its turn when the phone has to send it.
+func (m *Manager) loadAtPace(ctx context.Context, chat *model.Chat, here bool) (more bool, err error) {
+	m.history.mu.Lock()
+	pace := m.history.pace
+	m.history.mu.Unlock()
+	if here || pace == nil {
+		return m.LoadHistory(ctx, chat)
+	}
+	if !pace.enter(ctx) {
+		return false, ctx.Err()
+	}
+	asked := time.Now()
+	defer func() { pace.leave(asked, err == nil) }()
+	if !m.waitForRest(ctx) {
+		return false, ctx.Err()
+	}
+	asked = time.Now()
+	return m.LoadHistory(ctx, chat)
+}
+
+// waitForRest waits until the import may ask again; false when it is stopped.
+func (m *Manager) waitForRest(ctx context.Context) bool {
+	m.history.mu.Lock()
+	rest := time.Until(m.history.restTo)
+	m.history.mu.Unlock()
+	return rest <= 0 || pause(ctx, rest)
+}
+
 // historyHere says whether the next batch is on this computer already.
 func (nb *netBridge) historyHere(ctx context.Context, chat *model.Chat) (here bool) {
 	portal, err := nb.br.GetPortalByMXID(ctx, id.RoomID(chat.RoomID))
@@ -280,16 +316,23 @@ func (m *Manager) historyAnswer(ok bool) int {
 	return m.history.misses
 }
 
+// restHistory stops asking for a while. Chats that fail during a rest join it.
 func (m *Manager) restHistory(ctx context.Context, state string) {
-	m.history.mu.Lock()
-	m.history.status.State = state
-	st := m.history.status
-	m.history.mu.Unlock()
-	m.store.PublishHistory(st)
 	rest := historyRest
 	if state == model.HistoryOffline {
 		rest = historyBack
 	}
+	m.history.mu.Lock()
+	if left := time.Until(m.history.restTo); left > 0 {
+		m.history.mu.Unlock()
+		pause(ctx, left)
+		return
+	}
+	m.history.restTo = time.Now().Add(rest)
+	m.history.status.State = state
+	st := m.history.status
+	m.history.mu.Unlock()
+	m.store.PublishHistory(st)
 	pause(ctx, rest)
 	m.history.mu.Lock()
 	m.history.status.State = model.HistoryRunning

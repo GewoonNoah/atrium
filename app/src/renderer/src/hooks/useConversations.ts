@@ -5,6 +5,7 @@ import {
   type Conversation,
   type InboxTab,
 } from '@/lib/merge'
+import { keepSame } from '@/lib/same'
 import { useStore } from '@/store'
 import { conversationByKey, inboxFilter } from '@/store/selectors'
 import { useNow } from './useNow'
@@ -20,7 +21,8 @@ function sharedConversations(
   now: number,
 ): Conversation[] {
   if (built?.chats === chats && built.contacts === contacts && built.now === now) return built.list
-  const list = buildConversations(Object.values(chats), contacts, now)
+  // Usually only the time went on, and then every conversation is still the same.
+  const list = keepSame(built?.list, buildConversations(Object.values(chats), contacts, now))
   built = { chats, contacts, now, list }
   return list
 }
@@ -33,6 +35,8 @@ export function useAllConversations(): Conversation[] {
 }
 
 const NO_DRAFTS = {}
+/** What each list showed last, see keepSame. */
+const shown = new Map<InboxTab, Conversation[]>()
 
 /** `only` looks at another list than the one that is open, with the same network and label. */
 export function useVisibleConversations(all: Conversation[], only?: InboxTab): Conversation[] {
@@ -47,8 +51,9 @@ export function useVisibleConversations(all: Conversation[], only?: InboxTab): C
   // Only the drafts tab filters on them; a letter typed in the composer changes nothing here.
   const drafts = useStore((s) => (s.tab === 'drafts' ? s.drafts : NO_DRAFTS))
   const now = useNow()
-  return useMemo(
-    () =>
+  return useMemo(() => {
+    const list = keepSame(
+      shown.get(tab),
       filterConversations(
         all,
         inboxFilter(
@@ -64,19 +69,21 @@ export function useVisibleConversations(all: Conversation[], only?: InboxTab): C
           now,
         ),
       ),
-    [
-      all,
-      tab,
-      networkFilter,
-      accountFilter,
-      labelFilter,
-      labels,
-      drafts,
-      hiddenAccounts,
-      channelsInInbox,
-      now,
-    ],
-  )
+    )
+    shown.set(tab, list)
+    return list
+  }, [
+    all,
+    tab,
+    networkFilter,
+    accountFilter,
+    labelFilter,
+    labels,
+    drafts,
+    hiddenAccounts,
+    channelsInInbox,
+    now,
+  ])
 }
 
 export function useActiveConversation(): Conversation | null {

@@ -10,6 +10,7 @@ import (
 
 	"github.com/IAMichan/atrium/core/internal/events"
 	"github.com/IAMichan/atrium/core/internal/model"
+	"github.com/IAMichan/atrium/core/internal/vault"
 )
 
 func open(t *testing.T) *Store {
@@ -19,6 +20,7 @@ func open(t *testing.T) *Store {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = s.Close() })
+	s.SetKeep(Keep{Vault: vault.InMemory()})
 	return s
 }
 

@@ -326,7 +326,13 @@ export function createSendingActions(set: Set, get: Get): SendingActions {
     async deleteMessage(message) {
       try {
         await getClient().deleteMessage(message.id)
-        put({ ...message, deleted: true, text: '', attachments: [], reactions: [] })
+        const gone = { ...message, deleted: true, text: '', attachments: [], reactions: [] }
+        // The core knows whether it kept what the message said.
+        put(
+          await getClient()
+            .message(message.id)
+            .catch(() => gone),
+        )
       } catch {
         get().showToast('Could not delete the message', { tone: 'error' })
       }

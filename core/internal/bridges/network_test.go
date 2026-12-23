@@ -31,6 +31,9 @@ var (
 func (c *fakeClient) FetchMessages(_ context.Context, p bridgev2.FetchMessagesParams) (*bridgev2.FetchMessagesResponse, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if c.phone != nil && !p.Forward {
+		return c.phone.ask(c.login, p.Portal), nil
+	}
 	if p.Forward || c.older == 0 {
 		return nil, nil
 	}
