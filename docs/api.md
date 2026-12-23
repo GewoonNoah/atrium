@@ -199,6 +199,7 @@ How people use this is in [hands-free.md](hands-free.md). The app uses these rou
 | `GET /v1/stats/years/{year}` | | `{year, years, all, people, groups, people_count, group_count}`: the `Stats` of a year on the computer's clock, or of everything for `0`, with the 25 people and 25 groups with the most messages. |
 | `POST /v1/chats/{id}/typing` | `{typing: bool}` | `204`. Does nothing when the network has no typing indicators. |
 | `POST /v1/chats/{id}/prepare` | | `204`, at once. Gets the chat ready for a first message in the background: tries the connection and, on WhatsApp, asks which devices the people in it have. Call it when a chat is opened. The other side does not notice, and calling it often does no harm. |
+| `POST /v1/chats/{id}/viewing` | `{viewing: bool}` | `204`. Says that the user looks at this chat, or no longer does. WhatsApp, Messenger and X only tell who is typing while a chat is open; the user shows as online there meanwhile. Repeat it every 30 seconds: after 75 seconds without a word it ends. Other networks ignore it. |
 | `PUT /v1/chats/{id}/labels` | `{labels: [label_id]}` | The `Chat`. Replaces the labels. |
 | `GET /v1/chats/{id}/receipts` | | List of `Receipt`: `{chat_id, person_id, name, avatar_url?, read_up_to, read_at?}`. How far each person has read, and when they read that message. |
 | `GET /v1/chats/{id}/export` | query `format=txt` (default) or `json` | The whole chat as a file, streamed. `json` is `{"chat": {...}, "messages": [...]}`. |
@@ -364,7 +365,7 @@ The first frame is always `hello`:
 | `history.updated` | the `HistoryImport`, at most every two seconds while an import runs. |
 | `message.upserted` | the `Message`. New, changed (edit, reaction, status, vote, deletion). Replace by `id` or `client_txn_id`. |
 | `reaction.added` | `{message, name, key, timestamp}`: somebody just reacted to a message of the user. A `message.upserted` with the reaction in it comes before it. |
-| `typing` | `{chat_id, sender_name, typing}` |
+| `typing` | `{chat_id, sender_name, typing, timeout_ms?}`. Without a repeat it ends after `timeout_ms`. |
 | `receipt` | the `Receipt` |
 | `contact.updated` | the `Contact` |
 | `contact.removed` | `{id}` (after a merge) |

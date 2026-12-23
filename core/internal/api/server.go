@@ -69,6 +69,8 @@ type Backend interface {
 	Unreact(ctx context.Context, chat *model.Chat, msg *model.Message, key string) error
 	MarkRead(ctx context.Context, chat *model.Chat) error
 	Typing(ctx context.Context, chat *model.Chat, typing bool) error
+	// Viewing tells which chat is open, for networks that only then say who is typing.
+	Viewing(ctx context.Context, chat *model.Chat, viewing bool) error
 
 	Members(ctx context.Context, chat *model.Chat) ([]model.Person, error)
 	AccountPeople(ctx context.Context, accountID string) ([]model.Person, error)
@@ -189,6 +191,7 @@ func (s *Server) routes() *http.ServeMux {
 	route("POST /v1/chats/{id}/unread", s.markUnread)
 	route("POST /v1/chats/{id}/typing", s.typing)
 	route("POST /v1/chats/{id}/prepare", s.prepare)
+	route("POST /v1/chats/{id}/viewing", s.viewing)
 	route("POST /v1/chats/{id}/history", s.loadHistory)
 	route("GET /v1/history", s.historyImport)
 	route("POST /v1/history", s.setHistoryImport)

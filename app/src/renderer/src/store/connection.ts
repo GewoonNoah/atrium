@@ -443,16 +443,22 @@ export function createConnectionActions(set: Set, get: Get): ConnectionActions {
       if (loadsInFlight > 0) duringLoad.push(event)
       enqueue(event)
       if (event.type === 'typing') {
-        const { chat_id, typing } = event.data as { chat_id: string; typing: boolean }
+        const { chat_id, typing, timeout_ms } = event.data as {
+          chat_id: string
+          typing: boolean
+          timeout_ms?: number
+        }
         if (typing) {
+          // How long it counts without a repeat differs per network.
+          const ttl = Math.max(timeout_ms ?? 0, TYPING_TTL_MS)
           setTimeout(() => {
             const entry = get().typing[chat_id]
-            if (entry && Date.now() - entry.at >= TYPING_TTL_MS - 100) {
+            if (entry && Date.now() - entry.at >= ttl - 100) {
               set((s) =>
                 applyEvent(s, { seq: 0, type: 'typing', data: { chat_id, typing: false } }),
               )
             }
-          }, TYPING_TTL_MS)
+          }, ttl)
         }
       }
     },

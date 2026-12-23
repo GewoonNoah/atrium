@@ -153,6 +153,7 @@ func (in *intent) MarkTyping(ctx context.Context, roomID id.RoomID, _ bridgev2.T
 		"chat_id":     store.ChatIDFromRoom(string(roomID)),
 		"sender_name": in.mx.senderName(ctx, in),
 		"typing":      timeout > 0,
+		"timeout_ms":  timeout.Milliseconds(),
 	})
 	return nil
 }

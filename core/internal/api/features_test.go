@@ -323,3 +323,16 @@ func TestPrepareAndRetryAreHarmlessWithoutANetwork(t *testing.T) {
 		t.Errorf("a message that was sent changed: %+v", same)
 	}
 }
+
+func TestViewing(t *testing.T) {
+	ts := serve(t)
+	chat := chatNamed(t, ts, "Emma Clarke")
+	for _, viewing := range []bool{true, false} {
+		if code := call(t, ts, "POST", "/v1/chats/"+chat.ID+"/viewing", map[string]any{"viewing": viewing}, nil); code != 204 {
+			t.Errorf("viewing %v: got %d, want 204", viewing, code)
+		}
+	}
+	if code := call(t, ts, "POST", "/v1/chats/nope/viewing", map[string]any{"viewing": true}, nil); code != 404 {
+		t.Errorf("a chat that does not exist: got %d, want 404", code)
+	}
+}

@@ -52,6 +52,9 @@ type Connector struct {
 	// HistoryOnPhone is set when older messages come from the user's own phone, so all of them can
 	// be asked for without bothering a server, see wholehistory.go.
 	HistoryOnPhone bool
+	// TypingNeedsViewer is set when the network only tells who is typing while the user has a chat
+	// open, see viewing.go.
+	TypingNeedsViewer bool
 }
 
 // Setup asks the user for values a connector needs once, such as API keys.
@@ -113,6 +116,8 @@ type Manager struct {
 	out outbox
 	// lines looks after the connections, see line.go.
 	lines lineStates
+	// viewers holds the open chat of each account, see viewing.go.
+	viewers viewers
 }
 
 func NewManager(log zerolog.Logger, st *store.Store, md *media.Store, dataDir string) *Manager {
@@ -261,6 +266,7 @@ func (m *Manager) Stop() {
 	for _, done := range m.started {
 		<-done
 	}
+	m.stopViewing()
 	m.mu.Lock()
 	nets := make([]*netBridge, 0, len(m.nets))
 	for _, nb := range m.nets {

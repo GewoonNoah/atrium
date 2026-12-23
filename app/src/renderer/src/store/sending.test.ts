@@ -69,6 +69,7 @@ beforeEach(() => {
     setTyping: vi.fn(async () => undefined),
     prepare: vi.fn(async () => undefined),
     retry: vi.fn(),
+    setViewing: vi.fn(async () => undefined),
   }
   setClient(client as unknown as AtriumClient)
   setup()
@@ -568,5 +569,12 @@ describe('edit, delete, react, bookmark, typing', () => {
     expect(() => actions.setTyping('c1', true)).not.toThrow()
     await Promise.resolve()
     expect(client.setTyping).toHaveBeenCalledWith('c1', true)
+  })
+
+  it('saying which chat is open never throws, also not with an older core', async () => {
+    client.setViewing?.mockRejectedValue(new Error('x'))
+    expect(() => actions.setViewing('c1', true)).not.toThrow()
+    await Promise.resolve()
+    expect(client.setViewing).toHaveBeenCalledWith('c1', true)
   })
 })

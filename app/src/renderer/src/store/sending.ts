@@ -26,6 +26,7 @@ type SendingActions = Pick<
   | 'toggleReaction'
   | 'setTyping'
   | 'prepareChat'
+  | 'setViewing'
 >
 
 type Send = () => Promise<Message>
@@ -351,6 +352,12 @@ export function createSendingActions(set: Set, get: Get): SendingActions {
     setTyping(chatId, typing) {
       void getClient()
         .setTyping(chatId, typing)
+        .catch(() => undefined)
+    },
+
+    setViewing(chatId, viewing) {
+      void getClient()
+        .setViewing(chatId, viewing)
         .catch(() => undefined)
     },
   }

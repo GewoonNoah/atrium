@@ -252,6 +252,8 @@ export function createHttpClient(
     /** Gets a chat ready for a first message, so that it leaves at once. Nobody notices. */
     prepare: (id: string) => post<void>(chat(id, '/prepare')),
     setTyping: (id: string, typing: boolean) => post<void>(chat(id, '/typing'), { typing }),
+    /** Says which chat is open. Some networks only then tell who is typing. */
+    setViewing: (id: string, viewing: boolean) => post<void>(chat(id, '/viewing'), { viewing }),
     members: (id: string) => get<Person[]>(chat(id, '/members')),
     addMember: (id: string, personId: string) =>
       post<Chat>(chat(id, '/members'), { person_id: personId }),

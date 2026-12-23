@@ -42,7 +42,8 @@ export function PrivacySettings() {
           title="Hide read receipts"
           hint={
             <>
-              Read messages without telling the sender.
+              Read messages without telling the sender. WhatsApp, Messenger and X then do not show
+              you when others are typing.
               {noReceipts && ` Nothing changes on ${noReceipts}, which has no read receipts.`}
             </>
           }
@@ -54,7 +55,8 @@ export function PrivacySettings() {
           title="Hide that I am typing"
           hint={
             <>
-              Others do not see the “typing…” signal while you write.
+              Others do not see the “typing…” signal while you write. WhatsApp, Messenger and X then
+              do not show you when others are typing.
               {noTyping && ` Nothing changes on ${noTyping}, which has no typing signal.`}
             </>
           }

@@ -756,5 +756,6 @@ func (s *Sim) Members(_ context.Context, ch *model.Chat) ([]model.Person, error)
 	return out, nil
 }
 
-func (s *Sim) MarkRead(context.Context, *model.Chat) error     { return nil }
-func (s *Sim) Typing(context.Context, *model.Chat, bool) error { return nil }
+func (s *Sim) MarkRead(context.Context, *model.Chat) error      { return nil }
+func (s *Sim) Typing(context.Context, *model.Chat, bool) error  { return nil }
+func (s *Sim) Viewing(context.Context, *model.Chat, bool) error { return nil }

@@ -135,6 +135,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - A person on WhatsApp no longer shows twice with the same number under Accounts. WhatsApp knows them by number and by a hidden ID; Atrium now shows that as one account.
 - A person you only write with on your second account of a network is now part of their merged conversation, so all their networks are in the header. Someone you write with from two accounts of one network still has two conversations.
 - Picking one account in the header of a merged conversation shows the photo the person has there.
+- You see when others are typing on WhatsApp, in encrypted chats on Messenger, and on X. These networks only tell it while you have a chat open, and Atrium never said so. While you look at such a chat you can show as online there; not in chats that you read privately. On networks that repeat the signal slowly, “typing…” no longer goes away too early.
 - A chat you open from the command bar (Ctrl or Cmd+K, then Enter) has the cursor in the message field, so you can write at once.
 - The buttons on a message go away once you have reacted with an emoji. They come back when you point at the message again.
 - Messages go out at once. A message no longer waits until the network has heard that you were typing, or that you read the chat, which took a round trip to Signal or Telegram first. Photos show the moment you press Enter, and several photos, or a photo and the text after it, arrive in the order you sent them.

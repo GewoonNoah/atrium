@@ -303,6 +303,8 @@ export interface Actions {
   setTyping(chatId: string, typing: boolean): void
   /** Gets a chat ready for sending, before there is something to send. */
   prepareChat(chatId: string): void
+  /** Says that the user looks at a chat, or no longer does. */
+  setViewing(chatId: string, viewing: boolean): void
 
   archive(key?: string): void
   unarchive(key?: string): void

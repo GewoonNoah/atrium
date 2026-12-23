@@ -242,7 +242,12 @@ export function applyEvent(state: DataState, event: StreamEvent, now = Date.now(
         sender_name: string
         typing: boolean
       }
-      if (!typing) return { ...state, typing: omit(state.typing, chat_id) }
+      if (!typing) {
+        // In a group, one person who stops must not hide another who still types.
+        const entry = state.typing[chat_id]
+        if (sender_name && entry && entry.senderName !== sender_name) return state
+        return { ...state, typing: omit(state.typing, chat_id) }
+      }
       return {
         ...state,
         typing: { ...state.typing, [chat_id]: { senderName: sender_name, at: now } },

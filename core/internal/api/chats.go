@@ -253,6 +253,20 @@ func (s *Server) typing(w http.ResponseWriter, r *http.Request) (any, error) {
 	return nil, s.Backend.Typing(r.Context(), chat, in.Typing)
 }
 
+func (s *Server) viewing(w http.ResponseWriter, r *http.Request) (any, error) {
+	var in struct {
+		Viewing bool `json:"viewing"`
+	}
+	if err := decode(w, r, &in); err != nil {
+		return nil, err
+	}
+	chat, err := s.Store.GetChat(r.Context(), r.PathValue("id"))
+	if err != nil {
+		return nil, err
+	}
+	return nil, s.Backend.Viewing(r.Context(), chat, in.Viewing)
+}
+
 func (s *Server) listMessages(_ http.ResponseWriter, r *http.Request) (any, error) {
 	ids := strings.FieldsFunc(r.URL.Query().Get("chat_ids"), func(c rune) bool { return c == ',' })
 	if len(ids) == 0 || len(ids) > maxChatIDs {

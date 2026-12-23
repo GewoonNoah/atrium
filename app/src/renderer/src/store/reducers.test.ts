@@ -226,6 +226,14 @@ describe('applyEvent', () => {
     expect(s.typing).toEqual({})
   })
 
+  it('in a group, somebody who stops does not hide somebody else who types', () => {
+    let s = apply(emptyData, 'typing', { chat_id: 'c1', sender_name: 'Sanne', typing: true })
+    s = apply(s, 'typing', { chat_id: 'c1', sender_name: 'Tom', typing: false })
+    expect(s.typing.c1?.senderName).toBe('Sanne')
+    // The timer of the app names nobody.
+    expect(apply(s, 'typing', { chat_id: 'c1', typing: false }).typing).toEqual({})
+  })
+
   it('typing with a broken payload changes nothing', () => {
     expect(apply(emptyData, 'typing', null)).toBe(emptyData)
     expect(apply(emptyData, 'typing', 'x')).toBe(emptyData)
