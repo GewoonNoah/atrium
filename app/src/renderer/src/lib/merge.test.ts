@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import type { Account, Chat } from '@/api/types'
+import type { Account, Chat, Contact } from '@/api/types'
 import { chat, contact, label } from '@/testing/fixtures'
-import { accountMark, apartChats, viaName } from './accounts'
+import { accountMark, otherWays, viaName } from './accounts'
 import {
   buildConversations,
   conversationKey,
@@ -390,37 +390,28 @@ describe('several accounts on one network', () => {
     last_activity_at: 100,
   })
 
-  it('keeps the chats of one person on two accounts of one network apart', () => {
-    const list = buildConversations([work, home, tg], contacts, NOW, accounts)
-    expect(list.map((c) => [c.key, c.chatIds])).toEqual([
-      ['c:p1', ['work', 'tg']],
-      ['c:p1@a2', ['home']],
-    ])
-    expect(list[1]).toMatchObject({ title: 'Sanne de Vries', accountIds: ['a2'] })
+  it('is one conversation with a person, whichever account they write to', () => {
+    const list = buildConversations([work, home, tg], contacts, NOW)
+    expect(list.map((c) => [c.key, c.chatIds])).toEqual([['c:p1', ['work', 'home', 'tg']]])
+    expect(list[0]).toMatchObject({ title: 'Sanne de Vries', accountIds: ['a1', 'a2', 't1'] })
   })
 
-  it('merges as before while a network has one account', () => {
-    const one = { a1: accounts.a1, t1: accounts.t1 }
-    const other = { ...home, account_id: 'a1' }
-    expect(buildConversations([work, other, tg], contacts, NOW, one).map((c) => c.key)).toEqual([
-      'c:p1',
-    ])
-  })
-
-  it('merges a person who is only on the second account of a network', () => {
-    const [c, ...rest] = buildConversations([home, tg], contacts, NOW, accounts)
-    expect(rest).toEqual([])
-    expect(c).toMatchObject({ key: 'c:p1', chatIds: ['home', 'tg'] })
-    // A chat on the first account takes the place in the merged conversation.
-    expect(buildConversations([work, home, tg], contacts, NOW, accounts).map((x) => x.key)).toEqual(
-      ['c:p1', 'c:p1@a2'],
-    )
+  it('offers the accounts that have no chat with the person yet', () => {
+    const p1 = {
+      ...(contacts.p1 as Contact),
+      identities: [{ network: 'whatsapp', remote_id: 'sanne', account_id: 'a1', name: 'Sanne' }],
+    }
+    expect(otherWays([work], p1, accounts)).toEqual([{ account: accounts.a2, personId: 'sanne' }])
+    expect(otherWays([work, home], p1, accounts)).toEqual([])
+    expect(otherWays([{ ...work, kind: 'group' }], p1, accounts)).toEqual([])
+    const off = { ...accounts, a2: { ...accounts.a2, state: 'logged_out' as const } }
+    expect(otherWays([work], p1, off)).toEqual([])
   })
 
   it('shows the photo of the picked account, and none when it has none there', () => {
     const wa = { ...work, avatar_url: '/wa' }
     const p1 = { ...contacts.p1, avatar_url: '/person' }
-    const [c] = buildConversations([wa, tg], { p1 }, NOW, accounts)
+    const [c] = buildConversations([wa, tg], { p1 }, NOW)
     if (!c) throw new Error('no conversation')
     expect(photoOf(c, null, p1)).toBe('/person')
     expect(photoOf(c, 'work', p1)).toBe('/wa')
@@ -428,28 +419,25 @@ describe('several accounts on one network', () => {
   })
 
   it('gives each chat the key of the conversation it is in', () => {
-    const apart = apartChats([work, home, tg], accounts)
-    expect(conversationKey(work, apart)).toBe('c:p1')
-    expect(conversationKey(home, apart)).toBe('c:p1@a2')
-    expect(conversationKey(tg, apart)).toBe('c:p1')
+    expect([work, home, tg].map((c) => conversationKey(c))).toEqual(['c:p1', 'c:p1', 'c:p1'])
   })
 
   it('filters on one account', () => {
-    const list = buildConversations([work, home, tg], contacts, NOW, accounts)
+    const list = buildConversations([work, tg], contacts, NOW)
     const keys = (account: string) =>
       filterConversations(list, filterFor('all', { network: 'whatsapp', account })).map(
         (c) => c.key,
       )
     expect(keys('a1')).toEqual(['c:p1'])
-    expect(keys('a2')).toEqual(['c:p1@a2'])
+    expect(keys('a2')).toEqual([])
   })
 
   it('keeps a hidden account out of the list until its own inbox is open', () => {
-    const list = buildConversations([work, home, tg], contacts, NOW, accounts)
+    const list = buildConversations([work, home, tg], contacts, NOW)
     const keys = (patch: Partial<InboxFilter>) =>
       filterConversations(list, filterFor('all', patch)).map((c) => c.key)
     expect(keys({ hidden: ['a2'] })).toEqual(['c:p1'])
-    expect(keys({ hidden: ['a2'], network: 'whatsapp', account: 'a2' })).toEqual(['c:p1@a2'])
+    expect(keys({ hidden: ['a2'], network: 'whatsapp', account: 'a2' })).toEqual(['c:p1'])
     // Merged with a chat on Telegram, which is not hidden.
     expect(keys({ hidden: ['a1', 'a2'] })).toEqual(['c:p1'])
     expect(keys({ hidden: ['a1', 'a2', 't1'] })).toEqual([])

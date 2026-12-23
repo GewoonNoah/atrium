@@ -1,4 +1,4 @@
-import type { Account, Chat } from '@/api/types'
+import type { Account, Chat, Contact } from '@/api/types'
 
 /** How an account is named where it has to be told apart from another one: its own name first. */
 export function accountLabel(account: Account): string {
@@ -6,56 +6,6 @@ export function accountLabel(account: Account): string {
 }
 
 type Accounts = Record<string, Account>
-
-const NONE: ReadonlySet<string> = new Set()
-const rankCache = new WeakMap<Accounts, ReadonlyMap<string, number>>()
-
-/** For each account how many of the same network were added before it; empty when none share one. */
-function accountRanks(accounts: Accounts): ReadonlyMap<string, number> {
-  const known = rankCache.get(accounts)
-  if (known) return known
-  const sorted = Object.values(accounts).sort(
-    (a, b) => (a.created_at ?? 0) - (b.created_at ?? 0) || a.id.localeCompare(b.id),
-  )
-  const perNetwork = new Map<string, number>()
-  const ranks = new Map<string, number>()
-  for (const a of sorted) {
-    const rank = perNetwork.get(a.network) ?? 0
-    ranks.set(a.id, rank)
-    perNetwork.set(a.network, rank + 1)
-  }
-  if (perNetwork.size === sorted.length) ranks.clear()
-  rankCache.set(accounts, ranks)
-  return ranks
-}
-
-/**
- * The direct chats that stay out of the merged conversation of their person. One person written to
- * from two accounts of one network stays two conversations: the chat of the account that was added
- * first merges with the other networks, the others stand on their own. A person you only know on
- * your second account of a network merges like anyone else. Needs all chats, not a part of them.
- */
-export function apartChats(chats: readonly Chat[], accounts?: Accounts): ReadonlySet<string> {
-  const ranks = accounts ? accountRanks(accounts) : undefined
-  if (!ranks?.size) return NONE
-  const person = (c: Chat): string => `${c.contact_id} ${c.network}`
-  const rank = (c: Chat): number => ranks.get(c.account_id) ?? 0
-  const direct = chats.filter((c) => c.kind === 'dm' && c.contact_id)
-  const first = new Map<string, number>()
-  for (const c of direct) {
-    const known = first.get(person(c))
-    if (known === undefined || rank(c) < known) first.set(person(c), rank(c))
-  }
-  const apart = new Set<string>()
-  for (const c of direct) if (rank(c) > (first.get(person(c)) ?? 0)) apart.add(c.id)
-  return apart.size > 0 ? apart : NONE
-}
-
-/** The group a direct chat merges into: its contact, and for one that stays apart also its account. */
-export function contactGroup(chat: Chat, apart: ReadonlySet<string>): string | undefined {
-  if (chat.kind !== 'dm' || !chat.contact_id) return undefined
-  return apart.has(chat.id) ? `${chat.contact_id}@${chat.account_id}` : chat.contact_id
-}
 
 /** Whether the user has more than one account on the network of this account. */
 export function sharesNetwork(accounts: Accounts, account: Account | undefined): boolean {
@@ -100,4 +50,30 @@ export function accountMark(accounts: Accounts, accountId: string): AccountMark 
     label: accountLabel(account),
     color: ACCOUNT_COLORS[index % ACCOUNT_COLORS.length] as string,
   }
+}
+
+export interface OtherWay {
+  account: Account
+  personId: string
+}
+
+/**
+ * Accounts of the user that can write to this person too, but have no chat with them yet: the
+ * others on each network where the person is known.
+ */
+export function otherWays(
+  chats: readonly Chat[],
+  contact: Contact | undefined,
+  accounts: Accounts,
+): OtherWay[] {
+  if (!contact || chats.some((c) => c.kind !== 'dm')) return []
+  const used = new Set(chats.map((c) => c.account_id))
+  const networks = new Set(chats.map((c) => c.network))
+  return Object.values(accounts).flatMap((account) => {
+    if (used.has(account.id) || !networks.has(account.network) || account.state !== 'connected')
+      return []
+    const known = contact.identities.filter((i) => i.network === account.network)
+    const person = known.find((i) => i.account_id === account.id) ?? known[0]
+    return person ? [{ account, personId: person.remote_id }] : []
+  })
 }

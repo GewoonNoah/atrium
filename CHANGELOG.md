@@ -123,7 +123,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - New installers. The Windows wizard has one page with the choices, in the look of the app and in five languages; the Mac disk image shows where to drag Atrium.
 - New logo: an arch that folds into a speech bubble. The default accent is teal instead of indigo, also for existing installs that still had the old default; indigo stays available in Appearance.
 - A new WhatsApp account shows its chats sooner: Atrium starts 5 seconds instead of a minute after the last block of history.
-- Two accounts on one network stay apart. One person who writes to both is two conversations, not one merged chat. Each account has its own button in the side bar to show only its chats. Each account has a colour of its own, and the inbox, the conversation, the timeline, the composer, the contact panel, notifications and the palette show which account a chat is on.
+- Two accounts on one network can be told apart. Each account has its own button in the side bar to show only its chats. Each account has a colour of its own, and the inbox, the conversation, the timeline, the composer, the contact panel, notifications and the palette show which account a chat is on.
 - Faster under load: no more hiccup when a notification sound plays, one message no longer renders the whole inbox, chats open and typing responds quicker, and the stored chats show without waiting for the networks to start ([docs/performance.md](docs/performance.md)).
 - Atrium starts faster and search answers sooner on a big account: about a fifth less time until your chats show, and less than a third of the time for an ordinary search ([docs/performance.md](docs/performance.md)).
 
@@ -141,7 +141,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - A message the network refuses says so at once. It kept saying “Sending…” until you opened Atrium again.
 - When sending takes more than 3 seconds, Atrium notes how long it took and what it waited for in a small file on your computer, without text, names or numbers ([docs/privacy.md](docs/privacy.md)).
 - A person on WhatsApp no longer shows twice with the same number under Accounts. WhatsApp knows them by number and by a hidden ID; Atrium now shows that as one account.
-- A person you only write with on your second account of a network is now part of their merged conversation, so all their networks are in the header. Someone you write with from two accounts of one network still has two conversations.
+- A person you know on several accounts of one network is one conversation, with all accounts in the header. Choose next to the message field which account you send from, also one that has no chat with this person yet. Atrium also suggests a merge when two of your accounts know somebody under different IDs.
+- Picking one account or network above a merged conversation shows its messages at once. It stayed empty when everything there was older, until you sent something.
 - Picking one account in the header of a merged conversation shows the photo the person has there.
 - Two grey check marks when your message has arrived but is not read yet, in direct chats on WhatsApp and other networks that tell it. Atrium got this from the network but did not keep it, so a message stayed at one check mark until it was read.
 - You see when others are typing on WhatsApp, in encrypted chats on Messenger, and on X. These networks only tell it while you have a chat open, and Atrium never said so. While you look at such a chat you can show as online there; not in chats that you read privately. On networks that repeat the signal slowly, “typing…” no longer goes away too early.

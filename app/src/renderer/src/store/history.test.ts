@@ -62,6 +62,72 @@ describe('loadHistory', () => {
   })
 })
 
+describe('a person on two accounts', () => {
+  // Everything recent is with account a1; the last message with a2 is much older.
+  const stored = [
+    ...Array.from({ length: 120 }, (_, i) => message(`a${i}`, { timestamp: 1000 + i })),
+    ...Array.from({ length: 60 }, (_, i) =>
+      message(`b${i}`, { chat_id: 'c2', timestamp: 100 + i }),
+    ),
+  ].sort((a, b) => a.timestamp - b.timestamp)
+
+  beforeEach(() => {
+    state = {
+      ...state,
+      chats: {
+        c1: chat('c1', { contact_id: 'p1' }),
+        c2: chat('c2', { contact_id: 'p1', account_id: 'a2' }),
+      },
+      messages: {},
+      timelines: {},
+    }
+    client.messages.mockImplementation(
+      async (q: { chatIds: string[]; before?: number; limit: number }) => {
+        const all = stored.filter(
+          (m) => q.chatIds.includes(m.chat_id) && m.timestamp < (q.before ?? Infinity),
+        )
+        return { messages: all.slice(-q.limit), has_more: all.length > q.limit }
+      },
+    )
+  })
+
+  it('loads the one that is picked, also when all it has is old', async () => {
+    await actions.loadTimeline('c:p1')
+    expect(state.messages.c2).toBeUndefined()
+    await actions.loadTimeline('chat:c2')
+    expect(state.messages.c2).toHaveLength(50)
+    expect(state.timelines['chat:c2']).toMatchObject({ status: 'ready', hasMore: true, from: 110 })
+    await actions.loadOlder('chat:c2')
+    expect(state.messages.c2).toHaveLength(60)
+    expect(state.timelines['chat:c2']?.hasMore).toBe(false)
+  })
+
+  it('skips nothing in the merged timeline after one was loaded further back', async () => {
+    await actions.loadTimeline('c:p1')
+    await actions.loadTimeline('chat:c2')
+    await actions.loadOlder('c:p1')
+    expect(state.messages.c1).toHaveLength(100)
+    expect(state.timelines['c:p1']?.from).toBe(1020)
+  })
+
+  it('starts again when an account joins the conversation', async () => {
+    const both = state.chats
+    state = { ...state, chats: { c2: both.c2! } }
+    await actions.loadTimeline('c:p1')
+    expect(state.timelines['c:p1']?.from).toBe(110)
+    state = { ...state, chats: both }
+    await actions.loadTimeline('c:p1')
+    expect(state.messages.c1).toHaveLength(50)
+    expect(state.timelines['c:p1']?.from).toBe(1070)
+  })
+
+  it('asks the network only for the picked one', async () => {
+    await actions.loadTimeline('chat:c2')
+    await actions.loadHistory('chat:c2')
+    expect(client.loadHistory.mock.calls).toEqual([['c2']])
+  })
+})
+
 describe('closeConversation', () => {
   it('closes the chat, keeps the cursor on it and lets Back open it again', () => {
     state = { ...state, activeKey: key, soloKey: null, back: ['chat:c0'], ahead: ['chat:c2'] }

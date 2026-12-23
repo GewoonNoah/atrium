@@ -7,37 +7,24 @@ import { useNow } from './useNow'
 // Rail, Inbox, palette and the open conversation all ask for the same list; with thousands of
 // chats every hook instance building its own copy costs tens of milliseconds per change.
 type State = ReturnType<typeof useStore.getState>
-let built:
-  | { chats: unknown; contacts: unknown; accounts: unknown; now: number; list: Conversation[] }
-  | undefined
+let built: { chats: unknown; contacts: unknown; now: number; list: Conversation[] } | undefined
 
 function sharedConversations(
   chats: State['chats'],
   contacts: State['contacts'],
-  accounts: State['accounts'],
   now: number,
 ): Conversation[] {
-  if (
-    built?.chats === chats &&
-    built.contacts === contacts &&
-    built.accounts === accounts &&
-    built.now === now
-  )
-    return built.list
-  const list = buildConversations(Object.values(chats), contacts, now, accounts)
-  built = { chats, contacts, accounts, now, list }
+  if (built?.chats === chats && built.contacts === contacts && built.now === now) return built.list
+  const list = buildConversations(Object.values(chats), contacts, now)
+  built = { chats, contacts, now, list }
   return list
 }
 
 export function useAllConversations(): Conversation[] {
   const chats = useStore((s) => s.chats)
   const contacts = useStore((s) => s.contacts)
-  const accounts = useStore((s) => s.accounts)
   const now = useNow()
-  return useMemo(
-    () => sharedConversations(chats, contacts, accounts, now),
-    [chats, contacts, accounts, now],
-  )
+  return useMemo(() => sharedConversations(chats, contacts, now), [chats, contacts, now])
 }
 
 const NO_DRAFTS = {}

@@ -25,6 +25,7 @@ import {
   X,
 } from 'lucide-react'
 import { displayName } from '@/lib/files'
+import { td } from '@/lib/i18n'
 import { useEffect, useMemo, useState } from 'react'
 import { getClient } from '@/api/session'
 import type { Chat, Contact, MergeSuggestion, Person } from '@/api/types'
@@ -356,36 +357,42 @@ function Identities({ contact, chats }: { contact: Contact; chats: Chat[] }) {
   const canSplit = contact.identities.length > 1
   return (
     <ul className="identities">
-      {contact.identities.map((identity) => (
-        <Identity
-          key={`${identity.account_id}:${identity.remote_id}`}
-          network={identity.network}
-          // The account of yours this person writes with here: the one of the open chat.
-          accountId={
-            chats.find((c) => c.network === identity.network)?.account_id ?? identity.account_id
-          }
-          name={identity.name}
-          handle={identity.handle}
-          onUnmerge={
-            canSplit
-              ? () => {
-                  const { unmerge, showToast } = useStore.getState()
-                  unmerge(contact.id, identity).then(
-                    () => showToast('Split into separate contacts'),
-                    () => showToast('Could not unmerge', { tone: 'error' }),
-                  )
-                }
-              : undefined
-          }
-        />
-      ))}
+      {contact.identities.map((identity) => {
+        const here = chats.filter((c) => c.network === identity.network)
+        const alone = contact.identities.filter((i) => i.network === identity.network).length === 1
+        return (
+          <Identity
+            key={`${identity.account_id}:${identity.remote_id}`}
+            network={identity.network}
+            // The accounts of yours this person writes with here.
+            accountIds={
+              alone && here.length > 0
+                ? [...new Set(here.map((c) => c.account_id))]
+                : [identity.account_id]
+            }
+            name={identity.name}
+            handle={identity.handle}
+            onUnmerge={
+              canSplit
+                ? () => {
+                    const { unmerge, showToast } = useStore.getState()
+                    unmerge(contact.id, identity).then(
+                      () => showToast('Split into separate contacts'),
+                      () => showToast('Could not unmerge', { tone: 'error' }),
+                    )
+                  }
+                : undefined
+            }
+          />
+        )
+      })}
     </ul>
   )
 }
 
 function Identity(props: {
   network: string
-  accountId: string
+  accountIds: string[]
   name: string
   handle?: string
   onUnmerge?: () => void
@@ -401,7 +408,9 @@ function Identity(props: {
           {networkName}
           {props.handle && props.handle !== shown ? ` · ${props.handle}` : ''}
         </span>
-        <AccountTag accountId={props.accountId} />
+        {props.accountIds.map((id) => (
+          <AccountTag key={id} accountId={id} />
+        ))}
       </span>
       {props.handle && (
         <button
@@ -440,7 +449,7 @@ function Suggestion({ suggestion, contact }: { suggestion: MergeSuggestion; cont
         Is <b>{identity?.handle || other.display_name}</b>
         {networkName && ` on ${networkName}`} the same person?
       </p>
-      <span>{suggestion.reason}</span>
+      <span>{td(suggestion.reason)}</span>
       <div>
         <button
           className="btn primary"

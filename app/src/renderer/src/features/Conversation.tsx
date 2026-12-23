@@ -28,6 +28,7 @@ import { defaultChatId, photoOf, type Conversation as Convo } from '@/lib/merge'
 import { joinNames, networkInfo } from '@/lib/networks'
 import { privacyOf } from '@/lib/prefs'
 import { useStore } from '@/store'
+import { chatKey } from '@/store/conversations'
 import { mergeTimeline } from '@/store/selectors'
 import { useNarrow, usePhone } from '@/hooks/useNarrow'
 import { Composer } from './Composer'
@@ -163,22 +164,45 @@ function Thread({ conversation, lane, onLane, children }: ThreadProps) {
   const lists = useStore(
     useShallow((s) => (lane ? [lane] : conversation.chatIds).map((id) => s.messages[id])),
   )
-  const messages = useMemo(() => mergeTimeline(lists), [lists])
+  // One account on its own is a timeline of its own, with its own place in the history.
+  const shown = useMemo<Convo>(() => {
+    const chat = conversation.chats.find((c) => c.id === lane)
+    if (!chat) return conversation
+    return {
+      ...conversation,
+      key: chatKey(chat.id),
+      chats: [chat],
+      chatIds: [chat.id],
+      networks: [chat.network],
+      accountIds: [chat.account_id],
+    }
+  }, [conversation, lane])
+  // Also when an account or network joins the conversation while it is open.
+  const shownKey = shown.key
+  const shownChats = [...shown.chatIds].sort().join(' ')
+  useEffect(() => {
+    const { timelines, loadTimeline } = useStore.getState()
+    if (lane || timelines[shownKey]?.chats !== shownChats) void loadTimeline(shownKey)
+  }, [lane, shownKey, shownChats])
+  // Of a chat that is loaded further back than the others, the older part waits for the others.
+  const from = useStore((s) => (lane ? undefined : s.timelines[conversation.key]?.from))
+  const messages = useMemo(() => {
+    const all = mergeTimeline(lists)
+    return from === undefined ? all : all.filter((m) => m.timestamp >= from)
+  }, [lists, from])
   const lastIncoming = messages.findLast((m) => !m.sender.is_me)?.chat_id
   const picked = pickedChatId && conversation.chatIds.includes(pickedChatId) ? pickedChatId : null
-  const targetId = lane ?? picked ?? defaultChatId(conversation, lastIncoming)
+  // Opened from the inbox of one account: answer from that account.
+  const accountFilter = useStore((s) => s.accountFilter)
+  const ofFilter = conversation.chats.find((c) => c.account_id === accountFilter)?.id
+  const targetId = lane ?? picked ?? ofFilter ?? defaultChatId(conversation, lastIncoming)
   const target = conversation.chats.find((c) => c.id === targetId) ?? conversation.chats[0]
 
   return (
     <main className="thread" aria-label={conversation.title}>
       <Header conversation={conversation} lane={lane} onLane={onLane} />
       <Notices accountId={target?.account_id} />
-      <Timeline
-        key={lane ?? 'all'}
-        conversation={conversation}
-        messages={messages}
-        merged={!lane}
-      />
+      <Timeline key={lane ?? 'all'} conversation={shown} messages={messages} merged={!lane} />
       {target && (
         <Composer
           conversation={conversation}

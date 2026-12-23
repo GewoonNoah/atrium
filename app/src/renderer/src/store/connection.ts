@@ -23,7 +23,8 @@ import { isQuiet } from '@/lib/prefs'
 import { loadLater } from '@/lib/later'
 import { playSound } from '@/lib/sound'
 import { applyEvent, applyEvents, indexById } from './reducers'
-import { conversationKeyOfChat } from './selectors'
+import { chatKey } from './conversations'
+import { conversationByKey, conversationKeyOfChat } from './selectors'
 import { answerAgentApp } from './agentApp'
 import { useHands } from '@/lib/handsfree'
 import { autoText } from '@/lib/voiceText'
@@ -342,7 +343,12 @@ export function createConnectionActions(set: Set, get: Get): ConnectionActions {
         })
         set((s) => applyEvents(s, duringLoad))
         const key = get().activeKey ?? get().soloKey
-        if (key) void get().loadTimeline(key)
+        if (key) {
+          void get().loadTimeline(key)
+          // And of each account that was shown on its own.
+          for (const id of conversationByKey(get(), key, Date.now())?.chatIds ?? [])
+            if (get().timelines[chatKey(id)]) void get().loadTimeline(chatKey(id))
+        }
       } catch (error) {
         set({ loadError: error instanceof Error ? error.message : 'Could not load your data' })
       } finally {

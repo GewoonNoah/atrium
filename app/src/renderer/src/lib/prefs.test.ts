@@ -31,6 +31,24 @@ afterEach(() => {
 
 const prefs = (patch: Partial<Prefs> = {}): Prefs => ({ ...defaultPrefs, ...patch })
 
+describe('a second account that had a conversation of its own', () => {
+  it('keeps reading privately and the draft in the one conversation', () => {
+    localStorage.setItem(
+      'atrium.prefs',
+      JSON.stringify({ chats: { 'c:p1': { sound: 'x' }, 'c:p1@a2': { incognito: true } } }),
+    )
+    expect(loadPrefs().chats).toEqual({ 'c:p1': { sound: 'x', incognito: true } })
+    localStorage.setItem(
+      'atrium.drafts',
+      JSON.stringify({ 'c:p1@a2': { text: 'Hi', at: 5 }, 'chat:x@y': { text: 'Yo', at: 6 } }),
+    )
+    expect(loadDrafts()).toEqual({
+      'c:p1': { text: 'Hi', at: 5 },
+      'chat:x@y': { text: 'Yo', at: 6 },
+    })
+  })
+})
+
 describe('loadPrefs', () => {
   it('returns the defaults when nothing is stored', () => {
     expect(loadPrefs()).toEqual(defaultPrefs)
