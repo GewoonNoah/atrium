@@ -127,6 +127,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Fixed
 
 - AI agents no longer say that Atrium failed to start when your computer is busy. They now start a small program instead of a copy of the whole core, about four times as fast, and Atrium starts it once itself after an update, so the virus scanner is done with it. It also gets replaced when conversations with an earlier version are still open.
+- The blue ticks on your message in a group mean that everyone has read it, as in WhatsApp. They came as soon as the first person had. Messages that already had them by mistake are corrected.
 - "This file could not be fetched. Open it on your phone." for photos and files in older WhatsApp chats: Atrium now asks your phone for the message again and fetches the file when you look at it, also for lines that are already there. "Try again" really asks again, instead of repeating the first answer.
 - WhatsApp messages no longer hang on “Sending…” on a connection that is dead without anybody noticing, for example after a change of Wi-Fi. Atrium checks the connection when you open a chat and when a message gets no answer within 5 seconds, makes a new one if needed and sends the message again. WhatsApp shows it once.
 - The first WhatsApp message in a chat leaves faster: what WhatsApp has to be asked first is fetched when you open the chat.

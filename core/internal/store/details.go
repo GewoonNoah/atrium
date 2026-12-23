@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"math"
 	"slices"
 
 	"github.com/IAMichan/atrium/core/internal/model"
@@ -270,6 +271,69 @@ func (s *Store) Receipts(ctx context.Context, chatID string) ([]model.Receipt, e
 			return nil, err
 		}
 		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+// ReadByAll is the time of the last message that all these people have read, 0 when someone has read
+// nothing as far as is known. WhatsApp can know a member by their number and their receipt by a
+// hidden ID, so the same number is the same person.
+func (s *Store) ReadByAll(ctx context.Context, chatID, network string, people []string) (int64, error) {
+	if len(people) == 0 {
+		return 0, nil
+	}
+	rows, err := s.w.QueryContext(ctx, `
+		SELECT r.person_id, COALESCE(i.handle, ''), r.ts FROM receipts r
+		LEFT JOIN identities i ON i.network = ? AND i.remote_id = r.person_id
+		WHERE r.chat_id = ?`, network, chatID)
+	if err != nil {
+		return 0, err
+	}
+	defer rows.Close()
+	byID, byHandle := map[string]int64{}, map[string]int64{}
+	for rows.Next() {
+		var person, handle string
+		var ts int64
+		if err = rows.Scan(&person, &handle, &ts); err != nil {
+			return 0, err
+		}
+		byID[person] = ts
+		if handle != "" {
+			byHandle[handle] = max(byHandle[handle], ts)
+		}
+	}
+	if err = errors.Join(rows.Err(), rows.Close()); err != nil {
+		return 0, err
+	}
+	members, err := s.People(ctx, network, people)
+	if err != nil {
+		return 0, err
+	}
+	all := int64(math.MaxInt64)
+	for _, p := range members {
+		ts := byID[p.ID]
+		if p.Handle != "" {
+			ts = max(ts, byHandle[p.Handle])
+		}
+		all = min(all, ts)
+	}
+	return all, nil
+}
+
+// GroupRooms lists the rooms of the groups of a network.
+func (s *Store) GroupRooms(ctx context.Context, network string) ([]string, error) {
+	rows, err := s.r.QueryContext(ctx, `SELECT room_id FROM chats WHERE network = ? AND kind = 'group'`, network)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var room string
+		if err = rows.Scan(&room); err != nil {
+			return nil, err
+		}
+		out = append(out, room)
 	}
 	return out, rows.Err()
 }
