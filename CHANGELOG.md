@@ -102,6 +102,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- Voice messages become text about three to four times as fast on your own computer, and the first words show at once while the rest is still being worked on. One you ask for goes before those that Atrium does by itself. Macs with Intel keep the slower way, but show the first words early too.
 - Clicking the name above a chat again closes the details, and the profile photo there is larger.
 - Sync between your computers is faster: a change is usually on the other one within half a second, instead of about two. It also asks the server half as often.
 - A notification from a group says who wrote the message, before the text.
@@ -126,6 +127,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- Signing in to a web mailbox of Microsoft no longer gets stuck on “The endpoint only accepts POST requests”: Atrium starts the sign-in again by itself. Reload and back do that too on a sign-in page, where reload did nothing and back could end in an error.
 - Profile and group photos come back by themselves when their files are gone, for example after you moved to another computer with a backup without photos and files. Atrium fetches them again a little at a time, those of your chats first. WhatsApp photos, videos and files in chats that went missing that way are fetched again when you look at them, as long as WhatsApp or your phone still has them.
 - AI agents no longer say that Atrium failed to start when your computer is busy. They now start a small program instead of a copy of the whole core, about four times as fast, and Atrium starts it once itself after an update, so the virus scanner is done with it. It also gets replaced when conversations with an earlier version are still open.
 - WhatsApp photos that were missing in Shared, in the details of a chat: every photo that was not downloaded yet, which is each one older than 30 days, was left out. They now have their place and come in when you look at them.

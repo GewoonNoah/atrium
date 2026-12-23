@@ -4,6 +4,7 @@ import {
   folderUrl,
   gmailSearchUrl,
   isAdvertisement,
+  isDeadSignIn,
   mailPartition,
   messageUrl,
   onProvider,
@@ -34,6 +35,14 @@ describe('onProvider', () => {
     expect(onProvider(owa, 'https://mail.example.com/owa/?a')).toBe(true)
     expect(onProvider(owa, 'https://www.example.com/owa/')).toBe(false)
   })
+})
+
+it('knows a sign-in that cannot go on', () => {
+  const error = 'AADSTS900561: The endpoint only accepts POST requests. Received a GET request.'
+  expect(isDeadSignIn('https://login.microsoftonline.com/common/login', error)).toBe(true)
+  expect(isDeadSignIn('https://login.microsoftonline.com/common/login', 'Sign in')).toBe(false)
+  expect(isDeadSignIn('https://login.microsoftonline.com.evil.example/', error)).toBe(false)
+  expect(isDeadSignIn(at, error)).toBe(false)
 })
 
 describe('popupTarget', () => {

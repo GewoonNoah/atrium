@@ -238,6 +238,10 @@ func (r *Receiver) Commit(ctx context.Context, id string, in Commit) (Report, er
 }
 
 func (r *Receiver) report(ctx context.Context, id string) (Report, error) {
+	// The chats can be in while the sign-ins still have to be put in their place.
+	if r.cur != nil && r.cur.ID == id && r.cur.state == Applying {
+		return Report{State: Applying}, nil
+	}
 	// The database knows best: it says so when the move is really here.
 	if done, err := r.Store.CoreState(ctx, doneKey+id); err != nil {
 		return Report{}, err
