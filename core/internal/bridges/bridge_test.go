@@ -97,6 +97,8 @@ type fakeClient struct {
 	failing atomic.Bool
 	// older is how many pages of older messages the network has.
 	older int
+	// phone sends older messages later, like WhatsApp does.
+	phone *historyPhone
 }
 
 var _ bridgev2.IdentifierResolvingNetworkAPI = (*fakeClient)(nil)
