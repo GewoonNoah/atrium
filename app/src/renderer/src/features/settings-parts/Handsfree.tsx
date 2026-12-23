@@ -6,9 +6,11 @@ import { useHands } from '@/lib/handsfree'
 import { showCombo } from '@/lib/hotkeys'
 import { td, uiLanguage } from '@/lib/i18n'
 import { speak, voicesFor } from '@/lib/speech'
+import { useVoiceText } from '@/lib/voiceText'
 import { useStore } from '@/store'
 import { QrImage } from './connect/Steps'
 import { Group, Problem, Row, Segmented, Switch, TextSetting } from './kit'
+import { SpeechModelRow } from './SpeechModel'
 
 const RATES = [
   { value: 0.85, label: 'Slow' },
@@ -67,16 +69,21 @@ function Computer() {
   const { choose, toggle } = useHands.getState()
   const [key, setKey] = useState<boolean | null>(null)
   const aiUrl = useStore((s) => s.prefs.aiUrl)
+  const here = useVoiceText((s) => s.model.status === 'ready')
   useEffect(() => {
     void window.atrium?.hasSecret('ai').then(setKey, () => setKey(null))
   }, [])
   // A speech service on this computer needs no key.
-  const needsKey = key === false && !/^http:\/\/(localhost|127\.0\.0\.1)/.test(aiUrl)
+  const deaf = !here && key === false && !/^http:\/\/(localhost|127\.0\.0\.1)/.test(aiUrl)
 
   return (
     <Group
       title="At this computer"
-      hint="Atrium says new messages out loud and you answer by voice, through your headphones or speakers. What you say goes to the AI service under Extras to become text."
+      hint={
+        here
+          ? 'Atrium says new messages out loud and you answer by voice, through your headphones or speakers. The speech model turns what you say into text on this computer: the recording goes nowhere.'
+          : 'Atrium says new messages out loud and you answer by voice, through your headphones or speakers. What you say goes to the AI service under AI and speech to become text, unless you download the speech model there.'
+      }
     >
       <Switch
         id="hf-on"
@@ -85,10 +92,10 @@ function Computer() {
         checked={on}
         onChange={toggle}
       />
-      {needsKey && (
-        <Row
+      {deaf && (
+        <SpeechModelRow
           title="Atrium cannot hear you yet"
-          hint="Add an AI key to turn your voice into text. Without it you can type, and Atrium still speaks."
+          hint="Download the speech model: 660 MB, once. It turns your voice into text on this computer, and voice messages too. An AI key works as well. Without either you can type, and Atrium still speaks."
         >
           <button
             type="button"
@@ -97,12 +104,16 @@ function Computer() {
           >
             Add a key
           </button>
-        </Row>
+        </SpeechModelRow>
       )}
       <Switch
         id="hf-wake"
         title="Listen for “Atrium”"
-        hint="Say “Atrium” to start, without a key. While this is on, everything that is said near your microphone goes to your AI service, which can cost money. Off by default."
+        hint={
+          here
+            ? 'Say “Atrium” to start, without a key. While this is on, the speech model listens to everything that is said near your microphone. That stays on this computer, but uses about 2 GB of memory all the time. Off by default.'
+            : 'Say “Atrium” to start, without a key. While this is on, everything that is said near your microphone goes to your AI service, which can cost money. Off by default.'
+        }
         checked={choices.wake}
         onChange={(wake) => choose({ wake })}
       />
@@ -119,6 +130,7 @@ function Computer() {
 function Talking({ status, change }: { status: HandsfreeStatus; change: Change }) {
   const choices = useHands((h) => h.choices)
   const language = useHands((h) => h.language)
+  const here = useVoiceText((s) => s.model.status === 'ready')
   const { choose } = useHands.getState()
   const [voices, setVoices] = useState(() => voicesFor(language))
   useEffect(() => {
@@ -138,7 +150,7 @@ function Talking({ status, change }: { status: HandsfreeStatus; change: Change }
     )
 
   return (
-    <Group title="Talking" hint="On every device: your computer, phone, watch and earbuds.">
+    <Group title="Talking" hint="On every device: your computer, phone, watch and earbuds." fold>
       <Row
         id="hf-voice"
         title="Language"
@@ -198,7 +210,11 @@ function Talking({ status, change }: { status: HandsfreeStatus; change: Change }
       />
       <Switch
         title="Understand more with AI"
-        hint="When Atrium does not know a command, your AI service gets those words to work it out. Voice messages from others go there too, to read them to you. Atrium has to be open."
+        hint={
+          here
+            ? 'When Atrium does not know a command, your AI service gets those words to work it out. Voice messages from others are read to you too, with the speech model on this computer. Atrium has to be open.'
+            : 'When Atrium does not know a command, your AI service gets those words to work it out. Voice messages from others go there too, to read them to you. Atrium has to be open.'
+        }
         checked={status.ai}
         onChange={(ai) => void change({ ai })}
       />
@@ -219,6 +235,7 @@ function T3Code({ status, change }: { status: HandsfreeStatus; change: Change })
   return (
     <Group
       title="T3 Code"
+      fold
       hint="Say “send this to T3 Code” after a message. When the agent is done you hear what it did, and you can send that to the person who asked."
     >
       <Switch

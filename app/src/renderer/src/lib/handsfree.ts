@@ -2,9 +2,9 @@ import { create } from 'zustand'
 import { getClient } from '@/api/session'
 import type { Announcement, VoiceAnswer, VoiceJob, VoiceLanguage } from '@/api/types'
 import { useStore } from '@/store'
-import { bridgeError } from './ai'
 import { uiLanguage } from './i18n'
-import { afterName, hush, isNoise, listen, speak, tone, type Ear } from './speech'
+import { afterName, hush, listen, speak, tone, type Ear, type Said } from './speech'
+import { textOfSaid, warmSpeech } from './voiceText'
 
 /**
  * Hands-free in the window: it hears, sends what was said to the core and says the answer. What a
@@ -94,7 +94,8 @@ export const useHands = create<Hands>()((set, get) => {
 
   /** Records and turns it into text. '' is silence; null is that something else started. */
   async function hear(mine: number, wait: number, quietly = false): Promise<string | null> {
-    let sound: ArrayBuffer | null
+    let said: Said | null
+    warmSpeech()
     try {
       const mic = await listen(wait, (level) => run === mine && set({ level }))
       if (!going(mine)()) {
@@ -102,31 +103,28 @@ export const useHands = create<Hands>()((set, get) => {
         return null
       }
       ear = mic
-      sound = await mic.heard
+      said = await mic.heard
       if (ear === mic) ear = null
     } catch {
       set({ problem: 'Atrium cannot use a microphone. Connect one, or allow it in your system.' })
       return ''
     }
     if (!going(mine)()) return null
-    if (!sound) return ''
+    if (!said) return ''
     if (!quietly) {
       set({ phase: 'thinking' })
       tone(520)
     }
-    const { aiUrl, transcribeModel } = useStore.getState().prefs
     try {
-      const text = await window.atrium?.aiHear({
-        baseUrl: aiUrl,
-        model: transcribeModel,
-        audio: sound,
-        language: get().language,
-      })
+      const text = await textOfSaid(said, get().language)
       if (!going(mine)()) return null
       set({ problem: '' })
-      return !text || isNoise(text) ? '' : text
+      return text
     } catch (e) {
-      if (going(mine)()) set({ problem: bridgeError(e, 'Could not turn this into text.') })
+      if (going(mine)())
+        set({
+          problem: e instanceof Error && e.message ? e.message : 'Could not turn this into text.',
+        })
       return ''
     }
   }
@@ -145,6 +143,7 @@ export const useHands = create<Hands>()((set, get) => {
     ask?: VoiceAnswer['ask']
   }): Promise<void> {
     const mine = fresh()
+    warmSpeech()
     let { text, job } = first
     set({ ask: first.ask ?? '' })
     if (first.say) await say(first.say, mine)

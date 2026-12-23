@@ -3,6 +3,7 @@ package bridges
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"strings"
 	"sync/atomic"
@@ -30,7 +31,9 @@ type laterNetwork struct {
 	asked   atomic.Int32
 	offline atomic.Bool
 	noNet   atomic.Bool
-	hd      atomic.Bool // the small photo was replaced: its address is refused
+	hd      atomic.Bool   // the small photo was replaced: its address is refused
+	hold    chan struct{} // when set, each download waits for a turn
+	started chan string   // and says here that it waits
 }
 
 var _ bridgev2.DirectMediableNetwork = (*laterNetwork)(nil)
@@ -38,6 +41,10 @@ var _ bridgev2.DirectMediableNetwork = (*laterNetwork)(nil)
 func (n *laterNetwork) SetUseDirectMedia() {}
 func (n *laterNetwork) Download(_ context.Context, mediaID networkid.MediaID, _ map[string]string) (mediaproxy.GetMediaResponse, error) {
 	n.asked.Add(1)
+	if n.hold != nil {
+		n.started <- string(mediaID)
+		<-n.hold
+	}
 	if n.offline.Load() {
 		return nil, bridgev2.ErrNotLoggedIn
 	}
@@ -247,4 +254,30 @@ func TestLaterAddress(t *testing.T) {
 	if _, ok = parseLater(strings.Repeat("a", 64)); ok {
 		t.Error("a stored file was taken for one that waits")
 	}
+}
+
+// What a person looks at goes before everything that was already waiting.
+func TestAnAskedFileGoesFirst(t *testing.T) {
+	m, net, client, wait := startLater(t)
+	net.hold, net.started = make(chan struct{}), make(chan string, 100)
+	client.file("oldest", 26_000_000, "oldest") // waits for a click
+	oldest := wait("oldest", model.MediaOnDemand)
+	for i := range laterAtOnce + 5 {
+		name := fmt.Sprintf("file%d", i)
+		client.file(name, 1000, name)
+		wait(name, model.MediaQueued)
+	}
+	for range laterAtOnce {
+		<-net.started
+	}
+	if _, err := m.askLater(context.Background(), oldest, oldest.Attachments[0].RetryRef); err != nil {
+		t.Fatal(err)
+	}
+	net.hold <- struct{}{}
+	if got := <-net.started; got != "oldest" {
+		t.Errorf("%s went first", got)
+	}
+	close(net.hold)
+	wait("oldest", "")
+	wait("file0", "")
 }

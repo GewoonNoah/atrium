@@ -171,7 +171,7 @@ type world struct {
 func start(t *testing.T) *world {
 	t.Helper()
 	old := settle
-	settle = 200 * time.Millisecond
+	settle = 500 * time.Millisecond
 	t.Cleanup(func() { settle = old })
 	ctx, cancel := context.WithCancel(context.Background())
 	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "a.db"), events.NewHub())

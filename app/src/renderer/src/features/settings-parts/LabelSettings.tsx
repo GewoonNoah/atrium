@@ -43,7 +43,7 @@ export function LabelSettings() {
 
   return (
     <>
-      <Group>
+      <Group title="Labels" hint="Group chats from every network, such as Work or Family.">
         {list.length === 0 && (
           <div className="srow stacked">
             <div className="srow-text">

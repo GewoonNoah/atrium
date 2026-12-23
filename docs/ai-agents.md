@@ -4,7 +4,7 @@ An AI agent on your computer, such as Claude Code or Codex, can work in Atrium f
 
 ## Connect your agent
 
-1. In Atrium, open Settings, Accounts and turn on **Let AI agents use Atrium**. It is off by default.
+1. In Atrium, open Settings, AI and speech and turn on **Let AI agents use Atrium**. It is off by default.
 2. Choose **What agents may do**.
 3. Choose your agent, copy the text and run it once in a terminal. For other agents, paste the JSON in their MCP settings.
 4. Ask your agent, for example:
@@ -83,7 +83,7 @@ The levels are the same as for MCP: a command can do no more than an agent.
 
 ## Mail
 
-Mail has a level of its own, so an agent that may read your chats does not get your mail with it. Choose it in Settings, Accounts, **What agents may do with your mail**:
+Mail has a level of its own, so an agent that may read your chats does not get your mail with it. Choose it in Settings, AI and speech, **What agents may do with your mail**:
 
 | Level | What an agent may do |
 | --- | --- |

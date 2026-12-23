@@ -12,6 +12,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
   type RefObject,
+  type PointerEvent as ReactPointerEvent,
   type WheelEvent as ReactWheelEvent,
 } from 'react'
 import type { Message, Reaction, Receipt } from '@/api/types'
@@ -26,6 +27,7 @@ import { favourites } from '@/lib/prefs'
 import { createSwipe, known, MESSAGE_ACTIONS, SWIPE_AT, type MessageGesture } from '@/lib/quick'
 import { plainText, richText } from '@/lib/richtext'
 import { formatClock, formatSpan } from '@/lib/time'
+import { createTouchSwipe } from '@/lib/touchSwipe'
 import { useStore } from '@/store'
 import {
   allows,
@@ -245,21 +247,41 @@ export const MessageRow = memo(function MessageRow(props: MessageRowProps) {
     act({ action: gesture }, { x: event.clientX, y: event.clientY })
   }
 
+  const showSwipe = (offset: number): void => {
+    const el = row.current
+    if (!el) return
+    el.style.setProperty('--swipe', `${offset}px`)
+    if (offset === 0) delete el.dataset.swipe
+    else el.dataset.swipe = Math.abs(offset) >= SWIPE_AT ? 'ready' : 'on'
+  }
+  const latestCanDo = useRef(canDo)
+  useEffect(() => {
+    latestCanDo.current = canDo
+  })
+  // To the right only, as in other apps on a phone.
+  const [touch] = useState(() =>
+    createTouchSwipe(
+      (direction) =>
+        direction === 'right' &&
+        useStore.getState().prefs.swipeReply &&
+        latestCanDo.current('reply'),
+      showSwipe,
+      () => latestAct.current({ action: 'reply' }),
+    ),
+  )
+  const onTouch = (event: ReactPointerEvent): void => {
+    const el = event.target as HTMLElement
+    // Menus of this message are elsewhere on the page; code and sliders move sideways themselves.
+    if (row.current?.contains(el) && !el.closest('pre, input, video, [role="slider"]'))
+      touch.down(event)
+  }
+
   const swipe = useRef<ReturnType<typeof createSwipe> | null>(null)
   useEffect(() => () => swipe.current?.stop(), [])
   const onWheel = (event: ReactWheelEvent): void => {
     if (event.shiftKey || event.ctrlKey || (event.target as HTMLElement).closest('pre')) return
     if (!useStore.getState().prefs.swipeReply || !canDo('reply')) return
-    swipe.current ??= createSwipe(
-      (offset) => {
-        const el = row.current
-        if (!el) return
-        el.style.setProperty('--swipe', `${offset}px`)
-        if (offset === 0) delete el.dataset.swipe
-        else el.dataset.swipe = Math.abs(offset) >= SWIPE_AT ? 'ready' : 'on'
-      },
-      () => latestAct.current({ action: 'reply' }),
-    )
+    swipe.current ??= createSwipe(showSwipe, () => latestAct.current({ action: 'reply' }))
     swipe.current.wheel(event.deltaX, event.deltaY)
   }
 
@@ -319,6 +341,10 @@ export const MessageRow = memo(function MessageRow(props: MessageRowProps) {
       onMouseDown={onMouseDown}
       onAuxClick={onAuxClick}
       onWheel={onWheel}
+      onPointerDown={onTouch}
+      onPointerMove={touch.move}
+      onPointerUp={touch.up}
+      onPointerCancel={touch.cancel}
       onKeyDown={onKeyDown}
     >
       {selecting && (

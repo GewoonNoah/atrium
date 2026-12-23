@@ -52,6 +52,7 @@ var agentCalls = []agentCall{
 	{"GET /v1/messages/{id}/thread", agent.LevelRead, ""},
 	{"GET /v1/messages/{id}/edits", agent.LevelRead, ""},
 	{"GET /v1/messages/{id}/reads", agent.LevelRead, ""},
+	{"GET /v1/messages/{id}/deliveries", agent.LevelRead, ""},
 	{"POST /v1/messages/{id}/refresh", agent.LevelRead, ""},
 	{"POST /v1/messages/{id}/retry-media", agent.LevelRead, ""},
 	{"POST /v1/statuses/refresh", agent.LevelRead, ""},
@@ -128,7 +129,7 @@ func levelError(have, need agent.Level) error {
 		want = `"Ask me first" or "Everything"`
 	}
 	return &apiError{http.StatusForbidden, "not_allowed", "The user has not allowed AI agents to do this. " +
-		"They can change it in Atrium: Settings, Accounts, What agents may do: " + want}
+		"They can change it in Atrium: Settings, AI and speech, What agents may do: " + want}
 }
 
 // agentServe passes a call of an agent on to the API, or asks the person first.

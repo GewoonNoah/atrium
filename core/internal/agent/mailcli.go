@@ -17,7 +17,7 @@ import (
 )
 
 const mailUsage = `Manage the mail in Atrium from a terminal. Atrium has to be open, with AI agents turned on in
-Settings, Accounts. What you may do with mail is set there too.
+Settings, AI and speech. What you may do with mail is set there too.
 
   atriumd mail boxes                          the mailboxes, with unread counts
   atriumd mail list [mailbox]                 newest mail; --unread --starred --folder sent -n 50 --all

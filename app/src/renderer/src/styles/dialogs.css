@@ -392,6 +392,7 @@ span.dlg-item-main {
 
 .dlg-tabs button {
   flex: 1;
+  text-align: center;
   min-height: 30px;
   border-radius: var(--r-sm);
   color: var(--soft);

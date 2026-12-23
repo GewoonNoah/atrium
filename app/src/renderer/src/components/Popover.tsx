@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { useDismiss } from '@/hooks/useDismiss'
+import { usePhone } from '@/hooks/useNarrow'
+import { BottomSheet } from './BottomSheet'
 
 interface TriggerProps {
   'aria-expanded': boolean
@@ -19,7 +21,8 @@ interface Props {
 const EDGE = 8
 
 /** A button with a small menu. Arrow keys move between items, Escape returns focus. It opens
- * on the other side when there is no room, so it never ends up outside the window. */
+ * on the other side when there is no room, so it never ends up outside the window. On a phone it
+ * comes up from the bottom. */
 export function Popover({
   trigger,
   children,
@@ -30,6 +33,7 @@ export function Popover({
 }: Props) {
   const [open, setOpen] = useState(false)
   const [placed, setPlaced] = useState({ side, align })
+  const phone = usePhone()
   const root = useRef<HTMLSpanElement>(null)
   const menu = useRef<HTMLDivElement>(null)
   const close = useCallback(() => {
@@ -37,7 +41,7 @@ export function Popover({
     if (menu.current?.contains(document.activeElement))
       root.current?.querySelector('button')?.focus()
   }, [])
-  useDismiss(root, open, close)
+  useDismiss(root, open && !phone, close)
 
   useLayoutEffect(() => {
     if (!open || !menu.current || !root.current) return
@@ -92,7 +96,12 @@ export function Popover({
         },
         open,
       )}
-      {open && (
+      {open && phone && (
+        <BottomSheet label={label} className={className} onClose={close}>
+          {children(close)}
+        </BottomSheet>
+      )}
+      {open && !phone && (
         <div
           ref={menu}
           role="group"

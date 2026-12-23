@@ -25,11 +25,11 @@
   .thread .chat-head {
     flex-wrap: wrap;
     height: auto;
-    min-height: 64px;
+    min-height: 56px;
   }
 
   .chat-who {
-    min-height: 63px;
+    min-height: 55px;
   }
 
   /* The networks of a merged chat get a line of their own, or no name would fit. */
@@ -56,66 +56,135 @@
     flex-direction: column;
   }
 
-  /* ---- The rail lies along the bottom ---- */
-  :root .shell > .rail,
-  :root[data-chrome='desktop'] .shell > .rail {
-    flex-direction: row;
+  /* ---- The pages lie along the bottom, with their names ---- */
+  .phone-bar {
+    display: flex;
+    flex-shrink: 0;
     order: 9;
-    gap: 2px;
-    width: 100%;
     height: calc(var(--rail-bar) + var(--safe-bottom));
-    padding: 0 8px var(--safe-bottom);
+    padding: 0 4px var(--safe-bottom);
     border-top: 1px solid var(--border);
-    border-right: 0;
+    background: var(--rail);
   }
 
-  .shell.chat-open > .rail,
-  .rail-logo {
+  .shell.chat-open > .phone-bar {
     display: none;
   }
 
-  .rail-btn {
-    width: 44px;
-    height: 44px;
-  }
-
-  .rail-scroll {
-    flex-direction: row;
-    width: auto;
+  .phone-bar > .phone-tab,
+  .phone-bar > .popover {
+    flex: 1 1 0;
     min-width: 0;
+  }
+
+  .phone-tab {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    width: 100%;
     height: 100%;
-    padding: 0 4px 0 0;
+    color: var(--muted);
+    font-size: var(--fs-xs);
+    font-weight: var(--fw-medium);
+  }
+
+  .phone-tab[aria-current] {
+    color: var(--link);
+  }
+
+  /* On the narrowest phones a long name takes the room a short one leaves. */
+  @media (max-width: 360px) {
+    .phone-bar > .phone-tab,
+    .phone-bar > .popover {
+      flex-basis: auto;
+      width: auto;
+    }
+  }
+
+  .phone-tab-icon {
+    position: relative;
+    display: flex;
+  }
+
+  .phone-tab:active .phone-tab-icon {
+    scale: 0.9;
+  }
+
+  .phone-tab-name {
+    max-width: 100%;
+    padding: 0 2px;
+    line-height: 14px;
+  }
+
+  .phone-tab-count {
+    position: absolute;
+    top: -5px;
+    left: calc(100% - 9px);
+    min-width: 17px;
+    height: 17px;
+    padding: 0 4px;
+    border-radius: var(--r-pill);
+    background: var(--accent);
+    box-shadow: 0 0 0 2px var(--rail);
+    color: var(--on-accent);
+    font-size: calc(10.5px * var(--text-scale));
+    font-weight: var(--fw-semibold);
+    font-variant-numeric: tabular-nums;
+    line-height: 17px;
+    text-align: center;
+  }
+
+  /* ---- The networks, in a row above the chats that goes on past the edge ---- */
+  .net-strip {
+    --pad: 16px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0 calc(-1 * var(--pad));
+    padding: 0 var(--pad);
     overflow: auto hidden;
+    overscroll-behavior-x: contain;
+    scroll-padding: 0 var(--pad);
+    scrollbar-width: none;
   }
 
-  .rail-scroll.fade-top {
-    mask-image: linear-gradient(to right, transparent 0, #000 22px);
+  .net-strip::-webkit-scrollbar {
+    display: none;
   }
 
-  .rail-scroll.fade-bottom {
-    mask-image: linear-gradient(to left, transparent 0, #000 22px);
+  .net-chip {
+    position: relative;
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: 46px;
+    height: 44px;
+    border-radius: var(--r-lg);
+    background: var(--field);
   }
 
-  .rail-scroll.fade-top.fade-bottom {
-    mask-image: linear-gradient(
-      to right,
-      transparent 0,
-      #000 22px,
-      #000 calc(100% - 22px),
-      transparent 100%
-    );
+  .net-chip[aria-pressed='true'] {
+    background: var(--accent-soft);
+    box-shadow: inset 0 0 0 1.5px var(--link);
   }
 
-  .rail-sep {
+  .net-chip.hidden-inbox > :first-child {
+    opacity: 0.4;
+  }
+
+  .net-chip :is(.rail-dot, .rail-warn, .rail-account) {
+    border-color: var(--bg);
+  }
+
+  .net-sep {
+    flex-shrink: 0;
     width: 1px;
-    height: 24px;
-    margin: 0 6px;
-  }
-
-  .rail-foot {
-    flex-direction: row;
-    padding: 0 0 0 8px;
-    border-left: 1px solid var(--border);
+    height: 22px;
+    margin: 0 4px;
+    background: var(--border-strong);
   }
 
   /* ---- The chats ---- */
@@ -141,6 +210,48 @@
     display: none;
   }
 
+  :root .shell > .inbox > .inbox-head {
+    gap: 10px;
+    padding: 12px 16px 8px;
+  }
+
+  :root .inbox .inbox-title {
+    height: 36px;
+    padding: 0;
+  }
+
+  :root .inbox .inbox-title h1 {
+    font-size: var(--fs-2xl);
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+
+  :root .inbox .inbox-search {
+    height: 42px;
+    padding: 0 12px;
+    background: var(--field);
+    font-size: var(--fs-lg);
+    font-weight: var(--fw-regular);
+  }
+
+  .inbox .tabs > button:not(.tab-more) {
+    flex-shrink: 0;
+  }
+
+  /* Bigger faces and names: a row is as high as a thumb. */
+  .inbox-list .row-wrap:not(.compact) .row {
+    align-items: center;
+    min-height: 68px;
+  }
+
+  .inbox-list .row-name {
+    font-size: calc(15px * var(--text-scale));
+  }
+
+  .inbox-list .row-wrap:not(.compact) .row-preview {
+    font-size: var(--fs-md);
+  }
+
   .inbox-new {
     display: inline-flex;
     flex-shrink: 0;
@@ -154,6 +265,14 @@
   /* ---- One chat ---- */
   .shell > .thread {
     min-height: 0;
+    animation: come-in var(--dur-slow) var(--ease);
+  }
+
+  @keyframes come-in {
+    from {
+      opacity: 0;
+      transform: translateX(32px);
+    }
   }
 
   .thread .chat-head {
@@ -188,7 +307,43 @@
   }
 
   .composer-wrap {
-    padding-bottom: calc(10px + var(--safe-bottom));
+    padding-bottom: max(8px, var(--safe-bottom));
+  }
+
+  /* Everything on one line; the text grows upwards. */
+  :root .composer-row.composer-row:not(.recording) {
+    flex-wrap: nowrap;
+    padding: 5px;
+  }
+
+  :root .composer-row.composer-row > textarea {
+    flex: 1 1 0;
+    order: 0;
+    max-height: 132px;
+    padding-bottom: 9px;
+  }
+
+  :root .composer-row.composer-row > textarea + * {
+    margin-left: 0;
+  }
+
+  .composer textarea::placeholder {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* The keyboard has emoji too, so while you write the text gets the room. */
+  .composer-row:has(textarea:not(:placeholder-shown)) > .emoji-btn {
+    display: none;
+  }
+
+  .via {
+    padding: 0 6px;
+  }
+
+  .via > svg {
+    display: none;
   }
 
   .drop-hint {
@@ -344,9 +499,26 @@
     white-space: normal;
   }
 
+  .srow.account:has(> .avatar) {
+    position: relative;
+    padding-right: 52px;
+  }
+
   .srow.account:has(> .avatar) > .srow-actions {
     flex-wrap: wrap;
     width: 100%;
+    padding-left: 52px;
+  }
+
+  /* The pencil in the corner; a line of its own is only for the other buttons. */
+  .srow.account:has(> .avatar) > .srow-actions > .icon-btn:first-child {
+    position: absolute;
+    top: 8px;
+    right: 4px;
+  }
+
+  .srow.account:has(> .avatar) > .srow-actions:not(:has(> :not(.icon-btn))) {
+    display: contents;
   }
 
   .srow.account:has(> .avatar) > .srow-actions > .select {
@@ -415,23 +587,130 @@
     padding: 24px 16px;
   }
 
-  /* ---- Dialogs and menus ---- */
+  /* ---- Dialogs and menus come from the bottom, above the keyboard ---- */
   .scrim {
-    padding: calc(var(--titlebar) + var(--safe-top) + 12px) 12px calc(var(--safe-bottom) + 12px);
+    bottom: auto;
+    align-items: flex-end;
+    height: var(--app-height, 100dvh);
+    padding: calc(var(--titlebar) + var(--safe-top) + 24px) 0 0;
   }
 
-  .dialog {
+  .scrim > .dialog {
+    max-width: none !important;
     max-height: 100%;
+    padding-bottom: var(--safe-bottom);
+    border-radius: var(--r-xl) var(--r-xl) 0 0;
+    animation: come-up var(--dur-slow) var(--ease);
   }
 
-  .menu {
-    max-width: calc(100vw - 16px);
-    max-height: 70dvh;
+  /* Search is a page: the field stays at the top while the results change. */
+  .scrim:has(.palette-input) {
+    padding-top: 0;
+  }
+
+  .scrim > .dialog:has(.palette-input) {
+    height: 100%;
+    padding-top: calc(var(--titlebar) + var(--safe-top));
+    border-radius: 0;
+  }
+
+  @keyframes come-up {
+    from {
+      transform: translateY(100%);
+    }
+  }
+
+  .bottom-sheet {
+    position: fixed;
+    inset: 0 0 auto;
+    z-index: 80;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    height: var(--app-height, 100dvh);
+    padding-top: calc(var(--titlebar) + var(--safe-top) + 24px);
+  }
+
+  .bottom-sheet-scrim {
+    position: absolute;
+    inset: 0;
+    background: var(--scrim);
+    animation: fade var(--dur) linear;
+  }
+
+  .bottom-sheet-panel {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    border-radius: var(--r-xl) var(--r-xl) 0 0;
+    outline: none;
+    background: var(--raised, var(--bg));
+    box-shadow: var(--shadow-dialog);
+    animation: come-up var(--dur-slow) var(--ease);
+  }
+
+  .bottom-sheet-grip {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    height: 26px;
+    touch-action: none;
+  }
+
+  .bottom-sheet-grip::before {
+    width: 36px;
+    height: 4px;
+    border-radius: var(--r-pill);
+    background: var(--border-strong);
+    content: '';
+  }
+
+  .bottom-sheet-body {
+    width: 100%;
+    max-width: none;
+    min-height: 0;
+    padding: 0 8px calc(8px + var(--safe-bottom));
     overflow-y: auto;
+    overscroll-behavior: contain;
   }
 
-  .float {
-    max-width: calc(100vw - 16px);
+  :root .bottom-sheet .menu-item {
+    gap: 14px;
+    min-height: 48px;
+    padding: 6px 14px;
+    border-radius: var(--r-md);
+    font-size: calc(15px * var(--text-scale));
+  }
+
+  .bottom-sheet .menu-item > svg:first-child {
+    width: 20px;
+    height: 20px;
+    color: var(--muted);
+  }
+
+  .bottom-sheet .menu-item.danger > svg:first-child {
+    color: inherit;
+  }
+
+  .bottom-sheet .menu-title {
+    padding: 8px 14px 4px;
+  }
+
+  /* One thing scrolls: the panel. */
+  .bottom-sheet .menu-inboxes {
+    max-height: none;
+    overflow: visible;
+  }
+
+  .bottom-sheet .menu-react {
+    padding: 0 6px 8px;
+    font-size: calc(26px * var(--text-scale));
+  }
+
+  .bottom-sheet .menu-react button {
+    height: 48px;
   }
 
   .toast,
@@ -554,6 +833,16 @@
     display: none;
   }
 
+  /* A finger that rests on an item does not point at it. */
+  .bottom-sheet .menu-item:hover:not(:active, :focus-visible) {
+    background: none;
+  }
+
+  /* Bars that show where you are, but take no room. */
+  :root {
+    --scrollbar: 0px;
+  }
+
   /* Inherit, not visible: behind an open chat the whole list is hidden. */
   .row-wrap .row-time,
   .row-wrap:hover .row-time {
@@ -599,9 +888,79 @@
     user-select: none;
   }
 
-  .icon-btn,
-  .icon-btn.incognito,
-  .icon-btn.incognito:not(.on) {
+  /* Up and down scrolls, sideways is a swipe (lib/touchSwipe.ts). */
+  .row-wrap,
+  .row-wrap .row,
+  .msg,
+  .msg :is(button, a, label) {
+    touch-action: pan-y pinch-zoom;
+  }
+
+  .row-wrap .row,
+  .msg .msg-body {
+    transition: transform var(--dur) var(--ease);
+  }
+
+  .row-wrap:has(> .swipe-hint) .row,
+  .msg[data-swipe] .msg-body {
+    transition: none;
+  }
+
+  .swipe-hint.left {
+    right: 8px;
+  }
+
+  .swipe-hint.right {
+    left: 8px;
+  }
+
+  .row-wrap .row {
+    margin-bottom: 0;
+  }
+
+  .row-wrap:has(> .swipe-hint) {
+    overflow: hidden;
+    background: var(--field);
+  }
+
+  .row-wrap:has(> .swipe-hint) .row {
+    background: var(--bg);
+  }
+
+  .row-wrap.swipe-ready {
+    background: var(--accent);
+  }
+
+  .swipe-hint {
+    gap: 8px;
+    font-size: var(--fs-base);
+    font-weight: var(--fw-medium);
+  }
+
+  /* As soon as there is room for it. */
+  .swipe-ready > .swipe-hint {
+    flex-direction: column;
+    gap: 3px;
+    justify-content: center;
+    font-size: var(--fs-xs);
+  }
+
+  .swipe-ready > .swipe-hint > span {
+    display: block;
+    max-width: 68px;
+    text-align: center;
+    line-height: 1.15;
+  }
+
+  .row-wrap.swipe-ready .swipe-hint {
+    color: var(--on-accent);
+  }
+
+  .msg[data-swipe]::before {
+    left: 26px;
+  }
+
+  .icon-btn {
     min-width: 44px;
     height: 44px;
   }

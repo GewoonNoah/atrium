@@ -46,8 +46,6 @@ export type SettingsSection =
   | 'privacy'
   | 'notifications'
   | 'writing'
-  | 'actions'
-  | 'labels'
   | 'rules'
   | 'shortcuts'
   | 'handsfree'
@@ -59,6 +57,10 @@ export interface TimelineMeta {
   status: 'loading' | 'ready' | 'error'
   hasMore: boolean
   loadingMore: boolean
+  /** Everything stored from this time on is loaded; undefined when nothing is. */
+  from?: number
+  /** The chats this was loaded for. With other chats in the conversation it starts again. */
+  chats?: string
 }
 
 export interface LoginState {
@@ -181,6 +183,8 @@ export interface UiState {
   /** The open chat has the room of the inbox too, until the inbox is shown again. */
   inboxHidden: boolean
   paletteOpen: boolean
+  /** Closes the menu that lies over the bottom of a phone; null when there is none. */
+  sheet: (() => void) | null
   dialog: DialogState | null
   side: SidePanel | null
   /** Conversations that were open before and after this one. */

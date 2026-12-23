@@ -22,8 +22,10 @@ try {
   )
   for (const theme of ['light', 'dark']) {
     // Through the button, so accent and links follow the theme too.
-    if ((await page.evaluate(`document.documentElement.dataset.theme`)) !== theme)
-      await page.click('.rail button', 'mode')
+    if ((await page.evaluate(`document.documentElement.dataset.theme`)) !== theme) {
+      await page.click('.rail button', 'More')
+      await page.click('.rail .menu-item', 'mode')
+    }
     await page.waitFor(`document.documentElement.dataset.theme === ${JSON.stringify(theme)}`)
     await page.evaluate(`document.fonts.ready.then(() => true)`)
     await page.sleep(500)

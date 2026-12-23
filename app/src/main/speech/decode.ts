@@ -1,19 +1,31 @@
 /** The parts of speech recognition that need no model, so they can be tested. */
 
 export const SAMPLE_RATE = 16_000
-/** The model takes minutes at once, but its memory grows with the square of that. */
-const MAX_PART = 30 * SAMPLE_RATE
-const MIN_PART = 20 * SAMPLE_RATE
+/**
+ * How long each part is, in seconds. The first ones are short, so there is something to read at
+ * once. Longer parts are heard better, but the memory of the model grows with the square of that.
+ */
+const PARTS = [
+  [4, 8],
+  [8, 16],
+  [20, 30],
+] as const
+/** A rest that is only this much longer than a part is not cut. */
+const STRETCH = 1.5
+const LONGEST = 30
 const WINDOW = SAMPLE_RATE / 10
 
 /** Cuts a long recording where it is most quiet, so no word is cut in two. */
 export function splitAtSilence(samples: Float32Array): Float32Array[] {
   const parts: Float32Array[] = []
   let from = 0
-  while (samples.length - from > MAX_PART) {
-    let cut = from + MAX_PART
+  for (;;) {
+    const [min, max] = PARTS[Math.min(parts.length, PARTS.length - 1)]!
+    if (samples.length - from <= Math.min(max * STRETCH, LONGEST) * SAMPLE_RATE) break
+    const end = from + max * SAMPLE_RATE
+    let cut = end
     let quietest = Infinity
-    for (let at = from + MIN_PART; at + WINDOW <= from + MAX_PART; at += WINDOW) {
+    for (let at = from + min * SAMPLE_RATE; at + WINDOW <= end; at += WINDOW) {
       let loud = 0
       for (let i = at; i < at + WINDOW; i++) loud += samples[i]! * samples[i]!
       if (loud < quietest) {
@@ -34,6 +46,10 @@ export const parseVocab = (file: string): string[] =>
     .trimEnd()
     .split('\n')
     .map((line) => line.slice(0, line.lastIndexOf(' ')))
+
+/** The pieces with letters of another alphabet than ours. */
+export const notLatin = (vocab: string[]): number[] =>
+  vocab.flatMap((piece, i) => (/(?!\p{Script=Latin})\p{L}/u.test(piece) ? [i] : []))
 
 export const joinPieces = (pieces: string[]): string =>
   pieces

@@ -11,7 +11,6 @@ import { isWebVersion } from '@/lib/web'
 import { useStore } from '@/store'
 import { hasSpaces } from '../dialogs/SpacesDialog'
 import { MailSettings } from '../mail/MailSettings'
-import { AgentSettings } from './Agents'
 import { Group, Problem, Switch } from './kit'
 
 export function AccountsSettings() {
@@ -70,7 +69,6 @@ export function AccountsSettings() {
           onChange={(v) => useStore.getState().setPref('mirror', v)}
         />
       </Group>
-      {!isWebVersion && <AgentSettings />}
     </>
   )
 }

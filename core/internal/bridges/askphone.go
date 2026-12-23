@@ -31,8 +31,9 @@ import (
 
 const askPrefix = "ask-"
 
-// askWait is how long the phone gets to answer. A variable for the tests.
-var askWait = 15 * time.Second
+// askWait is how long the phone gets to answer; one that was asleep needs a while. A variable for
+// the tests.
+var askWait = 30 * time.Second
 
 var (
 	errPhoneSilent = errors.New("the phone did not answer")

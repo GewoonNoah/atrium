@@ -3,8 +3,6 @@ import {
   Archive,
   ArchiveRestore,
   ArrowLeft,
-  Clock,
-  Eye,
   EyeOff,
   MoreHorizontal,
   PanelLeft,
@@ -28,6 +26,7 @@ import { defaultChatId, photoOf, type Conversation as Convo } from '@/lib/merge'
 import { joinNames, networkInfo } from '@/lib/networks'
 import { privacyOf } from '@/lib/prefs'
 import { useStore } from '@/store'
+import { chatKey } from '@/store/conversations'
 import { mergeTimeline } from '@/store/selectors'
 import { useNarrow, usePhone } from '@/hooks/useNarrow'
 import { Composer } from './Composer'
@@ -163,22 +162,45 @@ function Thread({ conversation, lane, onLane, children }: ThreadProps) {
   const lists = useStore(
     useShallow((s) => (lane ? [lane] : conversation.chatIds).map((id) => s.messages[id])),
   )
-  const messages = useMemo(() => mergeTimeline(lists), [lists])
+  // One account on its own is a timeline of its own, with its own place in the history.
+  const shown = useMemo<Convo>(() => {
+    const chat = conversation.chats.find((c) => c.id === lane)
+    if (!chat) return conversation
+    return {
+      ...conversation,
+      key: chatKey(chat.id),
+      chats: [chat],
+      chatIds: [chat.id],
+      networks: [chat.network],
+      accountIds: [chat.account_id],
+    }
+  }, [conversation, lane])
+  // Also when an account or network joins the conversation while it is open.
+  const shownKey = shown.key
+  const shownChats = [...shown.chatIds].sort().join(' ')
+  useEffect(() => {
+    const { timelines, loadTimeline } = useStore.getState()
+    if (lane || timelines[shownKey]?.chats !== shownChats) void loadTimeline(shownKey)
+  }, [lane, shownKey, shownChats])
+  // Of a chat that is loaded further back than the others, the older part waits for the others.
+  const from = useStore((s) => (lane ? undefined : s.timelines[conversation.key]?.from))
+  const messages = useMemo(() => {
+    const all = mergeTimeline(lists)
+    return from === undefined ? all : all.filter((m) => m.timestamp >= from)
+  }, [lists, from])
   const lastIncoming = messages.findLast((m) => !m.sender.is_me)?.chat_id
   const picked = pickedChatId && conversation.chatIds.includes(pickedChatId) ? pickedChatId : null
-  const targetId = lane ?? picked ?? defaultChatId(conversation, lastIncoming)
+  // Opened from the inbox of one account: answer from that account.
+  const accountFilter = useStore((s) => s.accountFilter)
+  const ofFilter = conversation.chats.find((c) => c.account_id === accountFilter)?.id
+  const targetId = lane ?? picked ?? ofFilter ?? defaultChatId(conversation, lastIncoming)
   const target = conversation.chats.find((c) => c.id === targetId) ?? conversation.chats[0]
 
   return (
     <main className="thread" aria-label={conversation.title}>
       <Header conversation={conversation} lane={lane} onLane={onLane} />
       <Notices accountId={target?.account_id} />
-      <Timeline
-        key={lane ?? 'all'}
-        conversation={conversation}
-        messages={messages}
-        merged={!lane}
-      />
+      <Timeline key={lane ?? 'all'} conversation={shown} messages={messages} merged={!lane} />
       {target && (
         <Composer
           conversation={conversation}
@@ -300,8 +322,7 @@ function Header({ conversation, lane, onLane }: HeaderProps) {
     photoOf(conversation, lane, s.contacts[conversation.contactId ?? '']),
   )
   const phone = usePhone()
-  const { archive, unarchive, setPanelOpen, setSide, toggleIncognito, openDialog } =
-    useStore.getState()
+  const { archive, unarchive, setPanelOpen, setSide, toggleIncognito } = useStore.getState()
   const title = conversation.title || 'Unnamed chat'
   const details = panelOpen && !side
   const toggleDetails = (): void => setPanelOpen(!details)
@@ -367,22 +388,15 @@ function Header({ conversation, lane, onLane }: HeaderProps) {
         </div>
       )}
       <div className="chat-actions">
-        {(!phone || incognito) && (
-          <Tip
-            text={
-              incognito
-                ? 'Reading privately: others do not see that you read this. Click to turn off.'
-                : 'Read privately: others do not see that you read this'
-            }
-          >
+        {incognito && (
+          <Tip text="Reading privately: others do not see that you read this. Click to turn off.">
             <button
-              className={`icon-btn incognito ${incognito ? 'on' : ''}`}
+              className="icon-btn incognito on"
               aria-label="Read privately"
-              aria-pressed={incognito}
+              aria-pressed
               onClick={() => toggleIncognito(conversation.key)}
             >
-              {incognito ? <EyeOff size={18} /> : <Eye size={18} />}
-              {incognito && <span className="incognito-label">Private</span>}
+              <EyeOff size={18} />
             </button>
           </Tip>
         )}
@@ -396,17 +410,6 @@ function Header({ conversation, lane, onLane }: HeaderProps) {
             <Search size={18} />
           </button>
         </Tip>
-        {!phone && (
-          <Tip text={`Remind me later${keyHint('later', hotkeys)}`}>
-            <button
-              className="icon-btn spare"
-              aria-label="Remind me later"
-              onClick={() => openDialog({ type: 'snooze', key: conversation.key })}
-            >
-              <Clock size={18} />
-            </button>
-          </Tip>
-        )}
         {!phone && (
           <Tip
             text={conversation.archived ? 'Move to inbox' : `Archive${keyHint('archive', hotkeys)}`}

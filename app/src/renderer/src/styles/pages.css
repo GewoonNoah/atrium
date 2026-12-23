@@ -509,6 +509,57 @@
   text-wrap: pretty;
 }
 
+details.sgroup {
+  display: block;
+}
+
+/* Closed ones under each other read as one list. */
+details.sgroup:not([open]) + details.sgroup {
+  margin-top: calc(-1 * var(--space-3));
+}
+
+details.sgroup > summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: fit-content;
+  padding: 2px 6px 2px 0;
+  border-radius: var(--r-sm);
+  color: var(--soft);
+  cursor: pointer;
+  list-style: none;
+}
+
+details.sgroup > summary::-webkit-details-marker {
+  display: none;
+}
+
+details.sgroup > summary:hover {
+  color: var(--text);
+}
+
+details.sgroup > summary > h3 {
+  font-size: var(--fs-md);
+  font-weight: var(--fw-semibold);
+}
+
+details.sgroup > summary > svg {
+  transition: rotate var(--dur) var(--ease);
+}
+
+details.sgroup[open] > summary > svg {
+  rotate: 90deg;
+}
+
+details.sgroup > .fine {
+  margin: 2px 0 0;
+  text-wrap: pretty;
+}
+
+details.sgroup > .srows {
+  margin-top: var(--space-2);
+}
+
 .srows {
   border: 1px solid var(--border);
   border-radius: var(--r-lg);

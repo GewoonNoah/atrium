@@ -1,3 +1,4 @@
+import { totalmem } from 'node:os'
 import { BrowserWindow, WebContentsView, net } from 'electron'
 import type {
   MailWebBounds,
@@ -30,7 +31,7 @@ import {
   parseMailBounds,
   parseMailSettings,
 } from './util/mailWebArgs'
-import { pagesToEnd } from './util/mailWebPool'
+import { pagesFor, pagesToEnd } from './util/mailWebPool'
 import {
   inboxTabs,
   parseRow,
@@ -42,6 +43,7 @@ import {
 } from './util/mailWebRead'
 import {
   isAdvertisement,
+  isDeadSignIn,
   isHttps,
   messageUrl,
   onProvider,
@@ -51,12 +53,16 @@ import {
 
 /** How often to look at a page: while it opens, on the screen, and awake but out of sight. */
 const LOOK_MS = { loading: 600, visible: 4000, hidden: 20_000 }
+/** Atrium starts a stuck sign-in again by itself at most once in this time. */
+const RESTART_MS = 30_000
 /** A page on its way to the mail passes a sign-in page; one that stays there wants a person. */
 const AWAY_MS = 4000
 /** A page that shows no mail after this long is shown as it is. */
 const OPEN_MS = 45_000
 /** After the chats are on the screen, and before most people have gone to their mail. */
 const FIRST_CHECK_MS = 5000
+/** Between two pages that open by themselves, so the computer stays quick. */
+const WAKE_GAP_MS = 1000
 const CHECK_PAGE_MS = 40_000
 /** How much of the inbox is read, and how long that may take on top of the check. */
 const RECENT = 30
@@ -88,6 +94,8 @@ interface Awake {
   openedAt: number
   awaySince: number
   sentToSignIn: boolean
+  /** When Atrium last started a sign-in again by itself. */
+  restartedAt: number
   composing: boolean
   timer: NodeJS.Timeout | null
   /** What the list was at the last look, and what was told of it. */
@@ -153,8 +161,9 @@ export class MailWeb {
 
   async sync(rawBoxes: unknown, rawSettings: unknown): Promise<void> {
     const boxes = parseBoxes(rawBoxes)
-    const settings = parseMailSettings(rawSettings)
-    if (!boxes || !settings) throw new Error('Invalid mailboxes')
+    const asked = parseMailSettings(rawSettings)
+    if (!boxes || !asked) throw new Error('Invalid mailboxes')
+    const settings = { ...asked, awake: asked.awake || pagesFor(totalmem()) }
 
     const before = this.boxes
     this.boxes = new Map(boxes.map((box) => [box.id, box]))
@@ -201,6 +210,17 @@ export class MailWeb {
     if (page) this.place(page)
     // A page that failed opens again when someone comes back to it, not on every new size.
     else if (!again || this.state(box.id).status !== 'failed') void this.wake(box)
+  }
+
+  /** Someone points at a mailbox and will probably open it: that is a head start for its page. */
+  soon(id: unknown): void {
+    const box = isMailId(id) ? this.boxes.get(id) : undefined
+    if (!box || this.awake.has(box.id) || this.state(box.id).status === 'signed_out') return
+    if (this.hasRoom(box.id)) void this.wake(box, true)
+    else {
+      // No page has to go for someone who only points: then just the connection.
+      void mailSession(box.session).then((ses) => ses.preconnect({ url: box.url, numSockets: 2 }))
+    }
   }
 
   hide(): void {
@@ -257,7 +277,12 @@ export class MailWeb {
       const secrets = await this.passwords.secrets(ref)
       if (!secrets.urls.some((u) => sameSite(page.page.url, u)))
         throw new Error('This login in 1Password is not for this page.')
-      return await signIn(page.page.contents, secrets, () => onProvider(page.box, page.page.url))
+      return await signIn(
+        page.page.contents,
+        secrets,
+        () => onProvider(page.box, page.page.url),
+        async () => (await this.passwords.secrets(ref)).code,
+      )
     } finally {
       this.signingIn = false
     }
@@ -283,12 +308,33 @@ export class MailWeb {
       return
     }
     const { contents } = page.page
-    if (action === 'reload') contents.reload()
-    else if (action === 'home') page.page.go(box.url)
+    if (action === 'reload') this.reload(page)
+    else if (action === 'home') this.restart(page)
     else if (action === 'back' && contents.navigationHistory.canGoBack()) {
       contents.navigationHistory.goBack()
     } else return
     this.look(page, LOOK_MS.loading)
+  }
+
+  /** Opens the mailbox from the start, which also starts a sign-in again. */
+  private restart(page: Awake): void {
+    page.sentToSignIn = false
+    page.page.go(page.box.url)
+  }
+
+  /** A sign-in starts again: its steps are answers to a form, and those do not load twice. */
+  private reload(page: Awake): void {
+    if (onProvider(page.box, page.page.url)) page.page.contents.reload()
+    else this.restart(page)
+  }
+
+  /** Leaves an error of the sign-in that has no way on. Not over and over when it comes back. */
+  private async leaveDeadSignIn(page: Awake): Promise<void> {
+    const { url } = page.page
+    if (onProvider(page.box, url) || Date.now() - page.restartedAt < RESTART_MS) return
+    if (!isDeadSignIn(url, await page.page.text()) || page.page.url !== url) return
+    page.restartedAt = Date.now()
+    this.restart(page)
   }
 
   /** Opens a message in the page that the person sees next. */
@@ -531,6 +577,7 @@ export class MailWeb {
       openedAt: Date.now(),
       awaySince: 0,
       sentToSignIn: false,
+      restartedAt: 0,
       composing: false,
       timer: null,
       list: '',
@@ -547,7 +594,7 @@ export class MailWeb {
       const key = input.key.toLowerCase()
       const history = contents.navigationHistory
       if (key === 'f5' || ((input.control || input.meta) && !input.alt && key === 'r')) {
-        contents.reload()
+        this.reload(page)
       } else if (input.alt && key === 'arrowleft' && history.canGoBack()) history.goBack()
       else return
       event.preventDefault()
@@ -558,6 +605,14 @@ export class MailWeb {
     contents.on('did-navigate-in-page', soon)
     contents.on('did-fail-load', soon)
     contents.on('render-process-gone', soon)
+    contents.on('did-finish-load', () => void this.leaveDeadSignIn(page))
+    page.page.onFormGone = () => {
+      if (Date.now() - page.restartedAt < RESTART_MS) return false
+      page.restartedAt = Date.now()
+      // Not in the middle of the load that just failed.
+      setImmediate(() => page.page.alive && this.restart(page))
+      return true
+    }
     this.set(box.id, { status: 'loading' })
     page.page.go(this.startAt.get(box.id) ?? box.url)
     this.startAt.delete(box.id)
@@ -812,7 +867,19 @@ export class MailWeb {
     }, ms)
   }
 
+  /** Opens as many pages as may stay, so that they load while the first ones are read. */
+  private async wakeAll(): Promise<void> {
+    for (const box of [...this.boxes.values()]) {
+      if (!net.isOnline() || !this.checkTimer || this.jobsWaiting > 0) return
+      if (this.awake.has(box.id) || !this.hasRoom(box.id)) continue
+      if (this.state(box.id).status === 'signed_out') continue
+      await this.wakeAhead(box)
+      await wait(WAKE_GAP_MS)
+    }
+  }
+
   private async checkAll(): Promise<void> {
+    await this.wakeAll()
     for (const { id } of [...this.boxes.values()]) {
       if (!net.isOnline() || !this.checkTimer) return
       // Jobs go first; the same mailbox gets its turn after them.

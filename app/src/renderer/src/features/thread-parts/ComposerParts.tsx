@@ -2,9 +2,7 @@ import {
   CalendarClock,
   ChevronLeft,
   ChevronRight,
-  EyeOff,
   File as FileIcon,
-  Info,
   Mic,
   Send,
   Trash2,
@@ -14,7 +12,6 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { getClient } from '@/api/session'
 import type { Scheduled } from '@/api/types'
 import { useNow } from '@/hooks/useNow'
-import { privateByDefault } from '@/lib/prefs'
 import { formatFileSize } from '@/lib/time'
 import { useStore } from '@/store'
 import { omit } from '@/store/reducers'
@@ -152,68 +149,6 @@ function ScheduledItem({
         </button>
       </span>
     </li>
-  )
-}
-
-/** A quiet reminder that reading and typing are hidden in this chat. */
-export function PrivateLine({ conversationKey }: { conversationKey: string }) {
-  const [tip, setTip] = useState(false)
-  const everywhere = useStore((s) => privateByDefault(s.prefs))
-  const info = useRef<HTMLButtonElement>(null)
-  return (
-    <div className="private-line">
-      <EyeOff size={13} aria-hidden="true" />
-      Reading privately
-      <button
-        ref={info}
-        type="button"
-        className="mini-btn"
-        aria-label="What does this mean?"
-        aria-expanded={tip}
-        onClick={() => setTip((t) => !t)}
-      >
-        <Info size={13} />
-      </button>
-      {tip && info.current && (
-        <Floating
-          anchor={{ el: info.current }}
-          label="About reading privately"
-          className="float-tip"
-          side="top"
-          onClose={() => setTip(false)}
-        >
-          <p>
-            People in this chat do not see when you read their messages or when you are typing.
-            Sending a message still shows you are here.
-          </p>
-          <button
-            type="button"
-            className="btn"
-            onClick={() => {
-              setTip(false)
-              useStore.getState().toggleIncognito(conversationKey)
-            }}
-          >
-            Turn off for this chat
-          </button>
-          {!everywhere && (
-            <button
-              type="button"
-              className="btn"
-              onClick={() => {
-                setTip(false)
-                useStore.getState().setPrivateByDefault(true)
-                useStore
-                  .getState()
-                  .showToast('Reading privately by default: no read receipts, no typing')
-              }}
-            >
-              Read privately by default
-            </button>
-          )}
-        </Floating>
-      )}
-    </div>
   )
 }
 

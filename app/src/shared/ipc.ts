@@ -244,7 +244,7 @@ export interface MailWebRecent {
 }
 
 export interface MailWebSettings {
-  /** How many pages stay in memory at the same time, 1 to 10. */
+  /** How many pages stay in memory at the same time, 1 to 10; 0 lets the memory of the computer decide. */
   awake: number
   /** Look for new mail in sleeping mailboxes every so many minutes; 0 is never. */
   checkMinutes: number
@@ -287,8 +287,16 @@ export interface AtriumBridge {
   downloadSpeech(): Promise<void>
   /** Stops a download, or removes the model from this computer. */
   removeSpeech(): Promise<void>
-  /** Turns speech into text on this computer: one channel, 16,000 samples per second. */
-  transcribeHere(samples: Float32Array): Promise<string>
+  /**
+   * Turns speech into text on this computer: one channel, 16,000 samples per second. Without any
+   * samples it only gets the model ready. `heard` gets the text up to now, each time there is more
+   * of it. `latin` leaves out words in other alphabets.
+   */
+  transcribeHere(
+    samples: Float32Array,
+    heard?: (sofar: string) => void,
+    latin?: boolean,
+  ): Promise<string>
   /** Turns something that was said into text. */
   aiHear(params: AiHearParams): Promise<string>
   /** Keeps this window awake for hands-free. False when another app has the key to talk. */
@@ -334,6 +342,8 @@ export interface AtriumBridge {
   mailWebSync(boxes: MailWebBox[], settings: MailWebSettings): Promise<void>
   /** Puts the page of a mailbox in the window at this place, above the renderer. */
   mailWebShow(id: string, bounds: MailWebBounds): void
+  /** Someone points at a mailbox: its page can start loading. */
+  mailWebSoon?(id: string): void
   /** Takes the page out of the window; it stays in memory. */
   mailWebHide(): void
   mailWebAction(id: string, action: 'reload' | 'home' | 'back'): void
@@ -386,6 +396,7 @@ export const IPC = {
   downloadSpeech: 'atrium:download-speech',
   removeSpeech: 'atrium:remove-speech',
   transcribeHere: 'atrium:transcribe-here',
+  speechSofar: 'atrium:speech-sofar',
   aiHear: 'atrium:ai-hear',
   setHandsfree: 'atrium:set-handsfree',
   talk: 'atrium:talk',
@@ -409,6 +420,7 @@ export const IPC = {
   openUpdateDownload: 'atrium:open-update-download',
   mailWebSync: 'atrium:mail-web-sync',
   mailWebShow: 'atrium:mail-web-show',
+  mailWebSoon: 'atrium:mail-web-soon',
   mailWebHide: 'atrium:mail-web-hide',
   mailWebAction: 'atrium:mail-web-action',
   mailWebFolder: 'atrium:mail-web-folder',

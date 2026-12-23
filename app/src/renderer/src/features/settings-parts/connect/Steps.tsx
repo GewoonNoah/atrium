@@ -15,6 +15,7 @@ import { td } from '@/lib/i18n'
 import { isWebVersion } from '@/lib/web'
 import { useStore } from '@/store'
 import { hasSpaces } from '../../dialogs/SpacesDialog'
+import { formatDuration } from '../../thread-parts/format'
 
 export function Problem({ text, children }: { text: string; children?: React.ReactNode }) {
   return (
@@ -31,21 +32,13 @@ export function tidy(text: string): string {
   return td(text.replace(/`/g, '').replace(/s’s\b/g, 's’'))
 }
 
-/** Turns raw errors from the core into something a person can act on. */
-export function friendlyError(text: string, network: string): string {
-  if (
-    /dial|timeout|timed out|refused|unreachable|no such host|EOF|network is|deadline/i.test(text)
-  ) {
-    return `Atrium could not reach ${network}. Check your internet connection, then try again.`
-  }
-  if (/\b(login|session|sign-in)\b.*\b(expired|not found|unknown|closed)\b/i.test(text)) {
-    return 'This sign-in took too long and was closed. Start again to get a new one.'
-  }
-  return text
-}
+/** Discord gives one code per sign-in; the other networks replace it by themselves. */
+const hasOneCode = (network: string): boolean => network === 'discord'
 
-/** How long a code stays valid; the core hands out a fresh one by itself. */
+/** How many seconds a code stays valid. */
 function lifetime(network: string, first: boolean): number {
+  // Discord picks a time of about five minutes for each code. This stays below the shortest seen.
+  if (network === 'discord') return 240
   if (network === 'whatsapp') return first ? 60 : 20
   return 30
 }
@@ -75,7 +68,7 @@ export function QrImage({ data }: { data: string }) {
   )
 }
 
-/** A QR code that counts down to its refresh. Without a new code it offers to start over. */
+/** A QR code that counts down to its end. Without a new code it offers to start over. */
 function QrWithCountdown({
   data,
   network,
@@ -98,11 +91,12 @@ function QrWithCountdown({
   }, [data, ttl])
 
   const stale = left === 0
+  const single = hasOneCode(network)
   return (
     <div className="qr-box">
       <div className={`qr-frame${stale ? ' stale' : ''}`}>
         <QrImage data={data} />
-        {stale && (
+        {stale && !single && (
           <div className="qr-over">
             <span className="spinner" />
             <span>Getting a new code…</span>
@@ -110,7 +104,11 @@ function QrWithCountdown({
         )}
       </div>
       <span className="qr-timer" aria-live="off">
-        {stale ? 'The code ran out.' : `New code in ${left} s`}
+        {stale
+          ? 'The code ran out.'
+          : single
+            ? `This code works for ${formatDuration(left * 1000)}`
+            : `New code in ${left} s`}
       </span>
       {stale && (
         <button type="button" className="btn" onClick={onRestart}>

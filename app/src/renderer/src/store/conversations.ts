@@ -12,7 +12,7 @@ import {
 } from './selectors'
 import type { Conversation } from '@/lib/merge'
 import type { Get, Set } from './slice'
-import type { Actions } from './types'
+import type { Actions, TimelineMeta } from './types'
 
 type ConversationActions = Pick<
   Actions,
@@ -50,6 +50,12 @@ const PAGE = 50
 /** Paging back to a search hit: big pages, with a ceiling so it always ends. */
 const SEEK_PAGE = 200
 const SEEK_PAGES = 50
+
+/** The timeline of one chat on its own, also when it is part of a merged conversation. */
+export const chatKey = (chatId: string): string => `chat:${chatId}`
+
+const chatsMark = (chatIds: string[]): string => [...chatIds].sort().join(' ')
+
 function applyPatch(chat: Chat, patch: ChatPatch): Chat {
   return { ...chat, ...patch }
 }
@@ -59,6 +65,12 @@ export function createConversationActions(set: Set, get: Get): ConversationActio
   const target = (key?: string): Conversation | null => {
     const k = targetKey(key)
     return k ? conversationByKey(get(), k, Date.now()) : null
+  }
+
+  function timelineChats(key: string): string[] {
+    if (!key.startsWith('chat:')) return conversationByKey(get(), key, Date.now())?.chatIds ?? []
+    const id = key.slice(5)
+    return get().chats[id] ? [id] : []
   }
 
   /** One change of the list for all of them, however many there are. */
@@ -195,14 +207,31 @@ export function createConversationActions(set: Set, get: Get): ConversationActio
             limit: SEEK_PAGE,
           })
           if (get().activeKey !== key) return
+          const from = result.messages[0]?.timestamp ?? before
+          const lane = chatKey(message.chat_id)
+          const reached = (meta?: TimelineMeta): Partial<TimelineMeta> =>
+            from !== undefined && (meta?.from === undefined || from < meta.from)
+              ? { hasMore: result.has_more, from }
+              : {}
           set((s) => ({
             messages: upsertMessages(s.messages, result.messages),
             timelines: {
               ...s.timelines,
-              [key]: { status: 'ready', hasMore: result.has_more, loadingMore: false },
+              [key]: {
+                hasMore: result.has_more,
+                ...s.timelines[key],
+                ...reached(s.timelines[key]),
+                status: 'ready',
+                loadingMore: false,
+                chats: chatsMark(conversation.chatIds),
+              },
+              // The same messages, when only this account is shown.
+              ...(s.timelines[lane] && {
+                [lane]: { ...s.timelines[lane], ...reached(s.timelines[lane]) },
+              }),
             },
           }))
-          before = result.messages[0]?.timestamp
+          before = from
           if (!result.has_more || before === undefined) break
         }
       } catch {
@@ -223,38 +252,51 @@ export function createConversationActions(set: Set, get: Get): ConversationActio
     },
 
     async loadTimeline(key) {
-      const conversation = conversationByKey(get(), key, Date.now())
-      if (!conversation) return
-      const existing = get().timelines[key]
+      const chatIds = timelineChats(key)
+      if (chatIds.length === 0) return
+      const chats = chatsMark(chatIds)
+      const known = (): TimelineMeta | undefined => {
+        const meta = get().timelines[key]
+        return meta?.chats === chats ? meta : undefined
+      }
+      const existing = known()
       if (existing?.status === 'loading') return
       set((s) => ({
         timelines: {
           ...s.timelines,
-          [key]: {
-            status: existing?.status === 'ready' ? 'ready' : 'loading',
-            hasMore: existing?.hasMore ?? false,
-            loadingMore: false,
-          },
+          [key]:
+            existing?.status === 'ready'
+              ? existing
+              : { status: 'loading', hasMore: false, loadingMore: false, chats },
         },
       }))
       try {
-        const page = await getClient().messages({ chatIds: conversation.chatIds, limit: PAGE })
+        const page = await getClient().messages({ chatIds, limit: PAGE })
+        const now = known()
+        // Another account or network joined the conversation meanwhile, and has its own load.
+        if (!now) return
         set((s) => ({
           messages: upsertMessages(s.messages, page.messages),
           timelines: {
             ...s.timelines,
-            [key]: {
-              status: 'ready',
-              hasMore: existing?.status === 'ready' ? existing.hasMore : page.has_more,
-              loadingMore: false,
-            },
+            [key]:
+              now.status === 'ready'
+                ? now
+                : {
+                    status: 'ready',
+                    hasMore: page.has_more,
+                    loadingMore: false,
+                    from: page.messages[0]?.timestamp,
+                    chats,
+                  },
           },
         }))
       } catch {
+        if (!known()) return
         set((s) => ({
           timelines: {
             ...s.timelines,
-            [key]: { status: 'error', hasMore: false, loadingMore: false },
+            [key]: { status: 'error', hasMore: false, loadingMore: false, chats },
           },
         }))
       }
@@ -266,33 +308,38 @@ export function createConversationActions(set: Set, get: Get): ConversationActio
 
     async loadOlder(key) {
       const meta = get().timelines[key]
-      const conversation = conversationByKey(get(), key, Date.now())
-      if (!meta || !conversation || !meta.hasMore || meta.loadingMore) return
-      const loaded = mergeTimeline(conversation.chatIds.map((id) => get().messages[id]))
-      const oldest = loaded.find((m) => !m.id.startsWith('pending:'))
-      if (!oldest) return
-      set((s) => ({ timelines: { ...s.timelines, [key]: { ...meta, loadingMore: true } } }))
-      try {
-        const page = await getClient().messages({
-          chatIds: conversation.chatIds,
-          before: oldest.timestamp,
-          limit: PAGE,
+      const chatIds = timelineChats(key)
+      if (!meta || chatIds.length === 0 || !meta.hasMore || meta.loadingMore) return
+      // Not simply the oldest message that is here: one of the chats can be loaded further back
+      // than the others, and what lies between would be skipped.
+      const before =
+        meta.from ??
+        mergeTimeline(chatIds.map((id) => get().messages[id])).find(
+          (m) => !m.id.startsWith('pending:'),
+        )?.timestamp
+      const update = (patch: Partial<TimelineMeta>): void =>
+        set((s) => {
+          const now = s.timelines[key]
+          if (!now || now.chats !== meta.chats) return s
+          return { timelines: { ...s.timelines, [key]: { ...now, ...patch } } }
         })
-        set((s) => ({
-          messages: upsertMessages(s.messages, page.messages),
-          timelines: {
-            ...s.timelines,
-            [key]: { status: 'ready', hasMore: page.has_more, loadingMore: false },
-          },
-        }))
+      update({ loadingMore: true })
+      try {
+        const page = await getClient().messages({ chatIds, before, limit: PAGE })
+        set((s) => ({ messages: upsertMessages(s.messages, page.messages) }))
+        update({
+          status: 'ready',
+          hasMore: page.has_more,
+          loadingMore: false,
+          from: page.messages[0]?.timestamp ?? before,
+        })
       } catch {
-        set((s) => ({ timelines: { ...s.timelines, [key]: { ...meta, loadingMore: false } } }))
+        update({ loadingMore: false })
       }
     },
 
     async loadHistory(key) {
-      const conversation = conversationByKey(get(), key, Date.now())
-      const ids = conversation?.chatIds.filter((id) => !get().historyEnd[id]) ?? []
+      const ids = timelineChats(key).filter((id) => !get().historyEnd[id])
       let added = 0
       let problem: unknown
       for (const id of ids) {

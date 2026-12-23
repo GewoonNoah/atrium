@@ -1,13 +1,4 @@
-import type {
-  Account,
-  Chat,
-  ChatKind,
-  Contact,
-  Label,
-  MessagePreview,
-  NetworkID,
-} from '@/api/types'
-import { apartChats, contactGroup } from './accounts'
+import type { Chat, ChatKind, Contact, Label, MessagePreview, NetworkID } from '@/api/types'
 import { isMuted, isSnoozed } from './chats'
 import { isLabelQuiet } from './labels'
 import type { Draft } from './prefs'
@@ -70,12 +61,14 @@ export interface InboxFilter {
   now: number
 }
 
-const NONE: ReadonlySet<string> = new Set()
+/** The person whose conversation a direct chat is part of; undefined for one that stands alone. */
+export function personOf(chat: Chat): string | undefined {
+  return chat.kind === 'dm' ? chat.contact_id || undefined : undefined
+}
 
-/** `apart` holds the direct chats that are a conversation of their own (see apartChats). */
-export function conversationKey(chat: Chat, apart: ReadonlySet<string> = NONE): string {
-  const group = contactGroup(chat, apart)
-  return group ? `c:${group}` : `chat:${chat.id}`
+export function conversationKey(chat: Chat): string {
+  const person = personOf(chat)
+  return person ? `c:${person}` : `chat:${chat.id}`
 }
 
 function build(
@@ -169,22 +162,19 @@ function buildCached(
 }
 
 /**
- * Groups DMs of the same contact into one conversation; everything else stands alone. With
- * several accounts on one network some stay apart (see apartChats). Who passes only a part of the
- * chats gives `apart` along, because it follows from all of them.
+ * Groups DMs of the same contact into one conversation, on every network and every account of the
+ * user; everything else stands alone.
  */
 export function buildConversations(
   chats: readonly Chat[],
   contacts: Record<string, Contact>,
   now: number,
-  accounts?: Record<string, Account>,
-  apart: ReadonlySet<string> = apartChats(chats, accounts),
 ): Conversation[] {
   const groups: Chat[][] = []
   const byContact = new Map<string, Chat[]>()
   for (const chat of chats) {
     if (isStatusChat(chat)) continue
-    const key = contactGroup(chat, apart)
+    const key = personOf(chat)
     const list = key ? byContact.get(key) : undefined
     if (list) {
       list.push(chat)
@@ -197,7 +187,7 @@ export function buildConversations(
   const conversations = groups.map((members) => {
     const first = members[0] as Chat
     const contact = first.contact_id ? contacts[first.contact_id] : undefined
-    return buildCached(conversationKey(first, apart), members, contact, now)
+    return buildCached(conversationKey(first), members, contact, now)
   })
   return conversations.sort(
     (a, b) => Number(b.pinned) - Number(a.pinned) || b.lastActivityAt - a.lastActivityAt,

@@ -33,7 +33,7 @@ export function PrivacySettings() {
         <Switch
           id="read-privately"
           title="Read privately by default"
-          hint="Others do not see that you read or type, in every chat, also new ones. You can still choose differently for one chat."
+          hint="Others do not see that you read or type, in every chat, also new ones. You can still choose differently for one chat. Sending a message still shows you are here."
           checked={privateByDefault(prefs)}
           onChange={setPrivateByDefault}
         />

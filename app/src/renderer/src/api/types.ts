@@ -239,6 +239,19 @@ export interface MessageRead {
   read_at?: number
 }
 
+export interface MessageDelivery {
+  person_id: string
+  name: string
+  avatar_url?: string
+  delivered_at: number
+}
+
+export interface Deliveries {
+  /** Whoever is missing did not get it yet. If false, nothing is known about them. */
+  complete: boolean
+  people: MessageDelivery[]
+}
+
 export interface LabelHours {
   /** 0 is Sunday. */
   days: number[]

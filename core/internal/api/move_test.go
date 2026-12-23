@@ -369,6 +369,32 @@ func TestMoveStopped(t *testing.T) {
 	r.owner(false)
 }
 
+// A move can start before Run looks for one that was left. That must not count as one that is done:
+// the sign-in would be removed here while nobody else has it.
+func TestMoveStartedBeforeRun(t *testing.T) {
+	r := newMoveRig(t)
+	r.stopSend()
+	r.line.set(r.line.srv, func(_, path string) (bool, bool) { return strings.Contains(path, "/parts/"), false })
+	ctx, cancel := context.WithCancel(context.Background())
+	r.send = &move.Sender{Log: zerolog.Nop(), Store: r.desk.st, Media: r.desk.md, Nets: r.desk.nets, Line: r.line, Dir: r.desk.dir}
+	if err := r.send.Prepare(ctx); err != nil {
+		t.Fatal(err)
+	}
+	r.start()
+	done := make(chan struct{})
+	go func() { defer close(done); r.send.Run() }()
+	r.stopSend = func() { cancel(); <-done }
+	time.Sleep(200 * time.Millisecond)
+	if s := r.send.Status(); s.State != move.Sending || len(s.Moved) != 0 {
+		t.Errorf("%+v", s)
+	}
+	if err := r.send.Stop(); err != nil {
+		t.Fatal(err)
+	}
+	r.until("it stopped", r.state(""))
+	r.owner(false)
+}
+
 func TestMoveOnlyToAnAlwaysOnAtrium(t *testing.T) {
 	r := newMoveRig(t)
 	srv, err := New(Options{Log: zerolog.Nop(), Store: r.host.st, Media: r.host.md, Hub: r.host.hub, Token: strings.Repeat("x", 32)})

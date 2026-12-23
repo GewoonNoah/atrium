@@ -1,11 +1,11 @@
 import { mkdir, readdir, rename, rm, stat, statfs } from 'node:fs/promises'
 import { join } from 'node:path'
-import { session, utilityProcess, type UtilityProcess } from 'electron'
+import { app, session, utilityProcess, type UtilityProcess } from 'electron'
 import type { SpeechState } from '../../shared/ipc'
 import { downloadTo } from '../download'
 import { applyProxy } from '../proxy'
 import { fileHash } from '../util/updateFiles'
-import { SAMPLE_RATE } from './decode'
+import { SAMPLE_RATE, splitAtSilence } from './decode'
 import {
   MODEL_BYTES,
   MODEL_FILES,
@@ -16,9 +16,26 @@ import {
   type SpeechRequest,
 } from './model'
 
+/** The native runtime next to the app (electron-builder.yml), or in node_modules. */
+const nativeRuntime = (): string => {
+  const name = 'onnxruntime_binding.node'
+  return app.isPackaged
+    ? join(process.resourcesPath, 'onnxruntime', name)
+    : join(
+        app.getAppPath(),
+        'node_modules/onnxruntime-node/bin/napi-v6',
+        process.platform,
+        process.arch,
+        name,
+      )
+}
+
 const FILES = Object.values(MODEL_FILES)
-/** The process that knows the model goes after this long without work, and its memory with it. */
-const IDLE_MS = 60_000
+/**
+ * The process that knows the model goes after this long without work, and its memory with it. Longer
+ * than hands-free listens at once, so it stays while that waits for its name: loading takes seconds.
+ */
+const IDLE_MS = 90_000
 const MAX_SECONDS = 30 * 60
 /** Stays free on the disk, next to the model. */
 const SPARE_BYTES = 1024 ** 3
@@ -28,8 +45,10 @@ export class Speech {
   private state: SpeechState = { status: 'none' }
   private stopDownload: AbortController | null = null
   private worker: UtilityProcess | null = null
+  /** Off after a crash: WebAssembly is slower, but works everywhere. */
+  private native = true
   private idle: NodeJS.Timeout | null = null
-  /** One recording at a time: two would be no faster together. */
+  /** One part at a time: two would be no faster together. */
   private last: Promise<unknown> = Promise.resolve()
   private readonly found: Promise<void>
 
@@ -190,46 +209,86 @@ export class Speech {
     this.set({ status: 'none' })
   }
 
-  transcribe(samples: unknown): Promise<string> {
+  /**
+   * `heard` gets the text up to now, each time there is more of it. No samples at all only gets the
+   * model ready, for someone who is about to talk.
+   */
+  async transcribe(
+    samples: unknown,
+    heard: (sofar: string) => void,
+    latin = false,
+  ): Promise<string> {
     if (!(samples instanceof Float32Array)) throw new Error('Could not read this voice message.')
     if (samples.length > MAX_SECONDS * SAMPLE_RATE) {
       throw new Error('This recording is longer than half an hour.')
     }
-    const job = this.last.then(() => this.run(samples))
+    // Each part waits for its own turn, so a sentence that is said now goes before the rest of a
+    // long recording. A copy, because a view would send the whole recording along.
+    let text = ''
+    for (const part of splitAtSilence(samples)) {
+      const more = await this.queue(part.slice(), latin)
+      if (!more) continue
+      text = text ? `${text} ${more}` : more
+      heard(text)
+    }
+    return text
+  }
+
+  private queue(samples: Float32Array, latin: boolean): Promise<string> {
+    const job = this.last.then(() => this.run(samples, latin))
     this.last = job.catch(() => undefined)
     return job
   }
 
-  private async run(samples: Float32Array): Promise<string> {
+  private async run(samples: Float32Array, latin: boolean): Promise<string> {
     if ((await this.getState()).status !== 'ready') {
       throw new Error('Download the speech model in Settings first.')
     }
     if (this.idle) clearTimeout(this.idle)
-    const worker = (this.worker ??= this.start())
+    const { native } = this
     try {
-      return await new Promise<string>((resolve, reject) => {
-        const gone = (): void => reject(new Error('Could not turn this into text.'))
-        worker.once('exit', gone)
-        worker.once('message', (reply: SpeechReply) => {
-          worker.off('exit', gone)
-          if ('text' in reply) return resolve(reply.text)
-          console.warn('Speech:', reply.error)
-          this.stop()
-          gone()
-        })
-        worker.postMessage({ folder: this.folder, samples } satisfies SpeechRequest)
+      return await this.ask(samples, latin).catch((error: unknown) => {
+        if (native === this.native) throw error
+        return this.ask(samples, latin)
       })
     } finally {
       this.idle = setTimeout(() => this.stop(), IDLE_MS)
     }
   }
 
-  private start(): UtilityProcess {
-    const worker = utilityProcess.fork(join(__dirname, 'speech.js'), [], {
-      serviceName: 'Atrium speech',
+  private ask(samples: Float32Array, latin: boolean): Promise<string> {
+    const worker = (this.worker ??= this.start())
+    return new Promise<string>((resolve, reject) => {
+      const gone = (): void => {
+        worker.off('message', answer)
+        reject(new Error('Could not turn this into text.'))
+      }
+      const answer = (reply: SpeechReply): void => {
+        worker.off('exit', gone)
+        if ('text' in reply) return resolve(reply.text)
+        console.warn('Speech:', reply.error)
+        this.stop()
+        gone()
+      }
+      worker.once('exit', gone)
+      worker.once('message', answer)
+      worker.postMessage({ folder: this.folder, samples, latin } satisfies SpeechRequest)
     })
+  }
+
+  private start(): UtilityProcess {
+    const worker = utilityProcess.fork(
+      join(__dirname, 'speech.js'),
+      [this.native ? nativeRuntime() : ''],
+      {
+        serviceName: 'Atrium speech',
+      },
+    )
     worker.once('exit', () => {
-      if (this.worker === worker) this.worker = null
+      // After stop() it is another one, or none.
+      if (this.worker !== worker) return
+      this.worker = null
+      this.native = false
     })
     return worker
   }

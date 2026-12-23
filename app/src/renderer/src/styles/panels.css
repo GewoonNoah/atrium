@@ -312,18 +312,6 @@ mark {
   color: var(--muted);
 }
 
-.panel-actions .popover {
-  display: flex;
-}
-
-.panel-actions .popover > .panel-action {
-  flex: 1;
-}
-
-.panel-actions .popover .menu {
-  min-width: 232px;
-}
-
 .panel-note {
   flex-direction: row !important;
   align-items: center;
@@ -625,12 +613,6 @@ mark {
   background: var(--hover);
 }
 
-.panel-danger {
-  gap: 0 !important;
-  padding-top: 8px;
-  border-top: 1px solid var(--border);
-}
-
 .files-video {
   display: flex;
   flex-direction: column;
@@ -670,7 +652,7 @@ mark {
   flex-shrink: 0;
   align-items: center;
   gap: 8px;
-  height: 64px;
+  height: 56px;
   padding: 0 12px 0 20px;
   border-bottom: 1px solid var(--border);
 }
@@ -1030,7 +1012,7 @@ mark {
 /* Narrow windows: details, thread and files are a sheet over the conversation, below the header. */
 .sheet-scrim {
   position: absolute;
-  inset: 64px 0 0;
+  inset: 56px 0 0;
   z-index: 29;
   background: var(--scrim);
   animation: fade var(--dur-fast, 100ms) ease-out;
@@ -1038,7 +1020,7 @@ mark {
 
 .sheet {
   position: absolute;
-  top: 64px;
+  top: 56px;
   right: 0;
   bottom: 0;
   z-index: 30;

@@ -6,6 +6,7 @@ import { isPhone } from './screen'
 export function canStepBack(s: AppState): boolean {
   if (s.soloKey) return false
   return (
+    !!s.sheet ||
     s.view !== 'inbox' ||
     !!s.activeKey ||
     !!s.lightbox ||

@@ -1,19 +1,27 @@
 import { create } from 'zustand'
 import type { SpeechState } from '@shared/ipc'
-import type { Attachment, Chat, Message } from '@/api/types'
+import type { Attachment, Chat, Message, VoiceLanguage } from '@/api/types'
 import { getClient } from '@/api/session'
 import { useStore } from '@/store'
 import { bridgeError, transcribe } from './ai'
-import { isNoise } from './speech'
+import { isNoise, type Said } from './speech'
 
-/** Voice messages as text: made on this computer when the speech model is here, else by the AI service. */
+/**
+ * Speech as text, for voice messages and hands-free: made on this computer when the speech model is
+ * here, else by the AI service.
+ */
 
 const SAMPLE_RATE = 16_000
+/** Kept from before the first word, which may have started softly. */
+const LEAD_MS = 1000
 /** Older voice messages wait for a click, so a history that comes in keeps nobody's computer busy. */
 const RECENT_MS = 7 * 24 * 60 * 60 * 1000
 
 export type Job =
-  { state: 'busy' } | { state: 'done'; text: string } | { state: 'error'; error: string }
+  /** `text` is what was heard up to now. One that is `queued` can still go first. */
+  | { state: 'busy'; queued?: boolean; text?: string }
+  | { state: 'done'; text: string }
+  | { state: 'error'; error: string }
 
 interface VoiceText {
   model: SpeechState
@@ -44,13 +52,17 @@ export const jobKey = (message: Message, a: Attachment): string => `${message.id
 export const wordsOf = (message: Message): string =>
   message.text || message.attachments.find((a) => a.transcript)?.transcript || ''
 
-/** The sound of a file as the speech model wants it: one channel, 16,000 samples per second. */
-async function samplesOf(url: string): Promise<Float32Array> {
+async function soundOf(url: string): Promise<ArrayBuffer> {
   // The player may have cached it without the header that lets a script read it.
   const response = await fetch(url, { cache: 'no-store' })
   if (!response.ok) throw new Error('Could not read this voice message. Try again.')
+  return response.arrayBuffer()
+}
+
+/** The sound of a file as the speech model wants it: one channel, 16,000 samples per second. */
+async function samplesOf(file: ArrayBuffer): Promise<Float32Array> {
   const context = new OfflineAudioContext(1, 1, SAMPLE_RATE)
-  const sound = await context.decodeAudioData(await response.arrayBuffer())
+  const sound = await context.decodeAudioData(file)
   const mono = sound.getChannelData(0).slice()
   for (let c = 1; c < sound.numberOfChannels; c++) {
     const channel = sound.getChannelData(c)
@@ -62,35 +74,83 @@ async function samplesOf(url: string): Promise<Float32Array> {
   return mono
 }
 
-/** What is said in a recording of the core; empty when nobody speaks. */
-export async function textOf(url: string): Promise<string> {
-  let text: string
+const clean = (text: string): string => (isNoise(text) ? '' : text.trim())
+
+const transcribeHere = (
+  samples: Float32Array,
+  heard?: (sofar: string) => void,
+  latin = false,
+): Promise<string> =>
+  window.atrium!.transcribeHere(samples, heard, latin).catch((e: unknown) => {
+    throw new Error(bridgeError(e, 'Could not turn this into text.'))
+  })
+
+/** Loads the speech model before someone talks, so the answer comes sooner. */
+export function warmSpeech(): void {
+  // What goes wrong here is told when there is something to turn into text.
+  if (hereReady()) void window.atrium!.transcribeHere(new Float32Array(0)).catch(() => undefined)
+}
+
+/** Hands-free: what was just said; empty when it was no speech. */
+export async function textOfSaid(said: Said, language: VoiceLanguage): Promise<string> {
   if (hereReady()) {
-    const samples = await samplesOf(url)
-    text = await window.atrium!.transcribeHere(samples).catch((e: unknown) => {
+    const samples = await samplesOf(said.audio)
+    const from = Math.floor((Math.max(0, said.quiet - LEAD_MS) / 1000) * SAMPLE_RATE)
+    // Hands-free knows Dutch and English, whatever language the model takes one short word for.
+    return clean(await transcribeHere(samples.slice(from), undefined, true))
+  }
+  const { aiUrl, transcribeModel } = useStore.getState().prefs
+  const text = await window
+    .atrium!.aiHear({ baseUrl: aiUrl, model: transcribeModel, audio: said.audio, language })
+    .catch((e: unknown) => {
       throw new Error(bridgeError(e, 'Could not turn this into text.'))
     })
-  } else text = await transcribe(url)
-  return isNoise(text) ? '' : text.trim()
+  return clean(text)
+}
+
+/**
+ * What is said in a recording of the core; empty when nobody speaks. On this computer `heard` gets
+ * the first words while the rest is still being worked on.
+ */
+export async function textOf(url: string, heard?: (sofar: string) => void): Promise<string> {
+  if (!hereReady()) return clean(await transcribe(url))
+  const samples = await samplesOf(await soundOf(url))
+  return clean(await transcribeHere(samples, (sofar) => clean(sofar) && heard?.(clean(sofar))))
 }
 
 /** One at a time, so ten new voice messages do not hold ten recordings in memory. */
-let last: Promise<void> = Promise.resolve()
+const queue: { message: Message; a: Attachment; quiet: boolean }[] = []
+let working: Promise<void> | null = null
 
 const setJob = (key: string, job: Job | null): void =>
   useVoiceText.setState(({ jobs: { [key]: _, ...rest } }) => ({
     jobs: job ? { ...rest, [key]: job } : rest,
   }))
 
-/** Turns a voice message into text and keeps it with the message. */
+/** Turns a voice message into text and keeps it with the message. One you ask for goes first. */
 export function makeText(message: Message, a: Attachment, quiet = false): Promise<void> {
   const key = jobKey(message, a)
-  if (useVoiceText.getState().jobs[key]?.state === 'busy') return last
-  setJob(key, { state: 'busy' })
-  last = last.then(async () => {
+  const at = queue.findIndex((q) => jobKey(q.message, q.a) === key)
+  const busy = useVoiceText.getState().jobs[key]?.state === 'busy'
+  if (working && busy && (quiet || at < 0)) return working
+  if (at >= 0) queue.splice(at, 1)
+  const firstQuiet = queue.findIndex((q) => q.quiet)
+  queue.splice(quiet || firstQuiet < 0 ? queue.length : firstQuiet, 0, { message, a, quiet })
+  setJob(key, { state: 'busy', queued: true })
+  working ??= work().finally(() => (working = null))
+  return working
+}
+
+async function work(): Promise<void> {
+  for (let next = queue.shift(); next; next = queue.shift()) {
+    const { message, a, quiet } = next
+    const key = jobKey(message, a)
+    setJob(key, { state: 'busy' })
     try {
       const client = getClient()
-      const text = await textOf(client.mediaUrl(a.url))
+      const text = await textOf(client.mediaUrl(a.url), (sofar) =>
+        setJob(key, { state: 'busy', text: sofar }),
+      )
       await client.setTranscript(message.id, a.id, text)
       // The message itself comes as an event, a moment later.
       setJob(key, { state: 'done', text })
@@ -99,8 +159,7 @@ export function makeText(message: Message, a: Attachment, quiet = false): Promis
       if (quiet) console.warn('Voice message:', error)
       setJob(key, quiet ? null : { state: 'error', error })
     }
-  })
-  return last
+  }
 }
 
 /** Tried by itself once: a recording that cannot be read must not be tried again on every event. */

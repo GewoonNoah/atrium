@@ -11,7 +11,7 @@ require (
 	github.com/rs/zerolog v1.35.1
 	github.com/zalando/go-keyring v0.2.9
 	go.mau.fi/mautrix-bluesky v0.2510.1-0.20261205211552-36d9fa307712
-	go.mau.fi/mautrix-discord v0.7.6-0.20261221152802-c991b1613ccf
+	go.mau.fi/mautrix-discord v0.7.6-0.20261223172739-23e9c327e2b1
 	go.mau.fi/mautrix-gmessages v0.2612.1-0.20261221174326-411742a71d5b
 	go.mau.fi/mautrix-linkedin v0.2611.1-0.20261217115317-af8c95113aed
 	go.mau.fi/mautrix-meta v0.2612.1-0.20261221142817-ab7fa74e0a34
@@ -32,7 +32,7 @@ require (
 	golang.org/x/time v0.15.0
 	google.golang.org/protobuf v1.36.12
 	gopkg.in/yaml.v3 v3.0.1
-	maunium.net/go/mautrix v0.34.1-0.20261221174311-7662dd0bd070
+	maunium.net/go/mautrix v0.34.1-0.20261223143515-2c867a290cd2
 	modernc.org/sqlite v1.64.0
 )
 
@@ -136,6 +136,7 @@ require (
 	github.com/mattn/go-pointer v0.0.1 // indirect
 	github.com/mattn/go-sqlite3 v1.14.55 // indirect
 	github.com/minio/sha256-simd v1.0.1 // indirect
+	github.com/molecule-man/go-brrr v1.2.0 // indirect
 	github.com/mr-tron/base58 v1.2.0 // indirect
 	github.com/multiformats/go-base32 v0.1.0 // indirect
 	github.com/multiformats/go-base36 v0.2.0 // indirect
@@ -175,7 +176,7 @@ require (
 	github.com/quic-go/qpack v0.6.0 // indirect
 	github.com/quic-go/quic-go v0.64.1 // indirect
 	github.com/redis/go-redis/v9 v9.20.0 // indirect
-	github.com/refraction-networking/utls v1.8.2 // indirect
+	github.com/refraction-networking/utls v1.8.3-0.20261118233537-360383f893fb // indirect
 	github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec // indirect
 	github.com/rs/xid v1.6.0 // indirect
 	github.com/segmentio/asm v1.2.1 // indirect
@@ -232,6 +233,6 @@ replace github.com/imroc/req/v3 => github.com/beeper/req/v3 v3.0.0-2026111202063
 
 replace github.com/slack-go/slack => github.com/beeper/slackgo v0.0.0-20261209105413-d53e399e6cfb
 
-replace github.com/bwmarrin/discordgo => github.com/beeper/discordgo v0.0.0-20261216173012-75b24a1534b1
+replace github.com/bwmarrin/discordgo => github.com/beeper/discordgo v0.0.0-20261223003057-254c365ffed5
 
 replace go.mau.fi/mautrix-teams => github.com/YourSandwich/mautrix-teams v0.0.0-20261219041612-130a9e331eb8

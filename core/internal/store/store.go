@@ -163,6 +163,8 @@ func (s *Store) Close() error {
 //
 // read_times says when someone read the messages after after_ts up to and including up_to.
 //
+// deliveries says when a message of the user reached each member of a group.
+//
 // history_ends lists the chats whose very first message is here. core_state holds what the core
 // itself has to remember, such as an import that goes on after a restart. transcripts is what is
 // said in voice messages, with a search index like that of the messages.
@@ -177,6 +179,12 @@ CREATE TABLE IF NOT EXISTS read_times (
 	after_ts  INTEGER NOT NULL,
 	read_at   INTEGER NOT NULL,
 	PRIMARY KEY (chat_id, person_id, up_to)
+) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS deliveries (
+	message_id   TEXT NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+	person_id    TEXT NOT NULL,
+	delivered_at INTEGER NOT NULL,
+	PRIMARY KEY (message_id, person_id)
 ) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS history_ends (
 	chat_id TEXT PRIMARY KEY REFERENCES chats(id) ON DELETE CASCADE

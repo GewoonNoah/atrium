@@ -43,7 +43,18 @@ const bridge: AtriumBridge = {
   onSpeechState: (listener) => subscribe<SpeechState>(IPC.speechState, listener),
   downloadSpeech: () => ipcRenderer.invoke(IPC.downloadSpeech),
   removeSpeech: () => ipcRenderer.invoke(IPC.removeSpeech),
-  transcribeHere: (samples) => ipcRenderer.invoke(IPC.transcribeHere, samples),
+  transcribeHere: async (samples, heard, latin) => {
+    const id = crypto.randomUUID()
+    const listen = (_event: IpcRendererEvent, of: string, sofar: string): void => {
+      if (of === id) heard?.(sofar)
+    }
+    ipcRenderer.on(IPC.speechSofar, listen)
+    try {
+      return await ipcRenderer.invoke(IPC.transcribeHere, samples, id, latin)
+    } finally {
+      ipcRenderer.removeListener(IPC.speechSofar, listen)
+    }
+  },
   aiHear: (params) => ipcRenderer.invoke(IPC.aiHear, params),
   setHandsfree: (on) => ipcRenderer.invoke(IPC.setHandsfree, on),
   onTalk: (listener) => subscribe<void>(IPC.talk, listener),
@@ -67,6 +78,7 @@ const bridge: AtriumBridge = {
   openUpdateDownload: () => ipcRenderer.invoke(IPC.openUpdateDownload),
   mailWebSync: (boxes, settings) => ipcRenderer.invoke(IPC.mailWebSync, boxes, settings),
   mailWebShow: (id, bounds) => ipcRenderer.send(IPC.mailWebShow, id, bounds),
+  mailWebSoon: (id) => ipcRenderer.send(IPC.mailWebSoon, id),
   mailWebHide: () => ipcRenderer.send(IPC.mailWebHide),
   mailWebAction: (id, action) => ipcRenderer.send(IPC.mailWebAction, id, action),
   mailWebLogins: (id, address) => ipcRenderer.invoke(IPC.mailWebLogins, id, address),

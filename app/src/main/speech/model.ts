@@ -58,6 +58,8 @@ export interface SpeechRequest {
   folder: string
   /** Mono, 16,000 per second. */
   samples: Float32Array
+  /** Only words in Latin letters: a short “stop” is otherwise sometimes written in Cyrillic. */
+  latin: boolean
 }
 
 export type SpeechReply = { text: string } | { error: string }

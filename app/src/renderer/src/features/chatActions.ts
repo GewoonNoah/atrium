@@ -48,11 +48,11 @@ export function openOwnWindow(c: Conversation): void {
 
 export const hasOwnWindow = (): boolean => !!window.atrium?.openChatWindow
 
-/** True once an AI service key is stored, so "Summarize" is only offered when it can work. */
 /** Opens the page for questions, about one conversation only. */
 export const askAbout = (c: Pick<Conversation, 'title' | 'chatIds'>): void =>
   useStore.setState({ view: 'ask', askIn: { title: c.title, chatIds: c.chatIds } })
 
+/** True once an AI service key is stored, so "Summarize" is only offered when it can work. */
 export function useAiReady(): boolean {
   const [ready, setReady] = useState(false)
   useEffect(() => {

@@ -282,6 +282,34 @@ function sameKind(fallback: unknown, value: unknown): boolean {
   return typeof fallback === typeof value
 }
 
+/**
+ * For a while a second account on a network had a conversation of its own, "c:person@account". It
+ * is part of the conversation of the person now: its choices and draft move there.
+ */
+function joinAccounts<T>(
+  record: Record<string, T>,
+  join: (own: T, other: T) => T,
+): Record<string, T> {
+  const out: Record<string, T> = {}
+  for (const [key, value] of Object.entries(record)) {
+    const to = key.startsWith('c:') ? (key.split('@')[0] as string) : key
+    out[to] = to in out ? join(out[to] as T, value) : value
+  }
+  return out
+}
+
+/** Reading privately on one of the accounts stays private: it must not turn off by itself. */
+const joinChatPrefs = (a: ChatPrefs, b: ChatPrefs): ChatPrefs => ({
+  ...b,
+  ...a,
+  ...((a.incognito || b.incognito) && { incognito: true }),
+})
+
+const joinDrafts = (a: Draft, b: Draft): Draft => ({
+  text: `${a.text}\n${b.text}`,
+  at: Math.max(a.at, b.at),
+})
+
 export function loadPrefs(): Prefs {
   const stored = read<Record<string, unknown>>(KEY, {})
   const prefs: Record<string, unknown> = { ...defaultPrefs }
@@ -291,7 +319,8 @@ export function loadPrefs(): Prefs {
   const version = typeof stored.defaultsVersion === 'number' ? stored.defaultsVersion : 1
   if (version < 2 && prefs.accent === 'indigo') prefs.accent = DEFAULT_ACCENT
   if (version < 3) prefs.logoTone = defaultPrefs.logoTone
-  return prefs as unknown as Prefs
+  const loaded = prefs as unknown as Prefs
+  return { ...loaded, chats: joinAccounts(loaded.chats, joinChatPrefs) }
 }
 export const savePrefs = (prefs: Prefs): void =>
   write(KEY, { ...prefs, defaultsVersion: DEFAULTS_VERSION })
@@ -318,7 +347,7 @@ export function loadDrafts(): Record<string, Draft> {
       drafts[key] = { text: value.text, at: value.at }
     }
   }
-  return drafts
+  return joinAccounts(drafts, joinDrafts)
 }
 
 let draftTimer: ReturnType<typeof setTimeout> | undefined

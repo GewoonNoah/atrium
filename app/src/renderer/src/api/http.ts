@@ -14,6 +14,7 @@ import type {
   ChatRuleLog,
   ChatRuleTrial,
   Contact,
+  Deliveries,
   Edit,
   FileOptions,
   GroupSpec,
@@ -292,6 +293,7 @@ export function createHttpClient(
     thread: (id: string) => get<Message[]>(message(id, '/thread')),
     edits: (id: string) => get<Edit[]>(message(id, '/edits')),
     reads: (id: string) => get<MessageRead[]>(message(id, '/reads')),
+    deliveries: (id: string) => get<Deliveries>(message(id, '/deliveries')),
     sendMessage: (chatId: string, body: SendMessageBody) =>
       post<Message>(chat(chatId, '/messages'), body),
     sendFile: (

@@ -73,7 +73,9 @@ import {
 import { isTouch } from '@/lib/screen'
 import { formatRelative, formatWake } from '@/lib/time'
 import { isWebVersion } from '@/lib/web'
+import { createTouchSwipe, touchGesture } from '@/lib/touchSwipe'
 import { useStore } from '@/store'
+import { NetworkStrip } from './NetworkStrip'
 import { chatActionLook, hasOwnWindow, runChatAction } from './chatActions'
 import { LabelIcon } from './labelIcon'
 import { ChatMenu, ContextMenu } from './RowMenu'
@@ -171,6 +173,7 @@ export function Inbox() {
   const { setTab, setPaletteOpen, loadAll, setNetworkFilter, setLabelFilter } = useStore.getState()
   const all = useAllConversations()
   const visible = useVisibleConversations(all)
+  const unread = useVisibleConversations(all, 'unread').length
   const list = useRef<VListHandle>(null)
   const selecting = useStore((s) => s.selected.length > 0)
   const hints = useJumpHints()
@@ -179,14 +182,13 @@ export function Inbox() {
 
   const counts = useMemo(() => {
     const drafts = new Set(draftKeys.split('\n'))
-    const out = { unread: 0, requests: 0, low: 0, lowUnread: 0, drafts: 0 }
+    const out = { requests: 0, low: 0, lowUnread: 0, drafts: 0 }
     const hidden = networkFilter || labelFilter ? [] : hiddenAccounts
     for (const c of all) {
       if (isHidden(c, hidden)) continue
       // A channel counts in its own list, not in that of the chats.
       if (!channelsInInbox && (c.kind === 'channel') !== (tab === 'channels')) continue
       const waiting = c.unread > 0 && c.snoozedUntil === null
-      if (waiting && !c.archived && !c.muted) out.unread += 1
       if (networkFilter && !c.networks.includes(networkFilter)) continue
       if (accountFilter && !c.accountIds.includes(accountFilter)) continue
       if (drafts.has(c.key)) out.drafts += 1
@@ -208,7 +210,6 @@ export function Inbox() {
     channelsInInbox,
     tab,
   ])
-  const { unread } = counts
 
   const items = useMemo<Item[]>(() => {
     const out: Item[] = []
@@ -294,38 +295,42 @@ export function Inbox() {
   return (
     <section className="inbox" aria-label="Inbox">
       <div className="inbox-head">
-        <div className="inbox-title">
-          {filtered && (
-            <button
-              className="icon-btn small back"
-              aria-label="Back to all chats"
-              title="Back to all chats"
-              onClick={backToAll}
-            >
-              <ArrowLeft size={16} />
-            </button>
-          )}
-          {label && <LabelIcon label={label} size={18} />}
-          {!label && network && <NetworkBadge id={network.id} size={20} />}
-          <h1 className="truncate">{title}</h1>
-          <span className="inbox-count">{unread > 0 ? `${unread} unread` : ''}</span>
-          {phone && (
-            <button
-              className="inbox-new"
-              aria-label="New chat"
-              onClick={() => useStore.getState().openDialog({ type: 'new-chat' })}
-            >
-              <span className="rail-new">
-                <SquarePen size={16} />
-              </span>
-            </button>
-          )}
-        </div>
+        {filtered || phone ? (
+          <div className="inbox-title">
+            {filtered && (
+              <button
+                className="icon-btn small back"
+                aria-label="Back to all chats"
+                title="Back to all chats"
+                onClick={backToAll}
+              >
+                <ArrowLeft size={16} />
+              </button>
+            )}
+            {label && <LabelIcon label={label} size={18} />}
+            {!label && network && <NetworkBadge id={network.id} size={20} />}
+            <h1 className="truncate">{title}</h1>
+            {phone && (
+              <button
+                className="inbox-new"
+                aria-label="New chat"
+                onClick={() => useStore.getState().openDialog({ type: 'new-chat' })}
+              >
+                <span className="rail-new">
+                  <SquarePen size={16} />
+                </span>
+              </button>
+            )}
+          </div>
+        ) : (
+          <h1 className="sr-only">{title}</h1>
+        )}
         <button className="inbox-search" onClick={() => setPaletteOpen(true)}>
           <Search size={15} aria-hidden="true" />
           <span>Search or run…</span>
           {!phone && <span className="kbd">{formatShortcut(['mod', 'K'])}</span>}
         </button>
+        {phone && <NetworkStrip />}
         {selecting ? (
           <SelectionBar visible={visible} />
         ) : (
@@ -333,6 +338,9 @@ export function Inbox() {
             {TABS.map((t) => (
               <button key={t.id} aria-pressed={tab === t.id} onClick={() => setTab(t.id)}>
                 {t.label}
+                {t.id === 'unread' && unread > 0 && (
+                  <span className="tab-count">{unread > 99 ? '99+' : unread}</span>
+                )}
               </button>
             ))}
             <FilterMenu counts={counts} />
@@ -691,13 +699,32 @@ const Row = memo(function Row({ conversation: c, tabbable, jump, onMenu }: RowPr
     if (which !== 'none') runChatAction(c, which)
   }
   const wrap = useRef<HTMLDivElement>(null)
-  const [swiped, setSwiped] = useState<'left' | 'right' | null>(null)
+  const [swiped, setSwiped] = useState<Exclude<ChatGesture, 'none'> | null>(null)
+  const [side, setSide] = useState<'left' | 'right'>('left')
   const latestGesture = useRef(gesture)
   useEffect(() => {
     latestGesture.current = gesture
   })
+  const showSwipe = (offset: number, bound: (direction: 'left' | 'right') => ChatGesture): void => {
+    const direction = offset < 0 ? 'left' : 'right'
+    const action = offset === 0 ? 'none' : bound(direction)
+    const on = action !== 'none'
+    wrap.current?.style.setProperty('--swipe', on ? `${offset}px` : '0px')
+    wrap.current?.classList.toggle('swipe-ready', on && Math.abs(offset) >= SWIPE_AT)
+    if (on) setSide(direction)
+    setSwiped(on ? action : null)
+  }
   const swipe = useRef<ReturnType<typeof createSwipe> | null>(null)
   useEffect(() => () => swipe.current?.stop(), [])
+  const [touch] = useState(() => {
+    const bound = (direction: 'left' | 'right'): ChatGesture =>
+      touchGesture(direction, useStore.getState().prefs)
+    return createTouchSwipe(
+      (direction) => useStore.getState().selected.length === 0 && bound(direction) !== 'none',
+      (offset) => showSwipe(offset, bound),
+      (direction) => latestGesture.current(bound(direction)),
+    )
+  })
   const onWheel = (event: WheelEvent): void => {
     const { rowSwipeLeft, rowSwipeRight } = useStore.getState().prefs
     if (event.shiftKey || event.ctrlKey) return
@@ -707,13 +734,7 @@ const Row = memo(function Row({ conversation: c, tabbable, jump, onMenu }: RowPr
       return direction === 'left' ? prefs.rowSwipeLeft : prefs.rowSwipeRight
     }
     swipe.current ??= createSwipe(
-      (offset) => {
-        const direction = offset < 0 ? 'left' : 'right'
-        const on = offset !== 0 && bound(direction) !== 'none'
-        wrap.current?.style.setProperty('--swipe', on ? `${offset}px` : '0px')
-        wrap.current?.classList.toggle('swipe-ready', on && Math.abs(offset) >= SWIPE_AT)
-        setSwiped(on ? direction : null)
-      },
+      (offset) => showSwipe(offset, bound),
       (direction) => latestGesture.current(bound(direction)),
     )
     swipe.current.wheel(event.deltaX, event.deltaY)
@@ -727,6 +748,10 @@ const Row = memo(function Row({ conversation: c, tabbable, jump, onMenu }: RowPr
       className={`row-wrap ${compact ? 'compact' : ''} ${dropping ? 'dropping' : ''}`}
       onContextMenu={onContext}
       onWheel={onWheel}
+      onPointerDown={touch.down}
+      onPointerMove={touch.move}
+      onPointerUp={touch.up}
+      onPointerCancel={touch.cancel}
       onMouseDown={(event) => {
         if (middle(event)) event.preventDefault() // no scrolling with the mouse
       }}
@@ -749,7 +774,7 @@ const Row = memo(function Row({ conversation: c, tabbable, jump, onMenu }: RowPr
         useStore.getState().dropFiles(c.key, [...event.dataTransfer.files])
       }}
     >
-      {swiped && <SwipeHint c={c} direction={swiped} />}
+      {swiped && <SwipeHint c={c} direction={side} action={swiped} />}
       <button
         className={`row ${active ? 'active' : ''} ${cursor ? 'cursor' : ''} ${c.unread > 0 ? 'unread' : ''} ${selected ? 'selected' : ''}`}
         data-key={c.key}
@@ -890,15 +915,16 @@ function RowButtons({ c }: { c: Conversation }) {
 }
 
 /** What lets go of a swipe will do, in the space the row leaves. */
-function SwipeHint({ c, direction }: { c: Conversation; direction: 'left' | 'right' }) {
-  const action = useStore((s) =>
-    direction === 'left' ? s.prefs.rowSwipeLeft : s.prefs.rowSwipeRight,
-  )
-  if (action === 'none') return null
-  const { icon: Icon } = chatActionLook(c, action)
+function SwipeHint(props: {
+  c: Conversation
+  direction: 'left' | 'right'
+  action: Exclude<ChatGesture, 'none'>
+}) {
+  const { icon: Icon, label } = chatActionLook(props.c, props.action)
   return (
-    <span className={`swipe-hint ${direction}`} aria-hidden="true">
+    <span className={`swipe-hint ${props.direction}`} aria-hidden="true">
       <Icon size={17} />
+      <span>{label}</span>
     </span>
   )
 }

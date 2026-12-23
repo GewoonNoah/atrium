@@ -23,10 +23,29 @@ function cspMeta(): Plugin {
   }
 }
 
+/** The native speech runtime is a file next to the app; the speech process gets its path. */
+function nativeSpeech(): Plugin {
+  const load = /require\(`[^`]*onnxruntime_binding\.node`\)/
+  return {
+    name: 'atrium-native-speech',
+    transform(code, id) {
+      if (!/onnxruntime-node[\\/]dist[\\/]binding\.js/.test(id)) return null
+      if (!load.test(code)) this.error('onnxruntime-node loads its native part in another way now.')
+      const from = "process.getBuiltinModule('node:module').createRequire(process.argv[2])"
+      return { code: code.replace(load, `${from}(process.argv[2])`), map: null }
+    },
+  }
+}
+
 export default defineConfig({
   // No node_modules are packaged: what the main process needs at run time is bundled into it.
   main: {
-    plugins: [externalizeDepsPlugin({ exclude: ['electron-updater', 'onnxruntime-web'] })],
+    plugins: [
+      externalizeDepsPlugin({
+        exclude: ['electron-updater', 'onnxruntime-web', 'onnxruntime-node', 'onnxruntime-common'],
+      }),
+      nativeSpeech(),
+    ],
     build: {
       rollupOptions: {
         input: {

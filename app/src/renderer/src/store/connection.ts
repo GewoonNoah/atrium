@@ -24,7 +24,8 @@ import { isQuiet } from '@/lib/prefs'
 import { loadLater } from '@/lib/later'
 import { playSound } from '@/lib/sound'
 import { applyEvent, applyEvents, indexById } from './reducers'
-import { conversationKeyOfChat } from './selectors'
+import { chatKey } from './conversations'
+import { conversationByKey, conversationKeyOfChat } from './selectors'
 import { answerAgentApp } from './agentApp'
 import { useHands } from '@/lib/handsfree'
 import { autoText } from '@/lib/voiceText'
@@ -75,7 +76,9 @@ export function isBeyond(state: AppState, event: StreamEvent): boolean {
   if (list?.some((m) => m.id === message.id)) return false
   const key = conversationKeyOfChat(state, message.chat_id)
   const line = key ? state.timelines[key] : undefined
-  if (line?.status === 'ready' && !line.hasMore) return false // all of it is there
+  const own = state.timelines[chatKey(message.chat_id)] // this account shown on its own
+  // All of it is there.
+  if ([line, own].some((t) => t?.status === 'ready' && !t.hasMore)) return false
   const from = list?.[0]?.timestamp ?? state.chats[message.chat_id]?.last_message?.timestamp
   return from !== undefined && message.timestamp < from
 }
@@ -371,7 +374,12 @@ export function createConnectionActions(set: Set, get: Get): ConnectionActions {
         })
         set((s) => applyEvents(s, duringLoad))
         const key = get().activeKey ?? get().soloKey
-        if (key) void get().loadTimeline(key)
+        if (key) {
+          void get().loadTimeline(key)
+          // And of each account that was shown on its own.
+          for (const id of conversationByKey(get(), key, Date.now())?.chatIds ?? [])
+            if (get().timelines[chatKey(id)]) void get().loadTimeline(chatKey(id))
+        }
       } catch (error) {
         set({ loadError: error instanceof Error ? error.message : 'Could not load your data' })
       } finally {

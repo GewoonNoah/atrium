@@ -96,7 +96,7 @@ const T = {
 
 const $ = (id) => document.getElementById(id)
 const Recognition = window.SpeechRecognition ?? window.webkitSpeechRecognition
-const WAKE = /^\W*(?:(?:hé|hey|he|hi|hoi|ok|oké|okay)\W+)?(?:atrium|a trium|atrion)\b/i
+const WAKE = /^\W*(?:(?:hé|hey|he|hi|hoi|ok|oké|okay)\W+)?(?:atrium|a trium|atrion|adrium)\b/i
 
 let lang = navigator.language?.startsWith('nl') ? 'nl' : 'en'
 let state = 'off'

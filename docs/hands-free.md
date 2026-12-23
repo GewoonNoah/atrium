@@ -20,7 +20,7 @@ A conversation on the way sounds like this:
 
 | With | How you start | What it needs |
 | --- | --- | --- |
-| Computer, with speakers or any headphones | <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>Space</kbd> (<kbd>⌘</kbd> on a Mac) in every app, the button in the side bar, or say “Atrium” | An AI key in Settings, Extras, to turn your voice into text |
+| Computer, with speakers or any headphones | <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>Space</kbd> (<kbd>⌘</kbd> on a Mac) in every app, **More** (⋯) in the side bar, or say “Atrium” | The [speech model](#at-your-computer) or an AI key, to turn your voice into text |
 | AirPods, iPhone, Apple Watch, HomePod | “Hey Siri, Atrium” | [An address](#use-it-on-the-way) and [a shortcut](#siri-airpods-and-apple-watch) that you make once |
 | Android, with any earbuds | Tap once before you leave. Then say “Atrium”, or press the button on your earbuds | [An address](#use-it-on-the-way), and Chrome |
 | iPhone or Android, without doing anything | [By itself, when a message comes in](#start-by-itself-at-a-new-message) | An address, and iOS 27 or the Android app MacroDroid |
@@ -58,11 +58,11 @@ Atrium reads a message back and waits for your yes before it goes out. If someth
 
 ## At your computer
 
-1. Add an AI key in Settings, Extras. Any OpenAI-compatible service that turns speech into text will do, also one on your own computer.
-2. Open Settings, **Hands-free** and turn it on.
+1. Open Settings, **Hands-free** and press **Download** to get the speech model: 660 MB, once. It is the same one that turns voice messages into text, and what you say never leaves your computer. It uses about 2 GB of memory while it works, and all the time with **Listen for “Atrium”** on. Or add an AI key in Settings, AI and speech: any OpenAI-compatible service that turns speech into text will do. With both, Atrium uses the model.
+2. Turn on **Hands-free**.
 3. Press <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>Space</kbd> and talk. A rising tone means that it is your turn. It stops listening when you stop talking.
 
-**Listen for “Atrium”** starts a conversation without a key. Your computer cannot tell the word apart by itself, so while this is on every sentence near the microphone goes to your AI service. It is off by default.
+**Listen for “Atrium”** starts a conversation without a key. Your computer cannot tell the word apart by itself, so while this is on every sentence near the microphone is turned into text: by the speech model on your computer, or without it by your AI service. It is off by default.
 
 With speakers instead of headphones, Atrium does not listen while it talks. Press the key to interrupt it.
 
@@ -167,7 +167,7 @@ What leaves your computer, and to whom, is in [privacy.md](privacy.md). In short
 
 | You notice | Try this |
 | --- | --- |
-| Atrium cannot hear you | Check the microphone that your system uses, and the AI key in Settings, Extras |
+| Atrium cannot hear you | Check the microphone that your system uses, and the AI key in Settings, AI and speech |
 | “Nothing answers at that address” | Start the tunnel again, and check that Atrium is open |
 | Siri says that the key is not right | You made a new key: copy it into the shortcut again |
 | Siri stops in the middle | Say “Hey Siri, Atrium” again. Atrium remembers what you were talking about for a while |
