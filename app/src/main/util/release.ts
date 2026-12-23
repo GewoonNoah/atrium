@@ -20,9 +20,13 @@ export interface PickedRelease {
 const startsWith = (address: string, start: string): boolean =>
   address.slice(0, start.length).toLowerCase() === start.toLowerCase()
 
-/** Who wants betas looks through the list; the "latest release" of GitHub never is one. */
+/**
+ * Who wants betas looks through the list; the "latest release" of GitHub never is one. GitHub sorts
+ * the releases of one day by name, so beta.100 comes after beta.99 to beta.90: look at enough of
+ * them to cover a busy day.
+ */
 export function releasesPath(betas: boolean): string {
-  return betas ? '/releases?per_page=10' : '/releases/latest'
+  return betas ? '/releases?per_page=30' : '/releases/latest'
 }
 
 function assetSizes(value: unknown): Map<string, number> | null {

@@ -31,7 +31,7 @@ describe('a repository whose name got other capitals', () => {
 
 describe('releasesPath', () => {
   it('only shows betas to someone who wants them', () => {
-    expect(releasesPath(true)).toBe('/releases?per_page=10')
+    expect(releasesPath(true)).toBe('/releases?per_page=30')
     expect(releasesPath(false)).toBe('/releases/latest')
   })
 })
