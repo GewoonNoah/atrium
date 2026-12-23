@@ -14,6 +14,10 @@
 
 ManifestDPIAware true
 
+!ifndef BUILD_UNINSTALLER
+  !include "installer-progress.nsh"
+!endif
+
 !define AT_WIDTH 720
 !define AT_HEIGHT 440
 !define AT_SIDE 270
@@ -353,17 +357,21 @@ ManifestDPIAware true
     SendMessage $R0 ${WM_SETFONT} $AtFontTitle 1
     SetCtlColors $R0 ${AT_TEXT} FFFFFF
 
-    # A thin flat bar in the accent colour: no theme, no border.
     GetDlgItem $0 $R5 1004
-    System::Call 'uxtheme::SetWindowTheme(p r0, w " ", w " ")'
-    System::Call 'user32::GetWindowLongW(p r0, i -16)i.r1'
-    IntOp $1 $1 & 0xFF7FFFFF # no WS_BORDER
-    System::Call 'user32::SetWindowLongW(p r0, i -16, i r1)'
-    System::Call 'user32::SetWindowLongW(p r0, i -20, i 0)'
-    SendMessage $0 0x409 0 ${AT_ACCENT_BGR} # PBM_SETBARCOLOR
-    SendMessage $0 0x2001 0 ${AT_ACCENT_SOFT_BGR} # PBM_SETBKCOLOR
+    !insertmacro AtBarLook
     ${AtMove} $0 0 122 ${AT_PAGE_W} 6
   FunctionEnd
+!macroend
+
+# Makes the progress bar in $0 flat, in the accent colour: no theme, no border.
+!macro AtBarLook
+  System::Call 'uxtheme::SetWindowTheme(p r0, w " ", w " ")'
+  System::Call 'user32::GetWindowLongW(p r0, i -16)i.r1'
+  IntOp $1 $1 & 0xFF7FFFFF # no WS_BORDER
+  System::Call 'user32::SetWindowLongW(p r0, i -16, i r1)'
+  System::Call 'user32::SetWindowLongW(p r0, i -20, i 0)'
+  SendMessage $0 0x409 0 ${AT_ACCENT_BGR} # PBM_SETBARCOLOR
+  SendMessage $0 0x2001 0 ${AT_ACCENT_SOFT_BGR} # PBM_SETBKCOLOR
 !macroend
 
 !macro AtHide PARENT ID
@@ -374,10 +382,16 @@ ManifestDPIAware true
 # The text in $0 on the page with the progress bar, which is not an nsDialogs page.
 # In: $R5 the page. Out: $R0 the handle.
 !macro AtStatic Y H
+  !insertmacro AtStaticAt 0 ${Y} ${AT_PAGE_W} ${H} 0x50000000
+!macroend
+
+# The same on any place, with a style: 0x50000000 is CHILD and VISIBLE, 2 more is SS_RIGHT.
+!macro AtStaticAt X Y W H STYLE
+  ${AtPx} $R1 ${X}
   ${AtPx} $R2 ${Y}
-  ${AtPx} $R3 ${AT_PAGE_W}
+  ${AtPx} $R3 ${W}
   ${AtPx} $R4 ${H}
-  System::Call 'user32::CreateWindowExW(i 0, w "STATIC", w r0, i 0x50000000, i 0, i R2, i R3, i R4, p R5, p 0, p 0, p 0)p.R0'
+  System::Call 'user32::CreateWindowExW(i 0, w "STATIC", w r0, i ${STYLE}, i R1, i R2, i R3, i R4, p R5, p 0, p 0, p 0)p.R0'
 !macroend
 
 # ---- Shared: is Atrium still running? ----
@@ -387,6 +401,9 @@ ManifestDPIAware true
 # app counts: its core (atriumd) stops with it, and that name may also be a core run from source.
 # On an update the app has already quit, so this mostly finds nothing.
 !macro customCheckAppRunning
+  !ifndef BUILD_UNINSTALLER
+    !include "installer-extract.nsh"
+  !endif
   StrCpy $R1 0
   ${Do}
     nsExec::Exec `"$CmdPath" /C tasklist /FI "USERNAME eq %USERNAME%" /FI "IMAGENAME eq ${APP_EXECUTABLE_FILENAME}" /FO CSV /NH | "$SYSDIR\findstr.exe" /B /I /C:"\"${APP_EXECUTABLE_FILENAME}\""`
@@ -434,6 +451,8 @@ ManifestDPIAware true
   Var AtDesktopBox
   Var AtForAll
   Var AtFolder
+
+  !insertmacro AtProgressFunctions
 
   Function AtOptions
     # The process with administrator rights: take over what was chosen, and install.
@@ -584,6 +603,7 @@ ManifestDPIAware true
       Push "$(AtBusyText)"
     ${EndIf}
     Call AtProgress
+    Call AtProgressPage
   FunctionEnd
 
   Page custom AtOptions AtOptionsLeave
@@ -600,6 +620,8 @@ ManifestDPIAware true
     CreateShortCut "$newDesktopLink" "$appExe" "" "$appExe" 0 "" "" "${APP_DESCRIPTION}"
     WinShell::SetLnkAUMI "$newDesktopLink" "${APP_ID}"
   ${EndIf}
+  Push 1000
+  Call AtSetProgress
 !macroend
 
 !macro customFinishPage
@@ -720,6 +742,12 @@ ManifestDPIAware true
     ${AtText} AtBusyText "This can take a minute." "Dit kan een minuut duren." "Das kann eine Minute dauern." "Cela peut prendre une minute." "Puede tardar un minuto."
     ${AtText} AtUpdatingTitle "Updating ${N}" "${N} wordt bijgewerkt" "${N} wird aktualisiert" "Mise à jour de ${N}" "Actualizando ${N}"
     ${AtText} AtUpdatingText "This can take a minute. ${N} opens by itself when it is done." "Dit kan een minuut duren. ${N} opent vanzelf als het klaar is." "Das kann eine Minute dauern. ${N} öffnet sich danach von selbst." "Cela peut prendre une minute. ${N} s'ouvrira tout seul ensuite." "Puede tardar un minuto. ${N} se abrirá solo al terminar."
+    ${AtText} AtVersionNew "Version ${V}" "Versie ${V}" "Version ${V}" "Version ${V}" "Versión ${V}"
+    ${AtText} AtVersionFromTo "Version $AtOldVersion to ${V}" "Versie $AtOldVersion naar ${V}" "Version $AtOldVersion auf ${V}" "Version $AtOldVersion à ${V}" "Versión $AtOldVersion a ${V}"
+    ${AtText} AtStepOld "Remove the old version" "Oude versie verwijderen" "Alte Version entfernen" "Supprimer l'ancienne version" "Eliminar la versión anterior"
+    ${AtText} AtStepUnpack "Unpack the files" "Bestanden uitpakken" "Dateien entpacken" "Décompresser les fichiers" "Descomprimir los archivos"
+    ${AtText} AtStepCopy "Put the files in place" "Bestanden plaatsen" "Dateien ablegen" "Mettre les fichiers en place" "Colocar los archivos"
+    ${AtText} AtStepFinish "Finish" "Afronden" "Abschließen" "Terminer" "Finalizar"
     ${AtText} AtReadyTitle "${N} is ready" "${N} is klaar" "${N} ist bereit" "${N} est prêt" "${N} está listo"
     ${AtText} AtReadyText "Open it and add your first chat account." "Open de app en voeg je eerste chataccount toe." "Öffne die App und füge dein erstes Chat-Konto hinzu." "Ouvrez l'application et ajoutez votre premier compte." "Abre la aplicación y añade tu primera cuenta de chat."
     ${AtText} AtUpdatedTitle "${N} is up to date" "${N} is bijgewerkt" "${N} ist aktuell" "${N} est à jour" "${N} está actualizado"
