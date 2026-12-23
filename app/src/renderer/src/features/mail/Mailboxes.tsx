@@ -27,7 +27,7 @@ import {
   Zap,
   type LucideIcon,
 } from 'lucide-react'
-import { useMemo, useState, type DragEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { getClient } from '@/api/session'
 import type { Mailbox, MailFolder, MailRole } from '@/api/mail'
@@ -268,6 +268,8 @@ function Places({ full }: { full: boolean }) {
   )
 }
 
+const POINT_MS = 80
+
 function BoxRow({
   box,
   open,
@@ -284,6 +286,9 @@ function BoxRow({
   const web = useStore((s) => s.mail.web[box.id])
   const problem = boxProblem(box, web)
   const busy = box.state === 'connecting' || web?.status === 'loading'
+  const pointing = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const pointAway = (): void => clearTimeout(pointing.current)
+  useEffect(() => pointAway, [])
   return (
     <button
       className="box-row"
@@ -291,6 +296,12 @@ function BoxRow({
       aria-current={current || undefined}
       aria-expanded={box.kind === 'imap' ? open : undefined}
       title={`${box.email} · ${boxStatus(box, web)}`}
+      onPointerEnter={() => {
+        // Not for a pointer that only passes by.
+        if (box.kind === 'web')
+          pointing.current = setTimeout(() => window.atrium?.mailWebSoon?.(box.id), POINT_MS)
+      }}
+      onPointerLeave={pointAway}
       onDragStart={onDrag}
       onClick={() => useStore.getState().openMail({ mailbox: box.id, folder: null })}
       onContextMenu={(e) => {

@@ -154,14 +154,41 @@ const VISIBLE = `const visible = (el) => {
   }
 `
 
+/**
+ * "Use a verification code", and before it "I can't use my Microsoft Authenticator app right now".
+ * By their names in the page, else by their words in English or Dutch.
+ */
+const USE_CODE = `const said = (selector, words) =>
+    [...document.querySelectorAll(selector)].find((el) => visible(el) && words.test(el.textContent))
+  const method = () => [...document.querySelectorAll('[data-value="PhoneAppOTP"]')].find(visible) ||
+    said('[role="button"], [role="listitem"] button', /verification code|verificatiecode/i)
+  const otherWay = () => [...document.querySelectorAll('#signInAnotherWay')].find(visible) ||
+    said('a[href="#"], a[href$="/login#"]', /(can.t use|kan mijn).*Authenticator/i)
+`
+
+/** Runs in the page: goes on from the app of Microsoft to the field for a code. */
+export const USE_CODE_SCRIPT = `(() => {
+  ${VISIBLE}
+  ${USE_CODE}
+  const el = method() || otherWay()
+  if (el) el.click()
+  return !!el
+})()`
+
 export const FIELD_SCRIPT = `(() => {
   ${VISIBLE}
+  ${USE_CODE}
   const find = (selector) => [...document.querySelectorAll(selector)].find(visible)
   const password = find('input[type="password"]')
   const code = find('input[name="otc"], input[name="totpPin"], input[name="idTxtBx_SAOTCC_OTC"], input[autocomplete="one-time-code"]')
   const name = find('input[name="loginfmt"], input[type="email"], input[name="identifier"], input[autocomplete="username"], input[name="username"], input[name="login"]')
   // "Stay signed in?" of Microsoft: a page without a field, where the button is the answer.
   if (!password && !code && !name && find('#KmsiCheckboxField, #KmsiDescription')) return 'stay'
+  // Microsoft waits for its app on a phone: the way to the list, and in the list the one with a code.
+  if (!password && !code && !name) {
+    if (method()) return 'methods'
+    if (otherWay()) return 'app'
+  }
   const found = password ? ['password', password] : code ? ['code', code] : name ? ['name', name] : null
   if (!found) return null
   found[1].focus()
@@ -190,7 +217,7 @@ export const SUBMIT_SCRIPT = `(() => {
   ${VISIBLE}
   const el = document.activeElement
   const own = el && el.form
-  const named = [...document.querySelectorAll('#idSIButton9, #identifierNext button, #passwordNext button, #totpNext button')].find(visible)
+  const named = [...document.querySelectorAll('#idSIButton9, #idSubmit_SAOTCC_Continue, #identifierNext button, #passwordNext button, #totpNext button')].find(visible)
   const inForm = own && [...own.querySelectorAll('button[type="submit"], input[type="submit"]')].find(visible)
   const button = named || inForm
   if (button) { button.click(); return true }

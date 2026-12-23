@@ -10,7 +10,10 @@ import { Group, Problem, Row, Segmented, Switch } from '../settings-parts/kit'
 import { BoxMark, boxProblem, boxStatus } from './BoxMark'
 import { confirmRemoveMailbox } from './EditMailbox'
 
-const AWAKE = [1, 2, 3, 5, 10].map((v) => ({ value: v, label: String(v) }))
+const AWAKE = [0, 1, 2, 3, 5, 10].map((v) => ({
+  value: v,
+  label: v === 0 ? 'Automatic' : String(v),
+}))
 const CHECK = CHECK_MINUTES.map((v) => ({ value: v, label: v === 0 ? 'Never' : `${v} min` }))
 
 export function MailSettings() {
@@ -52,7 +55,7 @@ export function MailSettings() {
           <Row
             id="mail-awake"
             title="Web mailboxes that stay awake"
-            hint="These open at once. Every page takes a few hundred MB of memory; the others load again when you open them."
+            hint="These open at once. Every page takes a few hundred MB of memory; the others load again when you open them. Automatic looks at how much memory this computer has."
           >
             <Segmented
               label="Web mailboxes that stay awake"

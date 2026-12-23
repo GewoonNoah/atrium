@@ -1,3 +1,4 @@
+import { totalmem } from 'node:os'
 import { BrowserWindow, WebContentsView, net } from 'electron'
 import type {
   MailWebBounds,
@@ -30,7 +31,7 @@ import {
   parseMailBounds,
   parseMailSettings,
 } from './util/mailWebArgs'
-import { pagesToEnd } from './util/mailWebPool'
+import { pagesFor, pagesToEnd } from './util/mailWebPool'
 import {
   inboxTabs,
   parseRow,
@@ -60,6 +61,8 @@ const AWAY_MS = 4000
 const OPEN_MS = 45_000
 /** After the chats are on the screen, and before most people have gone to their mail. */
 const FIRST_CHECK_MS = 5000
+/** Between two pages that open by themselves, so the computer stays quick. */
+const WAKE_GAP_MS = 1000
 const CHECK_PAGE_MS = 40_000
 /** How much of the inbox is read, and how long that may take on top of the check. */
 const RECENT = 30
@@ -158,8 +161,9 @@ export class MailWeb {
 
   async sync(rawBoxes: unknown, rawSettings: unknown): Promise<void> {
     const boxes = parseBoxes(rawBoxes)
-    const settings = parseMailSettings(rawSettings)
-    if (!boxes || !settings) throw new Error('Invalid mailboxes')
+    const asked = parseMailSettings(rawSettings)
+    if (!boxes || !asked) throw new Error('Invalid mailboxes')
+    const settings = { ...asked, awake: asked.awake || pagesFor(totalmem()) }
 
     const before = this.boxes
     this.boxes = new Map(boxes.map((box) => [box.id, box]))
@@ -206,6 +210,17 @@ export class MailWeb {
     if (page) this.place(page)
     // A page that failed opens again when someone comes back to it, not on every new size.
     else if (!again || this.state(box.id).status !== 'failed') void this.wake(box)
+  }
+
+  /** Someone points at a mailbox and will probably open it: that is a head start for its page. */
+  soon(id: unknown): void {
+    const box = isMailId(id) ? this.boxes.get(id) : undefined
+    if (!box || this.awake.has(box.id) || this.state(box.id).status === 'signed_out') return
+    if (this.hasRoom(box.id)) void this.wake(box, true)
+    else {
+      // No page has to go for someone who only points: then just the connection.
+      void mailSession(box.session).then((ses) => ses.preconnect({ url: box.url, numSockets: 2 }))
+    }
   }
 
   hide(): void {
@@ -262,7 +277,12 @@ export class MailWeb {
       const secrets = await this.passwords.secrets(ref)
       if (!secrets.urls.some((u) => sameSite(page.page.url, u)))
         throw new Error('This login in 1Password is not for this page.')
-      return await signIn(page.page.contents, secrets, () => onProvider(page.box, page.page.url))
+      return await signIn(
+        page.page.contents,
+        secrets,
+        () => onProvider(page.box, page.page.url),
+        async () => (await this.passwords.secrets(ref)).code,
+      )
     } finally {
       this.signingIn = false
     }
@@ -847,7 +867,19 @@ export class MailWeb {
     }, ms)
   }
 
+  /** Opens as many pages as may stay, so that they load while the first ones are read. */
+  private async wakeAll(): Promise<void> {
+    for (const box of [...this.boxes.values()]) {
+      if (!net.isOnline() || !this.checkTimer || this.jobsWaiting > 0) return
+      if (this.awake.has(box.id) || !this.hasRoom(box.id)) continue
+      if (this.state(box.id).status === 'signed_out') continue
+      await this.wakeAhead(box)
+      await wait(WAKE_GAP_MS)
+    }
+  }
+
   private async checkAll(): Promise<void> {
+    await this.wakeAll()
     for (const { id } of [...this.boxes.values()]) {
       if (!net.isOnline() || !this.checkTimer) return
       // Jobs go first; the same mailbox gets its turn after them.

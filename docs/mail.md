@@ -29,8 +29,8 @@ Many organisations do not let people connect mail programs: IMAP is off and an a
 
 - **Ten mailboxes, ten sign-ins.** Every mailbox has a session of its own, so accounts of different organisations do not get in each other's way.
 - **Shared mailboxes.** A shared mailbox can use the sign-in of the mailbox that has access to it. Then you sign in once.
-- **Ready before you ask.** A few seconds after a start Atrium opens the first mailboxes out of sight, as many as may stay awake, so they are there at once when you click. It does not do this when "Look for new mail in the others" is off, or while the window of Atrium is hidden.
-- **Light.** Only the pages you used last stay in memory (two, unless you change it; each takes a few hundred MB). The others sleep and Atrium looks one by one whether there is new mail.
+- **Ready before you ask.** A few seconds after a start Atrium opens the first mailboxes out of sight, as many as may stay awake, so they are there at once when you click. Pointing at a mailbox that sleeps already starts it. It does not do this when "Look for new mail in the others" is off, or while the window of Atrium is hidden.
+- **Light.** Only the pages you used last stay in memory (one for every 8 GB of your computer, from two to eight, unless you change it; each takes a few hundred MB). The others sleep and Atrium looks one by one whether there is new mail.
 - **Faster still.** The lightning button above the page adds the same mailbox with the sign-in of Microsoft (or an app password of Gmail), so that the mail is in Atrium itself. When that works, Atrium asks whether the web page can go. When your organisation says no, nothing changes.
 - **The rules of your organisation still count.** If it only lets managed computers in, or asks you to sign in every day, that is also so in Atrium. Atrium does not go around that.
 

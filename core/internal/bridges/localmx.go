@@ -390,7 +390,10 @@ func (mx *localMX) SendMessageStatus(ctx context.Context, st *bridgev2.MessageSt
 	var err error
 	switch st.Status {
 	case event.MessageStatusSuccess:
-		if isMessage(info.EventType) {
+		// A delivery receipt does not say what type of event it is about.
+		if len(st.DeliveredTo) > 0 {
+			_, err = mx.m.store.SetMessageStatus(ctx, MessageIDFromEvent(info.SourceEventID), model.StatusDelivered, "")
+		} else if isMessage(info.EventType) {
 			_, err = mx.m.store.SetMessageStatus(ctx, MessageIDFromEvent(info.SourceEventID), model.StatusSent, "")
 		}
 	case event.MessageStatusPending:
