@@ -43,7 +43,12 @@ export const MODEL_BYTES = Object.values(MODEL_FILES).reduce((n, f) => n + f.siz
 export function isModelUrl(url: string): boolean {
   try {
     const { protocol, hostname } = new URL(url)
-    return protocol === 'https:' && (hostname === 'huggingface.co' || hostname.endsWith('.hf.co'))
+    return (
+      protocol === 'https:' &&
+      (hostname === 'huggingface.co' ||
+        hostname.endsWith('.huggingface.co') ||
+        hostname.endsWith('.hf.co'))
+    )
   } catch {
     return false
   }

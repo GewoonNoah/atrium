@@ -1,4 +1,4 @@
-import { mkdir, rename, rm, stat, statfs } from 'node:fs/promises'
+import { mkdir, readdir, rename, rm, stat, statfs } from 'node:fs/promises'
 import { join } from 'node:path'
 import { session, utilityProcess, type UtilityProcess } from 'electron'
 import type { SpeechState } from '../../shared/ipc'
@@ -72,23 +72,29 @@ export class Speech {
     if (this.state.status === 'ready' || this.stopDownload) return
     const stop = new AbortController()
     this.stopDownload = stop
-    const part = `${this.folder}.part`
+    const partName = `${MODEL_FOLDER}.part`
+    const part = join(this.root, partName)
     this.set({ status: 'downloading', percent: 0 })
     try {
-      // Also what an earlier version or a broken download left behind.
-      await rm(this.root, { recursive: true, force: true })
+      // Remove any older revision or stale folders, while keeping partial files of this revision.
+      await this.cleanOthers(partName)
       await mkdir(part, { recursive: true })
+      const existing = await this.existingBytes(part)
       const disk = await statfs(part)
-      if (disk.bavail * disk.bsize < MODEL_BYTES + SPARE_BYTES) {
+      const needed = Math.max(0, MODEL_BYTES - existing) + SPARE_BYTES
+      if (disk.bavail * disk.bsize < needed) {
         throw new Error('There is not enough room on the disk for the speech model.')
       }
+      const initialPercent = Math.min(99, Math.floor((existing / MODEL_BYTES) * 100))
+      if (initialPercent > 0) this.set({ status: 'downloading', percent: initialPercent })
       await this.fetchAll(part, stop.signal)
       await rename(part, this.folder)
       this.set({ status: 'ready' })
     } catch (error) {
-      await rm(this.root, { recursive: true, force: true }).catch(() => undefined)
-      if (stop.signal.aborted) this.set({ status: 'none' })
-      else {
+      if (stop.signal.aborted) {
+        await rm(this.root, { recursive: true, force: true }).catch(() => undefined)
+        this.set({ status: 'none' })
+      } else {
         console.warn('Speech model:', error)
         const known = error instanceof Error && error.message.startsWith('There is not')
         this.set({
@@ -103,6 +109,32 @@ export class Speech {
     }
   }
 
+  private async cleanOthers(keep: string): Promise<void> {
+    const entries = await readdir(this.root).catch(() => [] as string[])
+    await Promise.all(
+      entries
+        .filter((name) => name !== keep)
+        .map((name) => rm(join(this.root, name), { recursive: true, force: true })),
+    )
+  }
+
+  private async existingBytes(part: string): Promise<number> {
+    let total = 0
+    for (const f of FILES) {
+      const file = join(part, f.name)
+      const size = await stat(file).then(
+        (s) => (s.isFile() ? s.size : -1),
+        () => 0,
+      )
+      if (size < 0 || size > f.size) {
+        await rm(file, { recursive: true, force: true }).catch(() => undefined)
+      } else {
+        total += size
+      }
+    }
+    return total
+  }
+
   private async fetchAll(part: string, signal: AbortSignal): Promise<void> {
     const ses = session.fromPartition('speech-model', { cache: false })
     ses.webRequest.onBeforeRequest((details, callback) => {
@@ -112,9 +144,26 @@ export class Speech {
     let before = 0
     for (const f of FILES) {
       const file = join(part, f.name)
+      const size = await stat(file).then(
+        (s) => (s.isFile() ? s.size : 0),
+        () => 0,
+      )
+      if (size === f.size && (await fileHash(file, 'sha256', 'hex')) === f.sha256) {
+        before += f.size
+        const percent = Math.floor((before / MODEL_BYTES) * 100)
+        if (this.state.status === 'downloading' && percent > this.state.percent) {
+          this.set({ status: 'downloading', percent })
+        }
+        continue
+      }
+      if (size >= f.size) {
+        await rm(file, { force: true }).catch(() => undefined)
+      }
       await downloadTo(ses, `${MODEL_URL}/${f.name}`, {
         file,
         limit: f.size,
+        allowUrl: isModelUrl,
+        resume: size > 0 && size < f.size,
         signal,
         progress: (bytes) => {
           const percent = Math.floor(((before + bytes) / MODEL_BYTES) * 100)
@@ -124,6 +173,7 @@ export class Speech {
         },
       })
       if ((await fileHash(file, 'sha256', 'hex')) !== f.sha256) {
+        await rm(file, { force: true }).catch(() => undefined)
         throw new Error(`${f.name} is not the file it should be.`)
       }
       if (signal.aborted) throw new Error('The download was stopped.')
