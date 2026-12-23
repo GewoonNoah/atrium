@@ -39,9 +39,9 @@ body:
   - type: dropdown
     id: network
     attributes:
-      label: Network involved
+      label: Network or mailbox involved
       multiple: true
-      options: [WhatsApp, Telegram, Signal, Instagram, Messenger, LinkedIn, Slack, Microsoft Teams, Discord, Google Messages, X, None or all]
+      options: [WhatsApp, Telegram, Signal, Instagram, Messenger, Slack, Microsoft Teams, LinkedIn, Google Messages, X, Bluesky, Discord, Snapchat, Gmail or IMAP, Outlook or other web mail, None or all]
   - type: textarea
     id: logs
     attributes:

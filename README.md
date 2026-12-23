@@ -5,8 +5,8 @@
 <h1 align="center">Atrium</h1>
 
 <p align="center">
-  <strong>One calm inbox for all your chats.</strong><br>
-  WhatsApp, Telegram, Instagram, Discord and more in one desktop app.<br>
+  <strong>One calm inbox for all your chats and mail.</strong><br>
+  WhatsApp, Telegram, Signal, Instagram, Slack, Gmail and more in one desktop app.<br>
   Open source, and your messages stay on your own computer.
 </p>
 
@@ -17,30 +17,22 @@
 </p>
 
 <p align="center">
-  <a href="#networks">Networks</a> ·
   <a href="#install">Install</a> ·
+  <a href="#networks">Networks</a> ·
+  <a href="#mail">Mail</a> ·
   <a href="#privacy-and-security">Privacy</a> ·
   <a href="#risks">Risks</a> ·
+  <a href="docs/README.md">Docs</a> ·
   <a href="docs/faq.md">FAQ</a> ·
   <a href="ROADMAP.md">Roadmap</a>
 </p>
 
 <p align="center">
   <a href="https://github.com/IAMichan/Atrium/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/IAMichan/Atrium/actions/workflows/ci.yml/badge.svg?branch=main"></a>
-  <a href="https://github.com/IAMichan/Atrium/actions/workflows/codeql.yml"><img alt="CodeQL" src="https://github.com/IAMichan/Atrium/actions/workflows/codeql.yml/badge.svg?branch=main"></a>
+  <a href="https://github.com/IAMichan/Atrium/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/IAMichan/Atrium?include_prereleases&amp;label=release&amp;color=057a70"></a>
+  <a href="https://github.com/IAMichan/Atrium/releases"><img alt="Total downloads" src="https://img.shields.io/github/downloads/IAMichan/Atrium/total?color=057a70"></a>
   <a href="https://scorecard.dev/viewer/?uri=github.com/IAMichan/Atrium"><img alt="OpenSSF Scorecard" src="https://api.scorecard.dev/projects/github.com/IAMichan/Atrium/badge"></a>
-  <a href="LICENSE"><img alt="License: AGPL-3.0" src="https://img.shields.io/badge/license-AGPL--3.0-blue.svg"></a>
-  <br>
-  <a href="https://github.com/IAMichan/Atrium/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/IAMichan/Atrium?include_prereleases&amp;label=release"></a>
-  <a href="https://github.com/IAMichan/Atrium/releases"><img alt="Total downloads" src="https://img.shields.io/github/downloads/IAMichan/Atrium/total"></a>
-  <a href="https://github.com/IAMichan/Atrium/commits/main"><img alt="Last commit" src="https://img.shields.io/github/last-commit/IAMichan/Atrium/main"></a>
-  <a href="https://github.com/IAMichan/Atrium/graphs/contributors"><img alt="Contributors" src="https://img.shields.io/github/contributors/IAMichan/Atrium"></a>
-  <a href="https://github.com/IAMichan/Atrium/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/IAMichan/Atrium?style=flat"></a>
-  <br>
-  <a href="core/go.mod"><img alt="Go version" src="https://img.shields.io/github/go-mod/go-version/IAMichan/Atrium?filename=core%2Fgo.mod&amp;logo=go&amp;logoColor=white"></a>
-  <a href="app/package.json"><img alt="Electron version" src="https://img.shields.io/github/package-json/dependency-version/IAMichan/Atrium/dev/electron?filename=app%2Fpackage.json&amp;label=Electron&amp;logo=electron&amp;logoColor=white"></a>
-  <a href="app/package.json"><img alt="React version" src="https://img.shields.io/github/package-json/dependency-version/IAMichan/Atrium/react?filename=app%2Fpackage.json&amp;label=React&amp;logo=react&amp;logoColor=white"></a>
-  <a href="app/package.json"><img alt="TypeScript version" src="https://img.shields.io/github/package-json/dependency-version/IAMichan/Atrium/dev/typescript?filename=app%2Fpackage.json&amp;label=TypeScript&amp;logo=typescript&amp;logoColor=white"></a>
+  <a href="LICENSE"><img alt="License: AGPL-3.0" src="https://img.shields.io/badge/license-AGPL--3.0-057a70"></a>
 </p>
 
 <picture>
@@ -190,7 +182,18 @@ npm run dev
 
 Contributions are welcome, and testing a network with a real account helps a lot right now. Start with [CONTRIBUTING.md](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md).
 
-**Documentation:** [Architecture](docs/architecture.md) · [Local API](docs/api.md) · [Adding a network](docs/adding-a-network.md) · [Signal](docs/signal.md) · [Switching](docs/switching.md) · [AI agents](docs/ai-agents.md) · [Hands-free](docs/hands-free.md) · [Sync](docs/sync.md) · [Always-on](docs/always-on.md) · [Browser](docs/web.md) · [Performance](docs/performance.md) · [Privacy](docs/privacy.md) · [FAQ](docs/faq.md) · [Changelog](CHANGELOG.md)
+| You want to | Go to |
+| --- | --- |
+| Ask a question or share an idea | [Discussions](https://github.com/IAMichan/Atrium/discussions) |
+| Report a bug or a network that fails | [New issue](https://github.com/IAMichan/Atrium/issues/new/choose) |
+| Report a vulnerability, in private | [Security policy](SECURITY.md) |
+| See what is planned or what changed | [Roadmap](ROADMAP.md), [Changelog](CHANGELOG.md) |
+
+## Documentation
+
+- **Use Atrium:** [FAQ](docs/faq.md) · [Switching](docs/switching.md) · [Mail](docs/mail.md) · [AI agents](docs/ai-agents.md) · [Hands-free](docs/hands-free.md) · [Privacy](docs/privacy.md)
+- **On more devices:** [Sync](docs/sync.md) · [Browser](docs/web.md) · [Always-on](docs/always-on.md) · [Cloud](docs/cloud.md)
+- **Build on it:** [Architecture](docs/architecture.md) · [Local API](docs/api.md) · [Mail API](docs/api-mail.md) · [Adding a network](docs/adding-a-network.md) · [Signal](docs/signal.md) · [Performance](docs/performance.md)
 
 ## License and credits
 

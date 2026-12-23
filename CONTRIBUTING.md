@@ -22,6 +22,13 @@ Key paths:
 - `core/cmd/atrium-sync` and `core/internal/sync*`: the optional sync server and client ([docs/sync.md](docs/sync.md)).
 - `app/`: UI code. It talks to the core only through the local API in [docs/api.md](docs/api.md).
 
+## Where to start
+
+- Issues labelled [good first issue](https://github.com/IAMichan/Atrium/labels/good%20first%20issue) or [help wanted](https://github.com/IAMichan/Atrium/labels/help%20wanted) are ready to pick up.
+- Connect a network and tell us what works and what does not. This helps most right now.
+- Translate the interface, see [Translations](#translations).
+- Planning something large? Open an issue or a [discussion](https://github.com/IAMichan/Atrium/discussions) first, so we can agree on the direction.
+
 ## Setup
 
 You need Go (the version in `core/go.mod`), Node.js 22.12 or newer and `git`. `make` is optional; every make target is a short command you can run by hand (see the README). The core builds with `CGO_ENABLED=0`, so no C compiler is needed.

@@ -10,7 +10,7 @@ body:
     id: network
     attributes:
       label: Network
-      options: [WhatsApp, Telegram, Instagram, Messenger, LinkedIn, Slack, Microsoft Teams, Google Messages, X, Bluesky, Snapchat]
+      options: [WhatsApp, Telegram, Signal, Instagram, Messenger, Slack, Microsoft Teams, LinkedIn, Google Messages, X, Bluesky, Discord, Snapchat]
     validations:
       required: true
   - type: dropdown
