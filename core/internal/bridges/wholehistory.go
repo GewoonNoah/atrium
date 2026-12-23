@@ -143,13 +143,14 @@ func (m *Manager) startHistoryImport(askPhone bool) {
 	go func() {
 		defer cancel()
 		done := m.importHistory(ctx)
-		h.mu.Lock()
-		h.stop = nil
-		h.mu.Unlock()
 		final := context.WithoutCancel(ctx)
+		h.mu.Lock()
 		if done {
+			// Before anybody can see that it ended, or this could undo the choice to start again.
 			_ = m.store.SetCoreState(final, historyFlag, "")
 		}
+		h.stop = nil
+		h.mu.Unlock()
 		if st, err := m.HistoryImport(final); err == nil {
 			m.store.PublishHistory(st)
 		}
