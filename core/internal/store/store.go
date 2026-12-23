@@ -131,6 +131,10 @@ func OpenSealed(ctx context.Context, path string, hub *events.Hub, v *atrest.Vau
 		_ = w.Close()
 		return nil, fmt.Errorf("extra tables: %w", err)
 	}
+	if err = secureSearch(ctx, w); err != nil {
+		_ = w.Close()
+		return nil, fmt.Errorf("search index: %w", err)
+	}
 	r, err := openDB(driverName, v, DBName, path, true)
 	if err != nil {
 		_ = w.Close()
@@ -308,6 +312,23 @@ WHERE rowid IN (SELECT rowid FROM messages_fts WHERE messages_fts MATCH '"a view
 	AND kind = 'notice'
 	AND (text LIKE 'You received a view once message%' OR text LIKE 'You sent a view once message%')`
 
+// secureSearch makes the search indexes let go of the words of a removed message at once, instead of
+// holding on to them for a while. It has to be on before the first message can be removed, so it
+// does not wait for the background. The database remembers it.
+func secureSearch(ctx context.Context, w *sql.DB) error {
+	for _, index := range []string{"messages_fts", "transcripts_fts"} {
+		var on bool
+		err := w.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM `+index+`_config WHERE k = 'secure-delete' AND v = 1)`).Scan(&on)
+		if err == nil && !on {
+			_, err = w.ExecContext(ctx, `INSERT INTO `+index+`(`+index+`, rank) VALUES ('secure-delete', 1)`)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func (s *Store) startBackground() {
 	var have int
 	_ = s.w.QueryRow(`SELECT count(*) FROM sqlite_master WHERE type = 'index' AND name = 'messages_ts'`).Scan(&have)
@@ -317,10 +338,6 @@ func (s *Store) startBackground() {
 	s.bg.Add(1)
 	go func() {
 		defer s.bg.Done()
-		// Without this the search index holds on to the words of a removed message for a while.
-		for _, index := range []string{"messages_fts", "transcripts_fts"} {
-			_, _ = s.w.ExecContext(ctx, `INSERT INTO `+index+`(`+index+`, rank) VALUES ('secure-delete', 1)`)
-		}
 		_, _ = s.w.ExecContext(ctx, viewOnceRepair)
 		for _, ix := range slowIndexes {
 			if ctx.Err() != nil {

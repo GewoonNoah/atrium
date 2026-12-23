@@ -327,10 +327,17 @@ func (s *Store) KeptMedia(ctx context.Context, pending func(id string) bool) ([]
 	return slices.DeleteFunc(out, func(id string) bool { return used[id] }), err
 }
 
+var errScrubBusy = errors.New("the journal of the database is in use")
+
 // Scrub empties the journal of the database, which can still hold what was just removed from it.
+// It fails when something reads the database for so long that the journal has to stay.
 func (s *Store) Scrub(ctx context.Context) error {
 	var busy, log, done int
-	return s.w.QueryRowContext(ctx, `PRAGMA wal_checkpoint(TRUNCATE)`).Scan(&busy, &log, &done)
+	err := s.w.QueryRowContext(ctx, `PRAGMA wal_checkpoint(TRUNCATE)`).Scan(&busy, &log, &done)
+	if err == nil && busy != 0 { // SQLite does not call this an error
+		err = errScrubBusy
+	}
+	return err
 }
 
 // recode replaces what is kept of the messages, for a move to a database with another key. A row

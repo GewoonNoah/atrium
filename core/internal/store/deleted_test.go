@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"testing"
@@ -163,6 +164,59 @@ func TestDeletedMessageIsEncryptedOnDisk(t *testing.T) {
 	}
 	if must[*model.Message](t)(s.DeletedMessage(ctx, "1x")).Text != "clementine" {
 		t.Error("the text is not kept")
+	}
+}
+
+// A message can be removed as soon as the database is open, so this must not come later.
+func TestSearchForgetsFromTheStart(t *testing.T) {
+	ctx := context.Background()
+	w, err := openDB(driverName, nil, DBName, filepath.Join(t.TempDir(), "test.db"), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer w.Close()
+	w.SetMaxOpenConns(1)
+	if err = migrate(ctx, w); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = w.ExecContext(ctx, extraTables); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 { // the second time it is on already
+		if err = secureSearch(ctx, w); err != nil {
+			t.Fatal(err)
+		}
+		for _, index := range []string{"messages_fts", "transcripts_fts"} {
+			var on int
+			if err = w.QueryRowContext(ctx, `SELECT v FROM `+index+`_config WHERE k = 'secure-delete'`).Scan(&on); err != nil || on != 1 {
+				t.Errorf("%s: secure-delete is %d, %v", index, on, err)
+			}
+		}
+	}
+}
+
+func TestScrubSaysWhenTheJournalStays(t *testing.T) {
+	s, ctx := open(t), context.Background()
+	s.bg.Wait()
+	dm(t, s, "whatsapp", "bob", "Bob")
+	if _, err := s.w.ExecContext(ctx, `PRAGMA busy_timeout = 0`); err != nil {
+		t.Fatal(err)
+	}
+	tx, err := s.r.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	var n int
+	if err = tx.QueryRowContext(ctx, `SELECT count(*) FROM chats`).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	if err = s.Scrub(ctx); !errors.Is(err, errScrubBusy) {
+		t.Errorf("with a reader: %v", err)
+	}
+	_ = tx.Rollback()
+	if err = s.Scrub(ctx); err != nil {
+		t.Errorf("without a reader: %v", err)
 	}
 }
 
