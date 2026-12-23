@@ -189,6 +189,8 @@ type Message struct {
 	HasFiles  bool      `json:"has_files"`
 	// Web says that it is in a web mailbox: only its line in the list is known here.
 	Web bool `json:"web,omitempty"`
+	// Folder is where it is in a web mailbox, as "Inbox > Clients > Ann", when that is known.
+	Folder string `json:"folder,omitempty"`
 	// List says that it is from a mailing list or a newsletter.
 	List bool `json:"list,omitempty"`
 	// SnoozedUntil is when it comes back to the inbox, ReturnedAt when it did.

@@ -215,6 +215,10 @@ one archive folder: a rare word 1 ms, a word that is in every mail 20 to 50 ms, 
 55 ms. With many matches the list is walked from the newest mail down, because sorting all of them
 took 250 ms.
 
+The archive of web mailboxes has only the lines of their lists. `MAIL_FIND=50000 go test -run
+TestWebArchiveSpeed -v ./internal/mail`, 50,000 mails in 200 folders: the name of one folder 1 ms, a
+word that is in every mail 82 ms.
+
 ## Web mailboxes
 
 Measured with `ATRIUM_ONLY=ahead node scripts/mail-web.mjs`, in which a page that imitates Outlook

@@ -329,6 +329,17 @@ interface Placed {
   row: FolderFact
 }
 
+const JUNK =
+  /^(junk( ?e-?mail)?|spam|ongewenste e-?mail|junk-e-mail|courrier ind[eé]sirable|correo no deseado|posta indesiderata|lixo eletr[oôó]nico)$/i
+const TRASH =
+  /^(deleted ?items|trash|verwijderde items|gel[oö]schte (elemente|objekte)|[eé]l[eé]ments supprim[eé]s|elementos eliminados|posta eliminata|itens (exclu[ií]dos|eliminados))$/i
+
+function thrownAway(f: FolderFact): MailWebFolder['role'] {
+  const names = [tidy(f.name), nameOfFolder(f)]
+  if (names.some((name) => TRASH.test(name))) return 'trash'
+  return names.some((name) => JUNK.test(name)) ? 'junk' : undefined
+}
+
 /** "Clients - 3,308 items (0 unread)" is 3308. */
 function totalIn(f: FolderFact): number | undefined {
   const found = /[-–]\s*(\d[\d.,'\s]*)\s*\p{L}/u.exec(tidy(f.title).slice(nameOfFolder(f).length))
@@ -350,6 +361,7 @@ function place(rows: FolderFact[], depthOf: (f: FolderFact) => number, above: st
     const depth = depthOf(row)
     while (inside.length > 0 && inside.at(-1)!.depth >= depth) inside.pop()
     const total = totalIn(row)
+    const role = inside.length === 0 ? thrownAway(row) : undefined
     out.push({
       row,
       folder: {
@@ -359,6 +371,7 @@ function place(rows: FolderFact[], depthOf: (f: FolderFact) => number, above: st
         depth: Math.min(depth - top, 6) + above.length,
         selected: row.selected,
         ...(total === undefined ? {} : { total }),
+        ...(role ? { role } : {}),
         ...(row.expanded === undefined ? {} : { open: row.expanded }),
       },
     })

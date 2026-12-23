@@ -46,7 +46,7 @@ A route that changes something and has nothing to give back answers `204`, or `{
 | `POST /v1/mail/refresh` | the same query | Gets what is new from the server |
 | `POST /v1/mail/older` | the same query | `{added}`: one more batch of older mail |
 | `POST /v1/mail/search` | the same query, with `q` | Lets the servers search too, then answers like the list, with `not_searched`: `[{mailbox_id, name, error}]` for the mailboxes where that did not work |
-| `GET /v1/mail/index` | | `{enabled, mailboxes: [{mailbox_id, name, done, messages, ready, total}]}`: how far each mailbox can be searched on this computer. Of `ready` messages the text is there. |
+| `GET /v1/mail/index` | | `{enabled, mailboxes: [{mailbox_id, name, done, messages, ready, total}]}`: how far each mailbox can be searched on this computer. Of `ready` messages the text is there. With `web: true` it is Outlook on the web: only the lines of its lists are there, and the numbers count the mail in its folders. A message that a search found there has a `folder`, such as `Inbox > Clients > Ann`. |
 | `PUT /v1/mail/index` | `{enabled}` | The same. Off stops getting more; what is there stays. |
 | `GET /v1/mail/messages/{id}` | `peek=1` | The message with `text`, `has_html`, `attachments`, `remote_images`. It counts as opened, not as read. With `peek=1`, for loading ahead, it does not count as opened. |
 | `GET /v1/mail/messages/{id}/frame` | `token` (media token), `images=1` | The HTML as a page for a frame, without scripts and connections |

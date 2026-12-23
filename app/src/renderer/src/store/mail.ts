@@ -865,7 +865,10 @@ export function createMailActions(set: SetState, get: Get): MailActions {
       const web = webMailOf(id)
       if (web) {
         // First the message, so that a page that still has to load starts there.
-        window.atrium?.mailWebOpen?.(web.mailbox, web.key)
+        const known = mail().messages[id]
+        if (known?.folder) {
+          window.atrium?.mailWebOpen?.(web.mailbox, web.key, known.folder, known.subject)
+        } else window.atrium?.mailWebOpen?.(web.mailbox, web.key)
         if (mail().composing) get().closeComposer()
         get().openMail({ mailbox: web.mailbox, folder: null })
         // The place can be the same as behind the page that was open.

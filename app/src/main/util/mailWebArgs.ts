@@ -139,6 +139,7 @@ export function parseJob(value: unknown): MailWebJob | null {
     if (!near) return null
     job.near = near
   }
+  if (value.quiet === true && (action === 'folders' || action === 'list')) job.quiet = true
   if (action === 'folders') return job
   if (action === 'send' || action === 'draft') {
     if (value.signature) {
@@ -165,13 +166,13 @@ export function parseJob(value: unknown): MailWebJob | null {
   if (action === 'list' || action === 'search') {
     const limit = value.limit ?? 25
     if (!Number.isInteger(limit) || (limit as number) < 1) return null
-    job.limit = Math.min(limit as number, 100)
+    job.limit = Math.min(limit as number, job.quiet ? 5000 : 100)
     if (value.folder) {
       if (!isPlace(value.folder)) return null
       job.folder = value.folder
     }
     if (value.path) {
-      if (!isText(value.path, 500)) return null
+      if (!isText(value.path, 1000)) return null
       job.path = value.path.trim()
     }
     if (action === 'list') return job

@@ -261,7 +261,9 @@ export function registerIpc(deps: IpcDeps): void {
   listenMain(IPC.mailWebSoon, (id: unknown) => mailWeb.soon(id))
   listenMain(IPC.mailWebHide, () => mailWeb.hide())
   listenMain(IPC.mailWebAction, (id: unknown, action: unknown) => mailWeb.action(id, action))
-  listenMain(IPC.mailWebOpen, (id: unknown, key: unknown) => mailWeb.open(id, key))
+  listenMain(IPC.mailWebOpen, (id: unknown, key: unknown, folder: unknown, subject: unknown) =>
+    mailWeb.open(id, key, folder, subject),
+  )
   listenMain(IPC.mailWebCheck, () => mailWeb.checkNow())
   handleMain(IPC.mailWebLogins, (id: unknown, address: unknown) => mailWeb.logins(id, address))
   handleMain(IPC.mailWebSignIn, (id: unknown, ref: unknown) => mailWeb.signInWith(id, ref))

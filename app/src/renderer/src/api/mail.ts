@@ -101,6 +101,8 @@ export interface MailMessage {
   snoozed_until?: number
   /** In a web mailbox: there is only what the list in its page shows. */
   web?: boolean
+  /** In which folder of the web mailbox a search found it: "Inbox > Clients > Ann". */
+  folder?: string
   /** When it came back to the inbox after it was put off; its place in the list follows that. */
   returned_at?: number
 }

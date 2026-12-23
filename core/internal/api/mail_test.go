@@ -30,6 +30,12 @@ func serveMail(t *testing.T) (ts *httptest.Server, dir string, hub *events.Hub) 
 
 func serveDemoMail(t *testing.T, rich bool) (ts *httptest.Server, dir string, hub *events.Hub) {
 	t.Helper()
+	ts, dir, hub, _ = serveMailOf(t, rich)
+	return ts, dir, hub
+}
+
+func serveMailOf(t *testing.T, rich bool) (ts *httptest.Server, dir string, hub *events.Hub, m *mail.Service) {
+	t.Helper()
 	dir = t.TempDir()
 	hub = events.NewHub()
 	ctx, cancel := context.WithCancel(context.Background())
@@ -54,7 +60,7 @@ func serveDemoMail(t *testing.T, rich bool) (ts *httptest.Server, dir string, hu
 	if err = access.Start(ts.URL); err != nil {
 		t.Fatal(err)
 	}
-	return ts, dir, hub
+	return ts, dir, hub, m
 }
 
 type mailPage struct{ Messages []mail.Message }
@@ -280,7 +286,7 @@ func TestAWebMailboxThroughTheApp(t *testing.T) {
 
 // The folders inside others can be listed and read, and a draft gets the signature of Atrium.
 func TestFoldersAndSignatureOfAWebMailbox(t *testing.T) {
-	ts, dir, hub := serveMail(t)
+	ts, dir, hub, service := serveMailOf(t, false)
 	setAgent(t, ts, "full")
 	var box mail.Mailbox
 	call(t, ts, "POST", "/v1/mail/mailboxes", map[string]string{"provider": "outlook", "email": "a@org.example", "name": "Org"}, &box)
@@ -325,6 +331,26 @@ func TestFoldersAndSignatureOfAWebMailbox(t *testing.T) {
 	c.mail("read_mail", map[string]any{"id": page.Messages[0].ID}, nil)
 	if j := <-jobs; j.Near == nil || j.Near.Path != "Halden" {
 		t.Errorf("read: %+v", j.Near)
+	}
+	// Once the archive is read, a search needs no page, unless somebody asks for it or nothing is here.
+	none := 0
+	if err := service.PutWebFolders(t.Context(), box.ID, []mail.WebFolder{{Key: "Inbox", Name: "Inbox", Total: &none}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := service.PutWeb(t.Context(), box.ID, mail.WebPage{Messages: []mail.WebRow{{Key: "k9", From: "Ann", Subject: "Stand"}}}); err != nil {
+		t.Fatal(err)
+	}
+	if text, failed := c.mail("list_mail", map[string]any{"mailbox_id": box.ID, "query": "stand"}, &page); failed || !strings.Contains(text, "k9") || !strings.Contains(text, "partly_searched") || len(jobs) > 0 {
+		t.Errorf("archive: %s", text)
+	}
+	for _, in := range []map[string]any{{"query": "stand", "search_server": true}, {"query": "nowhere"}} {
+		in["mailbox_id"] = box.ID
+		if text, failed := c.mail("list_mail", in, &page); failed {
+			t.Errorf("page: %s", text)
+		}
+		if j := <-jobs; j.Action != mail.JobSearch {
+			t.Errorf("page: %+v", j)
+		}
 	}
 	var saved struct{ Signature string }
 	if text, failed := c.mail("draft_mail", map[string]any{"mailbox_id": box.ID, "to": []string{"x@example.com"}, "subject": "Hi", "text": "Hello"}, &saved); failed || saved.Signature != "added" {

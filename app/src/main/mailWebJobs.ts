@@ -54,6 +54,13 @@ const SIGN_MS = 2500
 const PICTURE_MS = 8000
 /** Opening all folders of a mailbox with hundreds of them. */
 const TREE_MS = 25_000
+/** So few mails fit in the page at once. */
+const FIT = 20
+/**
+ * How long nothing new may come before it is the end of a folder. Outlook gets a long list in parts,
+ * and now and then one of those takes seconds.
+ */
+const endOf = (total = Infinity): number => (total <= FIT ? 1 : Math.min(12_000, 2000 + total * 20))
 /** Gmail has these on its buttons in every language. */
 const GMAIL_ACT = { archive: '7', trash: '10', seen: '1', unread: '2' } as const
 
@@ -93,6 +100,7 @@ export class MailJob {
   run(job: MailWebJob): Promise<unknown> {
     switch (job.action) {
       case 'list':
+        if (job.quiet && job.path) return this.everything(job.path, job.limit ?? 25)
         return this.list(job.limit ?? 25, job.folder, job.path)
       case 'folders':
         return this.folders()
@@ -125,6 +133,7 @@ export class MailJob {
   private async ready(): Promise<void> {
     let away = 0
     const status = await this.page.poll(async () => {
+      this.goOn()
       const facts = await this.page.facts()
       if (!facts) return null
       const { status } = readFacts(this.box, facts)
@@ -157,6 +166,7 @@ export class MailJob {
     let before = ''
     let emptySince = 0
     const rows = await this.page.poll(async () => {
+      this.goOn()
       const now = await this.rows()
       if (!now || !(await accept())) return null
       if (now.length === 0) {
@@ -219,6 +229,7 @@ export class MailJob {
   private async folders(): Promise<{ folders: MailWebFolder[] }> {
     await this.toInbox()
     const { folders, opened } = await openAll(this.page, this.box, this.by(TREE_MS))
+    this.goOn()
     if (folders.length === 0) {
       throw new Error(
         `The page of ${this.box.name} did not show its folders. Try again in a moment.`,
@@ -284,14 +295,43 @@ export class MailJob {
     })
   }
 
+  /** All mail in a folder for the archive, as far as there is time. */
+  private async everything(
+    path: string,
+    limit: number,
+  ): Promise<{ messages: MailRow[]; complete: boolean }> {
+    await this.openPath(path)
+    const facts = await this.page.facts()
+    const left = (): number => this.until - Date.now() - 1000
+    if (facts && showsInbox(this.box, facts) && inboxTabs(facts)) {
+      const parts = await this.recent(limit, left() / 2, endOf())
+      const messages = parts.flatMap((part) => part.messages as MailRow[])
+      return { messages, complete: parts.every((part) => part.complete) }
+    }
+    await this.page.call('scroll', this.page.kind, true)
+    const total = facts ? foldersOf(this.box, facts).find((f) => f.selected)?.total : undefined
+    const until = this.by(left())
+    const enough = (found: number): boolean => found >= Math.min(limit, total ?? limit)
+    const first = await this.settledRows()
+    const rows = await this.collect(first, (found) => enough(found.size), until, endOf(total))
+    const ended = Date.now() < until && !this.state.stopped?.() && rows.length < limit
+    const complete =
+      ended && (enough(rows.length) || (await this.page.call<boolean>('busy')) === false)
+    return { messages: rows.slice(0, limit), complete }
+  }
+
   /** The newest mail in the inbox, for each part of it. */
-  async recent(limit: number): Promise<Omit<MailWebRecent, 'id'>[]> {
+  async recent(
+    limit: number,
+    ms = FIND_MS,
+    patience?: number,
+  ): Promise<Omit<MailWebRecent, 'id'>[]> {
     const part = async (
       tab: MailWebRecent['tab'],
       first: MailRow[],
     ): Promise<Omit<MailWebRecent, 'id'>> => {
-      const until = this.by(FIND_MS)
-      const rows = await this.collect(first, (found) => found.size >= limit, until)
+      const until = this.by(ms)
+      const rows = await this.collect(first, (found) => found.size >= limit, until, patience)
       // A page that is slow or still busy may have more than it showed.
       const all = rows.length < limit && Date.now() < until && !this.state.stopped?.()
       const complete = all && (await this.page.call<boolean>('busy')) === false
@@ -314,20 +354,29 @@ export class MailJob {
     else await this.page.poll(async () => !this.page.contents.isLoadingMainFrame(), this.until)
   }
 
-  /** Long lists only have the rows that are in view, so scroll until there are enough. */
+  /**
+   * Long lists only have the rows that are in view, so scroll until there are enough. With patience
+   * it is only the end when nothing new came for so many ms.
+   */
   private async collect(
     first: MailRow[],
     enough: (rows: Map<string, MailRow>) => boolean,
     until: number,
+    patience = 0,
   ): Promise<MailRow[]> {
     const found = new Map(first.map((row) => [row.key, row]))
     let stuck = 0
-    while (!enough(found) && stuck < 3 && Date.now() < until && !this.state.stopped?.()) {
+    let newest = Date.now()
+    const ended = (): boolean =>
+      patience ? stuck > 0 && Date.now() - newest > patience : stuck >= 3
+    while (!enough(found) && !ended() && Date.now() < until && !this.state.stopped?.()) {
       const moved = await this.page.call<boolean>('scroll', this.page.kind, false)
+      if (!moved && patience > 1000 && stuck > 0) await this.page.call('nudge', this.page.kind)
       await wait(moved ? 200 : 400)
       const size = found.size
       for (const row of (await this.rows()) ?? []) if (!found.has(row.key)) found.set(row.key, row)
       stuck = found.size > size ? 0 : stuck + 1
+      if (stuck === 0) newest = Date.now()
     }
     return [...found.values()]
   }
@@ -461,6 +510,12 @@ export class MailJob {
 
   private notFound(): Error {
     return new Error(`That mail is not in ${this.box.name} any more. List or search again.`)
+  }
+
+  /** Opens a mail for the person who looks at the page. False when it is not where it was. */
+  async show(key: string, near: MailWebJob['near']): Promise<boolean> {
+    const row = await this.locate(key, near)
+    return !!row && !!(await this.page.call<boolean>('open', this.page.kind, key))
   }
 
   /** Opens a mail with a press on its row, and gives its text. */

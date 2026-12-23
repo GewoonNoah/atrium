@@ -493,6 +493,11 @@ const Row = memo(function Row({ id, tabbable, mixed }: RowProps) {
           </span>
           <span className="row-line">
             <span className="mail-subject truncate">{subject}</span>
+            {m.folder && (
+              <span className="mail-place truncate" title={m.folder}>
+                <bdi>{m.folder.split(' > ').at(-1)}</bdi>
+              </span>
+            )}
           </span>
           {!compact && <span className="mail-snippet truncate">{m.snippet}</span>}
         </span>

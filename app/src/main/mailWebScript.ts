@@ -371,6 +371,11 @@ return {
     el.scrollTop = toTop ? 0 : before + el.clientHeight * 0.8
     return el.scrollTop !== before
   },
+  /** A bit back up, so that the next step down asks the page again for more. */
+  nudge(kind) {
+    const el = listBox(kind)
+    if (el) el.scrollTop -= el.clientHeight / 2
+  },
   open(kind, id) {
     const row = find(kind, id)
     if (!row) return false
@@ -557,6 +562,7 @@ export type MailCall =
   | 'renewed'
   | 'replaced'
   | 'scroll'
+  | 'nudge'
   | 'open'
   | 'message'
   | 'command'

@@ -118,7 +118,7 @@ function SearchAll() {
       <Switch
         id="mail-index"
         title="Search all mail on this computer"
-        hint="Atrium keeps the text of all your mail here, also of the archive and other folders, so that a search is instant and works offline. Files stay on the server. Not for web mailboxes."
+        hint="Atrium keeps the text of all your mail here, also of the archive and other folders, so that a search is instant and works offline. Files stay on the server. Of Outlook on the web it keeps the sender, subject and first words."
         checked={index.enabled}
         onChange={(enabled) => {
           setError(null)

@@ -183,7 +183,7 @@ func upgrade(ctx context.Context, w *sql.DB) error {
 			return err
 		}
 	}
-	if _, err = tx.ExecContext(ctx, extraSchema); err != nil {
+	if _, err = tx.ExecContext(ctx, extraSchema+archiveSchema); err != nil {
 		return err
 	}
 	return tx.Commit()

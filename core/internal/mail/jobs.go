@@ -23,24 +23,29 @@ const (
 	JobSeen    = "seen"
 )
 
-const jobWait = 60 * time.Second
+const (
+	jobWait   = 60 * time.Second
+	quietWait = 3 * time.Minute
+)
 
 // ErrNoApp is for when nobody picks up a job.
 var ErrNoApp = errors.New("the page of this mailbox did not answer; open the mailbox in Atrium and check that you are signed in")
 
 // Job is something for the app to do in the page of a web mailbox.
 type Job struct {
-	ID        string    `json:"id"`
-	MailboxID string    `json:"mailbox_id"`
-	Action    string    `json:"action"`
-	Text      string    `json:"text,omitempty"`   // what to search for
-	Key       string    `json:"key,omitempty"`    // which message, from an earlier list
-	Limit     int       `json:"limit,omitempty"`  // how many messages
-	Folder    string    `json:"folder,omitempty"` // the role of the folder to look in; a search without it goes through all
-	Near      *Near     `json:"near,omitempty"`   // where the message of Key was seen
-	Path      string    `json:"path,omitempty"`   // a folder by its key or its name, instead of Folder
-	ReplyAll  bool      `json:"reply_all,omitempty"`
-	Mail      *Outgoing `json:"mail,omitempty"` // with a Key it answers that message, as a draft
+	ID        string `json:"id"`
+	MailboxID string `json:"mailbox_id"`
+	Action    string `json:"action"`
+	Text      string `json:"text,omitempty"`   // what to search for
+	Key       string `json:"key,omitempty"`    // which message, from an earlier list
+	Limit     int    `json:"limit,omitempty"`  // how many messages
+	Folder    string `json:"folder,omitempty"` // the role of the folder to look in; a search without it goes through all
+	Near      *Near  `json:"near,omitempty"`   // where the message of Key was seen
+	Path      string `json:"path,omitempty"`   // a folder by its key or its name, instead of Folder
+	ReplyAll  bool   `json:"reply_all,omitempty"`
+	// Quiet is for work that nobody waits for. It stops when somebody needs a page.
+	Quiet bool      `json:"quiet,omitempty"`
+	Mail  *Outgoing `json:"mail,omitempty"` // with a Key it answers that message, as a draft
 	// Signature goes under a mail when the page puts none there by itself.
 	Signature string   `json:"signature,omitempty"`
 	Picture   *Picture `json:"picture,omitempty"` // of the signature
@@ -82,7 +87,11 @@ func (q *Jobs) Run(ctx context.Context, j Job) (json.RawMessage, error) {
 		q.mu.Unlock()
 	}()
 	q.publish(j)
-	ctx, cancel := context.WithTimeout(ctx, jobWait)
+	wait := jobWait
+	if j.Quiet {
+		wait = quietWait
+	}
+	ctx, cancel := context.WithTimeout(ctx, wait)
 	defer cancel()
 	select {
 	case a := <-ch:

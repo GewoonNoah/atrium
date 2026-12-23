@@ -123,6 +123,8 @@ func (s *Service) Start(ctx context.Context) error {
 			s.startWorker(m)
 		}
 	}
+	s.wg.Add(1)
+	go s.runArchive(ctx)
 	go s.watchSleep(ctx)
 	return nil
 }

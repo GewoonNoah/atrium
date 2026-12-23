@@ -76,6 +76,10 @@ const RECENT = 30
 const RECENT_MS = 25_000
 /** The core waits 60 s for a job. Later than that nobody hears the answer, so nothing may start. */
 const JOB_MS = 55_000
+/** Reading one folder for the archive. The core waits a little longer. */
+const QUIET_MS = 2 * 60_000
+/** Finding a mail of the archive in the page of a person. */
+const SHOW_MS = 30_000
 /** One job often follows another: reading after a search, an answer after reading. */
 const LINGER_MS = 3 * 60_000
 /** Outlook can hold a mail back for 10 s after Send, and needs its page for that. */
@@ -265,13 +269,9 @@ export class MailWeb {
     const how = (['open', 'expand', 'collapse'] as MailWebFolderChange[]).find((c) => c === change)
     if (!how) return false
     const until = Date.now() + 12_000
-    let page = this.awake.get(box.id)
-    while (!(page?.page.alive && this.state(box.id).status === 'ready') && Date.now() < until) {
-      await wait(300)
-      page = this.awake.get(box.id)
-    }
+    const page = await this.readyPage(box.id, until)
     // Never away from a mail that somebody is writing.
-    if (!page?.page.alive || page.composing) return false
+    if (!page || page.composing) return false
     page.used = true
     if (box.provider === 'gmail-web') {
       if (!/^#[\w/%+.-]{1,200}$/.test(key)) return false
@@ -363,12 +363,23 @@ export class MailWeb {
     this.restart(page)
   }
 
-  /** Opens a message in the page that the person sees next. */
-  open(id: unknown, key: unknown): void {
+  /** Opens a message in the page that the person sees next. `folder` and `subject` help to find it. */
+  open(id: unknown, key: unknown, folder?: unknown, subject?: unknown): void {
     const box = isMailId(id) ? this.boxes.get(id) : undefined
     if (!box || typeof key !== 'string' || !key || key.length > 2048) return
+    const short = (text: unknown): string | undefined =>
+      typeof text === 'string' && text && text.length <= 1000 ? text : undefined
+    const near = { path: short(folder), subject: short(subject) }
     const page = this.awake.get(box.id)
     const url = messageUrl(box, key, page?.page.url)
+    // Outlook has an address only for mail in the inbox.
+    if (near.path && box.provider !== 'gmail-web') {
+      void this.showFrom(box, key, {
+        path: near.path,
+        ...(near.subject && { subject: near.subject }),
+      })
+      return
+    }
     if (!page) {
       if (url) this.startAt.set(box.id, url)
       return
@@ -381,6 +392,37 @@ export class MailWeb {
         page.page.kind !== 'gmail' && (await page.page.call<boolean>('open', page.page.kind, key))
       if (!pressed && url && this.awake.get(box.id) === page && !page.composing) page.page.go(url)
     })()
+  }
+
+  private showing = 0
+
+  /** Opens a mail in the folder where the archive has it, in the page of the person. */
+  private async showFrom(
+    box: MailWebBox,
+    key: string,
+    near: { path: string; subject?: string },
+  ): Promise<void> {
+    const turn = (this.showing += 1)
+    const page = await this.readyPage(box.id, Date.now() + SHOW_MS)
+    if (!page || page.composing || this.showing !== turn) return
+    page.used = true
+    const state: JobPage = {
+      ...{ page: page.page, at: 'browsing', pressedSend: false },
+      // Another mail was chosen, or the person went on to something else.
+      stopped: () => this.showing !== turn || page.composing || this.awake.get(box.id) !== page,
+    }
+    await new MailJob(box, state, Date.now() + SHOW_MS).show(key, near).catch(() => false)
+    if (this.awake.get(box.id) === page) this.look(page, LOOK_MS.loading)
+  }
+
+  /** The page of a mailbox once its mail is there. */
+  private async readyPage(id: string, until: number): Promise<Awake | undefined> {
+    let page = this.awake.get(id)
+    while (!(page?.page.alive && this.state(id).status === 'ready') && Date.now() < until) {
+      await wait(300)
+      page = this.awake.get(id)
+    }
+    return page?.page.alive ? page : undefined
   }
 
   /** Looks in all mailboxes now, for a person who asks. */
@@ -416,12 +458,37 @@ export class MailWeb {
     const known = this.jobs.get(job.id)
     if (known) return known
 
+    if (job.quiet) return this.runQuiet(box, job)
     const until = Date.now() + JOB_MS
     const awake = job.action === 'search' ? this.searchAwake(box, job) : this.quick(box, job)
     const answer = awake.then((done) => done ?? this.runHidden(box, job, until))
     this.jobs.set(job.id, answer)
     if (this.jobs.size > 200) this.jobs.delete(this.jobs.keys().next().value ?? '')
     return answer
+  }
+
+  /** Work that nobody waits for, in the hidden page. It gives way to everything else. */
+  private runQuiet(box: MailWebBox, job: MailWebJob): Promise<unknown> {
+    const stopped = (): boolean => this.jobsWaiting > 0
+    return this.inTurn(async () => {
+      const resting = (this.helper?.restUntil ?? 0) > Date.now()
+      if (stopped() || resting || !net.isOnline() || !this.boxes.has(box.id)) {
+        throw new Error('Atrium was busy with other mail.')
+      }
+      const helper = await this.openHelper(box)
+      helper.pressedSend = false
+      helper.stopped = stopped
+      let ok = false
+      try {
+        const result = await new MailJob(box, helper, Date.now() + QUIET_MS).run(job)
+        ok = true
+        return result
+      } finally {
+        delete helper.stopped
+        // Stopped halfway the page is still good, for the job that wants it.
+        this.restHelper(helper, ok || stopped())
+      }
+    })
   }
 
   /**

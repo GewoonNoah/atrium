@@ -367,6 +367,14 @@
   font-weight: var(--fw-medium);
 }
 
+/* The folder of a web mailbox that a search found it in. */
+.mail-place {
+  flex: none;
+  max-width: 40%;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
 /* Room for the star at the end of the last line. */
 .mail-row .row-line:last-child,
 .mail-snippet {

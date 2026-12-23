@@ -267,6 +267,7 @@ type cliMail struct {
 	Unread   bool   `json:"unread"`
 	Text     string `json:"text"`
 	Snippet  string `json:"snippet"`
+	Folder   string `json:"folder"`
 	Files    []struct {
 		Name   string
 		Inline bool
@@ -373,7 +374,11 @@ func (c *mailCLI) list(ctx context.Context, search bool, args []string) error {
 		if m.Unread {
 			mark = "*"
 		}
-		fmt.Fprintf(w, "%s %s\t%s\t%s\t%s\n", mark, m.ID, m.when(), short(m.sender(), 26), short(m.Subject, 70))
+		subject := short(m.Subject, 70)
+		if at := strings.LastIndex(m.Folder, " > "); m.Folder != "" {
+			subject += " [" + short(m.Folder[max(0, at+2):], 30) + "]"
+		}
+		fmt.Fprintf(w, "%s %s\t%s\t%s\t%s\n", mark, m.ID, m.when(), short(m.sender(), 26), subject)
 	}
 	if err = w.Flush(); err != nil {
 		return err

@@ -120,6 +120,21 @@ describe('the tree of Outlook', () => {
       ['Archief', 0, undefined, 1035, false],
     ])
   })
+  it('knows what is thrown away, and not by a folder of the same name inside another', () => {
+    const roles = (...rows: FolderFact[]): unknown[] =>
+      foldersOf(owa, page([at(1, 'me@example.com', { expanded: true }), ...rows])).map(
+        (f) => f.role,
+      )
+    expect(
+      roles(
+        at(2, 'Verwijderde items - 3 items (0 ongelezen)', { expanded: true }),
+        at(3, 'Spam - 1 items (0 ongelezen)'),
+        at(2, 'Ongewenste e-mail - 0 items (0 ongelezen)'),
+        at(2, 'Papierkorb', { name: 'deleteditems' }),
+        at(2, 'Spamfilters - 1 items (0 ongelezen)'),
+      ),
+    ).toEqual(['trash', undefined, 'junk', 'trash', undefined])
+  })
   it('opens what a folder is in before the folder', () => {
     const wanted = 'Postvak IN > Klanten > Molen'
     expect(stepTo(page(tree(false)), wanted, 'open')).toMatchObject({

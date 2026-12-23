@@ -498,7 +498,7 @@
         }
         // Like the real list: only the rows in view exist, and only once the list has a size.
         function drawRows() {
-          const all = visible()
+          const all = settings.lazy ? visible().slice(0, loaded) : visible()
           const from = Math.max(0, Math.floor(list.scrollTop / 70) - 2)
           const to = Math.min(all.length, from + Math.ceil(list.clientHeight / 70) + 4)
           const want = new Map(all.slice(from, to).map((m, i) => [m.key, [m, from + i]]))
@@ -574,7 +574,7 @@
           if (opened.has(w.inbox)) {
             out.push(folder(3, 'Customers', 'Customers', opened.has('Customers')))
             if (opened.has('Customers'))
-              out.push(...['Halden Group', 'Halden'].map((f) => folder(4, f, f)))
+              out.push(...['Halden Group', 'Halden', 'Years'].map((f) => folder(4, f, f)))
           }
           for (const f of Object.keys(NAMES).slice(1)) out.push(folder(2, f, NAMES[f]))
           tree.replaceChildren(...out)
@@ -677,7 +677,23 @@
         async function load() {
           state = await (await fetch('/fixture/state')).json()
         }
-        list.onscroll = drawRows
+        // A long list comes in parts, when somebody scrolls to the end, and one of them is slow.
+        let loaded = 40
+        let loading = false
+        list.onscroll = () => {
+          drawRows()
+          const end = list.scrollTop + list.clientHeight >= list.scrollHeight - 5
+          if (!settings.lazy || !end || loading) return
+          loading = true
+          setTimeout(
+            () => {
+              loaded += 40
+              loading = false
+              drawRows()
+            },
+            loaded === 80 ? 3000 : 200,
+          )
+        }
         setTimeout(() => load().then(draw), 400)
         new ResizeObserver(() => state && drawRows()).observe(list)
         setInterval(async () => {

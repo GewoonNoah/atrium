@@ -2400,7 +2400,7 @@
   "Atrium opens a sleeping page for a moment to see how much is unread.": "Atrium opent een slapende pagina even om te zien hoeveel er ongelezen is.",
   "No keychain on this computer: the password is in a file only you can read.": "Geen sleutelhanger op deze computer: het wachtwoord staat in een bestand dat alleen jij kunt lezen.",
   "Search all mail on this computer": "Alle mail op deze computer doorzoeken",
-  "Atrium keeps the text of all your mail here, also of the archive and other folders, so that a search is instant and works offline. Files stay on the server. Not for web mailboxes.": "Atrium bewaart hier de tekst van al je mail, ook van het archief en andere mappen, zodat zoeken direct gaat en ook offline werkt. Bestanden blijven op de server. Niet voor webmailboxen.",
+  "Atrium keeps the text of all your mail here, also of the archive and other folders, so that a search is instant and works offline. Files stay on the server. Of Outlook on the web it keeps the sender, subject and first words.": "Atrium bewaart hier de tekst van al je mail, ook van het archief en andere mappen, zodat zoeken direct gaat en ook offline werkt. Bestanden blijven op de server. Van Outlook op het web bewaart het de afzender, het onderwerp en de eerste woorden.",
   "Getting your mail ready to search: {0} of {1}": "Je mail wordt doorzoekbaar gemaakt: {0} van {1}",
   "This could not be changed": "Dit kon niet worden gewijzigd",
   "Open mail links in Atrium": "Maillinks openen in Atrium",

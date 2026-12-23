@@ -81,6 +81,8 @@ type Indexed struct {
 	MailboxID string `json:"mailbox_id"`
 	Name      string `json:"name"`
 	Done      bool   `json:"done"`
+	// Web is a web mailbox, of which only the lines of the lists are here.
+	Web bool `json:"web,omitempty"`
 	// Messages are here, and of Ready the text can be searched too. Total is what the server has, as
 	// far as that is known.
 	Messages int `json:"messages"`
@@ -112,7 +114,11 @@ func (s *Service) Index(ctx context.Context) ([]Indexed, error) {
 		i.Done = s.demo || folders > 0 && open == 0 && waiting == 0
 		out = append(out, i)
 	}
-	return out, rows.Err()
+	if err = rows.Err(); err != nil {
+		return nil, err
+	}
+	web, err := s.webIndex(ctx)
+	return append(out, web...), err
 }
 
 // complete is for folder f: nothing came or went since it was filled, or what came is here too.

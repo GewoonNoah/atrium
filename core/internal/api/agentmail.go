@@ -129,6 +129,12 @@ func (s *Server) agentListMail(_ http.ResponseWriter, r *http.Request) (any, err
 			web = append(web, m)
 			continue
 		}
+		if q.Text != "" && q.Role == "" && q.FolderID == "" && r.URL.Query().Get("server") != "1" {
+			out, err := s.fromArchive(ctx, m, q)
+			if out != nil || err != nil {
+				return out, err
+			}
+		}
 		j := inWeb(q)
 		j.MailboxID = m.ID
 		if q.FolderID != "" {
@@ -233,6 +239,19 @@ func (s *Server) agentListMail(_ http.ResponseWriter, r *http.Request) (any, err
 	return out, nil
 }
 
+// fromArchive searches one web mailbox on this computer. nil when its page has to do it: not
+// everything was read yet, or nothing is found.
+func (s *Server) fromArchive(ctx context.Context, m mail.Mailbox, q mail.Query) (any, error) {
+	if ready, err := s.Mail.WebArchived(ctx, m.ID); err != nil || !ready {
+		return nil, err
+	}
+	page, err := s.Mail.List(ctx, q)
+	if err != nil || len(page.Messages) == 0 {
+		return nil, err
+	}
+	return map[string]any{"messages": page.Messages, "more": page.More, "partly_searched": []string{m.Name}}, nil
+}
+
 // partlySearched are the mailboxes that have more mail than a search on this computer goes through.
 func (s *Server) partlySearched(ctx context.Context, q mail.Query, web []mail.Mailbox) ([]string, error) {
 	var out []string
@@ -241,7 +260,7 @@ func (s *Server) partlySearched(ctx context.Context, q mail.Query, web []mail.Ma
 		return nil, err
 	}
 	for _, i := range index {
-		if !i.Done && (q.MailboxID == "" || q.MailboxID == i.MailboxID) {
+		if !i.Web && !i.Done && (q.MailboxID == "" || q.MailboxID == i.MailboxID) {
 			out = append(out, i.Name)
 		}
 	}

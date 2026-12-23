@@ -8,6 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- Search the whole archive of Outlook on the web at once. While nothing else is going on, Atrium reads the lists of all folders, also those inside others, and keeps the sender, subject, first words and folder on your computer. A search then takes milliseconds instead of seconds, also finds mail by the name of its folder, and says which folder it is in. AI agents search the same way. Switch it off in Settings, Accounts, Search all mail on this computer.
 - The same accounts and chats on all your computers, without anybody in between who can read them: turn on “Open this computer elsewhere” on the computer with your networks, and choose it on another one in Settings, Account and sync, Which chats this app shows. It works while that computer is on, over the same end-to-end encrypted connection as the browser. Nothing is connected twice ([docs/web.md](docs/web.md#on-your-other-computers)).
 - Signatures with a logo or photo, one for each mailbox, in Mail, Signatures and templates. Drafts and mail that an AI agent writes get it too, also in Outlook on the web, where many mailboxes have no signature of their own.
 - Folders inside folders in Outlook on the web: an arrow shows what is in a folder, a field finds one by its name, and AI agents and `atriumd mail list --folder` can open each of them.

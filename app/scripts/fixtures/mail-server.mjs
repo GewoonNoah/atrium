@@ -54,6 +54,10 @@ function mailbox(name, count) {
         ...{ ...m, key: `AAQkADhalden${String(i).padStart(12, '0')}`, unread: false },
         ...{ subject: `Order ${i}`, body: `Text of order ${i}` },
       })),
+      Years: Array.from({ length: 130 }, (_, i) => ({
+        ...{ ...inbox[0], key: `AAQkADyears${String(i).padStart(12, '0')}`, unread: false },
+        ...{ subject: `Letter ${i}`, body: `Text of letter ${i}` },
+      })),
     },
   }
 }

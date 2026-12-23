@@ -12,7 +12,8 @@ import (
 
 // The newest mail of web mailboxes, so that they are in the one inbox, in a search and in the
 // overview with the others. The app reads who, what and when from the list in the page while that is
-// open, and when it looks whether there is new mail. What is in a mail stays in the page.
+// open, and when it looks whether there is new mail. What is in a mail stays in the page. The rest of
+// the mailbox is in webarchive.go.
 
 const (
 	// WebPrefix marks the id of a message in a web mailbox: "web:<mailbox>:<key of the page>".
@@ -175,7 +176,7 @@ func (s *Service) PutWeb(ctx context.Context, mailboxID string, p WebPage) error
 			}
 			changed = true
 		}
-		// What nobody saw for days may be gone there, and this is no archive.
+		// What nobody saw for days may be gone there, and this is not the archive.
 		_, err = tx.ExecContext(ctx, `DELETE FROM web_messages WHERE mailbox_id = ? AND (checked < ? OR key NOT IN (SELECT key FROM web_messages WHERE mailbox_id = ? ORDER BY checked DESC, date DESC LIMIT ?))`,
 			mailboxID, now.Add(-webKeep).UnixMilli(), mailboxID, maxWebKept)
 		return err
@@ -205,8 +206,13 @@ func (s *Service) WebNear(ctx context.Context, mailboxID, key string) Near {
 	var n Near
 	var tab string
 	err := s.db.r.QueryRowContext(ctx, `SELECT tab, subject, found FROM web_messages WHERE mailbox_id = ? AND key = ?`, mailboxID, key).Scan(&tab, &n.Subject, &n.Text)
-	if err != nil || tab != tabFound {
-		n.Text = "" // it is in the inbox, or nobody knows
+	if err == nil && tab != tabFound {
+		n.Text = "" // it is in the inbox
+		return n
+	}
+	var path, subject string
+	if s.db.r.QueryRowContext(ctx, `SELECT `+deepestOf("l")+`, l.subject FROM web_lines l WHERE l.mailbox_id = ? AND l.key = ? LIMIT 1`, mailboxID, key).Scan(&path, &subject) == nil {
+		return Near{Path: path, Subject: subject} // faster than to search again
 	}
 	return n
 }
@@ -218,8 +224,10 @@ func (s *Service) ForgetWeb(ctx context.Context, mailboxID string) error {
 	if err := s.webMailbox(ctx, mailboxID); err != nil {
 		return err
 	}
-	if _, err := s.db.w.ExecContext(ctx, `DELETE FROM web_messages WHERE mailbox_id = ?`, mailboxID); err != nil {
-		return err
+	for _, table := range []string{"web_messages", "web_lines", "web_folders"} {
+		if _, err := s.db.w.ExecContext(ctx, `DELETE FROM `+table+` WHERE mailbox_id = ?`, mailboxID); err != nil {
+			return err
+		}
 	}
 	s.webChanged(mailboxID)
 	return nil
@@ -232,6 +240,10 @@ func (s *Service) WebDone(ctx context.Context, mailboxID, key, action string) er
 		query, args = `DELETE FROM web_messages WHERE mailbox_id = ? AND key = ?`, args[1:]
 	}
 	_, err := s.db.w.ExecContext(ctx, query, args...)
+	if err == nil && (action == JobArchive || action == JobTrash) {
+		// Where it went is read again with that folder.
+		_, err = s.db.w.ExecContext(ctx, `DELETE FROM web_lines WHERE mailbox_id = ? AND key = ?`, mailboxID, key)
+	}
 	s.webChanged(mailboxID)
 	return err
 }
@@ -285,23 +297,13 @@ func (d *db) webList(ctx context.Context, q Query) ([]Message, error) {
 		add(`(date, '`+WebPrefix+`' || mailbox_id || ':' || key) < (COALESCE((SELECT sort FROM messages WHERE id = ?), ?), ?)`, q.BeforeID, q.Before, q.BeforeID)
 	}
 	args = append(args, q.Limit+1)
-	rows, err := d.r.QueryContext(ctx, `SELECT mailbox_id, key, from_name, from_email, subject, snippet, date, unread FROM web_messages WHERE `+strings.Join(where, " AND ")+`
+	list, err := d.webRows(ctx, `SELECT mailbox_id, key, from_name, from_email, subject, snippet, date, unread, CASE tab WHEN '`+tabFound+`' THEN `+deepestOf("web_messages")+` END FROM web_messages WHERE `+strings.Join(where, " AND ")+`
 		ORDER BY date DESC, mailbox_id DESC, key DESC LIMIT ?`, args...)
-	if err != nil {
-		return nil, err
+	if err != nil || q.Text == "" || q.Role != "" {
+		return list, err
 	}
-	defer rows.Close()
-	var out []Message
-	for rows.Next() {
-		m := Message{Web: true}
-		var key string
-		if err = rows.Scan(&m.MailboxID, &key, &m.From.Name, &m.From.Email, &m.Subject, &m.Snippet, &m.Date, &m.Unread); err != nil {
-			return nil, err
-		}
-		m.ID, m.sort = WebID(m.MailboxID, key), m.Date
-		out = append(out, m)
-	}
-	return out, rows.Err()
+	archive, err := d.archiveList(ctx, q)
+	return together(list, archive, q.Limit+1), err
 }
 
 // withWeb puts the messages of web mailboxes between the others.

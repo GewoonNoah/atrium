@@ -3,7 +3,7 @@
 // provider and the app needs no switch to test it. Needs a build (npm run build), the core
 // (make core) and openssl. Exit code 1 on any failure.
 //   node scripts/mail-web.mjs            ATRIUM_OUT=out-x for a build in another folder,
-//   ATRIUM_ONLY=pages,ahead,lists,gmail,inbox,send,silent,refuse,lost,memory to run a part
+//   ATRIUM_ONLY=pages,ahead,lists,archive,gmail,inbox,send,silent,refuse,lost,memory to run a part
 import { execFileSync, spawnSync } from 'node:child_process'
 import {
   chmodSync,
@@ -689,7 +689,7 @@ const testLists = jobPart(
       const customers = 'Postvak IN > Customers'
       same(
         inside,
-        [customers, `${customers} > Halden Group`, `${customers} > Halden`],
+        [customers, `${customers} > Halden Group`, `${customers} > Halden`, `${customers} > Years`],
         'folders inside others',
       )
       const { halden } = { halden: server.user('deep').nested.Halden }
@@ -743,6 +743,49 @@ const testLists = jobPart(
       await page.refused(page.run('en', 'send', two), /cannot do this/)
       const file = mail(13, { files: [{ name: 'a' }] })
       await page.refused(page.run('en', 'send', file), /cannot do this/)
+    })
+  },
+)
+
+const testArchive = jobPart(
+  'archive',
+  9361,
+  { deep: { lang: 'nl', count: 12, tree: true, lazy: true } },
+  [],
+  async ({ page, server, step }) => {
+    await step('a whole folder for the archive, which waits for everything else', async () => {
+      const { nested, inbox } = server.user('deep')
+      const path = 'Postvak IN > Customers > Years'
+      const all = { path, limit: 5000, quiet: true }
+      const { messages, complete } = await page.run('deep', 'list', all)
+      same([messages.length, complete], [nested.Years.length, true], 'read')
+      same(new Set(messages.map((m) => m.key)).size, nested.Years.length, 'different ones')
+      const top = await page.run('deep', 'list', { ...all, limit: 20 })
+      same([top.messages.length, top.complete], [20, false], 'only the top')
+      const whole = await page.run('deep', 'list', { ...all, path: 'Postvak IN' })
+      same([whole.messages.length, whole.complete], [inbox.length, true], 'the inbox')
+      const slow = page.run('deep', 'list', all).then(
+        (r) => r.complete,
+        () => false,
+      )
+      const asked = page.run('deep', 'list', { limit: 1 })
+      same((await asked).messages.length, 1, 'what somebody waits for')
+      same(await slow, false, 'the archive gave way')
+    })
+    await step('a mail from the archive opens in its folder', async () => {
+      const { key, subject } = server.user('deep').nested.Years[90]
+      const open = ['deep', key, 'Postvak IN > Customers > Years', subject]
+      await page.evaluate(`window.atrium.mailWebOpen(...${JSON.stringify(open)})`)
+      await page.show('deep')
+      await page.poll(async () => {
+        for (const target of (await targets(9361)).filter((t) => t.url.includes('/mail/'))) {
+          if (await inTarget(target, `document.body.innerText.includes('Text of letter 90')`)) {
+            return true
+          }
+        }
+        return 'no page with it'
+      }, 'the mail')
+      await page.evaluate('window.atrium.mailWebHide()')
     })
   },
 )
@@ -1253,7 +1296,14 @@ console.log(`on ${display.name}`)
 const only = process.env.ATRIUM_ONLY?.split(',')
 const parts = Object.entries({
   ...{ memory: testMemory, silent: testSilent, send: testSend },
-  ...{ pages: testPages, ahead: testAhead, lists: testLists, gmail: testGmail, inbox: testInbox },
+  ...{
+    pages: testPages,
+    ahead: testAhead,
+    lists: testLists,
+    archive: testArchive,
+    gmail: testGmail,
+    inbox: testInbox,
+  },
   ...{ refuse: testUnseen('refuse', 9357, 'refuse', 0), lost: testUnseen('lost', 9358, 'lost', 1) },
 }).filter(([name]) => !only || only.includes(name))
 /** At the same time: most of the work is waiting for a page. */

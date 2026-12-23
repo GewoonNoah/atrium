@@ -207,6 +207,8 @@ export interface MailWebJob {
   signature?: string
   /** A logo or photo in it. The line `[image: name]` of the signature says where it goes. */
   picture?: { name: string; type: string; width: number; data: string }
+  /** Nobody waits for it: a whole folder for the archive. It stops when somebody needs a page. */
+  quiet?: boolean
   mail?: {
     to: { name?: string; email: string }[]
     cc: { name?: string; email: string }[]
@@ -233,6 +235,8 @@ export interface MailWebFolder {
   selected: boolean
   /** How many mails are in it, when the page says so. */
   total?: number
+  /** What is in these is thrown away, so it is not in the archive. */
+  role?: 'junk' | 'trash'
   /** Only for a folder with folders inside: whether the page shows those. */
   open?: boolean
 }
@@ -379,7 +383,7 @@ export interface AtriumBridge {
   /** Signs in on the page with one of them, through the 1Password app. */
   mailWebSignIn(id: string, ref: string): Promise<'done' | 'partly' | 'stuck' | 'passkey'>
   /** Opens one message in the page of a mailbox, as soon as that is shown. */
-  mailWebOpen(id: string, key: string): void
+  mailWebOpen(id: string, key: string, folder?: string, subject?: string): void
   /** Looks for new mail in all web mailboxes now. */
   mailWebCheck(): void
   /** Forgets the sign-in of a mailbox on this computer. */
