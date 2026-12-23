@@ -132,6 +132,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- Signing in to Discord works again. Discord turned away the connection that Atrium made after you scanned the QR code. Atrium also blamed your internet connection for it; it now shows what Discord says, and tells you when the code ran out. The code stays on screen for four minutes instead of half a minute, because Discord accepts it that long.
 - Old WhatsApp photos come in much sooner. Files your phone had to send held up all others when it was slow to answer; now they wait on their own, and what you look at goes first.
 - Signing in to a web mailbox of Microsoft no longer gets stuck on “The endpoint only accepts POST requests”: Atrium starts the sign-in again by itself. Reload and back do that too on a sign-in page, where reload did nothing and back could end in an error.
 - Profile and group photos come back by themselves when their files are gone, for example after you moved to another computer with a backup without photos and files. Atrium fetches them again a little at a time, those of your chats first. WhatsApp photos, videos and files in chats that went missing that way are fetched again when you look at them, as long as WhatsApp or your phone still has them.

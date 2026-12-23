@@ -3,19 +3,12 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Network } from '@/api/types'
 import { Logo } from '@/components/Logo'
 import { NetworkBadge } from '@/components/NetworkBadge'
+import { friendlyError } from '@/lib/loginError'
 import { networkInfo } from '@/lib/networks'
 import { isWebVersion } from '@/lib/web'
 import { useStore } from '@/store'
 import { SyncWelcome } from './sync'
-import {
-  CookieLogin,
-  Display,
-  Done,
-  Fields,
-  Problem,
-  friendlyError,
-  tidy,
-} from './settings-parts/connect/Steps'
+import { CookieLogin, Display, Done, Fields, Problem, tidy } from './settings-parts/connect/Steps'
 
 const STAGES = ['Choose a network', 'Sign in', 'Done']
 
