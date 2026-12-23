@@ -207,6 +207,10 @@ export function createConnectionActions(set: Set, get: Get): ConnectionActions {
           set({ history: event.data as HistoryImport })
           return
         }
+        if (event.type === 'rules.updated') {
+          set((s) => ({ rulesVersion: s.rulesVersion + 1 }))
+          return
+        }
         if (event.type === 'hello') {
           // Also when loading failed: what could not be reached then can be now.
           if ((event.data as { resync?: boolean }).resync || get().loadError) void get().loadAll()
@@ -244,10 +248,13 @@ export function createConnectionActions(set: Set, get: Get): ConnectionActions {
     // With two accounts on one network, the title says which one the message came in on.
     const account = state.accounts[chat.account_id]
     window.atrium?.notify({
-      title:
-        account && sharesNetwork(state.accounts, account)
-          ? `${chat.title} · ${accountLabel(account)}`
-          : chat.title,
+      title: [
+        chat.title,
+        account && sharesNetwork(state.accounts, account) && accountLabel(account),
+        state.prefs.notificationPreview && message.alert?.word,
+      ]
+        .filter(Boolean)
+        .join(' · '),
       body: body(),
       chatId: chat.id,
     })

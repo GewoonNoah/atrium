@@ -1,16 +1,19 @@
 import {
   Archive,
   AudioLines,
+  CalendarCheck,
   ChartNoAxesColumn,
   CircleDashed,
   Eye,
   EyeOff,
+  Images,
   Inbox,
   Mail,
   Megaphone,
   Moon,
   Plus,
   Settings,
+  Sparkles,
   SquarePen,
   Sun,
 } from 'lucide-react'
@@ -32,6 +35,7 @@ import { isStatusChat } from '@/lib/status'
 import { resolveTheme } from '@/lib/theme'
 import { isWebVersion } from '@/lib/web'
 import { useStore } from '@/store'
+import { useAiReady } from './chatActions'
 import { LabelIcon } from './labelIcon'
 import { ContextMenu } from './RowMenu'
 
@@ -210,6 +214,7 @@ export function Rail() {
     openDialog,
   } = useStore.getState()
   const talking = useHands((h) => h.on)
+  const ai = useAiReady()
   const now = useNow()
   const phone = usePhone()
   const [menu, setMenu] = useState<{ item: RailNetwork; x: number; y: number } | null>(null)
@@ -362,6 +367,14 @@ export function Rail() {
         >
           <Inbox size={18} />
         </RailButton>
+        <RailButton
+          label="Today"
+          pressed={view === 'today'}
+          onClick={() => setView(view === 'today' ? 'inbox' : 'today')}
+          onTip={setTip}
+        >
+          <CalendarCheck size={18} />
+        </RailButton>
         {!isWebVersion && <MailButton pressed={view === 'mail'} onTip={setTip} />}
         {hasStatus && (
           <StatusButton
@@ -389,6 +402,15 @@ export function Rail() {
           onTip={setTip}
         >
           <Archive size={18} />
+        </RailButton>
+        <RailButton
+          label="Files"
+          tip="Photos, files and links of all chats"
+          pressed={view === 'files'}
+          onClick={() => setView(view === 'files' ? 'inbox' : 'files')}
+          onTip={setTip}
+        >
+          <Images size={18} />
         </RailButton>
         {networkList.length > 0 && <div className="rail-sep" role="separator" />}
         {networkList.map((item) => {
@@ -438,6 +460,18 @@ export function Rail() {
             onTip={setTip}
           >
             <AudioLines size={18} />
+          </RailButton>
+        )}
+        {ai && (
+          <RailButton
+            label="Ask your messages"
+            pressed={view === 'ask'}
+            onClick={() =>
+              useStore.setState({ view: view === 'ask' ? 'inbox' : 'ask', askIn: null })
+            }
+            onTip={setTip}
+          >
+            <Sparkles size={18} />
           </RailButton>
         )}
         <RailButton

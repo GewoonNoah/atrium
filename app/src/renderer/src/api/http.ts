@@ -10,6 +10,9 @@ import type {
   Chat,
   ChatFilter,
   ChatPatch,
+  ChatRule,
+  ChatRuleLog,
+  ChatRuleTrial,
   Contact,
   Edit,
   FileOptions,
@@ -26,6 +29,7 @@ import type {
   Message,
   MessageRead,
   Network,
+  NewChatRule,
   Outgoing,
   Person,
   Receipt,
@@ -33,6 +37,7 @@ import type {
   Scheduled,
   SearchResult,
   SendMessageBody,
+  SharedQuery,
   Space,
   Stats,
   Storage,
@@ -335,6 +340,28 @@ export function createHttpClient(
     chatStats: (ids: string[]) =>
       get<Stats>(`/v1/stats/chats?${new URLSearchParams(ids.map((id) => ['chat_id', id]))}`),
     yearStats: (year: number) => get<YearStats>(`/v1/stats/years/${year}`),
+    rules: () => get<ChatRule[]>('/v1/rules'),
+    /** Adds a rule, or changes the one with its id. */
+    saveRule: (rule: ChatRule | NewChatRule) => post<ChatRule>('/v1/rules', rule),
+    removeRule: (id: string) => del<void>(`/v1/rules/${enc(id)}`),
+    orderRules: (ids: string[]) => post<void>('/v1/rules/order', { ids }),
+    /** Says what a rule would have done; changes nothing. */
+    tryRule: (rule: NewChatRule) => post<ChatRuleTrial>('/v1/rules/try', rule),
+    ruleLog: () => get<ChatRuleLog[]>('/v1/rules/log'),
+    undoRule: (n: number) => post<Chat>(`/v1/rules/log/${n}/undo`),
+    alertWords: () => get<{ words: string[] }>('/v1/alert-words').then((r) => r.words),
+    setAlertWords: (words: string[]) =>
+      put<{ words: string[] }>('/v1/alert-words', { words }).then((r) => r.words),
+    /** Photos and videos, files or links of all chats, newest first. */
+    shared: (query: SharedQuery) =>
+      get<{ messages: Message[]; next_cursor: string }>('/v1/shared', { ...query }),
+    pushKey: () => get<{ key: string }>('/v1/push').then((r) => r.key),
+    pushDevice: (endpoint: string) =>
+      post<{ on: boolean; preview: boolean }>('/v1/push/devices/find', { endpoint }),
+    setPushDevice: (device: PushSubscriptionJSON & { session: string; preview: boolean }) =>
+      put<void>('/v1/push/devices', device),
+    removePushDevice: (endpoint: string) => post<void>('/v1/push/devices/remove', { endpoint }),
+    testPush: (endpoint: string) => post<void>('/v1/push/test', { endpoint }),
     bookmarks: () => get<Message[]>('/v1/bookmarks'),
 
     scheduled: () => get<Scheduled[]>('/v1/scheduled'),

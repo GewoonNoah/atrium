@@ -22,6 +22,7 @@ import { HandsfreeSettings } from './settings-parts/Handsfree'
 import { LabelSettings } from './settings-parts/LabelSettings'
 import { NotificationSettings } from './settings-parts/Notifications'
 import { PrivacySettings } from './settings-parts/Privacy'
+import { RuleSettings } from './settings-parts/RuleSettings'
 import { ShortcutSettings } from './settings-parts/Shortcuts'
 import { SystemSettings } from './settings-parts/System'
 import { SyncSettings } from './sync'
@@ -43,6 +44,7 @@ const PAGES: Partial<Record<SettingsSection, () => ReactNode>> = {
   writing: () => <WritingSettings />,
   actions: () => <ActionSettings />,
   labels: () => <LabelSettings />,
+  rules: () => <RuleSettings />,
   shortcuts: () => <ShortcutSettings />,
   handsfree: () => <HandsfreeSettings />,
   extras: () => <ExtrasSettings />,
@@ -57,7 +59,7 @@ const MENU: { title: string; sections: SettingsSection[] }[] = [
   { title: 'Connections', sections: ['accounts', 'sync'] },
   {
     title: 'Chats',
-    sections: ['notifications', 'handsfree', 'privacy', 'writing', 'actions', 'labels'],
+    sections: ['notifications', 'handsfree', 'privacy', 'writing', 'actions', 'labels', 'rules'],
   },
   { title: 'App', sections: ['appearance', 'shortcuts', 'extras', 'system', 'about'] },
 ]
@@ -302,6 +304,28 @@ const INDEX: SettingEntry[] = [
     section: 'writing',
     title: 'Snippets',
     words: 'canned replies templates text shortcuts slash',
+  },
+  {
+    id: 'new-rule',
+    section: 'rules',
+    title: 'Rules for chats',
+    words: 'filter automatic label archive mute sort automation',
+  },
+  ...(isWebVersion
+    ? [
+        {
+          id: 'push',
+          section: 'notifications' as const,
+          title: 'Notifications on this device',
+          words: 'push phone iphone android browser alerts',
+        },
+      ]
+    : []),
+  {
+    id: 'alert-words',
+    section: 'notifications',
+    title: 'Words that always notify',
+    words: 'keyword name mention alert muted highlight',
   },
   { id: 'new-label', section: 'labels', title: 'Labels', words: 'tags order edit create' },
   {

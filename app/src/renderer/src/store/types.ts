@@ -6,6 +6,7 @@ import type {
   Attachment,
   Chat,
   ChatPatch,
+  ChatRule,
   FileOptions,
   GeoLocation,
   Health,
@@ -14,6 +15,7 @@ import type {
   Mention,
   Message,
   NetworkID,
+  NewChatRule,
   Outgoing,
   Reminder,
   StreamEvent,
@@ -27,7 +29,16 @@ import type { DataState } from './reducers'
 
 export type CoreUiStatus = 'connecting' | 'ready' | 'restarting' | 'failed'
 export type View =
-  'inbox' | 'mail' | 'status' | 'stats' | 'add-account' | 'move-accounts' | 'settings'
+  | 'inbox'
+  | 'mail'
+  | 'today'
+  | 'files'
+  | 'ask'
+  | 'status'
+  | 'stats'
+  | 'add-account'
+  | 'move-accounts'
+  | 'settings'
 export type SettingsSection =
   | 'accounts'
   | 'sync'
@@ -37,6 +48,7 @@ export type SettingsSection =
   | 'writing'
   | 'actions'
   | 'labels'
+  | 'rules'
   | 'shortcuts'
   | 'handsfree'
   | 'extras'
@@ -114,6 +126,7 @@ export type DialogState =
       at?: number
       run: (at: number) => Promise<void> | void
     }
+  | { type: 'chat-rule'; rule: ChatRule | NewChatRule }
   | { type: 'mail-rule'; rule: MailRule | NewMailRule }
   | { type: 'mail-template'; start: Partial<MailTemplate> }
   | { type: 'mail-share'; share: MailShare }
@@ -182,6 +195,10 @@ export interface UiState {
   statusBusy: boolean
   /** The import of all older messages; null until someone looks at it. */
   history: HistoryImport | null
+  /** Goes up when the rules or the words that notify changed. */
+  rulesVersion: number
+  /** What the page for questions looks in; null is everything. */
+  askIn: { title: string; chatIds: string[] } | null
   /** Messages that can still be taken back, with the time they go out. */
   held: Record<string, number>
   lightbox: Lightbox | null

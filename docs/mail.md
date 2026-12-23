@@ -54,7 +54,7 @@ Some schools and companies turn app passwords off. Use **Gmail on the web** ther
 
 All of this is for Microsoft, Gmail and IMAP mailboxes. A web mailbox has the functions of its provider. Its newest mail is in **All inboxes** and **Today** with the rest, also the part that Outlook calls Other. From there you can open, archive, trash, and mark it as read or unread; Atrium does that in the page: at once when it is awake and has the button on the row, otherwise it takes a few seconds for each. Also search on the server looks in the web mailboxes too.
 
-- **Today.** The first page: unread mail from people, newsletters as one line, who did not answer you, what goes out today and what needs you.
+- **Today.** The first page, for chats and mail together (it is also in the side bar, without a mailbox too): who waits for your answer, reminders and planned messages, unread mail from people, newsletters as one line, who did not answer you, what goes out today and what needs you.
 - **Send later.** The arrow next to Send has a few times, or type one: "friday 9am", "over 2 uur". The mail waits in the outbox, where you can change, send or cancel it. Atrium has to be open at that time; otherwise the mail goes out at the next start. When the connection breaks while a mail is being sent, nobody knows whether it arrived. Atrium then says so and never sends it again by itself.
 - **Snooze** (H). The mail leaves the inbox and comes back on top at the time you choose. Only Atrium knows this: in other mail programs it stays where it is.
 - **Remind me when nobody answers.** The bell while you write, or on a mail that you sent.

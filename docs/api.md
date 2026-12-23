@@ -297,6 +297,8 @@ A contact is one person, merged across networks: `{id, display_name, avatar_url?
 
 Search reads filters from `q`: `from:sanne`, `in:whatsapp`, `has:photo` (also `video`, `audio`, `file`, `link`), `before:2026-01-31` and `after:2026-01-31`. Put values with spaces in double quotes. Anything else is plain text. With `chat_ids` (at most 20) only messages of those chats are searched and `chats` and `contacts` are empty.
 
+`GET /v1/shared` lists what was shared in all chats, newest first: `kind` is `media`, `files` or `links`, with `q` (words in the name of the file, the text, the person or the chat), `network`, `account_id`, `limit` (default 60, at most 200) and `cursor`. The answer is `{messages, next_cursor}`; `next_cursor` is empty at the end. A file that is not here yet is in it, with its `state`.
+
 ### Labels, reminders and scheduled messages
 
 | Route | Body | Answer |
@@ -312,6 +314,34 @@ Search reads filters from `q`: `from:sanne`, `in:whatsapp`, `has:photo` (also `v
 | `PATCH /v1/scheduled/{id}` | `{text?, send_at?}` | The `Scheduled`. |
 | `DELETE /v1/scheduled/{id}` | | `204`. |
 | `POST /v1/scheduled/{id}/send` | | The sent `Message`. Sends it now. `409 busy` when it is being sent right now. |
+
+### Rules and words
+
+Both look at each new message of somebody else, also while no window is open. What they decide about the notification is in `alert` of the `message.upserted` event that brings the message: `{notify: "always" | "never", word?}`. A word goes above a rule.
+
+| Route | Body | Answer |
+| --- | --- | --- |
+| `GET /v1/rules` | | List of `ChatRule` in the order in which they work: `{id, name, enabled, when, then, stop?}`. `when` is `{from?, chat?, text?, networks?, kinds?, has_files?}`: all that is filled in has to match, of a list one is enough. `kinds` are `dm`, `group` and `channel`. `then` is `{label?, archive?, mute?, low_priority?, read?, notify?}`, with the id of a label. `stop` leaves out the rules after it. |
+| `POST /v1/rules` | A `ChatRule`. | The `ChatRule`. Without `id` it is added at the end, at most 100. |
+| `DELETE /v1/rules/{id}` | | `204`. What the rule did stays. |
+| `POST /v1/rules/order` | `{ids}` | `204`. |
+| `POST /v1/rules/try` | A `ChatRule`. | `{checked, hits, chats, messages}`: which of the last 3,000 messages it would have hit. Changes nothing. |
+| `GET /v1/rules/log` | | The last 200 changes to chats: `{n, at, rule_id, rule_name, chat_id, chat_title, did, undone}`. |
+| `POST /v1/rules/log/{n}/undo` | | The `Chat`. That rule leaves the chat alone until the rule itself changes. |
+| `GET /v1/alert-words` | | `{words}`. |
+| `PUT /v1/alert-words` | `{words}` | `{words}` as they were kept, at most 100. They match as whole words. |
+
+### Notifications for browsers
+
+For [Atrium in the browser](web.md). A device is a push subscription of a browser; messages to it are sealed (RFC 8291) and signed (RFC 8292).
+
+| Route | Body | Answer |
+| --- | --- | --- |
+| `GET /v1/push` | | `{key}`: the `applicationServerKey` to subscribe with. |
+| `PUT /v1/push/devices` | `{endpoint, keys: {p256dh, auth}, session, preview}` | `204`. `session` is the id of the signed-in browser: when that is signed out, the notifications stop. Only addresses of the push services of Google, Apple, Mozilla and Microsoft are taken. |
+| `POST /v1/push/devices/find` | `{endpoint}` | `{on, preview}`. |
+| `POST /v1/push/devices/remove` | `{endpoint}` | `204`. |
+| `POST /v1/push/test` | `{endpoint}` | `204`, after one notification was sent. |
 
 ### Storage
 
@@ -371,6 +401,7 @@ The first frame is always `hello`:
 | `contact.removed` | `{id}` (after a merge) |
 | `suggestions.updated` | the full list of merge suggestions |
 | `label.updated` | the `Label` |
+| `rules.updated` | `{}`: the rules, their log or the words changed. |
 | `label.removed` | `{id}` |
 | `reminder.updated` | the `Reminder` |
 | `reminder.removed` | `{id}` |

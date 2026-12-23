@@ -34,6 +34,7 @@ import (
 	"github.com/IAMichan/atrium/core/internal/mail"
 	"github.com/IAMichan/atrium/core/internal/media"
 	"github.com/IAMichan/atrium/core/internal/move"
+	"github.com/IAMichan/atrium/core/internal/push"
 	"github.com/IAMichan/atrium/core/internal/schedule"
 	"github.com/IAMichan/atrium/core/internal/store"
 	"github.com/IAMichan/atrium/core/internal/sync"
@@ -182,6 +183,19 @@ func run(o options) error {
 		}
 	}
 
+	// Notifications for browsers that asked for them. It sends nothing until one did.
+	pusher := &push.Service{Log: log.With().Str("component", "push").Logger(), Store: st,
+		On: func() bool { return syncer.WebLogin() != nil && syncer.WebAccess() },
+		Sessions: func(ctx context.Context) (ids []string, err error) {
+			list, err := syncer.Devices(ctx)
+			for _, d := range list {
+				ids = append(ids, d.ID)
+			}
+			return ids, err
+		}}
+	pusher.Start(ctx)
+	st.OnIncoming = pusher.Incoming
+
 	var backend api.Backend
 	var moveOut *move.Sender
 	var moveIn *move.Receiver
@@ -222,7 +236,7 @@ func run(o options) error {
 		return err
 	}
 	if o.alwaysOn {
-		srv, err := api.New(api.Options{Log: log, Store: st, Media: md, Hub: hub, Backend: backend, Scheduler: sched, Sync: syncer, Token: token, Demo: o.demo, AlwaysOn: true, MoveIn: moveIn})
+		srv, err := api.New(api.Options{Log: log, Store: st, Media: md, Hub: hub, Backend: backend, Scheduler: sched, Sync: syncer, Push: pusher, Token: token, Demo: o.demo, AlwaysOn: true, MoveIn: moveIn})
 		if err != nil {
 			return err
 		}
@@ -247,7 +261,7 @@ func run(o options) error {
 		return fmt.Errorf("open the hands-free settings: %w", err)
 	}
 	srv, err := api.New(api.Options{
-		Log: log, Store: st, Media: md, Hub: hub, Backend: backend, Scheduler: sched, Sync: syncer, Agent: agents, Mail: mails, Handsfree: voice, Token: token, Demo: o.demo, DataDir: o.dataDir,
+		Log: log, Store: st, Media: md, Hub: hub, Backend: backend, Scheduler: sched, Sync: syncer, Agent: agents, Push: pusher, Mail: mails, Handsfree: voice, Token: token, Demo: o.demo, DataDir: o.dataDir,
 		WebHost:        bridges.WebHost,
 		Source:         source,
 		Move:           moveOut,

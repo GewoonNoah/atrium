@@ -371,6 +371,8 @@ export interface Message {
   thread_count?: number
   bookmarked_at?: number
   chat_title?: string
+  /** What a rule or a word says about the notification; only on a message that just came in. */
+  alert?: MessageAlert
 }
 
 export type LoginStepType = 'user_input' | 'cookies' | 'display_and_wait' | 'webauthn' | 'complete'
@@ -903,4 +905,71 @@ export interface YearStats {
   groups: TalkStats[]
   people_count: number
   group_count: number
+}
+
+export interface MessageAlert {
+  notify: 'always' | 'never'
+  /** The word it was about, when a word made it. */
+  word?: string
+}
+
+export interface ChatRuleWhen {
+  /** In the name of who wrote it; one of the words is enough. */
+  from?: string[]
+  chat?: string[]
+  text?: string[]
+  networks?: NetworkID[]
+  kinds?: ('dm' | 'group' | 'channel')[]
+  has_files?: boolean
+}
+
+export interface ChatRuleThen {
+  /** The id of a label. */
+  label?: string
+  archive?: boolean
+  mute?: boolean
+  low_priority?: boolean
+  read?: boolean
+  notify?: 'always' | 'never' | ''
+}
+
+/** Does something with a chat when a new message comes in. */
+export interface ChatRule {
+  id: string
+  name: string
+  enabled: boolean
+  when: ChatRuleWhen
+  then: ChatRuleThen
+  /** Leaves out the rules after this one. */
+  stop?: boolean
+}
+
+export type NewChatRule = Omit<ChatRule, 'id'>
+
+export interface ChatRuleLog {
+  n: number
+  at: number
+  rule_id: string
+  rule_name: string
+  chat_id: string
+  chat_title: string
+  did: ChatRuleThen
+  undone: boolean
+}
+
+export interface ChatRuleTrial {
+  checked: number
+  hits: number
+  chats: number
+  messages: Message[]
+}
+
+export type SharedKind = 'media' | 'files' | 'links'
+
+export interface SharedQuery {
+  kind: SharedKind
+  q?: string
+  network?: NetworkID
+  cursor?: string
+  limit?: number
 }

@@ -24,6 +24,7 @@ import (
 	"github.com/IAMichan/atrium/core/internal/media"
 	"github.com/IAMichan/atrium/core/internal/model"
 	"github.com/IAMichan/atrium/core/internal/move"
+	"github.com/IAMichan/atrium/core/internal/push"
 	"github.com/IAMichan/atrium/core/internal/store"
 	"github.com/IAMichan/atrium/core/internal/sync"
 	"github.com/IAMichan/atrium/core/internal/version"
@@ -115,6 +116,8 @@ type Options struct {
 	Agent *agent.Access
 	// Handsfree is the voice control; nil when not available.
 	Handsfree *handsfree.Service
+	// Push sends notifications to browsers; nil when not available.
+	Push *push.Service
 	// Mail is the part for mailboxes; nil when not available.
 	Mail           *mail.Service
 	Token          string
@@ -254,6 +257,16 @@ func (s *Server) routes() *http.ServeMux {
 	route("GET /v1/labels", s.listLabels)
 	route("PUT /v1/labels/{id}", s.putLabel)
 	route("DELETE /v1/labels/{id}", s.deleteLabel)
+	route("GET /v1/rules", s.listRules)
+	route("POST /v1/rules", s.saveRule)
+	route("DELETE /v1/rules/{id}", s.deleteRule)
+	route("POST /v1/rules/order", s.orderRules)
+	route("POST /v1/rules/try", s.tryRule)
+	route("GET /v1/rules/log", s.ruleLog)
+	route("POST /v1/rules/log/{n}/undo", s.undoRule)
+	route("GET /v1/alert-words", s.alertWords)
+	route("PUT /v1/alert-words", s.setAlertWords)
+	route("GET /v1/shared", s.shared)
 	route("GET /v1/reminders", s.listReminders)
 	route("PUT /v1/reminders/{id}", s.putReminder)
 	route("DELETE /v1/reminders/{id}", s.deleteReminder)
@@ -271,6 +284,7 @@ func (s *Server) routes() *http.ServeMux {
 	s.importRoutes(route)
 	s.handsfreeRoutes(mux, route)
 	s.mailRoutes(mux, route)
+	s.pushRoutes(route)
 	mux.HandleFunc("GET /v1/media/{id}", s.serveMedia)
 	mux.HandleFunc("GET /v1/stream", s.stream)
 	return mux

@@ -51,6 +51,7 @@ chats, messages and planned messages go along, so you connect nothing again.
   again there.
 - Photos and other files follow afterwards while Atrium is open, the small ones first. Files over
   256 MB stay behind.
+- Your rules for chats and the words that always notify do not go along. Set them again there.
 - A network goes as a whole, and only when it is not connected there yet. Signal, Snapchat and mail
   stay on the computer.
 - There is no button to move them back. Turning the cloud off signs the networks out; connect them on

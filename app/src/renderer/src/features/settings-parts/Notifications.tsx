@@ -8,6 +8,9 @@ import { isQuiet } from '@/lib/prefs'
 import { SOUNDS, playSound, type SoundId } from '@/lib/sound'
 import { formatWake } from '@/lib/time'
 import { useStore } from '@/store'
+import { isWebVersion } from '@/lib/web'
+import { AlertWords } from './AlertWords'
+import { PushSettings } from './PushSettings'
 import { Group, Row, Switch } from './kit'
 
 const HOUR = 3_600_000
@@ -92,6 +95,8 @@ export function NotificationSettings() {
           onChange={(v) => setPref('channelsInInbox', v)}
         />
       </Group>
+      {isWebVersion && <PushSettings />}
+      <AlertWords />
       <Group title="Sound">
         <Row id="sound" title="Sound for new messages" hint="Click a sound to hear it.">
           <div className="sounds" role="radiogroup" aria-label="Sound">

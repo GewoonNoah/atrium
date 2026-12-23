@@ -1,6 +1,9 @@
 // The service worker of Atrium in the browser. Photos, videos and files are on the person's own
 // computer. Only the page has the keys to get them, so this passes each request on to the page
 // (src/web/media.ts) and streams back what it answers. Nothing is cached.
+//
+// It also shows the notifications that the person turned on for this browser. They come from their
+// own Atrium (core/internal/push), sealed for this browser: the push service cannot read them.
 
 const BASE = '/~computer'
 /** Players ask for "everything from here"; they get this much and come back for more. */
@@ -19,6 +22,42 @@ self.addEventListener('fetch', (event) => {
     event.request.method === 'GET' ? media(event, url) : new Response(null, { status: 405 }),
   )
 })
+
+self.addEventListener('push', (event) => event.waitUntil(notify(event)))
+
+async function notify(event) {
+  let note = {}
+  try {
+    note = event.data?.json() ?? {}
+  } catch {
+    // Something else than Atrium sent it. A browser wants to see a notification all the same.
+  }
+  const open = await self.clients.matchAll({ type: 'window' })
+  // Whoever is looking at Atrium sees the message there. Safari takes the permission away from a
+  // page that gets something and shows nothing, so there it is always shown.
+  const safari = /^((?!chrome|android|firefox).)*safari/i.test(self.navigator.userAgent)
+  if (!safari && open.some((c) => c.focused && c.visibilityState === 'visible')) return
+  const chat = typeof note.chat === 'string' ? note.chat : ''
+  await self.registration.showNotification(String(note.title || 'Atrium'), {
+    body: String(note.body || 'New message'),
+    // One for each chat: a newer message takes the place of the one before, and does make a sound.
+    tag: chat || 'atrium',
+    renotify: true,
+    data: { chat },
+  })
+}
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close()
+  event.waitUntil(openChat(event.notification.data?.chat ?? ''))
+})
+
+async function openChat(chat) {
+  const [client] = await self.clients.matchAll({ type: 'window' })
+  if (!client) return self.clients.openWindow(chat ? `/#chat=${encodeURIComponent(chat)}` : '/')
+  client.postMessage({ type: 'open-chat', chat })
+  return client.focus()
+}
 
 function piece(range) {
   const m = /^bytes=(\d+)-(\d*)$/.exec(range ?? '')

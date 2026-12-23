@@ -44,6 +44,7 @@ import { snoozePresets } from '@/lib/time'
 import { useStore } from '@/store'
 import {
   acceptRequest,
+  askAbout,
   can,
   confirmBlock,
   confirmDelete,
@@ -273,6 +274,9 @@ export function ChatMenu({
           label="Summarize"
           onClick={done(() => s.openDialog({ type: 'summary', key: c.key }))}
         />
+      )}
+      {ai && (
+        <Item icon={Sparkles} label="Ask about this chat…" onClick={done(() => askAbout(c))} />
       )}
       {t3 && (
         <Item

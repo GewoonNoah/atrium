@@ -144,6 +144,8 @@ func TestQueryPlans(t *testing.T) {
 		{"search chats by title", func() error { _, e := s.SearchChats(ctx, "Person", 20); return e }},
 		{"contacts", func() error { _, e := s.ListContacts(ctx, "Per", 50); return e }},
 		{"failed files", func() error { _, e := s.RetryFailedMedia(ctx, "whatsapp"); return e }},
+		{"photos of all chats", func() error { _, _, e := s.Shared(ctx, SharedQuery{Kind: SharedMedia}); return e }},
+		{"links of all chats", func() error { _, _, e := s.Shared(ctx, SharedQuery{Kind: SharedLinks}); return e }},
 		{"get a chat", func() error { _, e := s.GetChat(ctx, chats[0]); return e }},
 	}
 

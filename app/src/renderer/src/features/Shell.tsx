@@ -14,6 +14,9 @@ const AddAccount = later(() => import('./AddAccount').then((m) => m.AddAccount))
 const MoveAccounts = later(() => import('./MoveAccounts').then((m) => m.MoveAccounts))
 const StatusPage = later(() => import('./Status').then((m) => m.StatusPage))
 const StatsPage = later(() => import('./stats/StatsPage').then((m) => m.StatsPage))
+const TodayPage = later(() => import('./TodayPage').then((m) => m.TodayPage))
+const AllFiles = later(() => import('./AllFiles').then((m) => m.AllFiles))
+const AskPage = later(() => import('./AskPage').then((m) => m.AskPage))
 const MailPage = later(() => import('./mail/MailPage').then((m) => m.MailPage))
 
 /** The drag area at the top of the window. A window that shows one chat names it here. */
@@ -69,6 +72,12 @@ export function Shell() {
           <Settings />
         ) : view === 'mail' ? (
           <MailPage />
+        ) : view === 'today' ? (
+          <TodayPage />
+        ) : view === 'files' ? (
+          <AllFiles />
+        ) : view === 'ask' ? (
+          <AskPage />
         ) : view === 'status' ? (
           <StatusPage />
         ) : view === 'stats' ? (

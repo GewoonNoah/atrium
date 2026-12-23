@@ -5,6 +5,7 @@ import {
   CircleAlert,
   Info,
   Keyboard,
+  ListFilter,
   Lock,
   Monitor,
   MousePointerClick,
@@ -36,6 +37,7 @@ export const SECTION_TITLES: Record<SettingsSection, string> = {
   writing: 'Writing',
   actions: 'Quick actions',
   labels: 'Labels',
+  rules: 'Rules',
   shortcuts: 'Shortcuts',
   handsfree: 'Hands-free',
   extras: 'Extras',
@@ -52,6 +54,7 @@ export const SECTION_ICONS: Record<SettingsSection, LucideIcon> = {
   writing: PenLine,
   actions: MousePointerClick,
   labels: Tag,
+  rules: ListFilter,
   shortcuts: Keyboard,
   handsfree: AudioLines,
   extras: Sparkles,
@@ -69,6 +72,8 @@ export const SECTION_HINTS: Partial<Record<SettingsSection, string>> = {
   writing: 'How the message field works, taking a message back, and text you use often.',
   actions: 'What a click, a double click or a swipe does to a message or a chat.',
   labels: 'Group chats from every network, such as Work or Family.',
+  rules:
+    'What Atrium does with new messages by itself, from top to bottom. Only here: nobody else notices, and nothing is sent or deleted.',
   shortcuts: 'Click a shortcut to change it. Single letters only work when you are not typing.',
   handsfree:
     'Do everything by voice: at your computer, on your phone, and with Siri on AirPods and Apple Watch.',
