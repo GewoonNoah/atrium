@@ -5,7 +5,7 @@ import type { SpeechState } from '../../shared/ipc'
 import { downloadTo } from '../download'
 import { applyProxy } from '../proxy'
 import { fileHash } from '../util/updateFiles'
-import { SAMPLE_RATE } from './decode'
+import { SAMPLE_RATE, splitAtSilence } from './decode'
 import {
   MODEL_BYTES,
   MODEL_FILES,
@@ -31,8 +31,11 @@ const nativeRuntime = (): string => {
 }
 
 const FILES = Object.values(MODEL_FILES)
-/** The process that knows the model goes after this long without work, and its memory with it. */
-const IDLE_MS = 60_000
+/**
+ * The process that knows the model goes after this long without work, and its memory with it. Longer
+ * than hands-free listens at once, so it stays while that waits for its name: loading takes seconds.
+ */
+const IDLE_MS = 90_000
 const MAX_SECONDS = 30 * 60
 /** Stays free on the disk, next to the model. */
 const SPARE_BYTES = 1024 ** 3
@@ -45,7 +48,7 @@ export class Speech {
   /** Off after a crash: WebAssembly is slower, but works everywhere. */
   private native = true
   private idle: NodeJS.Timeout | null = null
-  /** One recording at a time: two would be no faster together. */
+  /** One part at a time: two would be no faster together. */
   private last: Promise<unknown> = Promise.resolve()
   private readonly found: Promise<void>
 
@@ -206,34 +209,54 @@ export class Speech {
     this.set({ status: 'none' })
   }
 
-  /** `heard` gets the text up to now, each time there is more of it. */
-  transcribe(samples: unknown, heard: (sofar: string) => void): Promise<string> {
+  /**
+   * `heard` gets the text up to now, each time there is more of it. No samples at all only gets the
+   * model ready, for someone who is about to talk.
+   */
+  async transcribe(
+    samples: unknown,
+    heard: (sofar: string) => void,
+    latin = false,
+  ): Promise<string> {
     if (!(samples instanceof Float32Array)) throw new Error('Could not read this voice message.')
     if (samples.length > MAX_SECONDS * SAMPLE_RATE) {
       throw new Error('This recording is longer than half an hour.')
     }
-    const job = this.last.then(() => this.run(samples, heard))
+    // Each part waits for its own turn, so a sentence that is said now goes before the rest of a
+    // long recording. A copy, because a view would send the whole recording along.
+    let text = ''
+    for (const part of splitAtSilence(samples)) {
+      const more = await this.queue(part.slice(), latin)
+      if (!more) continue
+      text = text ? `${text} ${more}` : more
+      heard(text)
+    }
+    return text
+  }
+
+  private queue(samples: Float32Array, latin: boolean): Promise<string> {
+    const job = this.last.then(() => this.run(samples, latin))
     this.last = job.catch(() => undefined)
     return job
   }
 
-  private async run(samples: Float32Array, heard: (sofar: string) => void): Promise<string> {
+  private async run(samples: Float32Array, latin: boolean): Promise<string> {
     if ((await this.getState()).status !== 'ready') {
       throw new Error('Download the speech model in Settings first.')
     }
     if (this.idle) clearTimeout(this.idle)
     const { native } = this
     try {
-      return await this.ask(samples, heard).catch((error: unknown) => {
+      return await this.ask(samples, latin).catch((error: unknown) => {
         if (native === this.native) throw error
-        return this.ask(samples, heard)
+        return this.ask(samples, latin)
       })
     } finally {
       this.idle = setTimeout(() => this.stop(), IDLE_MS)
     }
   }
 
-  private ask(samples: Float32Array, heard: (sofar: string) => void): Promise<string> {
+  private ask(samples: Float32Array, latin: boolean): Promise<string> {
     const worker = (this.worker ??= this.start())
     return new Promise<string>((resolve, reject) => {
       const gone = (): void => {
@@ -241,8 +264,6 @@ export class Speech {
         reject(new Error('Could not turn this into text.'))
       }
       const answer = (reply: SpeechReply): void => {
-        if ('sofar' in reply) return heard(reply.sofar)
-        worker.off('message', answer)
         worker.off('exit', gone)
         if ('text' in reply) return resolve(reply.text)
         console.warn('Speech:', reply.error)
@@ -250,8 +271,8 @@ export class Speech {
         gone()
       }
       worker.once('exit', gone)
-      worker.on('message', answer)
-      worker.postMessage({ folder: this.folder, samples } satisfies SpeechRequest)
+      worker.once('message', answer)
+      worker.postMessage({ folder: this.folder, samples, latin } satisfies SpeechRequest)
     })
   }
 

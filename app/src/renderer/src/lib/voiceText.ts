@@ -1,14 +1,19 @@
 import { create } from 'zustand'
 import type { SpeechState } from '@shared/ipc'
-import type { Attachment, Chat, Message } from '@/api/types'
+import type { Attachment, Chat, Message, VoiceLanguage } from '@/api/types'
 import { getClient } from '@/api/session'
 import { useStore } from '@/store'
 import { bridgeError, transcribe } from './ai'
-import { isNoise } from './speech'
+import { isNoise, type Said } from './speech'
 
-/** Voice messages as text: made on this computer when the speech model is here, else by the AI service. */
+/**
+ * Speech as text, for voice messages and hands-free: made on this computer when the speech model is
+ * here, else by the AI service.
+ */
 
 const SAMPLE_RATE = 16_000
+/** Kept from before the first word, which may have started softly. */
+const LEAD_MS = 1000
 /** Older voice messages wait for a click, so a history that comes in keeps nobody's computer busy. */
 const RECENT_MS = 7 * 24 * 60 * 60 * 1000
 
@@ -47,13 +52,17 @@ export const jobKey = (message: Message, a: Attachment): string => `${message.id
 export const wordsOf = (message: Message): string =>
   message.text || message.attachments.find((a) => a.transcript)?.transcript || ''
 
-/** The sound of a file as the speech model wants it: one channel, 16,000 samples per second. */
-async function samplesOf(url: string): Promise<Float32Array> {
+async function soundOf(url: string): Promise<ArrayBuffer> {
   // The player may have cached it without the header that lets a script read it.
   const response = await fetch(url, { cache: 'no-store' })
   if (!response.ok) throw new Error('Could not read this voice message. Try again.')
+  return response.arrayBuffer()
+}
+
+/** The sound of a file as the speech model wants it: one channel, 16,000 samples per second. */
+async function samplesOf(file: ArrayBuffer): Promise<Float32Array> {
   const context = new OfflineAudioContext(1, 1, SAMPLE_RATE)
-  const sound = await context.decodeAudioData(await response.arrayBuffer())
+  const sound = await context.decodeAudioData(file)
   const mono = sound.getChannelData(0).slice()
   for (let c = 1; c < sound.numberOfChannels; c++) {
     const channel = sound.getChannelData(c)
@@ -67,21 +76,46 @@ async function samplesOf(url: string): Promise<Float32Array> {
 
 const clean = (text: string): string => (isNoise(text) ? '' : text.trim())
 
+const transcribeHere = (
+  samples: Float32Array,
+  heard?: (sofar: string) => void,
+  latin = false,
+): Promise<string> =>
+  window.atrium!.transcribeHere(samples, heard, latin).catch((e: unknown) => {
+    throw new Error(bridgeError(e, 'Could not turn this into text.'))
+  })
+
+/** Loads the speech model before someone talks, so the answer comes sooner. */
+export function warmSpeech(): void {
+  // What goes wrong here is told when there is something to turn into text.
+  if (hereReady()) void window.atrium!.transcribeHere(new Float32Array(0)).catch(() => undefined)
+}
+
+/** Hands-free: what was just said; empty when it was no speech. */
+export async function textOfSaid(said: Said, language: VoiceLanguage): Promise<string> {
+  if (hereReady()) {
+    const samples = await samplesOf(said.audio)
+    const from = Math.floor((Math.max(0, said.quiet - LEAD_MS) / 1000) * SAMPLE_RATE)
+    // Hands-free knows Dutch and English, whatever language the model takes one short word for.
+    return clean(await transcribeHere(samples.slice(from), undefined, true))
+  }
+  const { aiUrl, transcribeModel } = useStore.getState().prefs
+  const text = await window
+    .atrium!.aiHear({ baseUrl: aiUrl, model: transcribeModel, audio: said.audio, language })
+    .catch((e: unknown) => {
+      throw new Error(bridgeError(e, 'Could not turn this into text.'))
+    })
+  return clean(text)
+}
+
 /**
  * What is said in a recording of the core; empty when nobody speaks. On this computer `heard` gets
  * the first words while the rest is still being worked on.
  */
 export async function textOf(url: string, heard?: (sofar: string) => void): Promise<string> {
-  let text: string
-  if (hereReady()) {
-    const samples = await samplesOf(url)
-    text = await window
-      .atrium!.transcribeHere(samples, (sofar) => clean(sofar) && heard?.(clean(sofar)))
-      .catch((e: unknown) => {
-        throw new Error(bridgeError(e, 'Could not turn this into text.'))
-      })
-  } else text = await transcribe(url)
-  return clean(text)
+  if (!hereReady()) return clean(await transcribe(url))
+  const samples = await samplesOf(await soundOf(url))
+  return clean(await transcribeHere(samples, (sofar) => clean(sofar) && heard?.(clean(sofar))))
 }
 
 /** One at a time, so ten new voice messages do not hold ten recordings in memory. */

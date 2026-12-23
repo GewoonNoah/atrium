@@ -1,10 +1,10 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Attachment, Chat, Message } from '@/api/types'
 
 const setTranscript = vi.fn(async () => ({}))
 const transcribe = vi.fn(async (_url: string) => ' Tot straks. ')
 const state = {
-  prefs: { voiceText: true },
+  prefs: { voiceText: true, aiUrl: 'https://ai', transcribeModel: 'whisper-1' },
   soloKey: null as string | null,
   chats: {} as Record<string, Chat>,
 }
@@ -17,8 +17,17 @@ vi.mock('./ai', () => ({
   bridgeError: (_e: unknown, fallback: string) => fallback,
 }))
 
-const { autoText, jobKey, makeText, textOf, useVoiceText, waiting, wordsOf } =
-  await import('./voiceText')
+const {
+  autoText,
+  jobKey,
+  makeText,
+  textOf,
+  textOfSaid,
+  useVoiceText,
+  waiting,
+  warmSpeech,
+  wordsOf,
+} = await import('./voiceText')
 
 const voice = (over: Partial<Attachment> = {}): Attachment => ({
   id: 'v1',
@@ -97,6 +106,52 @@ it('never sends a voice message to a service by itself', () => {
   autoText(message('m4', voice()))
   expect(transcribe).not.toHaveBeenCalled()
   expect(useVoiceText.getState().jobs).toEqual({})
+})
+
+describe('hands-free', () => {
+  const transcribeHere = vi.fn(async (_samples: Float32Array) => ' Ja, doe maar. ')
+  const aiHear = vi.fn(async (_params: unknown) => 'Ja.')
+  const said = (quiet: number): { audio: ArrayBuffer; quiet: number } => ({
+    audio: new ArrayBuffer(8),
+    quiet,
+  })
+
+  beforeEach(() => {
+    vi.stubGlobal('window', { atrium: { transcribeHere, aiHear } })
+    vi.stubGlobal(
+      'OfflineAudioContext',
+      class {
+        decodeAudioData = async (): Promise<unknown> => ({
+          numberOfChannels: 1,
+          getChannelData: () => new Float32Array(16_000 * 10),
+        })
+      },
+    )
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('uses the model on this computer, without the silence before the first word', async () => {
+    useVoiceText.setState({ model: { status: 'ready' } })
+    expect(await textOfSaid(said(7000), 'nl')).toBe('Ja, doe maar.')
+    expect(transcribeHere.mock.calls[0]![0]).toHaveLength(16_000 * 4)
+    await textOfSaid(said(300), 'nl')
+    expect(transcribeHere.mock.calls[1]![0]).toHaveLength(16_000 * 10)
+    expect(aiHear).not.toHaveBeenCalled()
+  })
+
+  it('never falls back to the service when the model fails', async () => {
+    useVoiceText.setState({ model: { status: 'ready' } })
+    transcribeHere.mockRejectedValueOnce(new Error('x'))
+    await expect(textOfSaid(said(0), 'nl')).rejects.toThrow('Could not turn this into text.')
+    expect(aiHear).not.toHaveBeenCalled()
+  })
+
+  it('uses the service without the model', async () => {
+    warmSpeech()
+    expect(await textOfSaid(said(0), 'nl')).toBe('Ja.')
+    expect(aiHear.mock.calls[0]![0]).toMatchObject({ model: 'whisper-1', language: 'nl' })
+    expect(transcribeHere).not.toHaveBeenCalled()
+  })
 })
 
 it('shows what is said where the text of a message goes', () => {

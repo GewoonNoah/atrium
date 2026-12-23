@@ -47,6 +47,10 @@ export const parseVocab = (file: string): string[] =>
     .split('\n')
     .map((line) => line.slice(0, line.lastIndexOf(' ')))
 
+/** The pieces with letters of another alphabet than ours. */
+export const notLatin = (vocab: string[]): number[] =>
+  vocab.flatMap((piece, i) => (/(?!\p{Script=Latin})\p{L}/u.test(piece) ? [i] : []))
+
 export const joinPieces = (pieces: string[]): string =>
   pieces
     .filter((piece) => !/^<.*>$/.test(piece))

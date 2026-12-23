@@ -9,13 +9,13 @@ import { pathToFileURL } from 'node:url'
 import * as ort from 'onnxruntime-web'
 import loader from '../../../node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.mjs?asset'
 import wasm from '../../../node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.wasm?asset'
-import { joinPieces, parseVocab, splitAtSilence, walk } from './decode'
+import { joinPieces, notLatin, parseVocab, walk } from './decode'
 import { MODEL_FILES, type SpeechReply, type SpeechRequest } from './model'
 
 const LAYERS = 2
 const WIDTH = 640
 
-type Recognise = (samples: Float32Array) => Promise<string>
+type Recognise = (samples: Float32Array, latin: boolean) => Promise<string>
 type Runtime = Pick<typeof ort, 'InferenceSession' | 'Tensor'>
 
 /** Half of the computer stays free for the person who uses it, and more than four is no faster. */
@@ -53,8 +53,10 @@ async function load(
   const decoder = await open(MODEL_FILES.decoder.name)
   const vocab = parseVocab(await readFile(join(folder, MODEL_FILES.vocab.name), 'utf8'))
   const blank = vocab.length - 1
+  const foreign = notLatin(vocab)
 
-  return async (samples) => {
+  return async (samples, latin) => {
+    if (samples.length === 0) return ''
     const { features, features_lens } = await sound.run({
       waveforms: new Tensor('float32', samples, [1, samples.length]),
       waveforms_lens: new Tensor('int64', [BigInt(samples.length)], [1]),
@@ -75,29 +77,15 @@ async function load(
         input_states_1: state[0]!,
         input_states_2: state[1]!,
       })
+      const scores = out.outputs!.data as Float32Array
+      if (latin) for (const i of foreign) scores[i] = -Infinity
       return {
-        scores: out.outputs!.data as Float32Array,
+        scores,
         state: [out.output_states_1!, out.output_states_2!],
       }
     })
     return joinPieces(found.map((i) => vocab[i] ?? ''))
   }
-}
-
-async function recognise(
-  model: Promise<Recognise>,
-  samples: Float32Array,
-  heard: (sofar: string) => void,
-): Promise<string> {
-  const part = await model
-  let text = ''
-  for (const piece of splitAtSilence(samples)) {
-    const more = await part(piece)
-    if (!more) continue
-    text = text ? `${text} ${more}` : more
-    heard(text)
-  }
-  return text
 }
 
 try {
@@ -121,8 +109,10 @@ let model: Promise<Recognise> | null = null
 process.parentPort.on('message', ({ data }: { data: SpeechRequest }) => {
   model ??= loadModel(data.folder)
   const reply = (message: SpeechReply): void => process.parentPort.postMessage(message)
-  recognise(model, data.samples, (sofar) => reply({ sofar })).then(
-    (text) => reply({ text }),
-    (error: unknown) => reply({ error: error instanceof Error ? error.message : String(error) }),
-  )
+  model
+    .then((recognise) => recognise(data.samples, data.latin))
+    .then(
+      (text) => reply({ text }),
+      (error: unknown) => reply({ error: error instanceof Error ? error.message : String(error) }),
+    )
 })

@@ -36,6 +36,7 @@ describe('hearing', () => {
   it('knows its name', () => {
     expect(afterName('Atrium, wat heb ik gemist?')).toBe('wat heb ik gemist?')
     expect(afterName('Hé Atrium!')).toBe('')
+    expect(afterName('Adrium, stop.')).toBe('stop.')
     expect(afterName('In het atrium staat een boom')).toBeNull()
     expect(afterName('Atriums zijn mooi')).toBeNull()
   })

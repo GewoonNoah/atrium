@@ -8,6 +8,7 @@ import (
 func TestParse(t *testing.T) {
 	for said, want := range map[string]Intent{
 		"Hé Atrium, wat heb ik gemist?":         {Kind: News},
+		"Adrium, wat heb ik gemist?":            {Kind: News},
 		"nieuwe berichten":                      {Kind: News},
 		"Lees mijn berichten voor.":             {Kind: News},
 		"What did I miss?":                      {Kind: News},
@@ -17,6 +18,8 @@ func TestParse(t *testing.T) {
 		"doe maar":                              {Kind: Yes},
 		"Yes, send it":                          {Kind: Yes},
 		"nee":                                   {Kind: No},
+		"nej":                                   {Kind: No},
+		"Ya.":                                   {Kind: Yes},
 		"laat maar":                             {Kind: No},
 		"Nee, laat maar.":                       {Kind: No},
 		"stop":                                  {Kind: Stop},

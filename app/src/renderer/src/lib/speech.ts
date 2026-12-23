@@ -2,7 +2,8 @@ import type { VoiceLanguage } from '@/api/types'
 
 /** Hearing and speaking for hands-free (lib/handsfree.ts), without knowing what it is about. */
 
-const WAKE = /^\W*(?:(?:hé|hey|he|hi|hoi|ok|oké|okay)\W+)?(?:atrium|a trium|atrion)(?!\p{L})\W*/iu
+const WAKE =
+  /^\W*(?:(?:hé|hey|he|hi|hoi|ok|oké|okay)\W+)?(?:atrium|a trium|atrion|adrium)(?!\p{L})\W*/iu
 
 /** What follows the name of Atrium, or null when it was not called. */
 export function afterName(text: string): string | null {
@@ -55,9 +56,15 @@ export class SpeechGate {
   }
 }
 
+export interface Said {
+  audio: ArrayBuffer
+  /** How long it was quiet before the first word, in milliseconds. */
+  quiet: number
+}
+
 export interface Ear {
   /** The recording, or null after silence or a stop without words. */
-  heard: Promise<ArrayBuffer | null>
+  heard: Promise<Said | null>
   /** Ready talking: do not wait for the silence. */
   finish(): void
   cancel(): void
@@ -86,10 +93,12 @@ export async function listen(wait: number, onLevel: (level: number) => void): Pr
   recorder.ondataavailable = (e) => e.data.size > 0 && chunks.push(e.data)
   recorder.start()
 
-  const gate = new SpeechGate(performance.now(), wait)
+  const start = performance.now()
+  const gate = new SpeechGate(start, wait)
   let spoke = false
+  let quiet = 0
   let end: (keep: boolean) => void = () => undefined
-  const heard = new Promise<ArrayBuffer | null>((resolve) => {
+  const heard = new Promise<Said | null>((resolve) => {
     end = (keep) => {
       end = () => undefined
       clearInterval(timer)
@@ -97,7 +106,7 @@ export async function listen(wait: number, onLevel: (level: number) => void): Pr
         stream.getTracks().forEach((t) => t.stop())
         void audio.close()
         onLevel(0)
-        if (keep) void new Blob(chunks).arrayBuffer().then(resolve)
+        if (keep) void new Blob(chunks).arrayBuffer().then((audio) => resolve({ audio, quiet }))
         else resolve(null)
       }
       recorder.stop()
@@ -110,7 +119,10 @@ export async function listen(wait: number, onLevel: (level: number) => void): Pr
     const level = Math.sqrt(sum / samples.length)
     onLevel(Math.min(1, level * 5))
     const state = gate.push(level, performance.now())
-    if (state === 'talking') spoke = true
+    if (state === 'talking' && !spoke) {
+      spoke = true
+      quiet = performance.now() - start
+    }
     if (state === 'done') end(true)
     if (state === 'silence') end(false)
   }, 50)

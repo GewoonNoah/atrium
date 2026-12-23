@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { SAMPLE_RATE, joinPieces, parseVocab, splitAtSilence, walk } from './decode'
+import { SAMPLE_RATE, joinPieces, notLatin, parseVocab, splitAtSilence, walk } from './decode'
 
 describe('splitAtSilence', () => {
   it('leaves a short recording whole', () => {
@@ -24,6 +24,10 @@ it('makes words of pieces', () => {
   const vocab = parseVocab('<unk> 0\n▁Ha 1\nllo 2\n▁daar 3\n<blk> 4\n')
   expect(vocab).toHaveLength(5)
   expect(joinPieces([0, 1, 2, 3].map((i) => vocab[i]!))).toBe('Hallo daar')
+})
+
+it('knows which pieces are in another alphabet', () => {
+  expect(notLatin(['<unk>', '▁één', '▁С', 'топ', '.', '7', 'λ', '<blk>'])).toEqual([2, 3, 6])
 })
 
 describe('walk', () => {

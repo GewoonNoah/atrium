@@ -74,8 +74,8 @@ type rule struct {
 
 // closed are commands without words of the person in them. They match without punctuation.
 var closed = []rule{
-	{Yes, re(`(?:(?:ja|jawel|jep|jup|yes|yep|yeah|yup|sure|oke|okee|ok|okay|prima|goed|zeker|klopt|correct|akkoord|perfect|top)\s*)*(?:ja|jawel|jep|jup|yes|yep|yeah|yup|sure|oke|okee|ok|okay|prima|is goed|goed(?: zo)?|zeker|dat klopt|klopt(?: helemaal)?|correct|akkoord|perfect|top|(?:doe|verstuur|stuur|send|do) (?:dat |het |hem |maar |it |that )*(?:maar|it|that)|verstuur|verstuur (?:het|dit)|versturen|stuur (?:het|dit)|verzend(?:en)?|send)`)},
-	{No, re(`(?:nee|nope|no|neen|niet (?:doen|versturen|sturen)|annuleer|annuleren|cancel(?: it| that)?|laat (?:het )?maar(?: zitten)?|verkeerd|fout|klopt niet|dat klopt niet|toch niet|never ?mind|dont(?: send(?: it)?)?|wrong)(?: (?:laat maar|annuleer|cancel|toch niet|niet (?:doen|versturen)|dont|dankje(?:wel)?|bedankt|thanks|thank you))*`)},
+	{Yes, re(`(?:(?:ja|ya|jawel|jep|jup|yes|yep|yeah|yup|sure|oke|okee|ok|okay|prima|goed|zeker|klopt|correct|akkoord|perfect|top)\s*)*(?:ja|ya|jawel|jep|jup|yes|yep|yeah|yup|sure|oke|okee|ok|okay|prima|is goed|goed(?: zo)?|zeker|dat klopt|klopt(?: helemaal)?|correct|akkoord|perfect|top|(?:doe|verstuur|stuur|send|do) (?:dat |het |hem |maar |it |that )*(?:maar|it|that)|verstuur|verstuur (?:het|dit)|versturen|stuur (?:het|dit)|verzend(?:en)?|send)`)},
+	{No, re(`(?:nee|nej|nope|no|neen|niet (?:doen|versturen|sturen)|annuleer|annuleren|cancel(?: it| that)?|laat (?:het )?maar(?: zitten)?|verkeerd|fout|klopt niet|dat klopt niet|toch niet|never ?mind|dont(?: send(?: it)?)?|wrong)(?: (?:laat maar|annuleer|cancel|toch niet|niet (?:doen|versturen)|dont|dankje(?:wel)?|bedankt|thanks|thank you))*`)},
 	{Stop, re(`(?:stop|stoppen|klaar|ik ben klaar|dat was (?:het|alles)|dat is alles|niks(?: meer)?|niets(?: meer)?|doei|tot later|tot straks|bedankt|dank ?je(?: ?wel)?|thats (?:all|it)|nothing(?: else)?|im done|done|bye|goodbye|quit|exit|thanks|thank you|stop met luisteren|stop listening|stil)`)},
 	{Help, re(`(?:help|hulp|wat kan (?:ik|je|jij)(?: allemaal)?(?: zeggen| vragen| doen)?|welke commandos(?: zijn er| ken je)?|what can (?:i|you) (?:say|do))`)},
 	{Repeat, re(`(?:herhaal(?: (?:dat|dit|het|bericht|het bericht))?(?: nog(?: een keer| eens))?|nog (?:een keer|eens)|zeg (?:dat|het) nog (?:eens|een keer)|wat zei je|wat zeg je|repeat(?: that| it)?|say (?:that|it) again|again|what did you say|pardon|sorry)`)},
@@ -141,7 +141,7 @@ var open = []struct {
 }
 
 var (
-	wake = regexp.MustCompile(`(?i)^\s*(?:(?:hé|he|hee|hey|hi|hoi|ok|oké|oke|okay)[ ,]+)?(?:atrium|a trium|atrion|atriom)\b[ ,.:!?-]*`)
+	wake = regexp.MustCompile(`(?i)^\s*(?:(?:hé|he|hee|hey|hi|hoi|ok|oké|oke|okay)[ ,]+)?(?:atrium|a trium|atrion|atriom|adrium)\b[ ,.:!?-]*`)
 	lead = regexp.MustCompile(`(?i)^(?:eh+m*|uh+m*|hm+|nou|please|alsjeblieft|kun je|kan je|kan jij|zou je|wil je|could you|can you|would you)\b[ ,]+`)
 	tail = regexp.MustCompile(`(?i)[ ,]+(?:alsjeblieft|alstublieft|please)[.!?]*$`)
 	that = regexp.MustCompile(`(?i)^(?:dat|that|saying)\s+`)

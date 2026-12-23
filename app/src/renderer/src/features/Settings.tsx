@@ -313,8 +313,8 @@ const INDEX: SettingEntry[] = [
   {
     id: 'speech-model',
     section: 'extras',
-    title: 'Voice messages as text',
-    words: 'transcribe transcription speech whisper download',
+    title: 'Speech as text',
+    words: 'voice messages transcribe transcription speech model whisper download mp3 hands-free',
   },
   {
     id: 'voice-text',
