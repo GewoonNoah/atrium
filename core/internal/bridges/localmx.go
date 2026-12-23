@@ -358,6 +358,12 @@ func (mx *localMX) SendMessageStatus(ctx context.Context, st *bridgev2.MessageSt
 	if st == nil || info == nil || info.SourceEventID == "" {
 		return
 	}
+	if len(st.DeliveredTo) > 0 {
+		// It reached the other side of a direct chat. These come without the type of the event.
+		if _, err := mx.m.store.SetMessageStatus(ctx, MessageIDFromEvent(info.SourceEventID), model.StatusDelivered, ""); err != nil {
+			mx.log.Warn().Err(err).Msg("Failed to save that a message was delivered")
+		}
+	}
 	switch st.Status {
 	case event.MessageStatusPending:
 	case event.MessageStatusSuccess:

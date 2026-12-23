@@ -156,6 +156,18 @@ button.seen:hover {
   font-variant-numeric: tabular-nums;
 }
 
+/* Several lists below each other: the dialog scrolls, they do not squeeze each other flat */
+.info-head ~ .people-list {
+  flex-shrink: 0;
+}
+
+.info-note {
+  margin: 14px 0 0;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  text-wrap: pretty;
+}
+
 /* The inbox: quieter where nothing is new, clearer where something is */
 .row-preview {
   color: var(--muted);

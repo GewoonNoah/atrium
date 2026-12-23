@@ -477,11 +477,20 @@ func (s *Sim) seedChat(ctx context.Context, i int, c chat, names map[string]stri
 
 // crowdAnswers lets most of the big group read the last message and some react, to try long lists.
 func (s *Sim) crowdAnswers(ctx context.Context, chatID, messageID string, at time.Time) error {
+	if err := s.store.FollowDeliveries(ctx, accountID("whatsapp"), 0, 1); err != nil {
+		return err
+	}
 	keys := []string{"❤️", "👍", "❤️", "😂", "❤️", "🙌"}
 	for i, p := range crowd {
 		if _, err := s.store.UpsertIdentity(ctx, store.IdentityInput{
 			Network: "whatsapp", RemoteID: p.id, AccountID: accountID("whatsapp"), Name: p.name, Handle: p.handle,
 		}); err != nil {
+			return err
+		}
+		if i%16 == 15 {
+			continue // not delivered yet
+		}
+		if err := s.store.SetDelivered(ctx, messageID, p.id, at.Add(time.Duration(i+1)*time.Second).UnixMilli()); err != nil {
 			return err
 		}
 		if i%8 == 7 {
@@ -629,6 +638,13 @@ func (s *Sim) send(ctx context.Context, ch *model.Chat, out model.Outgoing, n st
 	for i, st := range []string{model.StatusSent, model.StatusDelivered, model.StatusRead} {
 		s.after(time.Duration(300+900*i)*time.Millisecond, func(ctx context.Context) {
 			_, _ = s.store.SetMessageStatus(ctx, n.ID, st, "")
+			if st == model.StatusDelivered && ch.Kind == "group" && ch.Network == "whatsapp" {
+				for j, p := range s.members(ch) {
+					if j%3 != 2 {
+						_ = s.store.SetDelivered(ctx, n.ID, p.id, time.Now().UnixMilli())
+					}
+				}
+			}
 			if st == model.StatusRead && ch.Kind == "dm" {
 				_ = s.store.SetReceipt(ctx, ch.ID, ch.OtherRemoteID, msg.Timestamp, time.Now().UnixMilli())
 			}
