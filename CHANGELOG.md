@@ -139,10 +139,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - A new WhatsApp account shows its chats sooner: Atrium starts 5 seconds instead of a minute after the last block of history.
 - Two accounts on one network can be told apart. Each account has its own button in the side bar to show only its chats. Each account has a colour of its own, and the inbox, the conversation, the timeline, the composer, the contact panel, notifications and the palette show which account a chat is on.
 - Faster under load: no more hiccup when a notification sound plays, one message no longer renders the whole inbox, chats open and typing responds quicker, and the stored chats show without waiting for the networks to start ([docs/performance.md](docs/performance.md)).
+- The core does the small things it does all day in less time: taking in messages goes about twice as fast, and marking a chat as read four times as fast ([docs/performance.md](docs/performance.md)).
 - Atrium starts faster and search answers sooner on a big account: about a fifth less time until your chats show, and less than a third of the time for an ordinary search ([docs/performance.md](docs/performance.md)).
 
 ### Fixed
 
+- Searching in the first moments after an update no longer fails with "database schema has changed".
 - On Linux, Atrium could take 20 seconds to open after a restart of the computer, and then closed a Chrome tab or another program built on Chrome. It took that program for an Atrium that was still running. It now opens right away and leaves other programs alone.
 - Atrium finds updates again. The project on GitHub got a capital letter in its name, and Atrium then took every release for one of another project and said that you had the newest version. If yours still says so, download the newest version once from GitHub.
 - On Linux, Atrium closes properly when you log out or shut down. It crashed then, and the AppImage took the part that keeps your messages down with it, before that had closed its database. An update that is ready waits until you close Atrium yourself, so that a shutdown halfway cannot leave you without Atrium.
