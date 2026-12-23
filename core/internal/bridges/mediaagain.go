@@ -17,6 +17,9 @@ import (
 // a line in its place and asks the phone for the file; when that arrives, it "edits" the line into
 // the photo, video or document. applyEdit makes such an edit the message it should have been.
 //
+// The same goes for a message that could not be decrypted at first: the sender sends it again, and
+// the connector "edits" the line into the text.
+//
 // quiet marks an edit that no person made, such as the HD version of a photo that comes after the
 // small one.
 func (mx *localMX) applyEdit(ctx context.Context, msgID string, evtType event.Type, nc *event.MessageEventContent, ts int64, quiet bool) error {
@@ -57,6 +60,11 @@ func (mx *localMX) applyEdit(ctx context.Context, msgID string, evtType event.Ty
 		if err != nil || done {
 			return err
 		}
+	} else if nc.MsgType == event.MsgText && text != "" {
+		done, err := mx.m.store.FillNotice(ctx, msgID, "text", text, html, nil)
+		if err != nil || done {
+			return err
+		}
 	}
 	_, err := mx.m.store.EditMessage(ctx, msgID, text, html, ts)
 	return err
@@ -81,7 +89,7 @@ var clearNotices = []struct {
 	{regexp.MustCompile(`^Failed to bridge media after re-requesting it from your phone: [^\n]*`), goneText},
 	{regexp.MustCompile(`^Failed to bridge [a-z ]+, please view it on the WhatsApp app`), missingText},
 	{regexp.MustCompile(`^(Failed to transfer media\. Check Telegram app\.|Attachment no longer available[^\n]*|Failed to handle (attachment|sticker)[^\n]*)`), missingText},
-	{regexp.MustCompile(`^(Decrypting message failed, waiting for sender to re-send\.\.\.|Message couldn't be decrypted\.[^\n]*)`), unreadableText},
+	{regexp.MustCompile(`^(Decrypting message (from WhatsApp )?failed, waiting for sender to re-send\.\.\.( \(\[learn more\]\([^)\n]*\)\))?|Message couldn't be decrypted\.[^\n]*)`), unreadableText},
 	{regexp.MustCompile(`^(Unknown message type|Unsupported |Unrecognized |This message is not supported on |The bridge does not support |[A-Z][a-z ]+ are not yet supported)[\s\S]*`), unsupportedText},
 	{regexp.MustCompile(`^You received a one-time passcode\.[\s\S]*`), codeText},
 }
@@ -95,6 +103,36 @@ func noticeText(body string) string {
 		}
 	}
 	return body
+}
+
+// restoreTexts makes messages of the lines that got their text later. An earlier version replaced
+// only the words, so what somebody wrote stood in the chat as a line of the system. There is nothing
+// to do the second time.
+func (m *Manager) restoreTexts(ctx context.Context, nb *netBridge) {
+	lines, err := m.store.EditedNotices(ctx, nb.network, "Decrypting message ", unreadableText)
+	if err != nil {
+		m.log.Warn().Err(err).Msg("Could not look for messages that were kept as a line")
+		return
+	}
+	restored := 0
+	for id, text := range lines {
+		if ctx.Err() != nil {
+			return
+		}
+		if noticeText(text) != text || isViewOnceNotice(text) {
+			continue // still a line of the connector
+		}
+		msg, err := m.store.GetMessage(ctx, id)
+		if err != nil {
+			continue
+		}
+		if done, err := m.store.FillNotice(ctx, id, "text", msg.Text, msg.HTML, nil); err == nil && done {
+			restored++
+		}
+	}
+	if restored > 0 {
+		m.log.Info().Int("restored", restored).Msg("Made messages of lines that got their text later")
+	}
 }
 
 // restoreMedia puts files back in their messages. An earlier version stored what the phone sent

@@ -237,6 +237,34 @@ func (w *world) add(d Device) {
 	}
 }
 
+func TestAMessageThatCouldNotBeReadAtFirst(t *testing.T) {
+	w, ctx := start(t), context.Background()
+	w.add(w.phone.device("phone", true))
+	line := func(id string, at time.Time) {
+		t.Helper()
+		if _, err := w.Store.InsertMessage(ctx, store.NewMessage{
+			ID: id, ChatID: w.bob.ID, SenderID: "bob", SenderName: "Bob", Kind: "notice", Text: "Could not be read",
+			Timestamp: at.UnixMilli(), CountUnread: true,
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	fill := func(id, text string) {
+		t.Helper()
+		if done, err := w.Store.FillNotice(ctx, id, "text", text, "", nil); err != nil || !done {
+			t.Fatal(done, err)
+		}
+	}
+	line("late", time.Now())
+	w.expect()
+	fill("late", "Dinner?")
+	w.expect(note{"Friends", "Bob: Dinner?", w.bob.ID})
+
+	line("old", time.Now().Add(-time.Hour))
+	fill("old", "Lunch?")
+	w.expect()
+}
+
 func TestNotifications(t *testing.T) {
 	w, ctx := start(t), context.Background()
 	chat := w.bob.ID

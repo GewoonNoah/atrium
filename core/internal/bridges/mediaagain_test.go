@@ -106,6 +106,68 @@ func TestAFileThatIsGoneSaysSo(t *testing.T) {
 	}
 }
 
+const undecryptable = "Decrypting message from WhatsApp failed, waiting for sender to re-send... " +
+	"([learn more](https://faq.whatsapp.com/general/security-and-privacy/seeing-waiting-for-this-message-this-may-take-a-while))"
+
+func TestATextThatComesInLaterIsAMessage(t *testing.T) {
+	_, st, client, _ := startFake(t)
+	client.notice("late", undecryptable)
+	waiting := onlyMessage(t, st, "the line", func(m *model.Message) bool { return m.Kind == "notice" })
+	if waiting.Text != unreadableText {
+		t.Errorf("the line says %q", waiting.Text)
+	}
+	say := func(text string) {
+		client.replace("late", func(context.Context, bridgev2.MatrixAPI) *event.MessageEventContent {
+			return &event.MessageEventContent{MsgType: event.MsgText, Body: text}
+		})
+	}
+	say("Dinner?")
+	m := onlyMessage(t, st, "the text", func(m *model.Message) bool { return m.Text == "Dinner?" })
+	if m.ID != waiting.ID || m.Kind != "text" || m.EditedAt != 0 || m.Sender.Name != waiting.Sender.Name {
+		t.Errorf("got %+v", m)
+	}
+	if edits, _ := st.Edits(context.Background(), m.ID); len(edits) != 0 {
+		t.Errorf("earlier texts: %+v", edits)
+	}
+	// From then on an edit is one of the person.
+	say("Dinner at six?")
+	m = onlyMessage(t, st, "the edit", func(m *model.Message) bool { return m.Text == "Dinner at six?" })
+	if m.Kind != "text" || m.EditedAt == 0 {
+		t.Errorf("got %+v", m)
+	}
+}
+
+// Atrium once kept a text that came in later as a line of the system.
+func TestRestoreTexts(t *testing.T) {
+	m, st, client, _ := startFake(t)
+	ctx := context.Background()
+	nb, _ := m.net("signal")
+	line := func(id string, texts ...string) string {
+		client.notice(id, "for now "+id)
+		msg := onlyMessage(t, st, id, func(m *model.Message) bool { return m.Text == "for now "+id })
+		for i, text := range texts {
+			if _, err := st.EditMessage(ctx, msg.ID, text, "", int64(5+i)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return msg.ID
+	}
+	late := line("one", undecryptable, "Dinner?")
+	still := line("two", undecryptable, "Unknown message type, please view it on the WhatsApp app")
+	other := line("three", "Noor joined", "Noor and Kai joined")
+
+	m.restoreTexts(ctx, nb)
+
+	if got, _ := st.GetMessage(ctx, late); got.Kind != "text" || got.Text != "Dinner?" || got.EditedAt != 0 {
+		t.Errorf("not restored: %+v", got)
+	}
+	for _, id := range []string{still, other} {
+		if got, _ := st.GetMessage(ctx, id); got.Kind != "notice" {
+			t.Errorf("a line became a message: %+v", got)
+		}
+	}
+}
+
 // Atrium once kept the file but left the message empty.
 func TestRestoreMedia(t *testing.T) {
 	m, st, client, _ := startFake(t)
@@ -180,10 +242,11 @@ func TestNoticeText(t *testing.T) {
 		"Failed to bridge voice message, please view it on the WhatsApp app":                                missingText,
 		"Failed to bridge media after re-requesting it from your phone: media no longer available on phone": goneText,
 		"Decrypting message failed, waiting for sender to re-send...":                                       unreadableText,
-		"Unknown message type, please view it on the WhatsApp app":                                          unsupportedText,
-		"Payments are not yet supported":                                                                    unsupportedText,
-		"You received a one-time passcode. For added security, you can only see it on your primary device":  codeText,
-		"Noor sent message history to Kai (12 messages), starting 3 May at 10:00":                           "Noor sent message history to Kai (12 messages), starting 3 May at 10:00",
+		undecryptable: unreadableText,
+		"Unknown message type, please view it on the WhatsApp app":                                         unsupportedText,
+		"Payments are not yet supported":                                                                   unsupportedText,
+		"You received a one-time passcode. For added security, you can only see it on your primary device": codeText,
+		"Noor sent message history to Kai (12 messages), starting 3 May at 10:00":                          "Noor sent message history to Kai (12 messages), starting 3 May at 10:00",
 	} {
 		if got := noticeText(in); got != want {
 			t.Errorf("%q\n got %q\nwant %q", in, got, want)

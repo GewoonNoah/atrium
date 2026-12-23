@@ -51,7 +51,8 @@ type Store struct {
 	judgeMu sync.Mutex
 
 	// OnIncoming, when set, hears of every new message of somebody else, with the chat as it is
-	// after it. It is set before the networks start and must not block.
+	// after it, also when it takes the place of a line that stood in for it (FillNotice). It is set
+	// before the networks start and must not block.
 	OnIncoming func(m *model.Message, c *model.Chat)
 }
 

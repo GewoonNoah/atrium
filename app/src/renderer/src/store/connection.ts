@@ -453,7 +453,8 @@ export function createConnectionActions(set: Set, get: Get): ConnectionActions {
           queuedIds.has(message.id) ||
           state.messages[message.chat_id]?.some(
             (m) =>
-              m.id === message.id ||
+              // A line such as "could not be read" did not notify: what takes its place is new.
+              (m.id === message.id && m.kind !== 'notice') ||
               (!!message.client_txn_id && m.client_txn_id === message.client_txn_id),
           )
         const chat = state.chats[message.chat_id]
@@ -488,7 +489,10 @@ export function createConnectionActions(set: Set, get: Get): ConnectionActions {
         }
         return
       }
-      if (event.type === 'message.upserted') queuedIds.add((event.data as Message).id)
+      if (event.type === 'message.upserted') {
+        const { id, kind } = event.data as Message
+        if (kind !== 'notice') queuedIds.add(id)
+      }
       if (loadsInFlight > 0) duringLoad.push(event)
       enqueue(event)
       if (event.type === 'typing') {

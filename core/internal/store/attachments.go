@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"time"
 
 	"github.com/IAMichan/atrium/core/internal/model"
 )
@@ -49,12 +50,57 @@ func (s *Store) FillNotice(ctx context.Context, id, kind, text, html string, att
 	if _, err = s.w.ExecContext(ctx, `DELETE FROM message_edits WHERE message_id = ?`, id); err != nil {
 		return false, err
 	}
-	m, err := s.emitMessage(ctx, id)
+	m, err := s.getMessage(ctx, s.w, id)
 	if err != nil {
 		return false, err
 	}
-	_, _ = s.emitChat(ctx, m.ChatID)
+	// The line itself is nothing to notify about, so what takes its place counts as new. Not for old
+	// files that come in: rules must not change a chat for those.
+	isNews := kind != "notice" && !m.Sender.IsMe && now()-m.Timestamp < filledFresh.Milliseconds()
+	if isNews {
+		m.Alert = s.judgeMessage(ctx, NewMessage{
+			ID: m.ID, ChatID: m.ChatID, SenderID: m.Sender.ID, SenderName: m.Sender.Name,
+			Kind: m.Kind, Text: m.Text, Attachments: m.Attachments, CountUnread: true,
+		})
+	}
+	s.emit("message.upserted", m)
+	chat, err := s.emitChat(ctx, m.ChatID)
+	if err == nil && isNews && s.OnIncoming != nil {
+		s.OnIncoming(m, chat)
+	}
 	return true, nil
+}
+
+// filledFresh is how old a message may be to still count as new when its content comes in.
+const filledFresh = 5 * time.Minute
+
+// EditedNotices gives the lines of a network that were edited after they started with one of these
+// texts, by message ID. An earlier version of Atrium kept a message that could be read later as such
+// a line.
+func (s *Store) EditedNotices(ctx context.Context, network string, starts ...string) (map[string]string, error) {
+	out := map[string]string{}
+	for _, start := range starts {
+		rows, err := s.r.QueryContext(ctx, `
+			SELECT m.id, m.text FROM message_edits e JOIN messages m ON m.id = e.message_id
+			WHERE m.kind = 'notice' AND m.deleted = 0 AND m.edited_at > 0 AND m.text <> ''
+				AND substr(e.text, 1, length(?1)) = ?1
+				AND (SELECT network FROM chats WHERE chats.id = m.chat_id) = ?2`, start, network)
+		if err != nil {
+			return nil, err
+		}
+		for rows.Next() {
+			var id, text string
+			if err = rows.Scan(&id, &text); err != nil {
+				break
+			}
+			out[id] = text
+		}
+		rows.Close()
+		if err = errors.Join(err, rows.Err()); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
 }
 
 // EmptiedNotices lists the messages where a file came in later but an earlier version of Atrium
@@ -84,7 +130,7 @@ func (s *Store) UnclearNotices(ctx context.Context) map[string]string {
 	rows, err := s.r.QueryContext(ctx, `
 		SELECT id, text FROM messages
 		WHERE rowid IN (SELECT rowid FROM messages_fts
-				WHERE messages_fts MATCH '"Failed to bridge" OR "Media will be requested" OR "received a one-time passcode"')
+				WHERE messages_fts MATCH '"Failed to bridge" OR "Media will be requested" OR "received a one-time passcode" OR "Decrypting message"')
 			AND kind = 'notice' AND deleted = 0`)
 	if err != nil {
 		return nil

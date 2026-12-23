@@ -150,6 +150,22 @@ describe('handleEvent', () => {
     expect(notify).not.toHaveBeenCalled()
   })
 
+  it('tells once about a message that could not be read at first', () => {
+    const at = Date.now()
+    const line = message('m2', { kind: 'notice', text: 'Could not be read', timestamp: at })
+    const text = message('m2', { text: 'Dinner?', timestamp: at })
+    event('message.upserted', line)
+    expect(notify).not.toHaveBeenCalled()
+    event('message.upserted', text)
+    event('message.upserted', text)
+    expect(notify).toHaveBeenCalledTimes(1)
+
+    // Also when the line is on screen already.
+    useStore.setState({ messages: { c1: [{ ...line, id: 'm3' }] } })
+    event('message.upserted', { ...text, id: 'm3' })
+    expect(notify).toHaveBeenCalledTimes(2)
+  })
+
   it('copies a sign-in code once, and only when that is on', () => {
     const sms = (id: string): unknown =>
       message(id, { text: 'Your code is 4821', timestamp: Date.now() })
