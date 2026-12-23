@@ -19,6 +19,7 @@ import { TrayIcon } from './tray'
 import { Speech } from './speech'
 import { Updates, installerBusyNow } from './update'
 import { passwordStore } from './util/linux'
+import { clearStaleLock } from './util/staleLock'
 import { Windows } from './windows'
 
 const devUrl = (!app.isPackaged && process.env.ELECTRON_RENDERER_URL) || null
@@ -36,6 +37,7 @@ if (process.platform === 'win32')
 if (process.platform === 'linux') {
   const store = passwordStore(process.env, process.argv)
   if (store) app.commandLine.appendSwitch('password-store', store)
+  clearStaleLock(app.getPath('userData'), process.execPath)
 }
 
 let quitting = false

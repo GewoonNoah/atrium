@@ -133,6 +133,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- On Linux, Atrium could take 20 seconds to open after a restart of the computer, and then closed a Chrome tab or another program built on Chrome. It took that program for an Atrium that was still running. It now opens right away and leaves other programs alone.
 - Signing in to Discord works again. Discord turned away the connection that Atrium made after you scanned the QR code. Atrium also blamed your internet connection for it; it now shows what Discord says, and tells you when the code ran out. The code stays on screen for four minutes instead of half a minute, because Discord accepts it that long.
 - Old WhatsApp photos come in much sooner. Files your phone had to send held up all others when it was slow to answer; now they wait on their own, and what you look at goes first.
 - Signing in to a web mailbox of Microsoft no longer gets stuck on “The endpoint only accepts POST requests”: Atrium starts the sign-in again by itself. Reload and back do that too on a sign-in page, where reload did nothing and back could end in an error.
