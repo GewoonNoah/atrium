@@ -328,6 +328,22 @@ type MessageRead struct {
 	ReadAt int64 `json:"read_at,omitempty"`
 }
 
+// MessageDelivery is one person who got a message.
+type MessageDelivery struct {
+	PersonID    string `json:"person_id"`
+	Name        string `json:"name"`
+	AvatarURL   string `json:"avatar_url,omitempty"`
+	DeliveredAt int64  `json:"delivered_at"`
+}
+
+// Deliveries says who in a group got a message of the user.
+type Deliveries struct {
+	// Complete means that whoever is missing did not get it yet. Without it nothing is known about
+	// them: the network does not tell, or the message is older than what Atrium kept.
+	Complete bool              `json:"complete"`
+	People   []MessageDelivery `json:"people"`
+}
+
 // Label groups chats across networks.
 type Label struct {
 	ID       string `json:"id"`

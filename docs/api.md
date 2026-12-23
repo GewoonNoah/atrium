@@ -253,6 +253,7 @@ A message does not fail because the account happens to have no connection: it st
 | `DELETE /v1/messages/{id}` | | `204`. Only your own, needs `capabilities.delete`. Deleting twice is fine. |
 | `GET /v1/messages/{id}/edits` | | List of `{text, replaced_at}`, the earlier versions. |
 | `GET /v1/messages/{id}/reads` | | List of `{person_id, name, avatar_url?, read_at?}`: who has read the message, latest first. `read_at` is left out when it is known that they read it but not when. |
+| `GET /v1/messages/{id}/deliveries` | | `{complete, people: [{person_id, name, avatar_url?, delivered_at}]}`: who in a group got your message, latest first. WhatsApp only. With `complete` whoever is missing did not get it yet; without it nothing is known about them, as with messages from before Atrium kept this. Someone can have read a message without being in this list. |
 | `GET /v1/messages/{id}/thread` | | The messages of the thread. |
 | `POST /v1/messages/{id}/reactions` | `{key}` | The `Message`. `key` is an emoji, at most 64 bytes. Needs `capabilities.react`. |
 | `DELETE /v1/messages/{id}/reactions/{key}` | | The `Message`. URL-encode the emoji. |

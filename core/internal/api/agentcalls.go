@@ -52,6 +52,7 @@ var agentCalls = []agentCall{
 	{"GET /v1/messages/{id}/thread", agent.LevelRead, ""},
 	{"GET /v1/messages/{id}/edits", agent.LevelRead, ""},
 	{"GET /v1/messages/{id}/reads", agent.LevelRead, ""},
+	{"GET /v1/messages/{id}/deliveries", agent.LevelRead, ""},
 	{"POST /v1/messages/{id}/refresh", agent.LevelRead, ""},
 	{"POST /v1/messages/{id}/retry-media", agent.LevelRead, ""},
 	{"POST /v1/statuses/refresh", agent.LevelRead, ""},

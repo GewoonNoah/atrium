@@ -230,6 +230,7 @@ func (s *Server) routes() *http.ServeMux {
 	route("GET /v1/messages/{id}/thread", s.thread)
 	route("GET /v1/messages/{id}/edits", s.edits)
 	route("GET /v1/messages/{id}/reads", s.reads)
+	route("GET /v1/messages/{id}/deliveries", s.deliveries)
 	route("POST /v1/messages/{id}/vote", s.vote)
 	route("POST /v1/messages/{id}/refresh", s.refreshPoll)
 	route("POST /v1/messages/{id}/retry", s.retry)

@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/rs/zerolog"
+	whatsapp "go.mau.fi/mautrix-whatsapp/pkg/connector"
 	"go.mau.fi/util/dbutil"
 	"maunium.net/go/mautrix/bridgev2"
 	"maunium.net/go/mautrix/bridgev2/bridgeconfig"
@@ -234,6 +235,9 @@ func (m *Manager) startNetwork(ctx context.Context, dir string, c Connector) err
 	nc, err := c.New()
 	if err != nil {
 		return err
+	}
+	if wa, ok := nc.(*whatsapp.WhatsAppConnector); ok {
+		nc = &waConnector{WhatsAppConnector: wa, m: m}
 	}
 	db, err := dbutil.NewWithDialect(bridgeDSN(filepath.Join(dir, c.Network+".db")), "sqlite")
 	if err != nil {

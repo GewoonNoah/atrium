@@ -66,6 +66,7 @@ var remoteRoutes = map[string]bool{
 	"GET /v1/messages/{id}/thread":               true,
 	"GET /v1/messages/{id}/edits":                true,
 	"GET /v1/messages/{id}/reads":                true,
+	"GET /v1/messages/{id}/deliveries":           true,
 	"POST /v1/messages/{id}/vote":                true,
 	"POST /v1/messages/{id}/refresh":             true,
 	"POST /v1/messages/{id}/retry":               true,
