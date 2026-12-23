@@ -17,6 +17,7 @@ import (
 )
 
 func TestSpaces(t *testing.T) {
+	t.Parallel()
 	ts := serve(t)
 	var spaces []model.Space
 	if code := call(t, ts, "GET", "/v1/accounts/a-demo-discord/spaces", nil, &spaces); code != 200 || len(spaces) != 3 || spaces[0].On {
@@ -40,6 +41,7 @@ func TestSpaces(t *testing.T) {
 }
 
 func TestSearchPeople(t *testing.T) {
+	t.Parallel()
 	ts := serve(t)
 	var people []model.Person
 	if code := call(t, ts, "GET", "/v1/accounts/a-demo-whatsapp/people/search?q=nina", nil, &people); code != 200 || len(people) != 1 || people[0].Name != "Nina Roos" {
@@ -51,6 +53,7 @@ func TestSearchPeople(t *testing.T) {
 }
 
 func TestLoadHistory(t *testing.T) {
+	t.Parallel()
 	ts := serve(t)
 	chat := chatNamed(t, ts, "Mum")
 	before := len(messages(t, ts, chat.ID))
@@ -75,6 +78,7 @@ func TestLoadHistory(t *testing.T) {
 }
 
 func TestMirrorIsNotAChatField(t *testing.T) {
+	t.Parallel()
 	ts := serve(t)
 	id := chatNamed(t, ts, "Mum").ID
 	var chat model.Chat
@@ -93,6 +97,7 @@ func TestMirrorIsNotAChatField(t *testing.T) {
 }
 
 func TestViewOnceCannotBeForwarded(t *testing.T) {
+	t.Parallel()
 	ts := serve(t)
 	mum := chatNamed(t, ts, "Mum")
 	once := find(t, messages(t, ts, mum.ID), "view once", func(m model.Message) bool { return m.Kind == model.KindViewOnce })
@@ -115,6 +120,7 @@ func restore(t *testing.T, ts *httptest.Server, password string, file []byte) in
 }
 
 func TestBackupRoundTrip(t *testing.T) {
+	t.Parallel()
 	const password = "correct horse battery"
 	from := serve(t)
 	marker := chatNamed(t, from, "Mum")

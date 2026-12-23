@@ -203,12 +203,10 @@ jobs:
           cache: npm
           cache-dependency-path: app/package-lock.json
       - run: npm ci
-      - run: npm run lint
-      - run: npm run format:check
-      - run: npm run typecheck
-      - run: npm test
-      - run: npm run build
-      - run: npm run build:web
+      - name: Lint, format, types, tests and builds
+        run: >-
+          node ../scripts/together.mjs "lint=npm run lint" "format=npm run format:check"
+          "types=npm run typecheck" "tests=npm test" "build=npm run build && npm run build:web"
 
   smoke:
     name: smoke (Linux, xvfb)
@@ -228,17 +226,13 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: app/package-lock.json
-      - name: Build the core
-        working-directory: core
+      - name: Build the core and the app
         env:
           CGO_ENABLED: "0"
-        run: go build -trimpath -ldflags "-s -w" -o bin/atriumd ./cmd/atriumd
-      - name: Install and build the app
-        working-directory: app
-        run: |
-          npm ci
-          npx install-electron --no
-          npm run build
+        run: >-
+          node scripts/together.mjs
+          "core=cd core && go build -trimpath -ldflags '-s -w' -o bin/atriumd ./cmd/atriumd"
+          "app=cd app && npm ci && npx install-electron --no && npm run build"
       # Runners forbid the user namespaces that the Chromium sandbox needs.
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Start the app against the demo core and check it
@@ -258,30 +252,49 @@ jobs:
       - uses: ./.github/actions/go
         with:
           cache: linux-amd64
-      # The Dockerfiles compile everything from scratch. Here their Go image already has the
-      # compiled packages of the cache, which saves minutes. The Dockerfiles stay as they are.
-      - name: Put the build cache in the Go image
-        run: |
-          image="golang:$(sed -n 's/^ARG GO_VERSION=//p' core/Dockerfile)-alpine"
-          mkdir -p "$GOCACHE"
-          printf 'FROM %s\nCOPY . /root/.cache/go-build\n' "$image" | docker build -t "$image" -f - "$GOCACHE"
+      # The Dockerfiles compile everything from scratch. Here their Go image is replaced by one that
+      # already has the compiled packages of the cache, which saves minutes. It is a step in the same
+      # build and never becomes an image of its own: packing it took half a minute. The Dockerfiles
+      # stay as they are.
       - name: Build the server, the server with Atrium in the browser, the always-on Atrium and the cloud
         run: |
-          docker build -t atrium-sync core > "$RUNNER_TEMP/sync.log" 2>&1 & sync=$!
-          docker build -t atrium-sync-web . > "$RUNNER_TEMP/web.log" 2>&1 & web=$!
-          docker build -t atrium-always-on -f deploy/always-on/Dockerfile . > "$RUNNER_TEMP/always-on.log" 2>&1 & always=$!
-          docker build -t atrium-cloud -f deploy/cloud/Dockerfile . > "$RUNNER_TEMP/cloud.log" 2>&1 & cloud=$!
-          failed=""
-          wait "$sync" || failed="$failed sync"
-          wait "$web" || failed="$failed web"
-          wait "$always" || failed="$failed always-on"
-          wait "$cloud" || failed="$failed cloud"
-          for name in sync web always-on cloud; do
-            echo "::group::$name"
-            cat "$RUNNER_TEMP/$name.log"
-            echo "::endgroup::"
-          done
-          if [ -n "$failed" ]; then echo "::error::These images do not build:$failed"; exit 1; fi
+          GO_IMAGE="golang:$(sed -n 's/^ARG GO_VERSION=//p' core/Dockerfile)-alpine"
+          export GO_IMAGE
+          mkdir -p "$GOCACHE"
+          docker buildx bake --progress plain --allow "fs.read=$GOCACHE" -f - << 'EOF'
+          variable "GO_IMAGE" {}
+          variable "GOCACHE" {}
+          group "default" {
+            targets = ["sync", "web", "always-on", "cloud"]
+          }
+          target "go" {
+            context           = GOCACHE
+            dockerfile-inline = "FROM ${GO_IMAGE}\nCOPY . /root/.cache/go-build\n"
+          }
+          target "image" {
+            context  = "."
+            contexts = { "${GO_IMAGE}" = "target:go" }
+          }
+          target "sync" {
+            inherits = ["image"]
+            context  = "core"
+            tags     = ["atrium-sync"]
+          }
+          target "web" {
+            inherits = ["image"]
+            tags     = ["atrium-sync-web"]
+          }
+          target "always-on" {
+            inherits   = ["image"]
+            dockerfile = "deploy/always-on/Dockerfile"
+            tags       = ["atrium-always-on"]
+          }
+          target "cloud" {
+            inherits   = ["image"]
+            dockerfile = "deploy/cloud/Dockerfile"
+            tags       = ["atrium-cloud"]
+          }
+          EOF
       - name: Open the page of Atrium in the browser
         run: |
           docker run -d --name web --read-only --tmpfs /tmp --cap-drop ALL \

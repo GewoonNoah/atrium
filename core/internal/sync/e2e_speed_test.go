@@ -17,6 +17,7 @@ import (
 // A change is on the other computer well within a second, and neither computer keeps asking for what
 // it already has.
 func TestChangeArrivesQuickly(t *testing.T) {
+	t.Parallel() // the others are done before the first change is timed
 	e := newServer(t, nil)
 	var asked, pushed atomic.Int64 // calls that do not wait for news, and writes
 	h := e.srv.Handler()

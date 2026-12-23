@@ -62,10 +62,13 @@ func (p *fakePhone) SendMediaRetryReceipt(_ context.Context, m *types.MessageInf
 const waID = "31600000001@s.whatsapp.net:31600000001@s.whatsapp.net:3EB0AABBCCDDEEFF0011"
 
 // lostFile is a chat with one line where a file should be, and a phone to ask.
+// silent is for a phone that will not answer: the test does not have to wait long for that.
+func silent() { askWait = 50 * time.Millisecond }
+
 func lostFile(t *testing.T, meta string) (*Manager, *netBridge, *fakePhone, string) {
 	t.Helper()
 	old := askWait
-	askWait = 50 * time.Millisecond
+	askWait = 20 * time.Second // more than a busy computer needs; see silent
 	t.Cleanup(func() { askWait = old })
 	m, _, client, _ := startLater(t)
 	real, _ := m.net("signal")
@@ -134,6 +137,7 @@ func TestALostFileIsAskedFromThePhone(t *testing.T) {
 
 func TestAPhoneThatStaysSilent(t *testing.T) {
 	m, nb, p, id := lostFile(t, `{}`)
+	silent()
 	ctx := context.Background()
 	m.reviveNotices(ctx, nb)
 	_, a := attachmentOf(t, m, id)
@@ -241,6 +245,7 @@ func TestTryAgainIsANewQuestion(t *testing.T) {
 		t.Errorf("asked %v", p.asked)
 	}
 	p.onRetry = nil
+	silent()
 	if err := m.askFile(ctx, nb, id); err != errPhoneSilent {
 		t.Errorf("silent gives %v", err)
 	}

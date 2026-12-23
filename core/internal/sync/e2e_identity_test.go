@@ -29,6 +29,7 @@ func confirm(t *testing.T, d *device, url string) bool {
 }
 
 func TestSignInWithACodeByEmail(t *testing.T) {
+	t.Parallel()
 	p := authtest.New(t)
 	s := newServer(t, func(c *syncserver.Config) {
 		c.Signup, c.AuthURL, c.AuthKey = syncserver.SignupOpen, p.URL, authtest.Key

@@ -41,6 +41,7 @@ func asAgent(t *testing.T, dir, method, path string, body, out any) int {
 
 // Reading an invitation goes with reading mail. An answer is a mail to somebody, so it asks.
 func TestInvitationsOverTheAPI(t *testing.T) {
+	t.Parallel()
 	ts, dir, _ := serveDemoMail(t, true)
 	var page mailPage
 	call(t, ts, "GET", "/v1/mail/messages?q=Invitation+planning", nil, &page)

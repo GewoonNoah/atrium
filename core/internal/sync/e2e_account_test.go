@@ -28,6 +28,7 @@ func pairUp(t *testing.T, e *env, a, b *device) {
 }
 
 func TestPasswordChangeKeepsOtherDevicesWorking(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := newServer(t, nil)
 	a, b := newDevice(t, "alpha", "bob"), newDevice(t, "beta", "bob")
@@ -81,6 +82,7 @@ func TestPasswordChangeKeepsOtherDevicesWorking(t *testing.T) {
 }
 
 func TestRecoveryKeyRotationKeepsDataAndKillsOldKey(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := newServer(t, nil)
 	a, b := newDevice(t, "alpha", "bob"), newDevice(t, "beta", "bob")
@@ -146,6 +148,7 @@ func TestRecoveryKeyRotationKeepsDataAndKillsOldKey(t *testing.T) {
 }
 
 func TestApproveNewDeviceWithComparisonCode(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := newServer(t, nil)
 	a, c := newDevice(t, "alpha", "bob"), newDevice(t, "gamma", "bob")
@@ -221,6 +224,7 @@ func mustApproval(t *testing.T, d *device) async.Approval {
 }
 
 func TestStartOverClearsServerOnlyAndIsCancelledByADevice(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := newServer(t, func(c *syncserver.Config) { c.ResetDelay = 300 * time.Millisecond })
 	a, b := newDevice(t, "alpha", "bob"), newDevice(t, "beta", "bob")
@@ -273,6 +277,7 @@ func TestStartOverClearsServerOnlyAndIsCancelledByADevice(t *testing.T) {
 }
 
 func TestSignOutKeepsNetworksAndDeleteAccountLeavesThemAlone(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := newServer(t, nil)
 	a, b := newDevice(t, "alpha", "bob"), newDevice(t, "beta", "bob")
@@ -322,6 +327,7 @@ func TestSignOutKeepsNetworksAndDeleteAccountLeavesThemAlone(t *testing.T) {
 }
 
 func TestSettingsKeysAndDraftsSyncPerKey(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := newServer(t, nil)
 	a, b := newDevice(t, "alpha", "bob"), newDevice(t, "beta", "bob")
@@ -369,6 +375,7 @@ func (s *swap) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func (s *swap) set(h http.Handler) { s.mu.Lock(); s.h = h; s.mu.Unlock() }
 
 func TestServerRestoredFromOlderBackupConverges(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	cfg := syncserver.Config{DataDir: t.TempDir(), Signup: syncserver.SignupInvite, InviteCode: invite, SnapshotEvery: time.Hour}

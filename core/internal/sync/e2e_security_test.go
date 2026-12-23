@@ -100,6 +100,7 @@ func walk(t *testing.T, a, c *device) (ready bool, code string) {
 // Finding 1: a server that swaps the key, the nonce and the commitment of the new
 // device after the approver offered its own key must not get a matching code.
 func TestPairingServerCannotSwapTheNewDevicesKey(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := newServer(t, nil)
 	tp := newTamper(nil)
@@ -135,6 +136,7 @@ func TestPairingServerCannotSwapTheNewDevicesKey(t *testing.T) {
 
 // Finding 1: the code is typed from the new device's screen; guessing is limited.
 func TestApprovalNeedsTheCodeAndThreeWrongOnesCancel(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := newServer(t, nil)
 	a, c := newDevice(t, "alpha", "bob"), newDevice(t, "gamma", "bob")
@@ -181,6 +183,7 @@ func TestApprovalNeedsTheCodeAndThreeWrongOnesCancel(t *testing.T) {
 
 // Finding 2: a server that offers a cheap password hashing gets no password at all.
 func TestSignInRefusesCheapOrChangingPasswordHashing(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := newServer(t, nil)
 	a, b := newDevice(t, "alpha", "bob"), newDevice(t, "beta", "bob")
@@ -229,6 +232,7 @@ func TestSignInRefusesCheapOrChangingPasswordHashing(t *testing.T) {
 
 // Finding 2: a device never accepts less than it saw before for the same account.
 func TestKDFIsPinnedAfterTheFirstSignIn(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := newServer(t, nil)
 	a := newDevice(t, "alpha", "bob")
@@ -252,6 +256,7 @@ func TestKDFIsPinnedAfterTheFirstSignIn(t *testing.T) {
 
 // Findings 4 and 12: a new recovery key and a revoked device replace the data key.
 func TestRekeyLocksOutOldKeysAndOtherDevicesTypeThePasswordOnce(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := newServer(t, nil)
 	a, b := newDevice(t, "alpha", "bob", "carol"), newDevice(t, "beta", "bob", "carol")
@@ -313,6 +318,7 @@ func TestRekeyLocksOutOldKeysAndOtherDevicesTypeThePasswordOnce(t *testing.T) {
 // Finding 4: removing a device replaces the key when the password is given, and
 // says that it should be done when it is not.
 func TestRevokingADeviceReplacesTheKeyOrAdvisesIt(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := newServer(t, nil)
 	a, b := newDevice(t, "alpha", "bob"), newDevice(t, "beta", "bob")
@@ -351,6 +357,7 @@ func TestRevokingADeviceReplacesTheKeyOrAdvisesIt(t *testing.T) {
 
 // Finding 9: a clock far off does not decide which edit wins.
 func TestWrongClockDoesNotPoisonTheOrder(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := newServer(t, nil)
 	a, b := newDevice(t, "alpha", "bob"), newDevice(t, "beta", "bob")
@@ -380,6 +387,7 @@ func TestWrongClockDoesNotPoisonTheOrder(t *testing.T) {
 // Finding 9: even without any correction, a stamp from the far future is brought
 // back to the present when it is read, so it cannot win forever over the others.
 func TestFutureStampsAreClampedWhenRead(t *testing.T) {
+	t.Parallel()
 	e := newServer(t, nil)
 	tp := newTamper(nil)
 	tp.stripDate = true // no server time: the wrong clock is not corrected
@@ -407,6 +415,7 @@ func TestFutureStampsAreClampedWhenRead(t *testing.T) {
 
 // Finding 3: keys the app does not know, and addresses, never travel.
 func TestSettingsAllowlistAtTheEngine(t *testing.T) {
+	t.Parallel()
 	e := newServer(t, nil)
 	a, b := newDevice(t, "alpha", "bob"), newDevice(t, "beta", "bob")
 	pairUp(t, e, a, b)
@@ -437,6 +446,7 @@ func TestSettingsAllowlistAtTheEngine(t *testing.T) {
 // nothing under the old key, keeps what was changed on it, and after one password
 // sends that again under the new key.
 func TestAComputerOfflineDuringAReKeyKeepsItsChanges(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := newServer(t, nil)
 	a, b := newDevice(t, "alpha", "bob", "carol"), newDevice(t, "beta", "bob", "carol")
@@ -481,6 +491,7 @@ func TestAComputerOfflineDuringAReKeyKeepsItsChanges(t *testing.T) {
 // had the key) must not stand in the way of replacing the key: that is exactly
 // what someone who lost a computer needs to be able to do.
 func TestAnUnreadableRecordNeverBlocksAReKey(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := newServer(t, nil)
 	a := newDevice(t, "alpha", "bob")
@@ -509,6 +520,7 @@ func TestAnUnreadableRecordNeverBlocksAReKey(t *testing.T) {
 
 // One broken record that comes in alone is not a new key: the syncing goes on.
 func TestABrokenRecordAloneDoesNotAskForTheKey(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := newServer(t, nil)
 	a := newDevice(t, "alpha", "bob")

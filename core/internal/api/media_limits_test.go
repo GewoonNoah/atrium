@@ -43,6 +43,7 @@ func errorOf(out map[string]any) (code, msg string) {
 
 // An attachment over the cap is refused with a clear answer, one under it is sent.
 func TestUploadOverTheCapIsRefusedWithAClearAnswer(t *testing.T) {
+	t.Parallel()
 	ts := serveWith(t, func(md *media.Store) { md.SetLimits(2<<20, 1) })
 	chat := chatNamed(t, ts, "Emma Clarke")
 	if code, out := uploadFile(t, ts.URL, chat.ID, 1<<10); code != 200 {
@@ -57,6 +58,7 @@ func TestUploadOverTheCapIsRefusedWithAClearAnswer(t *testing.T) {
 
 // With too little free disk space nothing is accepted, and the answer says what to do.
 func TestUploadIsRefusedWhenTheDiskIsAlmostFull(t *testing.T) {
+	t.Parallel()
 	ts := serveWith(t, func(md *media.Store) { md.SetLimits(0, 1<<62) }) // more free space than any disk has
 	chat := chatNamed(t, ts, "Emma Clarke")
 	code, out := uploadFile(t, ts.URL, chat.ID, 1<<10)
@@ -68,6 +70,7 @@ func TestUploadIsRefusedWhenTheDiskIsAlmostFull(t *testing.T) {
 
 // The file of a deleted message can still be opened, but must not end up in the cache of the app.
 func TestFileOfADeletedMessage(t *testing.T) {
+	t.Parallel()
 	ts := serve(t)
 	code, out := uploadFile(t, ts.URL, chatNamed(t, ts, "Emma Clarke").ID, 100_000)
 	if code != 200 {

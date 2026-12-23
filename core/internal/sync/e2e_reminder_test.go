@@ -9,6 +9,7 @@ import (
 )
 
 func TestFiredReminderStaysDueOnTheOtherComputers(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := newServer(t, nil)
 	a := newDevice(t, "alpha", "bob", "carol")

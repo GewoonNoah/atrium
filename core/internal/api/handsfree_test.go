@@ -69,6 +69,9 @@ type talk struct {
 	st    *store.Store
 }
 
+// pace is how many times faster than real people and agents everyone is in these tests.
+const pace = 5
+
 func handsFree(t *testing.T, lang string) *talk {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
@@ -86,8 +89,9 @@ func handsFree(t *testing.T, lang string) *talk {
 	if err != nil {
 		t.Fatal(err)
 	}
+	backend.Faster = pace
 	bot := &robot{look: handsfree.Look{Status: "running", Run: "r1"}}
-	voice, err := handsfree.New(handsfree.Options{Log: zerolog.Nop(), Store: st, Media: md, Hub: hub, Coder: bot, Dir: filepath.Join(dir, "handsfree")})
+	voice, err := handsfree.New(handsfree.Options{Log: zerolog.Nop(), Store: st, Media: md, Hub: hub, Coder: bot, Dir: filepath.Join(dir, "handsfree"), Faster: pace})
 	if err != nil {
 		t.Fatal(err)
 	}

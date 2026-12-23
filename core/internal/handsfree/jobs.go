@@ -254,7 +254,7 @@ func (s *Service) started(id, thread, run string, err error) {
 	}
 	s.changeJob(id, func(j *Job) {
 		j.State, j.Thread, j.Run, j.misses = JobRunning, thread, run, 0
-		j.nextLook = s.now().Add(8 * time.Second)
+		j.nextLook = s.now().Add(s.wait(8 * time.Second))
 	})
 }
 
@@ -385,7 +385,7 @@ func fileName(a model.Attachment) string {
 
 // follow looks how the open jobs are doing.
 func (s *Service) follow(ctx context.Context) {
-	tick := time.NewTicker(2 * time.Second)
+	tick := time.NewTicker(s.wait(2 * time.Second))
 	defer tick.Stop()
 	for {
 		select {
@@ -476,7 +476,7 @@ func (s *Service) judge(j Job, look Look, err error) {
 			if own.misses++; err == nil {
 				own.misses = 0
 			}
-			own.nextLook = now.Add(pause(age, own.misses))
+			own.nextLook = now.Add(s.wait(pause(age, own.misses)))
 			changed = state != own.State || state == JobWaiting && (short != own.Short || look.Asks && look.Request != own.Request || (look.Permission && !look.Asks) != own.Permission)
 		}
 	}

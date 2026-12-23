@@ -11,6 +11,7 @@ import (
 
 // Every open route exists, so a renamed one does not stay behind in the list.
 func TestRemoteRoutesExist(t *testing.T) {
+	t.Parallel()
 	s := &Server{Options: Options{Sync: &sync.Engine{}}}
 	mux := s.routes()
 	for pattern := range remoteRoutes {
@@ -23,6 +24,7 @@ func TestRemoteRoutesExist(t *testing.T) {
 }
 
 func TestRemoteKeepsTheComputerClosed(t *testing.T) {
+	t.Parallel()
 	s := &Server{Options: Options{Sync: &sync.Engine{}}}
 	h := s.Remote()
 	for _, c := range []string{

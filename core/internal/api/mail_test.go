@@ -57,6 +57,7 @@ func serveDemoMail(t *testing.T, rich bool) (ts *httptest.Server, dir string, hu
 type mailPage struct{ Messages []mail.Message }
 
 func TestMailOverTheAPI(t *testing.T) {
+	t.Parallel()
 	ts, _, _ := serveMail(t)
 	var boxes []mail.Mailbox
 	if code := call(t, ts, "GET", "/v1/mail/mailboxes", nil, &boxes); code != 200 || len(boxes) != 2 || boxes[0].Unread != 2 {
@@ -132,6 +133,7 @@ func (c *mcpClient) mail(name string, args map[string]any, out any) (text string
 }
 
 func TestWhatAnAgentMayDoWithMail(t *testing.T) {
+	t.Parallel()
 	ts, dir, _ := serveMail(t)
 	c := startMCP(t, dir)
 	send := map[string]any{"mailbox_id": "mdemo-work", "to": []string{"x@example.com"}, "subject": "Hi", "text": "Hello"}
@@ -227,6 +229,7 @@ func TestWhatAnAgentMayDoWithMail(t *testing.T) {
 }
 
 func TestAWebMailboxThroughTheApp(t *testing.T) {
+	t.Parallel()
 	ts, dir, hub := serveMail(t)
 	setAgent(t, ts, "full")
 	var box mail.Mailbox
@@ -274,6 +277,7 @@ func TestAWebMailboxThroughTheApp(t *testing.T) {
 
 // An agent finds archived mail in every mailbox, opens it again and answers it.
 func TestAnAgentUsesAllMailOfWebMailboxes(t *testing.T) {
+	t.Parallel()
 	ts, dir, hub := serveMail(t)
 	setAgent(t, ts, "full")
 	boxes := map[string]string{}
@@ -378,6 +382,7 @@ func TestAnAgentUsesAllMailOfWebMailboxes(t *testing.T) {
 }
 
 func TestMailOnTheCommandLine(t *testing.T) {
+	t.Parallel()
 	ts, dir, _ := serveMail(t)
 	setAgent(t, ts, "full")
 	run := func(args ...string) (string, error) {
@@ -422,6 +427,7 @@ func TestMailOnTheCommandLine(t *testing.T) {
 // Send was pressed in the page of a web mailbox, and nobody saw what came of it. An agent may not
 // press it again by itself, at no level.
 func TestAnAgentDoesNotRepeatADoubtfulSend(t *testing.T) {
+	t.Parallel()
 	ts, dir, hub := serveMail(t)
 	setAgent(t, ts, "full")
 	var box mail.Mailbox
@@ -472,6 +478,7 @@ func TestAnAgentDoesNotRepeatADoubtfulSend(t *testing.T) {
 }
 
 func TestAnAgentSearchesWithFiltersAndChangesItsDraft(t *testing.T) {
+	t.Parallel()
 	ts, dir, _ := serveMail(t)
 	setAgent(t, ts, "ask")
 	var web mail.Mailbox

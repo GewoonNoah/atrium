@@ -7,6 +7,7 @@ import (
 )
 
 func TestCredentialsRoundTripAndAreNotPlainOnWindows(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	key := bytes.Repeat([]byte{7}, 32)
 	in := &Credentials{Server: "https://sync.example", User: "alex", Token: "tok-123", DataKey: key, DeviceID: "d1"}
@@ -34,6 +35,7 @@ func TestCredentialsRoundTripAndAreNotPlainOnWindows(t *testing.T) {
 }
 
 func TestPlainCredentialsAreSealedOnNextLoad(t *testing.T) {
+	t.Parallel()
 	if CredentialProtection() != "windows-dpapi" {
 		t.Skip("only Windows seals the file")
 	}

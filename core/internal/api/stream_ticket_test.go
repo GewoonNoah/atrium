@@ -25,6 +25,7 @@ func dialStream(t *testing.T, ts string, query string) (*websocket.Conn, int) {
 }
 
 func TestTheStreamOpensWithASingleUseTicketNotTheToken(t *testing.T) {
+	t.Parallel()
 	ts := serve(t)
 	// The API token in the URL no longer opens the stream.
 	if c, code := dialStream(t, ts.URL, "?token="+token); c != nil || code != 401 {

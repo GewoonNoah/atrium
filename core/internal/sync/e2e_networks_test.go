@@ -6,6 +6,7 @@ import (
 )
 
 func TestNetworksAppearOnASecondComputerAfterTheFirstRound(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := newServer(t, nil)
 	a := newDevice(t, "alpha", "bob")
@@ -31,6 +32,7 @@ func TestNetworksAppearOnASecondComputerAfterTheFirstRound(t *testing.T) {
 // Later rounds must not clear what the other computer wrote: the scan used to see
 // the other computer's flag as gone here and emptied the whole entry.
 func TestNetworkListSurvivesManyRoundsOnBothComputers(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := newServer(t, nil)
 	a := newDevice(t, "alpha", "bob")

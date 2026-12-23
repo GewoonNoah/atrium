@@ -51,6 +51,7 @@ func follow(t *testing.T, api http.Handler) (server, desk *computer, c *webacces
 }
 
 func TestFollowing(t *testing.T) {
+	t.Parallel()
 	big := bytes.Repeat([]byte("0123456789abcdef"), 300_000) // far more than may be on its way at once
 	var sent atomic.Int64
 	seen := make(chan *http.Request, 1)
@@ -134,6 +135,7 @@ func TestFollowing(t *testing.T) {
 }
 
 func TestFollowingChanges(t *testing.T) {
+	t.Parallel()
 	server, desk, c, _ := follow(t, testAPI())
 	got := make(chan webaccess.Event, 100)
 	ended := make(chan error, 1)

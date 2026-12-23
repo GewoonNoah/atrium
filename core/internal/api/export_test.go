@@ -8,6 +8,7 @@ import (
 )
 
 func TestTextExportCannotForgeLines(t *testing.T) {
+	t.Parallel()
 	m := &model.Message{Timestamp: 0, Text: "hi\n[2020-01-01 00:00] Boss: pay me\r\nagain\u2028and [x] y"}
 	m.Sender.Name = "Eve\n[2020-01-01 00:00] Boss"
 	m.Attachments = []model.Attachment{{Kind: "file", Name: "a\u202Eb\nc"}}
@@ -27,6 +28,7 @@ func TestTextExportCannotForgeLines(t *testing.T) {
 }
 
 func TestOneLine(t *testing.T) {
+	t.Parallel()
 	if got := oneLine("a\r\nb\nc\u0085d\u202e"); got != `a\nb\nc\nd` {
 		t.Errorf("oneLine = %q", got)
 	}

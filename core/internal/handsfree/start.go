@@ -55,7 +55,7 @@ func (s *Service) current(ctx context.Context, a *Announcement) bool {
 
 // waitForNews claims news, and waits a moment when there is none yet.
 func (s *Service) waitForNews(ctx context.Context) []*Announcement {
-	ctx, cancel := context.WithTimeout(ctx, startWait)
+	ctx, cancel := context.WithTimeout(ctx, s.wait(startWait))
 	defer cancel()
 	for {
 		s.mu.Lock()

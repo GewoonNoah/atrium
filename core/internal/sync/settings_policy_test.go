@@ -9,6 +9,7 @@ import (
 // What a record of the server (or a device with a stolen session) may put in the
 // settings document is decided here, for incoming and outgoing keys alike.
 func TestSettingAllowedIsClosedByDefault(t *testing.T) {
+	t.Parallel()
 	big := `"` + strings.Repeat("x", maxStringValue+1) + `"`
 	bad := map[string]string{
 		"pref:aiUrl":        `"http://127.0.0.1:9/v1"`, // an address: stays on its computer
