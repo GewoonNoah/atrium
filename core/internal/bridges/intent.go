@@ -113,7 +113,7 @@ func (in *intent) MarkRead(ctx context.Context, roomID id.RoomID, eventID id.Eve
 		if err = in.mx.m.store.SetReceipt(ctx, chatID, string(in.ghost), ts, readTime(readAt)); err != nil {
 			return err
 		}
-		return in.mx.m.store.MarkOutgoingRead(ctx, chatID, ts)
+		return in.mx.markOutgoingRead(ctx, roomID, chatID, ts)
 	}
 	return nil
 }

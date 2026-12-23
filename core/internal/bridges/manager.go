@@ -267,6 +267,7 @@ func (m *Manager) startNetwork(ctx context.Context, dir string, c Connector) err
 	}
 	m.log.Info().Str("network", c.Network).Msg("Network started")
 	go m.restoreMedia(ctx, nb)
+	go m.repairGroupReads(ctx, nb)
 	if c.Later {
 		go m.fetchLater(ctx, nb)
 	}

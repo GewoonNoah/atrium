@@ -475,7 +475,8 @@ func (s *Store) FailPending(ctx context.Context, before int64, reason string) (i
 // isPending is written like this in the index messages_pending too, or SQLite does not use it.
 const isPending = `status = 'pending'`
 
-// MarkOutgoingRead marks the user's messages up to ts as read by the other side.
+// MarkOutgoingRead marks the user's messages up to ts as read by the other side. In a group that is
+// everyone, see ReadByAll.
 func (s *Store) MarkOutgoingRead(ctx context.Context, chatID string, ts int64) error {
 	rows, err := s.w.QueryContext(ctx, `SELECT id FROM messages WHERE chat_id = ? AND is_me = 1 AND ts <= ? AND status IN ('sent','delivered') ORDER BY ts DESC LIMIT 50`, chatID, ts)
 	if err != nil {
@@ -497,6 +498,18 @@ func (s *Store) MarkOutgoingRead(ctx context.Context, chatID string, ts int64) e
 	}
 	if len(ids) > 0 {
 		_, _ = s.emitChat(ctx, chatID) // the inbox shows how far the last message got
+	}
+	return nil
+}
+
+// UnmarkOutgoingRead takes back that the user's messages after ts were read.
+func (s *Store) UnmarkOutgoingRead(ctx context.Context, chatID string, ts int64) error {
+	res, err := s.w.ExecContext(ctx, `UPDATE messages SET status = 'sent' WHERE chat_id = ? AND is_me = 1 AND ts > ? AND status = 'read'`, chatID, ts)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n > 0 {
+		_, _ = s.emitChat(ctx, chatID)
 	}
 	return nil
 }

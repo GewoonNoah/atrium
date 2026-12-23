@@ -50,3 +50,34 @@ func TestMessageReads(t *testing.T) {
 		t.Fatalf("receipts %+v, %v", list, err)
 	}
 }
+
+func TestReadByAll(t *testing.T) {
+	s := open(t)
+	ctx := t.Context()
+	if _, err := s.ResolveChat(ctx, "!r:x", ChatMeta{AccountID: "a", Network: "whatsapp", Kind: "group", Title: "Group"}); err != nil {
+		t.Fatal(err)
+	}
+	chat := ChatIDFromRoom("!r:x")
+	// Tom is in the group under his number, and his receipts come under a hidden ID.
+	for id, handle := range map[string]string{"sanne": "+31600000001", "tom": "+31600000002", "lid-2": "+31600000002", "eva": ""} {
+		if _, err := s.UpsertIdentity(ctx, IdentityInput{Network: "whatsapp", RemoteID: id, AccountID: "a", Name: id, Handle: handle}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for who, ts := range map[string]int64{"sanne": 3000, "lid-2": 2000} {
+		if err := s.SetReceipt(ctx, chat, who, ts, 9000); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, c := range []struct {
+		people []string
+		want   int64
+	}{
+		{nil, 0}, {[]string{"sanne"}, 3000}, {[]string{"sanne", "tom"}, 2000},
+		{[]string{"sanne", "tom", "lid-2"}, 2000}, {[]string{"sanne", "tom", "eva"}, 0},
+	} {
+		if got, err := s.ReadByAll(ctx, chat, "whatsapp", c.people); err != nil || got != c.want {
+			t.Errorf("%v: read up to %d, want %d (%v)", c.people, got, c.want, err)
+		}
+	}
+}

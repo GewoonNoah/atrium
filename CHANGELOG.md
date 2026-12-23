@@ -153,6 +153,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Picking one account or network above a merged conversation shows its messages at once. It stayed empty when everything there was older, until you sent something.
 - Picking one account in the header of a merged conversation shows the photo the person has there.
 - Two grey check marks when your message has arrived but is not read yet, in direct chats on WhatsApp and other networks that tell it. Atrium got this from the network but did not keep it, so a message stayed at one check mark until it was read.
+- The blue ticks on your message in a group mean that everyone has read it, as in WhatsApp. They came as soon as the first person had. Messages that already had them by mistake are corrected.
 - You see when others are typing on WhatsApp, in encrypted chats on Messenger, and on X. These networks only tell it while you have a chat open, and Atrium never said so. While you look at such a chat you can show as online there; not in chats that you read privately. On networks that repeat the signal slowly, “typing…” no longer goes away too early.
 - A chat you open from the command bar (Ctrl or Cmd+K, then Enter) has the cursor in the message field, so you can write at once.
 - The buttons on a message go away once you have reacted with an emoji. They come back when you point at the message again.
