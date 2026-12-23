@@ -6,6 +6,7 @@ import { DesktopSettingsStore } from './desktop'
 import { registerIpc } from './ipcHandlers'
 import { mt, onLanguage } from './lang'
 import { addToMenu } from './linuxMenu'
+import { keepHelpersUntilQuit, onSessionStop } from './linuxSession'
 import { Mailto } from './mailto'
 import { MailWeb } from './mailWeb'
 import { installMenu } from './menu'
@@ -41,6 +42,8 @@ if (process.platform === 'linux') {
 }
 
 let quitting = false
+/** The computer is shutting down or the person logs out: no time for anything but closing. */
+let sessionStops = false
 
 const core = new CoreSupervisor(app.getPath('userData'), devOrigin)
 const tray = new TrayIcon(() => windows.showMain())
@@ -126,6 +129,10 @@ if (installerBusyNow()) {
   })
   void app.whenReady().then(async () => {
     app.setAppUserModelId('chat.atrium.app')
+    onSessionStop(() => {
+      sessionStops = true
+      app.quit()
+    })
     const origins = [APP_ORIGIN, ...(devOrigin ? [devOrigin] : [])]
     hardenDefaultSession(!!devOrigin, origins)
     serveApp(join(__dirname, '../renderer'), serveReader)
@@ -149,6 +156,7 @@ if (installerBusyNow()) {
     core.start()
     windows.showMain({ background: startedHidden && desktop.tray })
     void snapchat.run()
+    void keepHelpersUntilQuit()
     app.on('activate', () => windows.showMain())
     await desktop.apply()
     await addToMenu().catch((error: unknown) => console.warn('No menu entry:', error))
@@ -158,7 +166,8 @@ if (installerBusyNow()) {
   })
   app.on('before-quit', (event) => {
     quitting = true
-    if (updates.installsOnQuit()) {
+    // An update removes the old version first, so a shutdown halfway would leave none.
+    if (!sessionStops && updates.installsOnQuit()) {
       // A downloaded update goes in now; it stops the core first and then quits again.
       event.preventDefault()
       void updates.installOnQuit()
