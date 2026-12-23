@@ -1,0 +1,102 @@
+import { create } from 'zustand'
+import { useStore } from '@/store'
+import type { View } from '@/store/types'
+import { isWebVersion } from './web'
+
+/**
+ * Updates of the browser version. The sync server gives the newest page, but a page on the home
+ * screen of a phone can stay open for days. Its other files are gone from the server by then, so it
+ * looks now and then whether it is still the newest.
+ */
+
+export interface Build {
+  /** Changes with every file of the page. */
+  id: string
+  /** When it was made. */
+  at: number
+}
+
+interface WebUpdate {
+  status: 'idle' | 'checking' | 'current' | 'ready' | 'error'
+  next: Build | null
+}
+
+const EVERY = 30 * 60_000
+/** Coming back to the page looks again after this. */
+const AFTER = 2 * 60_000
+/** Time for what was held back to leave. */
+const LEAVE_MS = 800
+const REOPEN = 'atrium.web.reopen'
+
+/** The build that a page says it is (vite.browser.config.mts). */
+export function readBuild(html: string): Build | null {
+  const [, id, at] = /<meta name="atrium-build" content="([\w-]+) (\d+)"/.exec(html) ?? []
+  return id ? { id, at: Number(at) } : null
+}
+
+export const ownBuild: Build | null = isWebVersion ? readBuild(document.head.innerHTML) : null
+
+export const useWebUpdate = create<WebUpdate>()(() => ({ status: 'idle', next: null }))
+
+let busy: Promise<void> | null = null
+let last = 0
+
+async function look(): Promise<void> {
+  const { next } = useWebUpdate.getState()
+  useWebUpdate.setState({ status: 'checking' })
+  try {
+    const response = await fetch('/', { cache: 'no-store', signal: AbortSignal.timeout(15_000) })
+    const found = response.ok ? readBuild(await response.text()) : null
+    if (!found) throw new Error('No version')
+    last = Date.now()
+    const newer = found.id !== ownBuild?.id
+    useWebUpdate.setState({ status: newer ? 'ready' : 'current', next: newer ? found : null })
+  } catch {
+    useWebUpdate.setState({ status: next ? 'ready' : 'error' })
+  }
+}
+
+export function checkWebUpdate(): Promise<void> {
+  if (!ownBuild) {
+    useWebUpdate.setState({ status: 'error' }) // the desktop app, which updates itself
+    return Promise.resolve()
+  }
+  return (busy ??= look().finally(() => (busy = null)))
+}
+
+/** Looks now and then, and when somebody comes back to the page. */
+export function watchWebUpdate(): () => void {
+  const check = (): void => void checkWebUpdate()
+  const back = (): void => {
+    if (document.visibilityState === 'visible' && Date.now() - last > AFTER) check()
+  }
+  check()
+  const timer = setInterval(check, EVERY)
+  document.addEventListener('visibilitychange', back)
+  // A part of this page is not on the server any more, which is how an update often shows.
+  window.addEventListener('vite:preloadError', check)
+  return () => {
+    clearInterval(timer)
+    document.removeEventListener('visibilitychange', back)
+    window.removeEventListener('vite:preloadError', check)
+  }
+}
+
+/** Starts the page again, which is the newest one then, and comes back to the same place. */
+export async function reloadPage(): Promise<void> {
+  const { view, settingsSection } = useStore.getState()
+  sessionStorage.setItem(REOPEN, JSON.stringify({ view, settingsSection }))
+  // Drafts and held messages go now. A phone does not send this event by itself.
+  window.dispatchEvent(new Event('beforeunload'))
+  await new Promise((done) => setTimeout(done, LEAVE_MS))
+  location.reload()
+}
+
+/** Opens what was open before the page started again. */
+export function reopen(): void {
+  const kept = sessionStorage.getItem(REOPEN)
+  sessionStorage.removeItem(REOPEN)
+  if (!kept) return
+  const { view, settingsSection } = JSON.parse(kept) as { view: View; settingsSection: never }
+  useStore.setState({ view, settingsSection })
+}

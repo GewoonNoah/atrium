@@ -1,5 +1,7 @@
 import { Mail, PenLine } from 'lucide-react'
-import { lazy, Suspense } from 'react'
+import type { ComponentType } from 'react'
+import { LoadFailed } from '@/components/LoadFailed'
+import { later } from '@/lib/later'
 import { useHome, type MailState } from '@/lib/home'
 import { isWebVersion } from '@/lib/web'
 import { useStore } from '@/store'
@@ -11,16 +13,16 @@ import { Reader } from './Reader'
 import { WebMail } from './WebMail'
 
 // Each page is a file of its own that loads when somebody opens it.
-const PAGES: Record<MailPageId, ReturnType<typeof lazy>> = {
-  today: lazy(() => import('./pages/Today')),
-  ready: lazy(() => import('./pages/Ready')),
-  snoozed: lazy(() => import('./pages/Snoozed')),
-  outbox: lazy(() => import('./pages/Outbox')),
-  waiting: lazy(() => import('./pages/Waiting')),
-  newsletters: lazy(() => import('./pages/Newsletters')),
-  rules: lazy(() => import('./pages/Rules')),
-  files: lazy(() => import('./pages/Files')),
-  texts: lazy(() => import('./pages/Texts')),
+const PAGES: Record<MailPageId, ComponentType> = {
+  today: later(() => import('./pages/Today').then((m) => m.default), LoadFailed),
+  ready: later(() => import('./pages/Ready').then((m) => m.default), LoadFailed),
+  snoozed: later(() => import('./pages/Snoozed').then((m) => m.default), LoadFailed),
+  outbox: later(() => import('./pages/Outbox').then((m) => m.default), LoadFailed),
+  waiting: later(() => import('./pages/Waiting').then((m) => m.default), LoadFailed),
+  newsletters: later(() => import('./pages/Newsletters').then((m) => m.default), LoadFailed),
+  rules: later(() => import('./pages/Rules').then((m) => m.default), LoadFailed),
+  files: later(() => import('./pages/Files').then((m) => m.default), LoadFailed),
+  texts: later(() => import('./pages/Texts').then((m) => m.default), LoadFailed),
 }
 
 export function MailPage() {
@@ -48,9 +50,7 @@ export function MailPage() {
         ) : openId ? (
           <Reader key={openId} id={openId} />
         ) : (
-          <Suspense fallback={<section className="mail-page" />}>
-            <Current />
-          </Suspense>
+          <Current />
         )}
       </main>
     )

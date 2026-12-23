@@ -10,6 +10,8 @@ const named = (name: string, ending: string, source: string | Buffer) => ({
   fileName: `assets/${name}-${createHash('sha256').update(source).digest('hex').slice(0, 8)}.${ending}`,
   source,
 })
+const buildId = (files: string[]) =>
+  createHash('sha256').update(files.sort().join()).digest('hex').slice(0, 12)
 const icon = (size: number) =>
   named(
     `icon-${size}`,
@@ -76,7 +78,15 @@ export default defineConfig({
       // After Vite, which would look for these files in the source.
       transformIndexHtml: {
         order: 'post',
-        handler: () => [
+        handler: (_html, { bundle }) => [
+          // Which build this is (src/lib/webUpdate.ts). The names have the content of the files in them.
+          {
+            tag: 'meta',
+            attrs: {
+              name: 'atrium-build',
+              content: `${buildId(Object.keys(bundle ?? {}))} ${Date.now()}`,
+            },
+          },
           { tag: 'link', attrs: { rel: 'manifest', href: `/${manifest.fileName}` } },
           { tag: 'link', attrs: { rel: 'apple-touch-icon', href: `/${touchIcon.fileName}` } },
         ],

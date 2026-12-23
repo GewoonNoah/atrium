@@ -9,6 +9,7 @@ import { EmailFlow } from '@/features/sync/EmailFlow'
 import { syncError } from '@/features/sync/forms'
 import { CloudTerms } from '@/features/sync/Cloud'
 import type { Health, SyncCloud } from '@/api/types'
+import { reopen, watchWebUpdate } from '@/lib/webUpdate'
 import { useStore } from '@/store'
 import {
   authInfo,
@@ -48,6 +49,7 @@ export function WebApp() {
   const [arcade] = useState(!session)
   useEffect(followKeyboard, [])
   useEffect(followTheme, [])
+  useEffect(watchWebUpdate, [])
   useEffect(() => (ready ? followBackButton() : undefined), [ready])
   useEffect(() => (ready ? followNotifications() : undefined), [ready])
   if (ready) return <App />
@@ -348,6 +350,7 @@ function Computers({ session, onReady }: { session: WebSession; onReady: () => v
       )
       await useStore.getState().connect(client)
       void home.look()
+      reopen()
       onReady()
     } catch (e) {
       setError(syncError(e))

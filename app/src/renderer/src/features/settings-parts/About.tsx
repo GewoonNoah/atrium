@@ -3,7 +3,10 @@ import { useEffect, useState } from 'react'
 import { Logo } from '@/components/Logo'
 import { useUpdate } from '@/hooks/useUpdate'
 import { LICENSE_NAME, REPO_URL } from '@/lib/app'
+import { formatBuild } from '@/lib/time'
 import { releaseUrl, updateText } from '@/lib/update'
+import { isWebVersion } from '@/lib/web'
+import { checkWebUpdate, ownBuild, reloadPage, useWebUpdate } from '@/lib/webUpdate'
 import { useStore } from '@/store'
 import { WhatsNew } from './WhatsNew'
 import { FoldRow, Group, Row, Switch } from './kit'
@@ -37,8 +40,14 @@ export function AboutSettings() {
       <div className="about">
         <Logo size={48} />
         <p>
-          <b>Atrium {version}</b>
+          <b>{isWebVersion ? 'Atrium in the browser' : `Atrium ${version}`}</b>
           <br />
+          {ownBuild && (
+            <>
+              {`Version of ${formatBuild(ownBuild.at)}`}
+              <br />
+            </>
+          )}
           Core {health?.version ?? 'unknown'}
           {health?.demo && ' (demo data)'}
         </p>
@@ -56,7 +65,7 @@ export function AboutSettings() {
         </Row>
       </Group>
       <Group>
-        <Updates />
+        {isWebVersion ? <WebUpdates /> : <Updates />}
         <Row
           id="licence"
           title="Licence"
@@ -206,5 +215,58 @@ function Updates() {
         />
       )}
     </>
+  )
+}
+
+/** The browser version is updated by starting the page again. */
+function WebUpdates() {
+  const { status, next } = useWebUpdate()
+  const [busy, setBusy] = useState(false)
+  if (!ownBuild) return null
+  const checking = status === 'checking'
+  const text = next
+    ? `The version of ${formatBuild(next.at)} is ready.`
+    : checking
+      ? 'Checking for updates…'
+      : status === 'current'
+        ? 'You have the newest version.'
+        : status === 'error'
+          ? 'Could not look for a new version. Check your connection and try again.'
+          : 'Atrium looks for new versions by itself.'
+  return (
+    <Row id="update" title="Updates" hint={text}>
+      <span className="sr-only" role="status" aria-live="polite">
+        {text}
+      </span>
+      <div className="update-actions">
+        {next ? (
+          <button
+            type="button"
+            className="btn primary"
+            disabled={busy}
+            onClick={() => {
+              setBusy(true)
+              void reloadPage()
+            }}
+          >
+            Update now
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="btn"
+            disabled={checking}
+            onClick={() => void checkWebUpdate()}
+          >
+            {checking ? (
+              <span className="spinner" aria-hidden="true" />
+            ) : (
+              <RefreshCw size={16} aria-hidden="true" />
+            )}
+            Check for updates
+          </button>
+        )}
+      </div>
+    </Row>
   )
 }

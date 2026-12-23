@@ -3369,5 +3369,15 @@
   "Browser on a Mac": "Browser op een Mac",
   "Browser on Linux or Android": "Browser op Linux of Android",
   "That code does not match the one on the new computer": "Die code klopt niet met de code op het andere scherm",
-  "That was the third wrong code. The request was cancelled; the new computer can ask again.": "Dat was de derde foute code. Het verzoek is geannuleerd; vraag het op het andere scherm opnieuw aan."
+  "That was the third wrong code. The request was cancelled; the new computer can ask again.": "Dat was de derde foute code. Het verzoek is geannuleerd; vraag het op het andere scherm opnieuw aan.",
+  "There is a new version of Atrium": "Er is een nieuwe versie van Atrium",
+  "This page could not be loaded": "Deze pagina kon niet laden",
+  "Update to open this page. What you were writing stays.": "Werk bij om deze pagina te openen. Wat je aan het schrijven was, blijft staan.",
+  "Check your connection and try again. What you were writing stays.": "Controleer je verbinding en probeer het opnieuw. Wat je aan het schrijven was, blijft staan.",
+  "Update now": "Nu bijwerken",
+  "Atrium in the browser": "Atrium in de browser",
+  "Version of {0}": "Versie van {0}",
+  "The version of {0} is ready.": "De versie van {0} staat klaar.",
+  "Could not look for a new version. Check your connection and try again.": "Zoeken naar een nieuwe versie is niet gelukt. Controleer je verbinding en probeer het opnieuw.",
+  "Atrium looks for new versions by itself.": "Atrium zoekt zelf naar nieuwe versies."
 }

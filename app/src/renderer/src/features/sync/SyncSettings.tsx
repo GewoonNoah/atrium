@@ -1,4 +1,6 @@
-import { lazy, Suspense, useState } from 'react'
+import { useState } from 'react'
+import { LoadFailed } from '@/components/LoadFailed'
+import { later } from '@/lib/later'
 import { Group, Row } from '../settings-parts/kit'
 import { RecoveryKeyDialog } from './RecoveryKey'
 import { SignedIn } from './SignedIn'
@@ -11,17 +13,13 @@ interface Held {
 }
 
 const WebAccount =
-  import.meta.env.VITE_ATRIUM_WEB === true ? lazy(() => import('@/web/WebAccount')) : null
+  import.meta.env.VITE_ATRIUM_WEB === true
+    ? later(() => import('@/web/WebAccount').then((m) => m.default), LoadFailed)
+    : null
 
 /** Settings page "Account and sync". Everything on it is optional. */
 export function SyncSettings() {
-  return WebAccount ? (
-    <Suspense>
-      <WebAccount />
-    </Suspense>
-  ) : (
-    <ComputerSync />
-  )
+  return WebAccount ? <WebAccount /> : <ComputerSync />
 }
 
 function ComputerSync() {

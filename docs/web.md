@@ -114,6 +114,13 @@ An [always-on Atrium](always-on.md) on a server of your own, or
 [Atrium in the cloud](cloud.md) where the sync server offers it, replaces the computer: then nothing
 has to be on at home, and networks can be connected from the browser.
 
+## Updates
+
+The page comes from the sync server, so a new version is there as soon as the server has it. A page
+that stays open, such as on a home screen, looks for one every half hour and when you come back to it.
+It then shows **Update now**. Settings, About says which version you have and has **Check for
+updates**. The app on your computer updates by itself, apart from this page.
+
 ## How it works
 
 ```

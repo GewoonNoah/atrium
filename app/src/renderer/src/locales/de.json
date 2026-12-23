@@ -3369,5 +3369,15 @@
   "Browser on a Mac": "Browser auf einem Mac",
   "Browser on Linux or Android": "Browser unter Linux oder Android",
   "That code does not match the one on the new computer": "Dieser Code stimmt nicht mit dem auf dem neuen Computer überein",
-  "That was the third wrong code. The request was cancelled; the new computer can ask again.": "Das war der dritte falsche Code. Die Anfrage wurde abgebrochen; der neue Computer kann noch einmal fragen."
+  "That was the third wrong code. The request was cancelled; the new computer can ask again.": "Das war der dritte falsche Code. Die Anfrage wurde abgebrochen; der neue Computer kann noch einmal fragen.",
+  "There is a new version of Atrium": "Es gibt eine neue Version von Atrium",
+  "This page could not be loaded": "Diese Seite konnte nicht geladen werden",
+  "Update to open this page. What you were writing stays.": "Aktualisiere, um diese Seite zu öffnen. Was du gerade schreibst, bleibt erhalten.",
+  "Check your connection and try again. What you were writing stays.": "Prüfe deine Verbindung und versuch es noch einmal. Was du gerade schreibst, bleibt erhalten.",
+  "Update now": "Jetzt aktualisieren",
+  "Atrium in the browser": "Atrium im Browser",
+  "Version of {0}": "Version vom {0}",
+  "The version of {0} is ready.": "Die Version vom {0} ist bereit.",
+  "Could not look for a new version. Check your connection and try again.": "Die Suche nach einer neuen Version hat nicht geklappt. Prüfe deine Verbindung und versuch es noch einmal.",
+  "Atrium looks for new versions by itself.": "Atrium sucht von selbst nach neuen Versionen."
 }

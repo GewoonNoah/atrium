@@ -1,5 +1,6 @@
 import { Download } from 'lucide-react'
-import { lazy, Suspense } from 'react'
+import { LoadFailed } from '@/components/LoadFailed'
+import { later } from '@/lib/later'
 import { Dialog } from '@/components/Dialog'
 import { useStore } from '@/store'
 import { closeDialog } from '../dialogs/kit'
@@ -10,13 +11,12 @@ import { FolderDialog } from './FolderDialog'
 import { ShareDialog } from './ShareDialog'
 import { WhenDialog } from './WhenDialog'
 
-const RuleEditor = lazy(() => import('./RuleEditor').then((m) => ({ default: m.RuleEditor })))
-const WebDocumentFrame = lazy(() =>
-  import('../viewer/WebDocumentFrame').then((m) => ({ default: m.WebDocumentFrame })),
+const RuleEditor = later(() => import('./RuleEditor').then((m) => m.RuleEditor))
+const WebDocumentFrame = later(
+  () => import('../viewer/WebDocumentFrame').then((m) => m.WebDocumentFrame),
+  LoadFailed,
 )
-const TemplateDialog = lazy(() =>
-  import('./TemplateDialog').then((m) => ({ default: m.TemplateDialog })),
-)
+const TemplateDialog = later(() => import('./TemplateDialog').then((m) => m.TemplateDialog))
 
 /** The dialogs of the mail part, opened with `openDialog` like all others. */
 export function MailDialogs() {
@@ -36,17 +36,9 @@ export function MailDialogs() {
     case 'mail-when':
       return <WhenDialog ask={dialog} />
     case 'mail-rule':
-      return (
-        <Suspense fallback={null}>
-          <RuleEditor rule={dialog.rule} />
-        </Suspense>
-      )
+      return <RuleEditor rule={dialog.rule} />
     case 'mail-template':
-      return (
-        <Suspense fallback={null}>
-          <TemplateDialog start={dialog.start} />
-        </Suspense>
-      )
+      return <TemplateDialog start={dialog.start} />
     case 'mail-folder':
       return <FolderDialog mailbox={dialog.mailbox} parent={dialog.parent} />
     case 'mail-share':
@@ -55,9 +47,7 @@ export function MailDialogs() {
       return (
         <Dialog label={dialog.name} width={1100} onClose={closeDialog}>
           <div className="mail-document">
-            <Suspense fallback={null}>
-              <WebDocumentFrame load={dialog.load} name={dialog.name} onSave={dialog.save} />
-            </Suspense>
+            <WebDocumentFrame load={dialog.load} name={dialog.name} onSave={dialog.save} />
           </div>
           <footer className="dlg-foot">
             <span className="dlg-extra truncate">{dialog.name}</span>

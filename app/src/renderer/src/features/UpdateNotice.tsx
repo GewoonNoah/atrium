@@ -1,9 +1,13 @@
 import { useState } from 'react'
 import { useUpdate } from '@/hooks/useUpdate'
 import { noticeVersion, releaseUrl } from '@/lib/update'
+import { isWebVersion } from '@/lib/web'
+import { reloadPage, useWebUpdate } from '@/lib/webUpdate'
 
 /** A small card when a new version waits. It never takes focus and can be put away. */
-export function UpdateNotice() {
+export const UpdateNotice = isWebVersion ? WebUpdateNotice : AppUpdateNotice
+
+function AppUpdateNotice() {
   const state = useUpdate()
   const [dismissed, setDismissed] = useState<string | null>(null)
   const version = noticeVersion(state)
@@ -33,6 +37,38 @@ export function UpdateNotice() {
               }
             >
               {ready ? 'Restart to update' : 'Download'}
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** The same for the browser version, which only has to start again. */
+function WebUpdateNotice() {
+  const next = useWebUpdate((s) => s.next)
+  const [dismissed, setDismissed] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  return (
+    <div role="status" aria-live="polite">
+      {next && next.id !== dismissed && (
+        <div className="update-notice">
+          <b>There is a new version of Atrium</b>
+          <div className="update-notice-actions">
+            <button type="button" className="btn" onClick={() => setDismissed(next.id)}>
+              Later
+            </button>
+            <button
+              type="button"
+              className="btn primary"
+              disabled={busy}
+              onClick={() => {
+                setBusy(true)
+                void reloadPage()
+              }}
+            >
+              Update now
             </button>
           </div>
         </div>

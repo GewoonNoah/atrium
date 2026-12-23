@@ -65,6 +65,10 @@ export function releaseDate(day: string): string {
   return Number.isNaN(date.getTime()) ? day : dayMonthYearLong.format(date)
 }
 
+/** When a build was made: "22 December 2026, 10:44". */
+export const formatBuild = (ts: number): string =>
+  `${dayMonthYearLong.format(ts)}, ${formatClock(ts)}`
+
 /** Label for day separators: "Today", "Yesterday", "Tuesday", "12 March". */
 export function formatDayLabel(ts: number, now: number): string {
   const days = dayDiff(ts, now)

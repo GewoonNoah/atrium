@@ -1091,3 +1091,8 @@
   background: var(--accent-soft);
   box-shadow: inset 0 0 0 2px var(--link);
 }
+
+/* This screen says it already. */
+.app:has(.load-failed) .update-notice {
+  display: none;
+}

@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { LoadFailed } from '@/components/LoadFailed'
 import { useActiveConversation } from '@/hooks/useConversations'
 import { later } from '@/lib/later'
 import { usePhone } from '@/hooks/useNarrow'
@@ -11,15 +12,15 @@ import { Rail } from './Rail'
 import { SampleBanner, SampleOnly } from './Sample'
 import { useOtherComputer } from './sync/elsewhere'
 
-const Settings = later(() => import('./Settings').then((m) => m.Settings))
-const AddAccount = later(() => import('./AddAccount').then((m) => m.AddAccount))
-const MoveAccounts = later(() => import('./MoveAccounts').then((m) => m.MoveAccounts))
-const StatusPage = later(() => import('./Status').then((m) => m.StatusPage))
-const StatsPage = later(() => import('./stats/StatsPage').then((m) => m.StatsPage))
-const TodayPage = later(() => import('./TodayPage').then((m) => m.TodayPage))
-const AllFiles = later(() => import('./AllFiles').then((m) => m.AllFiles))
-const AskPage = later(() => import('./AskPage').then((m) => m.AskPage))
-const MailPage = later(() => import('./mail/MailPage').then((m) => m.MailPage))
+const Settings = later(() => import('./Settings').then((m) => m.Settings), LoadFailed)
+const AddAccount = later(() => import('./AddAccount').then((m) => m.AddAccount), LoadFailed)
+const MoveAccounts = later(() => import('./MoveAccounts').then((m) => m.MoveAccounts), LoadFailed)
+const StatusPage = later(() => import('./Status').then((m) => m.StatusPage), LoadFailed)
+const StatsPage = later(() => import('./stats/StatsPage').then((m) => m.StatsPage), LoadFailed)
+const TodayPage = later(() => import('./TodayPage').then((m) => m.TodayPage), LoadFailed)
+const AllFiles = later(() => import('./AllFiles').then((m) => m.AllFiles), LoadFailed)
+const AskPage = later(() => import('./AskPage').then((m) => m.AskPage), LoadFailed)
+const MailPage = later(() => import('./mail/MailPage').then((m) => m.MailPage), LoadFailed)
 
 /** The drag area at the top of the window. A window that shows one chat names it here. */
 export function TitleBar() {
