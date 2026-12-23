@@ -8,7 +8,7 @@ import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 import { compareVersions } from "./next-version.mjs";
 
-const REPO = "https://github.com/IAMichan/atrium";
+const REPO = "https://github.com/IAMichan/Atrium";
 const KINDS = { feat: "new", fix: "fixed", perf: "faster" };
 const HEADINGS = { new: "New", fixed: "Fixed", faster: "Faster" };
 /** Work on the project itself, whatever its type says. */

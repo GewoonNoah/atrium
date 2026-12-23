@@ -71,7 +71,7 @@ const server = createServer((request, response) => {
   const { pathname } = new URL(request.url, 'http://127.0.0.1')
   requests.push({ path: pathname, headers: request.headers })
   if (pathname === '/releases.atom') {
-    return response.end(`<link href="https://github.com/IAMichan/atrium/releases/tag/v${next}"/>`)
+    return response.end(`<link href="https://github.com/IAMichan/Atrium/releases/tag/v${next}"/>`)
   }
   if (pathname.startsWith('/releases') && limited) {
     response.statusCode = 403

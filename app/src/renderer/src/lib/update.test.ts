@@ -16,7 +16,7 @@ describe('update texts', () => {
 
   it('links to the changes of a version', () => {
     expect(releaseUrl('1.2.0-beta.1')).toMatch(
-      /\/IAMichan\/atrium\/releases\/tag\/v1\.2\.0-beta\.1$/,
+      /\/IAMichan\/Atrium\/releases\/tag\/v1\.2\.0-beta\.1$/,
     )
   })
 

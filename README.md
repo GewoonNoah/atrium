@@ -11,9 +11,9 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/IAMichan/atrium/releases"><img alt="Download for Mac" src="docs/images/download-mac.svg"></a>
-  <a href="https://github.com/IAMichan/atrium/releases"><img alt="Download for Windows" src="docs/images/download-windows.svg"></a>
-  <a href="https://github.com/IAMichan/atrium/releases"><img alt="Download for Linux" src="docs/images/download-linux.svg"></a>
+  <a href="https://github.com/IAMichan/Atrium/releases"><img alt="Download for Mac" src="docs/images/download-mac.svg"></a>
+  <a href="https://github.com/IAMichan/Atrium/releases"><img alt="Download for Windows" src="docs/images/download-windows.svg"></a>
+  <a href="https://github.com/IAMichan/Atrium/releases"><img alt="Download for Linux" src="docs/images/download-linux.svg"></a>
 </p>
 
 <p align="center">
@@ -26,21 +26,21 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/IAMichan/atrium/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/IAMichan/atrium/actions/workflows/ci.yml/badge.svg?branch=main"></a>
-  <a href="https://github.com/IAMichan/atrium/actions/workflows/codeql.yml"><img alt="CodeQL" src="https://github.com/IAMichan/atrium/actions/workflows/codeql.yml/badge.svg?branch=main"></a>
-  <a href="https://scorecard.dev/viewer/?uri=github.com/IAMichan/atrium"><img alt="OpenSSF Scorecard" src="https://api.scorecard.dev/projects/github.com/IAMichan/atrium/badge"></a>
+  <a href="https://github.com/IAMichan/Atrium/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/IAMichan/Atrium/actions/workflows/ci.yml/badge.svg?branch=main"></a>
+  <a href="https://github.com/IAMichan/Atrium/actions/workflows/codeql.yml"><img alt="CodeQL" src="https://github.com/IAMichan/Atrium/actions/workflows/codeql.yml/badge.svg?branch=main"></a>
+  <a href="https://scorecard.dev/viewer/?uri=github.com/IAMichan/Atrium"><img alt="OpenSSF Scorecard" src="https://api.scorecard.dev/projects/github.com/IAMichan/Atrium/badge"></a>
   <a href="LICENSE"><img alt="License: AGPL-3.0" src="https://img.shields.io/badge/license-AGPL--3.0-blue.svg"></a>
   <br>
-  <a href="https://github.com/IAMichan/atrium/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/IAMichan/atrium?include_prereleases&amp;label=release"></a>
-  <a href="https://github.com/IAMichan/atrium/releases"><img alt="Total downloads" src="https://img.shields.io/github/downloads/IAMichan/atrium/total"></a>
-  <a href="https://github.com/IAMichan/atrium/commits/main"><img alt="Last commit" src="https://img.shields.io/github/last-commit/IAMichan/atrium/main"></a>
-  <a href="https://github.com/IAMichan/atrium/graphs/contributors"><img alt="Contributors" src="https://img.shields.io/github/contributors/IAMichan/atrium"></a>
-  <a href="https://github.com/IAMichan/atrium/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/IAMichan/atrium?style=flat"></a>
+  <a href="https://github.com/IAMichan/Atrium/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/IAMichan/Atrium?include_prereleases&amp;label=release"></a>
+  <a href="https://github.com/IAMichan/Atrium/releases"><img alt="Total downloads" src="https://img.shields.io/github/downloads/IAMichan/Atrium/total"></a>
+  <a href="https://github.com/IAMichan/Atrium/commits/main"><img alt="Last commit" src="https://img.shields.io/github/last-commit/IAMichan/Atrium/main"></a>
+  <a href="https://github.com/IAMichan/Atrium/graphs/contributors"><img alt="Contributors" src="https://img.shields.io/github/contributors/IAMichan/Atrium"></a>
+  <a href="https://github.com/IAMichan/Atrium/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/IAMichan/Atrium?style=flat"></a>
   <br>
-  <a href="core/go.mod"><img alt="Go version" src="https://img.shields.io/github/go-mod/go-version/IAMichan/atrium?filename=core%2Fgo.mod&amp;logo=go&amp;logoColor=white"></a>
-  <a href="app/package.json"><img alt="Electron version" src="https://img.shields.io/github/package-json/dependency-version/IAMichan/atrium/dev/electron?filename=app%2Fpackage.json&amp;label=Electron&amp;logo=electron&amp;logoColor=white"></a>
-  <a href="app/package.json"><img alt="React version" src="https://img.shields.io/github/package-json/dependency-version/IAMichan/atrium/react?filename=app%2Fpackage.json&amp;label=React&amp;logo=react&amp;logoColor=white"></a>
-  <a href="app/package.json"><img alt="TypeScript version" src="https://img.shields.io/github/package-json/dependency-version/IAMichan/atrium/dev/typescript?filename=app%2Fpackage.json&amp;label=TypeScript&amp;logo=typescript&amp;logoColor=white"></a>
+  <a href="core/go.mod"><img alt="Go version" src="https://img.shields.io/github/go-mod/go-version/IAMichan/Atrium?filename=core%2Fgo.mod&amp;logo=go&amp;logoColor=white"></a>
+  <a href="app/package.json"><img alt="Electron version" src="https://img.shields.io/github/package-json/dependency-version/IAMichan/Atrium/dev/electron?filename=app%2Fpackage.json&amp;label=Electron&amp;logo=electron&amp;logoColor=white"></a>
+  <a href="app/package.json"><img alt="React version" src="https://img.shields.io/github/package-json/dependency-version/IAMichan/Atrium/react?filename=app%2Fpackage.json&amp;label=React&amp;logo=react&amp;logoColor=white"></a>
+  <a href="app/package.json"><img alt="TypeScript version" src="https://img.shields.io/github/package-json/dependency-version/IAMichan/Atrium/dev/typescript?filename=app%2Fpackage.json&amp;label=TypeScript&amp;logo=typescript&amp;logoColor=white"></a>
 </p>
 
 <picture>
@@ -95,7 +95,7 @@ You also get snooze, reminders, labels, scheduled send, undo send, voice notes, 
 | <img alt="" src="docs/images/networks/snapchat.svg" width="24"> | **Snapchat** | Browser. Shows photos and voice messages, sends text only, [through Snapchat for Web](docs/faq.md#how-does-snapchat-work) |
 | <img alt="" src="docs/images/networks/signal.svg" width="24"> | **Signal** | QR code |
 
-All of these are in the installers. A core you build yourself needs [an extra step](docs/signal.md) for Signal. Not every network has been tested with real accounts yet. Something not working? [Report a network problem](https://github.com/IAMichan/atrium/issues/new?template=network_problem.yml).
+All of these are in the installers. A core you build yourself needs [an extra step](docs/signal.md) for Signal. Not every network has been tested with real accounts yet. Something not working? [Report a network problem](https://github.com/IAMichan/Atrium/issues/new?template=network_problem.yml).
 
 ## Mail
 
@@ -110,7 +110,7 @@ Ten mailboxes with ten different sign-ins are fine: only the pages you use stay 
 
 ## Install
 
-Open the [releases page](https://github.com/IAMichan/atrium/releases) and take the file for your system from the newest beta, at the top.
+Open the [releases page](https://github.com/IAMichan/Atrium/releases) and take the file for your system from the newest beta, at the top.
 
 | System | Download | Also available |
 | --- | --- | --- |
@@ -123,7 +123,7 @@ The builds are not signed by Apple or Microsoft yet, so your system warns you th
 - **Windows:** choose *More info*, then *Run anyway*.
 - **Mac:** open Atrium once, then choose *Open Anyway* under System Settings, Privacy & Security.
 
-To check a download, compare it with `SHA256SUMS` in the release, or run `gh attestation verify <file> --repo IAMichan/atrium`.
+To check a download, compare it with `SHA256SUMS` in the release, or run `gh attestation verify <file> --repo IAMichan/Atrium`.
 
 ## How it works
 
@@ -159,8 +159,8 @@ Atrium is not affiliated with or endorsed by any network. Names and logos belong
 You need Go (the version in [core/go.mod](core/go.mod)) and Node.js 22.12 or newer. No C compiler is needed.
 
 ```sh
-git clone https://github.com/IAMichan/atrium.git
-cd atrium
+git clone https://github.com/IAMichan/Atrium.git
+cd Atrium
 ```
 
 **1. Build the core**

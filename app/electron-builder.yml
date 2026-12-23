@@ -11,7 +11,7 @@ artifactName: ${productName}-${os}-${arch}.${ext}
 publish:
   provider: github
   owner: IAMichan
-  repo: atrium
+  repo: Atrium
 
 directories:
   output: release

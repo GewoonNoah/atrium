@@ -188,9 +188,9 @@ describe('isTrustedPage', () => {
 
 describe('githubRepo', () => {
   it('reads owner and name', () => {
-    expect(githubRepo('https://github.com/IAMichan/atrium')).toEqual({
+    expect(githubRepo('https://github.com/IAMichan/Atrium')).toEqual({
       owner: 'IAMichan',
-      name: 'atrium',
+      name: 'Atrium',
     })
     expect(githubRepo('https://github.com/a/b.git/')).toEqual({ owner: 'a', name: 'b' })
     expect(githubRepo('https://gitlab.com/a/b')).toBeNull()

@@ -5,7 +5,7 @@
   "description": "Atrium desktop app: one local-first inbox for all your chats",
   "license": "AGPL-3.0-only",
   "author": "Atrium contributors",
-  "homepage": "https://github.com/IAMichan/atrium",
+  "homepage": "https://github.com/IAMichan/Atrium",
   "desktopName": "atrium-app.desktop",
   "private": true,
   "main": "./out/main/index.js",

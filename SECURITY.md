@@ -2,7 +2,7 @@
 
 ## Reporting a vulnerability
 
-Please report vulnerabilities privately with [GitHub private vulnerability reporting](https://github.com/IAMichan/atrium/security/advisories/new) (the "Report a vulnerability" button on the Security tab). Do not open a public issue.
+Please report vulnerabilities privately with [GitHub private vulnerability reporting](https://github.com/IAMichan/Atrium/security/advisories/new) (the "Report a vulnerability" button on the Security tab). Do not open a public issue.
 
 Include the affected version, steps to reproduce and the impact. We aim to acknowledge a report within 5 days and to share a fix plan within 30 days. We will credit you in the advisory unless you prefer not to be named.
 
