@@ -1,4 +1,5 @@
 import { useStore } from '@/store'
+import { AgentsDialog } from './dialogs/AgentsDialog'
 import {
   AddMemberDialog,
   BroadcastDialog,
@@ -45,6 +46,8 @@ export function Dialogs() {
       return <BroadcastDialog />
     case 't3':
       return <T3Dialog chatKey={dialog.key} message={dialog.message} />
+    case 'agents':
+      return <AgentsDialog chatKey={dialog.key} />
     case 'forward':
       return <ForwardDialog message={dialog.message} more={dialog.more} />
     case 'poll':

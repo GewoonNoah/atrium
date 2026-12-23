@@ -34,6 +34,7 @@ func (l *limiter) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // A server that asks a computer to slow down is not an error for the person: the status stays calm,
 // the change waits in the queue and goes out when the server answers again.
 func TestAskedToSlowDownIsNotShownAsAnError(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	srv, err := syncserver.New(syncserver.Config{
 		DataDir: t.TempDir(), Signup: syncserver.SignupInvite, InviteCode: invite,

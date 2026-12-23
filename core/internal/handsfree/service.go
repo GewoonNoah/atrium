@@ -31,6 +31,9 @@ type Options struct {
 	Coder Coder
 	// Dir is where the settings and the tasks of agents are kept.
 	Dir string
+	// Faster makes the waits for agents and news this many times shorter, for tests. Zero is the
+	// normal pace.
+	Faster int
 }
 
 // Reach is what the API lends to the service, so everything said goes by the same rules as a click.
@@ -100,6 +103,11 @@ func New(o Options) (*Service, error) {
 	// Announcements from before a restart must not look like new ones to a page that stayed open.
 	s.lastID = time.Now().UnixMilli()
 	return s, nil
+}
+
+// wait is how long to wait at the pace of this service.
+func (s *Service) wait(d time.Duration) time.Duration {
+	return d / time.Duration(max(s.o.Faster, 1))
 }
 
 func (s *Service) file(name string) string { return filepath.Join(s.o.Dir, name) }
@@ -211,7 +219,8 @@ func (s *Service) announce(a Announcement) {
 	s.mu.Lock()
 	s.lastID++
 	a.ID, a.At = s.lastID, s.now().UnixMilli()
-	s.news = append(s.news, &a)
+	kept := a // changes when someone hears it, while the hub still reads this one
+	s.news = append(s.news, &kept)
 	if len(s.news) > keptNews {
 		s.news = slices.Clone(s.news[len(s.news)-keptNews:])
 	}
@@ -293,7 +302,7 @@ func (s *Service) incoming(ctx context.Context, m *model.Message) {
 	s.coming[m.ChatID] = append(s.coming[m.ChatID], m.ID)
 	if first {
 		chat := m.ChatID
-		time.AfterFunc(together, func() {
+		time.AfterFunc(s.wait(together), func() {
 			s.mu.Lock()
 			ids := s.coming[chat]
 			delete(s.coming, chat)

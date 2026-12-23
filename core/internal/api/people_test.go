@@ -24,6 +24,7 @@ func putPhoto(t *testing.T, base, chatID string, body []byte) int {
 }
 
 func TestGroupPhoto(t *testing.T) {
+	t.Parallel()
 	ts := serve(t)
 	group := chatNamed(t, ts, "Book club")
 	if !group.Capabilities.SetAvatar {
@@ -60,6 +61,7 @@ func TestGroupPhoto(t *testing.T) {
 }
 
 func TestAccountOwnName(t *testing.T) {
+	t.Parallel()
 	ts := serve(t)
 	var list []model.Account
 	call(t, ts, "GET", "/v1/accounts", nil, &list)
@@ -89,6 +91,7 @@ func TestAccountOwnName(t *testing.T) {
 }
 
 func TestReadOnlyChat(t *testing.T) {
+	t.Parallel()
 	ts := serve(t)
 	ro := chatNamed(t, ts, "Atrium news")
 	if !ro.ReadOnly || ro.Capabilities.React {
@@ -108,6 +111,7 @@ func TestReadOnlyChat(t *testing.T) {
 }
 
 func TestDemoSampleMessages(t *testing.T) {
+	t.Parallel()
 	ts := serve(t)
 	chat := chatNamed(t, ts, "Tom Bakker")
 	var fwd, contact, rich, failed bool

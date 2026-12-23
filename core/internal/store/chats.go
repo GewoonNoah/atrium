@@ -82,11 +82,14 @@ func scanChat(sc interface{ Scan(...any) error }) (*model.Chat, error) {
 		c.Capabilities = networks.Caps(c.Network, c.Kind)
 	}
 	if lmTS.Valid {
-		text := lmText.String
+		text, agent := model.CutAgentMark(lmText.String)
 		if lmDeleted.Int64 == 1 {
 			text = "Message deleted"
 		} else if text == "" && lmAtt.String != "" && lmAtt.String != "[]" {
 			text = attachmentLabel(lmAtt.String)
+		}
+		if agent && lmDeleted.Int64 != 1 {
+			text = "🤖 " + text
 		}
 		c.LastMessage = &model.MessagePreview{SenderName: lmSender.String, IsMe: lmMe.Int64 == 1, Text: text, Timestamp: lmTS.Int64}
 		if c.LastMessage.IsMe && lmDeleted.Int64 != 1 {

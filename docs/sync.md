@@ -204,9 +204,12 @@ an account with a password" on the first step leads to that form.
   `credentials.json` in the `sync` folder of the core's data folder. On Windows the file is sealed with DPAPI
   (bound to your Windows user; Atrium adds a fixed value that is
   in its source code and is not a secret, so DPAPI is the only protection), so a copy
-  of the folder on another account or computer is useless. Elsewhere it is only readable by your
-  user (mode 0600), the same as other secrets Atrium keeps; there is no keychain
-  use yet. A person or program running as you can still read it.
+  of the folder on another account or computer is useless. On Linux the app seals it with a random key
+  that your keyring protects (`core-key.json`, through Electron `safeStorage`); the core gets that key
+  over a pipe. When the keyring is locked, Atrium says so and leaves the file alone. Without a keyring, and
+  on macOS, it is only readable by your user (mode 0600), the same as other secrets Atrium keeps. A server
+  can seal it with `ATRIUM_CREDENTIALS_KEY` ([cloud.md](cloud.md#the-key-for-the-sign-ins)). A person or
+  program running as you can still get at it.
 - **Sessions**: a device that has not been seen for 180 days (server setting) is
   signed out and asks for the password once.
 - **Transport**: the apps refuse plain `http` except for `localhost`. The server

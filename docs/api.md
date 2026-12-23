@@ -118,6 +118,9 @@ How an agent uses this is in [ai-agents.md](ai-agents.md). The app uses these ro
 | `PUT /v1/agent-access` | `{enabled, level?}` | The same. Without a level it keeps the one it has, or starts with `accounts`. Another level makes a new key and declines the open actions. Off removes the key and declines all open requests. |
 | `GET /v1/agent-requests` | | The open requests, oldest first: `{id, action: "add" \| "remove" \| "move" \| "act", network, flow_id?, account_id?, source?, accounts?: [{network, label?}], act?, status, result?, error?, created_at}`. |
 | `POST /v1/agent-requests/{id}` | `{status: "accepted" \| "done" \| "declined", account_id?}` | The request. For an `act`, `accepted` makes the core do it, once, and the answer is `done` with a `result` or `failed` with an `error`. For the others the core only passes the answer on: the client does the sign-in or removal itself. `409 finished` when it was already finished. |
+| `GET /v1/triggers` | | `{triggers: [Trigger]}`: `{chat_id, chat, network, thread?, project?, started?, target, task?, paused?, problem?, created_at, last_at?, count?}`. What starts an agent in T3 Code when someone else's agent writes in a chat. |
+| `PUT /v1/chats/{id}/trigger` | `{thread? \| project?, task?}` | The `Trigger`. Exactly one of `thread` and `project`. Saving it again ends a pause. |
+| `DELETE /v1/chats/{id}/trigger` | | `204`. |
 | `POST /v1/agent-app/{id}` | `{result}` or `{error}` | `204`. The answer to an `agent.app` event. `404` when nobody waits for it any more. |
 
 An `act` says in the terms of the user what will happen: `{kind, network?, chat?, from?, text?, was?, file?, name?, people?, at?, seconds?, report?}`. `text` is what will be sent, `was` the message that it changes, removes or answers.
@@ -220,6 +223,7 @@ The `export` route writes headers first. If it fails halfway the connection is a
 ### Read-only chats, forwarded messages and contacts
 
 - `Chat.read_only` is `true` when the user may not write there (a channel, or an announcement group where only admins post). Sending answers `400`; the composer should show one line instead. `capabilities.react` is `false` when reactions are closed too.
+- `Message.agent` is `true` when an AI agent wrote it as itself. On the network the text starts with a line `🤖 Agent`; `text` leaves it out. Send with `agent: true` to add it.
 - `Message.forwarded` is `{from?}` for a forwarded message; `from` is the original sender or chat when the network tells it. `text` holds the forwarded text only.
 - `Message.contacts` is a list of shared contact cards `{name, org?, phones: [{number, label?, digits}], emails?}` and the message has `kind: "contact"`. To start a chat with a number use `POST /v1/accounts/{id}/people/find` with the number, then `POST /v1/accounts/{id}/chats`.
 - `kind: "view_once"` is a photo, video or voice message that opens once. Networks do not send its content to linked devices, and Atrium does not keep it: the message only says that it is there.
@@ -413,6 +417,7 @@ The first frame is always `hello`:
 | `reminder.fired` | the `Reminder`. Time to remind the user. |
 | `scheduled.updated` | the `Scheduled` |
 | `scheduled.removed` | `{id}` |
+| `agent.trigger` | the `Trigger`, after every change |
 | `handsfree.say` | `{id, kind, say, chat_id?, job_id?, at, ask?}`: something to say out loud. `kind` is `message`, `agent` or `reminder`. `ask` is `text` when it is a question: what is said next, with this `id` as `heard`, is the answer. |
 | `handsfree.job` | the work of an agent that was started by voice, on every change |
 | `agent.request` | an agent request, on every change |

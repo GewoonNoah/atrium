@@ -54,7 +54,8 @@ func newServer(t *testing.T, mod func(*syncserver.Config)) *env {
 		t.Fatal(err)
 	}
 	ts := httptest.NewServer(srv.Handler())
-	t.Cleanup(func() { ts.Close(); _ = srv.Close() })
+	// Close waits for open requests, and a computer that listens keeps one open for 25 seconds.
+	t.Cleanup(func() { ts.CloseClientConnections(); ts.Close(); _ = srv.Close() })
 	return &env{t: t, srv: srv, ts: ts, dir: cfg.DataDir, url: ts.URL, conf: cfg}
 }
 
@@ -169,6 +170,7 @@ func signIn(t *testing.T, e *env, d *device, pass string) {
 }
 
 func TestTwoDevicesConverge(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := newServer(t, nil)
 	a := newDevice(t, "alpha", "bob", "carol")
@@ -234,6 +236,7 @@ func TestTwoDevicesConverge(t *testing.T) {
 }
 
 func TestContactsBookmarksRemindersAndSettings(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := newServer(t, nil)
 	a := newDevice(t, "alpha", "bob", "carol")
@@ -326,6 +329,7 @@ func (c *countSender) SendText(_ context.Context, _ *model.Chat, out model.Outgo
 }
 
 func TestScheduledMessageIsSentOnceByItsOwnDevice(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	e := newServer(t, nil)
@@ -384,6 +388,7 @@ func (f *flaky) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func TestOfflineEditsMergeWhenBackOnline(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	cfg := syncserver.Config{
 		DataDir: t.TempDir(), Signup: syncserver.SignupInvite, InviteCode: invite,

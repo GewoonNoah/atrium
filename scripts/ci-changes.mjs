@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process'
 import { pathToFileURL } from 'node:url'
 
 const LOCK = 'app/package-lock.json'
-const CI = /^(\.github\/workflows\/ci\.yml|scripts\/ci-changes\.mjs)$/
+const CI = /^(\.github\/workflows\/ci\.yml|scripts\/(ci-changes|together)\.mjs)$/
 const DOCS = /\.md$/
 const TESTS = /(_test\.go|\.test\.(ts|tsx|mts|mjs))$/
 /** Tools that people run by hand; CI only lints them. */

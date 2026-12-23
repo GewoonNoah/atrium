@@ -7,6 +7,7 @@ import (
 	"image/color"
 	"image/png"
 	"math"
+	"sync"
 
 	"github.com/IAMichan/atrium/core/internal/store"
 )
@@ -113,12 +114,41 @@ func (l look) face(x, y, dx float64, skin, hair [3]float64) [3]float64 {
 	return skin
 }
 
+// drawings keeps what was drawn, so that a second demo in one process, as in the tests, starts fast.
+var drawings = struct {
+	sync.Mutex
+	made map[string][]byte
+}{made: map[string][]byte{}}
+
+// drawn gives a picture, and draws it the first time.
+func drawn(name string, draw func() ([]byte, error)) (*bytes.Buffer, error) {
+	drawings.Lock()
+	defer drawings.Unlock()
+	raw, ok := drawings.made[name]
+	if !ok {
+		var err error
+		if raw, err = draw(); err != nil {
+			return nil, err
+		}
+		drawings.made[name] = raw
+	}
+	return bytes.NewBuffer(raw), nil
+}
+
 // portrait draws someone and stores the picture.
 func (s *Sim) portrait(ctx context.Context, name string) (string, error) {
 	l, ok := looks[name]
 	if !ok {
 		return "", nil
 	}
+	buf, err := drawn(name, l.draw)
+	if err != nil {
+		return "", err
+	}
+	return s.keep(ctx, buf, "image/png", name+".png")
+}
+
+func (l look) draw() ([]byte, error) {
 	const size, sub = 192, 3
 	img := image.NewRGBA(image.Rect(0, 0, size, size))
 	for py := range size {
@@ -134,10 +164,8 @@ func (s *Sim) portrait(ctx context.Context, name string) (string, error) {
 		}
 	}
 	var buf bytes.Buffer
-	if err := png.Encode(&buf, img); err != nil {
-		return "", err
-	}
-	return s.keep(ctx, &buf, "image/png", name+".png")
+	err := png.Encode(&buf, img)
+	return buf.Bytes(), err
 }
 
 // keep stores a generated file.

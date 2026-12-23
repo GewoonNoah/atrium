@@ -37,6 +37,7 @@ func (e *elsewhere) Forward(w http.ResponseWriter, r *http.Request) error {
 }
 
 func TestFollowedRoutes(t *testing.T) {
+	t.Parallel()
 	there := &elsewhere{on: true, answer: func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusTeapot) }}
 	s, err := New(Options{Log: zerolog.Nop(), Sync: &sync.Engine{}, Hub: events.NewHub(), Token: strings.Repeat("t", 20), Source: there})
 	if err != nil {
@@ -97,6 +98,7 @@ func TestFollowedRoutes(t *testing.T) {
 
 // The other side cannot make the local API serve a page or a script.
 func TestFollowedAnswersAreChecked(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct{ path, typ, disposition, wantType, wantDisposition string }{
 		{"/v1/media/a", "image/png", "", "image/png", ""},
 		{"/v1/media/a", "text/html", "", "application/octet-stream", "attachment"},
@@ -124,6 +126,7 @@ func TestFollowedAnswersAreChecked(t *testing.T) {
 
 // Only an always-on Atrium lets networks be connected from elsewhere, and no more than that.
 func TestConnectingFromElsewhere(t *testing.T) {
+	t.Parallel()
 	s := &Server{Options: Options{Sync: &sync.Engine{}, AlwaysOn: true}}
 	mux := s.routes()
 	for pattern := range connectRoutes {

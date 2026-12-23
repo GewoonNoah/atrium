@@ -7,6 +7,7 @@ import { EmailFlow } from './EmailFlow'
 import { syncError, useServerAddress } from './forms'
 import { PasswordFlow } from './PasswordFlow'
 import { DEFAULT_SYNC_SERVER, SERVER_EXPLANATION, serverName } from './server'
+import { useSyncStatus } from './syncState'
 
 interface Props {
   onRecoveryKey: (key: string, intro: string) => void
@@ -21,6 +22,7 @@ export function SignedOut({ onRecoveryKey, initial = 'create' }: Props) {
   const [method, setMethod] = useState<SyncMethod | null>(null)
   const [password, setPassword] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const locked = useSyncStatus()?.locked
 
   useEffect(() => {
     if (asking) return
@@ -48,6 +50,12 @@ export function SignedOut({ onRecoveryKey, initial = 'create' }: Props) {
 
   return (
     <div className="auth">
+      {locked && (
+        <p className="sync-note" role="status">
+          You are signed in on this computer, but your keyring is locked. Unlock it and restart
+          Atrium, or sign in again.
+        </p>
+      )}
       {asking ? (
         <ServerForm key={server} address={server} error={error} onUse={use} />
       ) : !method ? (
@@ -82,8 +90,8 @@ export function SignedOut({ onRecoveryKey, initial = 'create' }: Props) {
       <p className="auth-foot">
         <Lock size={13} aria-hidden="true" />
         <span>
-          Optional and end-to-end encrypted: the server cannot read your data. Your chats and your
-          Signal, WhatsApp and other sign-ins stay on this computer.
+          Optional and end-to-end encrypted: the sync server cannot read your data. Your chats and
+          network sign-ins stay on this computer, unless you turn on Atrium in the cloud.
         </span>
       </p>
     </div>

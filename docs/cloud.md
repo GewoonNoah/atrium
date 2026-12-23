@@ -24,6 +24,10 @@ If you do not want this, run an [always-on Atrium](always-on.md) on a server of 
 
 - **In the app**: Settings, Account and sync, **Atrium in the cloud**. Then choose it under **Which
   chats this app shows** and connect your networks.
+- **On a new computer**: sign in with the same account. When your accounts are in the cloud, the app
+  shows those chats by itself. It does not when networks are connected on that computer, when you chose
+  This computer before, or when you have more than one always-on Atrium: choose it then under **Which
+  chats this app shows**.
 - **In the browser**: sign in. When none of your computers can be reached, the page offers it. It is
   also in Settings, Account and sync.
 
@@ -32,7 +36,9 @@ app can open: connect those from the app, or move them there.
 
 **Turning it off** signs out of the networks there and removes everything from the server. When you
 sign it out under **Your computers**, or replace the key of your account, it stops and keeps the
-chats for 30 days, so you can turn it on again. After that they are removed. Deleting your account
+chats for 30 days, so you can turn it on again. After that they are removed. Your computers follow by
+themselves: they show the cloud again when you turned it on again, and their own chats when you turned
+it off. Deleting your account
 turns it off as well. Backups of the server can keep it for some days longer.
 
 ### Moving the accounts of a computer
@@ -75,6 +81,7 @@ of the service. That is what makes the choice show up in the app and the browser
 | `ATRIUM_CLOUD_SYNC` | Address of the sync server. Only its accounts are accepted. Required. |
 | `ATRIUM_CLOUD_MAX` | Most accounts (default 25). When it is full, nobody new can turn it on. |
 | `ATRIUM_DATA` | The data folder. |
+| `ATRIUM_CREDENTIALS_KEY` | Seals the Atrium sign-ins on the disk, see below. 32 random bytes in base64, such as from `openssl rand -base64 32`. |
 | `ATRIUM_MAX_FILE_MB`, `ATRIUM_MIN_FREE_MB` | Largest file that is kept, and the free space below which nothing is downloaded by itself. |
 | `GOMEMLIMIT` | Memory aimed for by each account and by the service itself, such as `200MiB`. |
 | `PORT` | Default 8080. |
@@ -86,6 +93,18 @@ of the service. That is what makes the choice show up in the app and the browser
 - You keep messages of the people who use it, and of the people they talk to. Sort out what privacy
   law asks of you before you offer it to others.
 - A backup has everything in it that the server has, and keeps it after somebody turned it off.
+
+### The key for the sign-ins
+
+For every account the service keeps a session and the data key of that account. Without
+`ATRIUM_CREDENTIALS_KEY` they are plain files that only the user of the service can read. With it they
+are sealed, so a copy of the disk or a backup does not open the accounts. The messages and the sign-ins of
+the networks are **not** sealed with it: keep using an encrypted disk.
+
+- Keep the key with the secrets of your server, not next to the data and not in the backup of it.
+- Sign-ins that are there already are sealed the next time the service starts.
+- Without the right key the accounts do not start, and nothing is removed. If the key is lost, everybody has
+  to turn the cloud on again. There is no way yet to replace the key.
 
 ## How it is protected
 

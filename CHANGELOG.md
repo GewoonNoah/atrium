@@ -8,6 +8,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- Messages of AI agents are marked. When an agent writes as itself, the message starts with "🤖 Agent" on every network, so people see it on their phone too, and Atrium shows a small label. One button folds the agent messages of a chat into a line, without notifications, so you can read what people said. Not yet tested with a real account.
+- Agents of different people can work together in a normal chat: an agent can wait for the answer, and you can let the agent messages of a chat go to a thread or project in T3 Code (Agent messages… in the menu of a chat). It stops by itself when two agents keep answering each other.
+
 - Atrium on a phone is made for a thumb: the pages have names in the bar along the bottom, all networks are in a row above the chats, menus and dialogs come up from the bottom, and the message field takes one line. Swipe a chat to archive it or mark it as read, and a message to answer it. In the browser you can put Atrium on your home screen and open it like an app ([docs/web.md](docs/web.md#on-a-phone)).
 - Notifications on your phone, or in any browser, while Atrium is not open there: Settings, Notifications, in Atrium in the browser. With Atrium in the cloud or on a server your computers can be off. The text is sealed, so Google or Apple cannot read it. On an iPhone, put Atrium on the home screen first. Not yet tested on real phones.
 - Rules for chats (Settings, Rules): label, archive, mute, or always or never notify, by sender, chat, text, network or kind of chat. While you write one you see which of your last messages it would have hit. Everything a rule changed is in a list, with undo. Nothing is ever sent or deleted, and nobody else notices.
@@ -116,6 +119,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - More room for messages: the message field is one line until you write more, the header is lower, and the line “Reading privately” above the field is gone. The eye in the header shows it, and turns it off.
 - Settings have fewer pages with clearer names: quick actions and shortcuts are one page, labels are with writing, and AI, speech and AI agents are together in AI and speech. What few people change is folded, and the search opens it for you.
 - Less on screen, with everything still one click further. The side bar keeps your chats, and Archived, Numbers, Hands-free, Add account and light or dark are under More (⋯). The menu of a chat has what you use most, with the rest under More. Reading privately and Remind me later are in that menu instead of always in the header. The inbox starts with the search field, and the number of unread chats is beside Unread. The details no longer repeat the menu.
+- Sign in on a new computer and your chats are there, when you use Atrium in the cloud or one always-on Atrium: the app shows them by itself. It stays connected to them, and follows when you turn the cloud off or on again from another computer ([docs/cloud.md](docs/cloud.md#using-it)).
+- On Linux the sign-in of your Atrium account is sealed with a key from your keyring, so a copy of the folder does not open your account. Servers can do the same with `ATRIUM_CREDENTIALS_KEY` ([docs/sync.md](docs/sync.md)).
 - “Sign in with 1Password” goes on when Microsoft waits for the Authenticator app on your phone: if the login in 1Password has a verification code, Atrium chooses that way and fills it in.
 - Web mailboxes are ready sooner after a start: Atrium loads them side by side instead of one after another. It keeps more of them open on a computer with more memory (Settings, Accounts: Automatic), and one that sleeps starts to load when you point at it.
 - Voice messages become text about three to four times as fast on your own computer, and the first words show at once while the rest is still being worked on. One you ask for goes before those that Atrium does by itself. Macs with Intel keep the slower way, but show the first words early too.
@@ -140,10 +145,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - A new WhatsApp account shows its chats sooner: Atrium starts 5 seconds instead of a minute after the last block of history.
 - Two accounts on one network can be told apart. Each account has its own button in the side bar to show only its chats. Each account has a colour of its own, and the inbox, the conversation, the timeline, the composer, the contact panel, notifications and the palette show which account a chat is on.
 - Faster under load: no more hiccup when a notification sound plays, one message no longer renders the whole inbox, chats open and typing responds quicker, and the stored chats show without waiting for the networks to start ([docs/performance.md](docs/performance.md)).
+- The core does the small things it does all day in less time: taking in messages goes about twice as fast, and marking a chat as read four times as fast ([docs/performance.md](docs/performance.md)).
 - Atrium starts faster and search answers sooner on a big account: about a fifth less time until your chats show, and less than a third of the time for an ordinary search ([docs/performance.md](docs/performance.md)).
 
 ### Fixed
 
+- Searching in the first moments after an update no longer fails with "database schema has changed".
 - On Linux, Atrium could take 20 seconds to open after a restart of the computer, and then closed a Chrome tab or another program built on Chrome. It took that program for an Atrium that was still running. It now opens right away and leaves other programs alone.
 - Atrium finds updates again. The project on GitHub got a capital letter in its name, and Atrium then took every release for one of another project and said that you had the newest version. If yours still says so, download the newest version once from GitHub.
 - On Linux, Atrium closes properly when you log out or shut down. It crashed then, and the AppImage took the part that keeps your messages down with it, before that had closed its database. An update that is ready waits until you close Atrium yourself, so that a shutdown halfway cannot leave you without Atrium.

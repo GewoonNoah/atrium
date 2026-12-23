@@ -9,6 +9,7 @@ import (
 )
 
 func TestMailNeverReachesTheBrowser(t *testing.T) {
+	t.Parallel()
 	c, login := connected(t)
 	b := open(t, login, login.DeviceID)
 	raw, _ := json.Marshal(map[string]any{"since": 0})

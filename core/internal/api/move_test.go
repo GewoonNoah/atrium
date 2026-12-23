@@ -245,6 +245,7 @@ func (r *moveRig) owner(there bool) {
 }
 
 func TestMoveAccounts(t *testing.T) {
+	t.Parallel()
 	r := newMoveRig(t)
 	ctx := context.Background()
 	list, err := r.send.Choices(ctx, theCloud)
@@ -286,6 +287,7 @@ func TestMoveAccounts(t *testing.T) {
 }
 
 func TestMoveRefusedThere(t *testing.T) {
+	t.Parallel()
 	r := newMoveRig(t)
 	r.host.nets.check = errors.New("WhatsApp there is of an older version")
 	r.start()
@@ -304,6 +306,7 @@ func TestMoveRefusedThere(t *testing.T) {
 // The answer to the question to take them gets lost, and both programs end. Nobody may use the
 // sign-in until it is certain whose it is.
 func TestMoveWithoutAnAnswer(t *testing.T) {
+	t.Parallel()
 	for name, there := range map[string]bool{"it took them": true, "it never heard": false} {
 		t.Run(name, func(t *testing.T) {
 			r := newMoveRig(t)
@@ -335,6 +338,7 @@ func TestMoveWithoutAnAnswer(t *testing.T) {
 }
 
 func TestMoveStopped(t *testing.T) {
+	t.Parallel()
 	r := newMoveRig(t)
 	srv := r.line.srv
 	r.line.set(srv, func(_, path string) (bool, bool) { return strings.Contains(path, "/parts/"), false })
@@ -372,6 +376,7 @@ func TestMoveStopped(t *testing.T) {
 // A move can start before Run looks for one that was left. That must not count as one that is done:
 // the sign-in would be removed here while nobody else has it.
 func TestMoveStartedBeforeRun(t *testing.T) {
+	t.Parallel()
 	r := newMoveRig(t)
 	r.stopSend()
 	r.line.set(r.line.srv, func(_, path string) (bool, bool) { return strings.Contains(path, "/parts/"), false })
@@ -396,6 +401,7 @@ func TestMoveStartedBeforeRun(t *testing.T) {
 }
 
 func TestMoveOnlyToAnAlwaysOnAtrium(t *testing.T) {
+	t.Parallel()
 	r := newMoveRig(t)
 	srv, err := New(Options{Log: zerolog.Nop(), Store: r.host.st, Media: r.host.md, Hub: r.host.hub, Token: strings.Repeat("x", 32)})
 	if err != nil {

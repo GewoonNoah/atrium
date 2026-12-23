@@ -131,7 +131,7 @@ func CheckLogin(ctx context.Context, server, token string, dataKey []byte) (user
 // sign-in it replaces, if any.
 func SaveLogin(dir string, c *Credentials) (old *WebLogin, err error) {
 	was, err := loadCreds(dir)
-	if err != nil {
+	if err != nil && !errors.Is(err, ErrLocked) { // one that cannot be read any more is replaced
 		return nil, err
 	}
 	if was != nil {

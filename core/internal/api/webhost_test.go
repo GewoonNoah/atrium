@@ -12,6 +12,7 @@ import (
 )
 
 func TestWebHostRoutes(t *testing.T) {
+	t.Parallel()
 	s := &Server{Options: Options{WebHost: webhost.New()}}
 	routes := map[string]handlerFunc{}
 	s.webHostRoutes(func(pattern string, fn handlerFunc) { routes[pattern] = fn })

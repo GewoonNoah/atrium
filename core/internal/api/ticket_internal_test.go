@@ -6,6 +6,7 @@ import (
 )
 
 func TestATicketExpiresAndTheBoxIsBounded(t *testing.T) {
+	t.Parallel()
 	var b ticketBox
 	now := time.Now()
 	tk, _ := b.issue(now)

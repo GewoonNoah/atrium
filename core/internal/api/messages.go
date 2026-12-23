@@ -17,11 +17,16 @@ type outgoing struct {
 	ThreadRoot  string          `json:"thread_root"`
 	ClientTxnID string          `json:"client_txn_id"`
 	Mentions    []model.Mention `json:"mentions"`
+	// Agent marks the message as written by an AI agent itself.
+	Agent bool `json:"agent"`
 }
 
 // check validates the references and returns the message to send.
 func (s *Server) check(r *http.Request, chat *model.Chat, in outgoing, text string) (model.Outgoing, error) {
 	out := model.Outgoing{Text: text, ReplyTo: in.ReplyTo, ThreadRoot: in.ThreadRoot, TxnID: in.ClientTxnID, Mentions: in.Mentions}
+	if in.Agent {
+		out.Text = model.MarkAgent(text)
+	}
 	if chat.ReadOnly {
 		return out, badRequest("You cannot write in this chat")
 	}

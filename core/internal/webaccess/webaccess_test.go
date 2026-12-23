@@ -245,6 +245,7 @@ func connected(t *testing.T) (*computer, *sync.WebLogin) {
 }
 
 func TestBrowserUsesTheComputer(t *testing.T) {
+	t.Parallel()
 	c, login := connected(t)
 	var hosts []proto.RelayHost
 	if code := call(t, login, "GET", "/v1/relay/hosts", nil, &hosts); code != 200 || len(hosts) != 1 || hosts[0].ID != login.DeviceID {
@@ -314,6 +315,7 @@ func (b *browser) closed() {
 }
 
 func TestSwitchingOffEndsEverything(t *testing.T) {
+	t.Parallel()
 	c, login := connected(t)
 	b := open(t, login, login.DeviceID)
 	if err := c.eng.SetWebAccess(false); err != nil {
@@ -330,6 +332,7 @@ func TestSwitchingOffEndsEverything(t *testing.T) {
 }
 
 func TestOffUntilAsked(t *testing.T) {
+	t.Parallel()
 	c := newComputer(t, "Desk", testAPI())
 	login := c.signUp(t, newServer(t, true), "alex")
 	time.Sleep(1500 * time.Millisecond) // longer than the host looks at the switch
@@ -343,6 +346,7 @@ func TestOffUntilAsked(t *testing.T) {
 }
 
 func TestSigningOutEndsEverything(t *testing.T) {
+	t.Parallel()
 	c, login := connected(t)
 	b := open(t, login, login.DeviceID)
 	if err := c.eng.SignOut(context.Background()); err != nil {
@@ -355,6 +359,7 @@ func TestSigningOutEndsEverything(t *testing.T) {
 }
 
 func TestStrangersStayOut(t *testing.T) {
+	t.Parallel()
 	c, login := connected(t)
 	other := newComputer(t, "Other", testAPI()).signUp(t, login.Server, "sam")
 	var hosts []proto.RelayHost
@@ -385,6 +390,7 @@ func TestStrangersStayOut(t *testing.T) {
 }
 
 func TestServerWithoutTheBrowserVersion(t *testing.T) {
+	t.Parallel()
 	c := newComputer(t, "Desk", testAPI())
 	c.signUp(t, newServer(t, false), "alex")
 	if err := c.eng.SetWebAccess(true); err != nil {
@@ -394,6 +400,7 @@ func TestServerWithoutTheBrowserVersion(t *testing.T) {
 }
 
 func TestServesThePage(t *testing.T) {
+	t.Parallel()
 	url := newServer(t, true)
 	for path, want := range map[string][2]string{
 		"/":              {"text/html; charset=utf-8", "no-cache"},

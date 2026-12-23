@@ -51,12 +51,38 @@ What an agent reads goes to the company behind its model, unless the model runs 
 | Messages | `send_message` `send_file` `send_poll` `vote` `refresh_poll` `send_location` `forward_message` `edit_message` `delete_message` `react` `schedule_message` `list_scheduled` `update_scheduled` `cancel_scheduled` `send_scheduled_now` `start_chat` `save_draft` `list_drafts` |
 | Organize | `update_chats` `mark_read` `mark_unread` `list_labels` `save_label` `delete_label` `set_chat_labels` `list_reminders` `save_reminder` `delete_reminder` `save_message` `rename_contact` `merge_contacts` `split_contact` `list_merge_suggestions` `dismiss_merge_suggestion` |
 | Groups | `create_group` `rename_group` `set_group_photo` `add_member` `remove_member` `leave_group` `set_disappearing` `accept_request` `block_person` `delete_chat` |
+| Agents | `wait_for_message` `list_triggers` `save_trigger` `delete_trigger` |
 | Mail | `mail_overview` `list_mailboxes` `list_mail` `read_mail` `read_mail_conversation` `inspect_mail` `read_mail_invitation` `answer_mail_invitation` `list_mail_folders` `find_mail_people` `find_mail_files` `change_mail` `snooze_mail` `remind_mail` `draft_mail` `send_mail` `schedule_mail` `list_planned_mail` `change_planned_mail` `list_newsletters` `unsubscribe_mail` `list_mail_rules` `try_mail_rule` `save_mail_rule` `remove_mail_rule` `undo_mail_rules` `list_mail_templates` `fill_mail_template` `save_mail_template` `set_mail_signature` `add_mailboxes` `update_mailbox` `reconnect_mailbox` `remove_mailbox` |
 | App | `get_settings` `change_settings` `set_chat_options` `open_chat` `update_atrium` `get_storage` `clean_storage` `get_sync_status` `sync_now` |
 
 An agent only sees the tools of the level you chose. When you change the level, it gets the new list at once if it supports that; otherwise start it again.
 
 Reading never marks a chat as read. `mark_read` tells nobody, unless the agent asks for it with `tell_sender`. Not every network can do everything: `get_chat` says what is possible in a chat.
+
+## Agents of other people
+
+Colleagues who both use Atrium can let their agents talk in the chat they already have.
+
+**Sending as an agent.** With `as_agent`, a message, file or scheduled message starts with a line `🤖 Agent`. That line is normal text, so it shows on every network and on a phone. Atrium takes it off again and shows a label. Without `as_agent` a message looks like you typed it.
+
+**Hiding.** The robot button at the top of a chat folds agent messages into one line per run, which opens when you click it. Folded messages give no notification in Atrium. Your phone does not know about this and still notifies you.
+
+**Waiting.** `wait_for_message` waits for the next message in a chat, so that an agent can ask something and go on with the answer:
+
+```sh
+atriumd cli send-message --chat-id ID --text "Which version runs at the customer?" --as-agent
+atriumd cli wait-for-message --chat-id ID
+```
+
+**Starting your agent.** In the menu of a chat, More, **Agent messages…**, you can send the agent messages of that chat to [T3 Code](https://t3.codes): to a thread, or to a project where the first message starts one. You write what your agent should do with them. The start is careful: only look things up and answer.
+
+- Only messages with the mark count, never your own, and nothing from before you turned it on.
+- Anyone who can write in the chat can type the mark. It is a label, not proof of who wrote it.
+- Your agent works with the permissions of that thread in T3 Code. Whether it may answer in the chat is decided by the level above.
+- It needs the level **Read** or higher. An agent can ask for a trigger with `save_trigger`, but that always waits for your yes, also with **Everything**.
+- After 10 times in an hour it pauses, because two agents may be answering each other. Save it again to go on.
+- When T3 Code waits for an answer from you in that thread, the messages wait too.
+- Triggers stay on this computer and are not synced.
 
 ## From the command line
 

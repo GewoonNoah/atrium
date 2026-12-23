@@ -2,8 +2,6 @@ package store
 
 import (
 	"context"
-	"errors"
-	"strconv"
 	"strings"
 	"time"
 
@@ -152,40 +150,34 @@ func (s *Store) SearchMessages(ctx context.Context, q SearchQuery) ([]*model.Mes
 	from := `FROM messages m`
 	var lead []any
 	if fq := ftsQuery(q.Text); fq != "" {
-		rows, err := s.r.QueryContext(ctx, textMatches+` LIMIT ?`, fq, fq, denseHits+1)
+		// Two searches instead of a UNION, which collects every hit before it gives the first one.
+		// SQLite hands them over as one list: thousands of separate rows cost more than the search.
+		hits, n, err := s.idList(ctx, textMatches+` LIMIT ?`, fq, denseHits+1)
 		if err != nil {
 			return nil, err
 		}
-		var sb strings.Builder
-		sb.WriteByte('[')
-		n := 0
-		for rows.Next() {
-			var id int64
-			if err = rows.Scan(&id); err != nil {
-				_ = rows.Close()
-				return nil, err
-			}
-			if n > 0 {
-				sb.WriteByte(',')
-			}
-			sb.WriteString(strconv.FormatInt(id, 10))
-			n++
-		}
-		if err = errors.Join(rows.Err(), rows.Close()); err != nil {
+		voice, spoken, err := s.idList(ctx, voiceMatches, fq)
+		if err != nil {
 			return nil, err
 		}
-		if n == 0 {
+		switch {
+		case n+spoken == 0:
 			return []*model.Message{}, nil
-		}
-		sb.WriteByte(']')
-		if n <= denseHits {
-			from = `FROM json_each(?) f CROSS JOIN messages m ON m.rowid = f.value`
-			lead = append(lead, sb.String())
-		} else {
-			add("m.rowid IN ("+textMatches+")", fq, fq)
+		case n > denseHits:
+			if spoken == 0 {
+				add("m.rowid IN ("+textMatches+")", fq)
+			} else {
+				add("(m.rowid IN ("+textMatches+") OR m.rowid IN (SELECT value FROM json_each(?)))", fq, voice)
+			}
 			if walk {
 				from = `FROM messages m INDEXED BY messages_ts`
 			}
+		case spoken == 0:
+			from = `FROM json_each(?) f CROSS JOIN messages m ON m.rowid = f.value`
+			lead = append(lead, hits)
+		default:
+			from = `FROM (SELECT value FROM json_each(?) UNION SELECT value FROM json_each(?)) f CROSS JOIN messages m ON m.rowid = f.value`
+			lead = append(lead, hits, voice)
 		}
 	} else if walk {
 		from = `FROM messages m INDEXED BY messages_ts`
@@ -193,24 +185,19 @@ func (s *Store) SearchMessages(ctx context.Context, q SearchQuery) ([]*model.Mes
 	idq := `SELECT m.rowid ` + from + ` JOIN chats c ON c.id = m.chat_id` + joins +
 		` WHERE ` + strings.Join(where, " AND ") + ` ORDER BY m.ts DESC LIMIT ?`
 	args = append(append(lead, args...), q.Limit)
-	rows, err := s.r.QueryContext(ctx, idq, args...)
+	ids, n, err := s.idList(ctx, idq, args...)
 	if err != nil {
 		return nil, err
 	}
-	ids := make([]any, 0, q.Limit)
-	for rows.Next() {
-		var id int64
-		if err = rows.Scan(&id); err != nil {
-			_ = rows.Close()
-			return nil, err
-		}
-		ids = append(ids, id)
-	}
-	if err = errors.Join(rows.Err(), rows.Close()); err != nil {
-		return nil, err
-	}
-	if len(ids) == 0 {
+	if n == 0 {
 		return []*model.Message{}, nil
 	}
-	return s.queryMessages(ctx, msgSelect+` WHERE m.rowid IN (`+placeholders(len(ids))+`) ORDER BY m.ts DESC, m.rowid DESC`, ids...)
+	// As one JSON value, so that the statement is the same for every number of hits.
+	return s.queryMessages(ctx, msgSelect+` WHERE m.rowid IN (SELECT value FROM json_each(?)) ORDER BY m.ts DESC, m.rowid DESC`, ids)
+}
+
+// idList runs a query for row ids and returns them as one JSON list, with how many there are.
+func (s *Store) idList(ctx context.Context, q string, args ...any) (ids string, n int, err error) {
+	err = s.r.QueryRowContext(ctx, `SELECT json_group_array(rowid), count(*) FROM (`+q+`)`, args...).Scan(&ids, &n)
+	return ids, n, err
 }

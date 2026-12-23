@@ -51,7 +51,7 @@ func (t tool) do(ctx context.Context, c *client, raw json.RawMessage) (any, erro
 	return shape(out, t.detail), nil
 }
 
-var tools = slices.Concat(accountTools, readTools, sendTools, organizeTools, groupTools, mailTools, mailToolsExtra, appTools)
+var tools = slices.Concat(accountTools, readTools, sendTools, otherTools, organizeTools, groupTools, mailTools, mailToolsExtra, appTools)
 
 func findTool(name string) (tool, bool) {
 	i := slices.IndexFunc(tools, func(t tool) bool { return t.name == name })
@@ -479,6 +479,8 @@ var mentions = param{name: "mentions", kind: kindObjects, help: "Optional: peopl
 	},
 }}
 
+var asAgent = yesNo("as_agent", "Mark it as written by you, an AI agent, and not by the user. Use it for what you say yourself: a question or an answer to someone else's agent, a report. Leave it out when you send the user's own words.")
+
 var thread = text("thread_root", "Optional: the id of the first message of a thread, to write in that thread.")
 
 // sending makes a tool that posts a new message.
@@ -495,15 +497,15 @@ var sendTools = []tool{
 	{
 		group: "Messages", name: "send_message", title: "Send a message", level: LevelAsk, public: true,
 		help:   "Sends a text message. The text may have simple Markdown (bold, italic, code, links). Returns the message with its status.",
-		params: []param{chatID, need(text("text", "The message, exactly as it is sent.")), replyTo, thread, mentions},
-		run:    sending("/chats/%s/messages", "chat_id", "text", "reply_to", "thread_root", "mentions"),
+		params: []param{chatID, need(text("text", "The message, exactly as it is sent.")), asAgent, replyTo, thread, mentions},
+		run:    sending("/chats/%s/messages", "chat_id", "text", "as_agent:agent", "reply_to", "thread_root", "mentions"),
 	},
 	{
 		group: "Messages", name: "send_file", title: "Send a file", level: LevelAsk, public: true,
 		help: "Sends a file from this computer, or one that is in Atrium already. Give path or media_id.",
 		params: []param{
 			chatID, text("path", "The full path of a file on this computer."), text("media_id", "The id of an attachment of a message."),
-			text("caption", "Optional: text with the file."), replyTo, thread, yesNo("sticker", "Send it as a sticker."),
+			text("caption", "Optional: text with the file."), asAgent, replyTo, thread, yesNo("sticker", "Send it as a sticker."),
 		},
 		run: func(ctx context.Context, c *client, a args) (any, error) {
 			if a.has("path") == a.has("media_id") {
@@ -516,7 +518,7 @@ var sendTools = []tool{
 				}
 				a["media_id"] = stored
 			}
-			return sending("/chats/%s/messages", "chat_id", "media_id", "caption:text", "reply_to", "thread_root", "sticker")(ctx, c, a)
+			return sending("/chats/%s/messages", "chat_id", "media_id", "caption:text", "as_agent:agent", "reply_to", "thread_root", "sticker")(ctx, c, a)
 		},
 	},
 	{
@@ -574,10 +576,10 @@ var sendTools = []tool{
 		help: "Sends a text message later. Atrium has to be open at that time.",
 		params: []param{
 			chatID, need(text("text", "The message.")), need(moment("send_at", "When, within a year.")),
-			yesNo("cancel_on_reply", "Do not send it when the other side writes first."), replyTo, thread, mentions,
+			yesNo("cancel_on_reply", "Do not send it when the other side writes first."), asAgent, replyTo, thread, mentions,
 		},
 		run: func(ctx context.Context, c *client, a args) (any, error) {
-			body := a.pick("text", "send_at", "cancel_on_reply", "reply_to", "thread_root", "mentions")
+			body := a.pick("text", "send_at", "cancel_on_reply", "as_agent:agent", "reply_to", "thread_root", "mentions")
 			body["client_txn_id"] = newID()
 			return c.call(ctx, "POST", path("/chats/%s/scheduled", a.str("chat_id")), body)
 		},

@@ -12,6 +12,7 @@ import (
 func later(d time.Duration) int64 { return time.Now().Add(d).UnixMilli() }
 
 func TestMailExtrasOverTheAPI(t *testing.T) {
+	t.Parallel()
 	ts, _, _ := serveMail(t)
 	const first = "edemo-mdemo-work-inbox-1"
 	letter := map[string]any{"mailbox_id": "mdemo-work", "to": []map[string]string{{"email": "x@example.com"}}, "subject": "Later", "text": "Hi", "send_at": later(time.Hour), "files": []map[string]string{{"name": "a.txt", "type": "text/plain", "data": "aGk="}}}
@@ -109,6 +110,7 @@ func TestMailExtrasOverTheAPI(t *testing.T) {
 }
 
 func TestWhatAnAgentMayDoWithMailExtras(t *testing.T) {
+	t.Parallel()
 	ts, dir, _ := serveMail(t)
 	c := startMCP(t, dir)
 	works := func(level, name string, args map[string]any, want bool) {
@@ -220,6 +222,7 @@ func TestWhatAnAgentMayDoWithMailExtras(t *testing.T) {
 }
 
 func TestMailExtrasOnTheCommandLine(t *testing.T) {
+	t.Parallel()
 	ts, dir, _ := serveMail(t)
 	setAgent(t, ts, "full")
 	run := func(args ...string) (string, error) {

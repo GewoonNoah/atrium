@@ -7,11 +7,13 @@ import (
 	"github.com/IAMichan/atrium/core/internal/model"
 )
 
-// textMatches finds the messages whose own text, or the text of a voice message in them, matches.
-// It takes the same search twice.
-const textMatches = `SELECT rowid FROM messages_fts WHERE messages_fts MATCH ?
-	UNION SELECT m.rowid FROM transcripts_fts f JOIN transcripts t ON t.id = f.rowid
+// textMatches finds the messages whose own text matches, voiceMatches those with a voice message
+// in which it is said.
+const (
+	textMatches  = `SELECT rowid FROM messages_fts WHERE messages_fts MATCH ?`
+	voiceMatches = `SELECT m.rowid FROM transcripts_fts f JOIN transcripts t ON t.id = f.rowid
 		JOIN messages m ON m.id = t.message_id WHERE transcripts_fts MATCH ?`
+)
 
 // SetTranscript keeps what is said in a recording of a message. An empty text means that nobody
 // says anything in it.

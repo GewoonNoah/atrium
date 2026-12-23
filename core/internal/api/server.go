@@ -27,6 +27,7 @@ import (
 	"github.com/IAMichan/atrium/core/internal/push"
 	"github.com/IAMichan/atrium/core/internal/store"
 	"github.com/IAMichan/atrium/core/internal/sync"
+	"github.com/IAMichan/atrium/core/internal/triggers"
 	"github.com/IAMichan/atrium/core/internal/vault"
 	"github.com/IAMichan/atrium/core/internal/version"
 	"github.com/IAMichan/atrium/core/internal/webhost"
@@ -121,6 +122,8 @@ type Options struct {
 	Handsfree *handsfree.Service
 	// Push sends notifications to browsers; nil when not available.
 	Push *push.Service
+	// Triggers start agents on this computer for messages of other agents; nil when not available.
+	Triggers *triggers.Service
 	// Mail is the part for mailboxes; nil when not available.
 	Mail           *mail.Service
 	Token          string
@@ -131,6 +134,8 @@ type Options struct {
 	AlwaysOn bool
 	// Source is the always-on Atrium this computer can follow; nil when not available.
 	Source Source
+	// SourcePace makes KeepSource faster in tests; 0 is the normal pace.
+	SourcePace time.Duration
 	// Move takes accounts from this computer to an always-on Atrium; nil when not available.
 	Move *move.Sender
 	// MoveIn takes them in, on an always-on Atrium.
@@ -291,6 +296,7 @@ func (s *Server) routes() *http.ServeMux {
 	s.agentRoutes(route)
 	s.importRoutes(route)
 	s.handsfreeRoutes(mux, route)
+	s.triggerRoutes(route)
 	s.mailRoutes(mux, route)
 	s.pushRoutes(route)
 	mux.HandleFunc("GET /v1/media/{id}", s.serveMedia)

@@ -1,5 +1,9 @@
 import type { AgentAct } from '@/api/types'
 
+/** Stands with every choice that lets someone else's agent start yours. */
+export const TRIGGER_WARNING =
+  'Anyone in this chat can start your agent this way. It works with the permissions of that thread in T3 Code. Whether it may answer in the chat by itself is in Settings, AI and speech.'
+
 export interface ActCopy {
   title: string
   button: string
@@ -17,6 +21,12 @@ export function actCopy(act: AgentAct): ActCopy {
   switch (act.kind) {
     case 'send':
       return { title: `Send this to ${chat}?`, button: 'Send' }
+    case 'trigger':
+      return {
+        title: `Start an agent when an agent writes in ${chat}?`,
+        button: 'Turn on',
+        danger: true,
+      }
     case 'poll':
       return { title: `Start this poll in ${chat}?`, button: 'Send' }
     case 'location':

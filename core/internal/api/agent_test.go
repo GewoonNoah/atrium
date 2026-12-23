@@ -47,6 +47,7 @@ func agentKey(t *testing.T, dir string) string {
 }
 
 func TestTheAgentKeyOpensOnlyTheAgentRoutes(t *testing.T) {
+	t.Parallel()
 	ts, dir := serveAgent(t)
 	if code := call(t, ts, "PUT", "/v1/agent-access", map[string]bool{"enabled": true}, nil); code != 200 {
 		t.Fatalf("turning on: %d", code)
@@ -151,6 +152,7 @@ func (c *mcpClient) tool(name string, args any) (text string, failed bool) {
 }
 
 func TestAnAgentManagesAccounts(t *testing.T) {
+	t.Parallel()
 	ts, dir := serveAgent(t)
 	c := startMCP(t, dir)
 	var hello struct{ ProtocolVersion, Instructions string }

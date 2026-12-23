@@ -9,9 +9,8 @@ import (
 	"net/url"
 	"strings"
 
-	_ "modernc.org/sqlite" // registered as "sqlite"
-
 	"github.com/IAMichan/atrium/core/internal/dbidle"
+	"github.com/IAMichan/atrium/core/internal/sqlitedb"
 )
 
 // Mail has a database of its own: everything of an IMAP mailbox can be fetched again, so it stays
@@ -100,7 +99,7 @@ func openDB(ctx context.Context, path string) (*db, error) {
 		}
 		return "file:" + path + "?" + q.Encode()
 	}
-	w, err := sql.Open("sqlite", dsn(false))
+	w, err := sql.Open(sqlitedb.Name, dsn(false))
 	if err != nil {
 		return nil, err
 	}
@@ -113,7 +112,7 @@ func openDB(ctx context.Context, path string) (*db, error) {
 		_ = w.Close()
 		return nil, fmt.Errorf("mail tables: %w", err)
 	}
-	r, err := sql.Open("sqlite", dsn(true))
+	r, err := sql.Open(sqlitedb.Name, dsn(true))
 	if err != nil {
 		_ = w.Close()
 		return nil, err

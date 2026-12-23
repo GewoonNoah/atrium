@@ -38,6 +38,7 @@ test('everything runs when CI itself changes or the changes are unknown', () => 
   const all = 'workflows core app smoke image'
   assert.equal(jobs('.github/workflows/ci.yml', 'README.md'), all)
   assert.equal(jobs('scripts/ci-changes.mjs'), all)
+  assert.equal(jobs('scripts/together.mjs'), all)
   assert.deepEqual(jobsFor(null), jobsFor(['.github/workflows/ci.yml']))
 })
 test('a change to CI does not hide a change to the installers', () => {

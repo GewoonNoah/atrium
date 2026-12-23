@@ -8,6 +8,7 @@ import (
 )
 
 func TestAServerCannotSendTheTokenElsewhere(t *testing.T) {
+	t.Parallel()
 	reached := false
 	other := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { reached = true }))
 	defer other.Close()

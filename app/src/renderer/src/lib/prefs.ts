@@ -21,6 +21,8 @@ export interface Snippet {
 export interface ChatPrefs {
   incognito?: boolean
   sound?: SoundId
+  /** What AI agents write is folded into one line and does not notify. */
+  hideAgents?: boolean
 }
 
 /** The part after the slash: lower case, without spaces. */

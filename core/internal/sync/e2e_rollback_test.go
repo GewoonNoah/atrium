@@ -58,6 +58,7 @@ func (rw *rewriter) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func TestServerServingOlderStateIsRefusedAndReported(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	e := newServer(t, nil)
 	rw := &rewriter{next: e.srv.Handler()}

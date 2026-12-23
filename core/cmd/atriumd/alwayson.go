@@ -87,6 +87,9 @@ func runAlwaysOn(name string, args []string) error {
 	if f.NArg() > 0 {
 		return fmt.Errorf("unexpected %q", f.Arg(0))
 	}
+	if err := keyFromEnv(); err != nil {
+		return err
+	}
 	if o.dataDir == "" {
 		return errors.New("say where the data is with -data-dir or ATRIUM_DATA")
 	}
@@ -146,6 +149,9 @@ func signedOut(e *sync.Engine) bool {
 // nobody can say that the account does not want this server any more.
 func checkSignedIn(ctx context.Context, e *sync.Engine, dir string) error {
 	l := e.WebLogin()
+	if l == nil && e.Status(ctx).Locked {
+		return sync.ErrLocked // not signed out: with the right key it goes on
+	}
 	if l == nil {
 		return errNoLogin
 	}

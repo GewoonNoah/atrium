@@ -185,6 +185,29 @@ requests, on a busy computer:
 - **Window**: the clock behind "5 min ago" stands still while the window is hidden, and a list in
   which nothing changed stays the same object, so it is not drawn again.
 
+## Round 6: the core
+
+Same account, with all indexes built, on an Intel Core i5-10300H with Windows 11. Old and new ran in
+turns, four times; the numbers are the fastest of each, because other programs kept the machine busy.
+
+| Operation | Before | After |
+| --- | --- | --- |
+| Get one chat | 0.14 ms | 0.03 ms |
+| Mark a chat as read | 0.18 ms | 0.04 ms |
+| Insert one incoming message | 0.92 ms | 0.42 ms |
+| Burst of 1,000 incoming messages | 1.45 s | 0.85 s |
+| Open a busy chat | 0.89 ms | 0.60 ms |
+| Chat list, first 200 | 3.1 ms | 2.2 ms |
+| Search, common word | 13.4 ms | 11.0 ms |
+| Search, one letter | 120 ms | 101 ms |
+
+- **Statements are kept** per connection (`internal/sqlitedb`), for the chats and for mail. SQLite
+  parsed and planned the same statements again for every call, which was two thirds of the time of a
+  small read.
+- **Search right after an update** could fail with "database schema has changed", because the slow
+  indexes are built while the app is in use. Such a statement is now sent again.
+- **Search** collects its hits once and gets them as one list. The results are the same.
+
 ## Searching mail
 
 Measured with `MAIL_FIND=100000 go test -run TestSearchSpeed -v ./internal/mail`, 100,000 mails in

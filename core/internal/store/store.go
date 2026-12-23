@@ -16,12 +16,11 @@ import (
 	"sync/atomic"
 	"time"
 
-	_ "modernc.org/sqlite" // pure-Go SQLite driver, registered as "sqlite"
-
 	"github.com/IAMichan/atrium/core/internal/backup"
 	"github.com/IAMichan/atrium/core/internal/dbidle"
 	"github.com/IAMichan/atrium/core/internal/events"
 	"github.com/IAMichan/atrium/core/internal/model"
+	"github.com/IAMichan/atrium/core/internal/sqlitedb" // also registers the plain driver, "sqlite"
 )
 
 // ErrNotFound is returned when a row does not exist.
@@ -661,4 +660,4 @@ func (s *Store) LoadRoomStates(ctx context.Context, fn func(roomID string, state
 
 // driverName is the database/sql driver the store opens its connections with.
 // Tests swap it for one that records the queries (plans_test.go).
-var driverName = "sqlite"
+var driverName = sqlitedb.Name

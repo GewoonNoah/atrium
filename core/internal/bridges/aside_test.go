@@ -52,6 +52,13 @@ func (c *slowNet) receipts() int {
 	return len(c.read)
 }
 
+// slowAnswer is much longer than a message takes on a busy computer (heldUp), so that only a message
+// that really waited for the network is late.
+const (
+	slowAnswer = 2 * time.Second
+	heldUp     = time.Second
+)
+
 func startSlow(t *testing.T) (*Manager, *store.Store, *slowNet, *model.Chat) {
 	t.Helper()
 	m, st, client, _ := startFake(t)
@@ -73,7 +80,7 @@ func startSlow(t *testing.T) (*Manager, *store.Store, *slowNet, *model.Chat) {
 		msg, err := nb.br.DB.Message.GetPartByMXID(context.Background(), EventIDFromMessage(last))
 		return true, err == nil && msg != nil
 	})
-	slow := &slowNet{fakeClient: client, delay: 600 * time.Millisecond}
+	slow := &slowNet{fakeClient: client, delay: slowAnswer}
 	client.login.Client = slow
 	return m, st, slow, chat
 }
@@ -108,13 +115,13 @@ func TestTypingDoesNotHoldUpAMessage(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if took := sendQuickly(t, m, st, chat); took > 300*time.Millisecond {
+	if took := sendQuickly(t, m, st, chat); took > heldUp {
 		t.Errorf("the message waited %v for typing to be sent", took)
 	}
 
 	// The network ends on "stopped", without the states that were overtaken on the way.
 	eventually(t, "typing to stop", func() (bool, bool) { return true, len(slow.typing()) > 1 })
-	time.Sleep(700 * time.Millisecond)
+	time.Sleep(slowAnswer + 100*time.Millisecond)
 	if got := slow.typing(); !slices.Equal(got, []bool{true, false}) {
 		t.Errorf("the network got %v, want [true false]", got)
 	}
@@ -132,7 +139,7 @@ func TestReadReceiptDoesNotHoldUpAReply(t *testing.T) {
 	if err := m.MarkRead(ctx, chat); err != nil {
 		t.Fatal(err)
 	}
-	if took := sendQuickly(t, m, st, chat); took > 300*time.Millisecond {
+	if took := sendQuickly(t, m, st, chat); took > heldUp {
 		t.Errorf("the reply waited %v for the read receipt to be sent", took)
 	}
 	eventually(t, "the second receipt", func() (bool, bool) { return true, slow.receipts() == 2 })

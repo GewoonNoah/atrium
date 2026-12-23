@@ -6,6 +6,7 @@ import { getClient, setClient } from '@/api/session'
 import type {
   AgentAppCall,
   AgentRequest,
+  AgentTrigger,
   Announcement,
   Chat,
   ChatFilter,
@@ -21,6 +22,7 @@ import { codeToCopy, shouldNotify } from '@/lib/chats'
 import { notificationText, reactionText } from '@/lib/notification'
 import { announceMessage } from '@/lib/arrivals'
 import { isQuiet } from '@/lib/prefs'
+import { td } from '@/lib/i18n'
 import { loadLater } from '@/lib/later'
 import { playSound } from '@/lib/sound'
 import { applyEvent, applyEvents, indexById } from './reducers'
@@ -410,6 +412,13 @@ export function createConnectionActions(set: Set, get: Get): ConnectionActions {
         if (!state.soloKey) state.agentRequestChanged(event.data as AgentRequest)
         return
       }
+      if (event.type === 'agent.trigger') {
+        const { problem, paused, chat } = event.data as AgentTrigger
+        // What waits goes by itself later; only what needs the person is worth a word.
+        if (problem && !problem.startsWith('Waits') && !state.soloKey)
+          state.showToast(`${chat}: ${td(problem)}`, { tone: paused ? 'error' : undefined })
+        return
+      }
       if (event.type === 'handsfree.say') {
         if (!state.soloKey) useHands.getState().announced(event.data as Announcement)
         return
@@ -449,7 +458,9 @@ export function createConnectionActions(set: Set, get: Get): ConnectionActions {
           )
         const chat = state.chats[message.chat_id]
         const { notificationPreview } = state.prefs
-        if (chat)
+        const key = message.agent ? conversationKeyOfChat(state, message.chat_id) : null
+        const folded = !!key && !!state.prefs.chats[key]?.hideAgents
+        if (chat && !folded)
           notify(message, chat, !known, () => notificationText(message, chat, notificationPreview))
         const code =
           state.prefs.copyCodes && !known && chat && codeToCopy(message, chat, Date.now())
