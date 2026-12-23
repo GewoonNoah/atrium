@@ -102,6 +102,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- “Sign in with 1Password” goes on when Microsoft waits for the Authenticator app on your phone: if the login in 1Password has a verification code, Atrium chooses that way and fills it in.
+- Web mailboxes are ready sooner after a start: Atrium loads them side by side instead of one after another. It keeps more of them open on a computer with more memory (Settings, Accounts: Automatic), and one that sleeps starts to load when you point at it.
 - Voice messages become text about three to four times as fast on your own computer, and the first words show at once while the rest is still being worked on. One you ask for goes before those that Atrium does by itself. Macs with Intel keep the slower way, but show the first words early too.
 - Clicking the name above a chat again closes the details, and the profile photo there is larger.
 - Sync between your computers is faster: a change is usually on the other one within half a second, instead of about two. It also asks the server half as often.
@@ -127,6 +129,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- Old WhatsApp photos come in much sooner. Files your phone had to send held up all others when it was slow to answer; now they wait on their own, and what you look at goes first.
 - Signing in to a web mailbox of Microsoft no longer gets stuck on “The endpoint only accepts POST requests”: Atrium starts the sign-in again by itself. Reload and back do that too on a sign-in page, where reload did nothing and back could end in an error.
 - Profile and group photos come back by themselves when their files are gone, for example after you moved to another computer with a backup without photos and files. Atrium fetches them again a little at a time, those of your chats first. WhatsApp photos, videos and files in chats that went missing that way are fetched again when you look at them, as long as WhatsApp or your phone still has them.
 - AI agents no longer say that Atrium failed to start when your computer is busy. They now start a small program instead of a copy of the whole core, about four times as fast, and Atrium starts it once itself after an update, so the virus scanner is done with it. It also gets replaced when conversations with an earlier version are still open.

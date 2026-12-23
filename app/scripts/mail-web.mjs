@@ -266,7 +266,7 @@ async function testPages(display) {
         [[box('a', 'outlook', { url: 'https://evil.example.com/' })], settings],
         [[box('a', 'owa', { url: 'http://mail.example.com/' })], settings],
         [[box('a'), box('a')], settings],
-        [[box('a')], { awake: 0, checkMinutes: 5 }],
+        [[box('a')], { awake: 11, checkMinutes: 5 }],
         ['x', settings],
       ]
       for (const [list, s] of bad) await page.refused(page.sync(list, s), /Invalid mailboxes/)
@@ -952,6 +952,15 @@ async function testAhead(display) {
       const { length } = inbox
       await page.run('b', 'trash', { key: mail.key })
       same([inbox.includes(mail), inbox.length], [false, length - 1], 'inbox')
+    })
+    await step('pointing at one that sleeps opens it while there is room', async () => {
+      const soon = (id) => page.evaluate(`window.atrium.mailWebSoon('${id}')`)
+      await soon('c')
+      await sleep(1000)
+      same((await page.state('c')).status, 'asleep', 'when there is no room')
+      await page.sync(boxes, { awake: 3, checkMinutes: 30 })
+      await soon('c')
+      await page.until('c', 'ready')
     })
   } finally {
     await page.close()

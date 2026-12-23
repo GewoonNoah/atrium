@@ -254,6 +254,7 @@ export function registerIpc(deps: IpcDeps): void {
     })
   handleMain(IPC.mailWebSync, (boxes: unknown, settings: unknown) => mailWeb.sync(boxes, settings))
   listenMain(IPC.mailWebShow, (id: unknown, bounds: unknown) => mailWeb.show(id, bounds))
+  listenMain(IPC.mailWebSoon, (id: unknown) => mailWeb.soon(id))
   listenMain(IPC.mailWebHide, () => mailWeb.hide())
   listenMain(IPC.mailWebAction, (id: unknown, action: unknown) => mailWeb.action(id, action))
   listenMain(IPC.mailWebOpen, (id: unknown, key: unknown) => mailWeb.open(id, key))
