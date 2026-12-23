@@ -61,7 +61,7 @@ App (Node)
   qrcode                                       MIT
   lucide-react (icons)                         ISC
   emojibase-data (emoji data)                  MIT
-  onnxruntime-web (runs the speech model)      MIT
+  onnxruntime-web, onnxruntime-node (run the speech model)   MIT
   Inter, via @fontsource-variable/inter        SIL Open Font License 1.1
   Instrument Sans, via @fontsource-variable/instrument-sans  SIL Open Font License 1.1
   JetBrains Mono, via @fontsource-variable/jetbrains-mono    SIL Open Font License 1.1

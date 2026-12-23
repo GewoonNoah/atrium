@@ -70,6 +70,14 @@ beforePack: scripts/before-pack.cjs
 
 win:
   icon: build/icon.ico
+  # Makes speech recognition fast (src/main/speech). Without the files for graphics cards.
+  extraResources:
+    - from: node_modules/onnxruntime-node/bin/napi-v6/win32/${arch}
+      to: onnxruntime
+      filter:
+        - '**/*'
+        - '!dxcompiler.dll'
+        - '!dxil.dll'
   target:
     - target: nsis
       arch: [x64]
@@ -96,6 +104,14 @@ msi:
 
 mac:
   icon: build/icon.png
+  # Makes speech recognition fast (src/main/speech), without a second copy of the library. Not there
+  # for Macs with Intel, which use WebAssembly.
+  extraResources:
+    - from: node_modules/onnxruntime-node/bin/napi-v6/darwin/${arch}
+      to: onnxruntime
+      filter:
+        - '**/*'
+        - '!libonnxruntime.*.*.*.dylib'
   category: public.app-category.social-networking
   # Not notarized yet. Apple Silicon only starts signed code, so sign ad hoc; the hardened
   # runtime would then refuse the Electron framework, because there is no team ID.
@@ -121,6 +137,10 @@ dmg:
       path: /Applications
 linux:
   icon: build/icon.png
+  # Makes speech recognition fast (src/main/speech).
+  extraResources:
+    - from: node_modules/onnxruntime-node/bin/napi-v6/linux/${arch}
+      to: onnxruntime
   category: Network;InstantMessaging;Chat
   maintainer: Atrium contributors
   # Lets the desktop link the window to the menu entry, so the dock shows the right icon.

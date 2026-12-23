@@ -102,6 +102,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- Voice messages become text about three to four times as fast on your own computer, and the first words show at once while the rest is still being worked on. One you ask for goes before those that Atrium does by itself. Macs with Intel keep the slower way, but show the first words early too.
 - Clicking the name above a chat again closes the details, and the profile photo there is larger.
 - Sync between your computers is faster: a change is usually on the other one within half a second, instead of about two. It also asks the server half as often.
 - A notification from a group says who wrote the message, before the text.

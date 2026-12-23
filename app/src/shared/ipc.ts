@@ -287,8 +287,11 @@ export interface AtriumBridge {
   downloadSpeech(): Promise<void>
   /** Stops a download, or removes the model from this computer. */
   removeSpeech(): Promise<void>
-  /** Turns speech into text on this computer: one channel, 16,000 samples per second. */
-  transcribeHere(samples: Float32Array): Promise<string>
+  /**
+   * Turns speech into text on this computer: one channel, 16,000 samples per second.
+   * `heard` gets the text up to now, each time there is more of it.
+   */
+  transcribeHere(samples: Float32Array, heard?: (sofar: string) => void): Promise<string>
   /** Turns something that was said into text. */
   aiHear(params: AiHearParams): Promise<string>
   /** Keeps this window awake for hands-free. False when another app has the key to talk. */
@@ -386,6 +389,7 @@ export const IPC = {
   downloadSpeech: 'atrium:download-speech',
   removeSpeech: 'atrium:remove-speech',
   transcribeHere: 'atrium:transcribe-here',
+  speechSofar: 'atrium:speech-sofar',
   aiHear: 'atrium:ai-hear',
   setHandsfree: 'atrium:set-handsfree',
   talk: 'atrium:talk',
