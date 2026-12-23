@@ -173,6 +173,10 @@ func (s *Server) agentServe(w http.ResponseWriter, r *http.Request, api *http.Se
 		fail(&apiError{http.StatusNotFound, "not_found", "Not found"})
 		return
 	}
+	if err = s.checkMark(r, call, body); err != nil {
+		fail(err)
+		return
+	}
 	if call.notice != alwaysAsk && (call.notice == "" || level != agent.LevelAsk || quietRead(call, body)) {
 		api.ServeHTTP(w, inner)
 		return
@@ -191,6 +195,55 @@ func (s *Server) agentServe(w http.ResponseWriter, r *http.Request, api *http.Se
 		api.ServeHTTP(&rec, req)
 		return rec.result()
 	})
+}
+
+// checkMark keeps the mark of an agent out of chats where the user did not turn it on: someone who
+// does not work with agents would only wonder about it. An agent cannot turn it on itself.
+func (s *Server) checkMark(r *http.Request, call agentCall, body []byte) error {
+	if strings.HasPrefix(call.pattern, "PATCH /v1/chats") {
+		var in struct {
+			Agents json.RawMessage            `json:"agents"`
+			Patch  map[string]json.RawMessage `json:"patch"`
+		}
+		_ = json.Unmarshal(body, &in) // the route says what is wrong with it
+		if _, batch := in.Patch["agents"]; batch || in.Agents != nil {
+			return &apiError{http.StatusForbidden, "not_allowed", "Only the user can turn this on, in Atrium: the menu of the chat, More, Agent messages"}
+		}
+		return nil
+	}
+	if !slices.Contains([]string{"send", "schedule", "edit", "reschedule"}, call.notice) {
+		return nil
+	}
+	var in struct {
+		outgoing
+		Text string `json:"text"`
+	}
+	_ = json.Unmarshal(body, &in)
+	if _, typed := model.CutAgentMark(in.Text); !in.Agent && !typed {
+		return nil
+	}
+	ctx, id := r.Context(), r.PathValue("id")
+	switch call.notice {
+	case "edit":
+		msg, err := s.Store.GetMessage(ctx, id)
+		if err != nil {
+			return err
+		}
+		id = msg.ChatID
+	case "reschedule":
+		planned, err := s.Store.GetScheduled(ctx, id)
+		if err != nil {
+			return err
+		}
+		id = planned.ChatID
+	}
+	chat, err := s.Store.GetChat(ctx, id)
+	if err != nil || chat.Agents {
+		return err
+	}
+	return &apiError{http.StatusBadRequest, "no_agents_here", "The people in this chat do not work with agents, so nothing was sent. " +
+		"Send it without as_agent and without a line about an agent, as a message of the user. " +
+		"If they do work with agents, the user can turn it on in Atrium: the menu of the chat, More, Agent messages"}
 }
 
 // quietRead says whether a chat is marked as read without telling the other side.

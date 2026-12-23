@@ -479,7 +479,7 @@ var mentions = param{name: "mentions", kind: kindObjects, help: "Optional: peopl
 	},
 }}
 
-var asAgent = yesNo("as_agent", "Mark it as written by you, an AI agent, and not by the user. Use it for what you say yourself: a question or an answer to someone else's agent, a report. Leave it out when you send the user's own words.")
+var asAgent = yesNo("as_agent", "Mark it as written by you, an AI agent, and not by the user. Only for a chat that has \"agents\": true in list_chats or get_chat, and there only for what you say yourself: a question or an answer to someone else's agent, a report. Everywhere else, and for the user's own words, leave it out.")
 
 var thread = text("thread_root", "Optional: the id of the first message of a thread, to write in that thread.")
 

@@ -29,6 +29,7 @@ export function AgentsDialog({ chatKey }: { chatKey: string }) {
   const conversation = useConversationByKey(chatKey)
   const hidden = useStore((s) => !!s.prefs.chats[chatKey]?.hideAgents)
   const [hide, setHide] = useState(hidden)
+  const [together, setTogether] = useState<boolean | null>(null)
   const [found, setFound] = useState<Found | null>(null)
   const [picked, setPicked] = useState<string | null>(null)
   const { busy, error, setError, run } = useAction()
@@ -69,6 +70,10 @@ export function AgentsDialog({ chatKey }: { chatKey: string }) {
   const text = task ?? trigger?.task ?? ''
   const goal = target ?? (trigger ? targetOf(trigger) : null)
 
+  // An agent that starts here has to be able to answer as an agent.
+  const allowed = !!conversation?.chats.some((c) => c.agents)
+  const marks = isOn || (together ?? allowed)
+
   const save = (): void => {
     if (!chatId) return
     void run(async () => {
@@ -78,6 +83,7 @@ export function AgentsDialog({ chatKey }: { chatKey: string }) {
         !trigger || trigger.paused || task !== null || (goal && !same(targetOf(trigger), goal))
       if (isOn && goal && changed)
         await client.saveAgentTrigger(chatId, { ...goal, task: text.trim() || undefined })
+      if (marks !== allowed) await useStore.getState().patchChats(chatIds, { agents: marks })
       if (hide !== hidden)
         useStore.getState().setChatPref(chatKey, { hideAgents: hide ? true : undefined })
       closeDialog()
@@ -105,6 +111,19 @@ export function AgentsDialog({ chatKey }: { chatKey: string }) {
         />
       }
     >
+      <label className="dlg-check">
+        <input
+          type="checkbox"
+          checked={marks}
+          disabled={isOn}
+          onChange={(e) => setTogether(e.target.checked)}
+        />
+        <span>My agent may write here as an agent</span>
+      </label>
+      <p className="dlg-meta">
+        For people who work with agents too. In all other chats your agent sends without the line 🤖
+        Agent, as a message from you.
+      </p>
       <label className="dlg-check">
         <input type="checkbox" checked={hide} onChange={(e) => setHide(e.target.checked)} />
         <span>Hide them in this chat, without notifications</span>

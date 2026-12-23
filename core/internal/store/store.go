@@ -597,6 +597,10 @@ ALTER TABLE accounts ADD COLUMN custom_name TEXT NOT NULL DEFAULT '';
 	`
 CREATE INDEX IF NOT EXISTS identities_contact ON identities(contact_id);
 `,
+	// The chats where an AI agent may write as itself.
+	`
+ALTER TABLE chats ADD COLUMN agents INTEGER NOT NULL DEFAULT 0;
+`,
 }
 
 func migrate(ctx context.Context, db *sql.DB) error {

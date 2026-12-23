@@ -149,6 +149,8 @@ export interface Chat {
   /** A name only this user sees; `title` already includes it. */
   custom_title?: string
   mentions_only: boolean
+  /** People here work with AI agents too: only here may an agent send with its mark. */
+  agents?: boolean
   /** A stranger the user has not accepted yet. */
   request: boolean
   blocked: boolean
@@ -679,6 +681,7 @@ export interface ChatPatch {
   snoozed_until?: number | null
   low_priority?: boolean
   mentions_only?: boolean
+  agents?: boolean
   custom_title?: string
 }
 

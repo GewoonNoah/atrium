@@ -163,6 +163,8 @@ type Chat struct {
 	// CustomTitle is a name only the user sees; Title already includes it.
 	CustomTitle  string `json:"custom_title,omitempty"`
 	MentionsOnly bool   `json:"mentions_only"`
+	// Agents says that people here work with AI agents too: only here may an agent send with its mark.
+	Agents bool `json:"agents,omitempty"`
 	// Request marks a chat with a stranger the user has not accepted yet.
 	Request bool `json:"request"`
 	Blocked bool `json:"blocked"`

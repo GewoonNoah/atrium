@@ -28,7 +28,13 @@ func (s *Server) triggerRoutes(route func(string, handlerFunc)) {
 		if err != nil {
 			return nil, err
 		}
-		return forPerson(t.Set(r.Context(), in))
+		out, err := forPerson(t.Set(r.Context(), in))
+		if err == nil {
+			// The agent that starts has to be able to answer as an agent.
+			on := true
+			_, err = s.Store.PatchChat(r.Context(), in.ChatID, store.ChatPatch{Agents: &on})
+		}
+		return out, err
 	})
 	route("DELETE /v1/chats/{id}/trigger", func(_ http.ResponseWriter, r *http.Request) (any, error) {
 		_, err := t.Remove(r.PathValue("id"))

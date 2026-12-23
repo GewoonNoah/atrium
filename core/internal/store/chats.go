@@ -27,7 +27,7 @@ SELECT c.id, c.room_id, c.account_id, c.network, c.kind, c.title, c.avatar, c.ot
 	COALESCE(i.contact_id, ''), COALESCE(i.name, ''), COALESCE(i.avatar, ''),
 	c.unread_count, c.mentions, c.last_activity_at, c.archived, c.pinned, c.low_priority,
 	COALESCE(c.muted_until, 0), COALESCE(c.snoozed_until, 0),
-	c.caps, c.custom_title, c.mentions_only, c.request, c.blocked, c.disappearing, c.read_only,
+	c.caps, c.custom_title, c.mentions_only, c.request, c.blocked, c.disappearing, c.read_only, c.agents,
 	(SELECT COALESCE(group_concat(label_id), '') FROM chat_labels WHERE chat_id = c.id),
 	lm.sender_name, lm.is_me, lm.text, lm.ts, lm.kind, lm.attachments, lm.deleted, lm.status`
 
@@ -42,7 +42,7 @@ const chatSelect = chatCols + ` FROM chats c ` + chatJoins
 func scanChat(sc interface{ Scan(...any) error }) (*model.Chat, error) {
 	var c model.Chat
 	var avatar, contactName, contactAvatar string
-	var archived, pinned, low, mentionsOnly, request, blocked, readOnly int
+	var archived, pinned, low, mentionsOnly, request, blocked, readOnly, agents int
 	var caps, labels string
 	var lmSender, lmText, lmKind, lmAtt, lmStatus sql.NullString
 	var lmMe, lmDeleted sql.NullInt64
@@ -51,14 +51,14 @@ func scanChat(sc interface{ Scan(...any) error }) (*model.Chat, error) {
 		&c.ContactID, &contactName, &contactAvatar,
 		&c.UnreadCount, &c.Mentions, &c.LastActivityAt, &archived, &pinned, &low,
 		&c.MutedUntil, &c.SnoozedUntil,
-		&caps, &c.CustomTitle, &mentionsOnly, &request, &blocked, &c.Disappearing, &readOnly, &labels,
+		&caps, &c.CustomTitle, &mentionsOnly, &request, &blocked, &c.Disappearing, &readOnly, &agents, &labels,
 		&lmSender, &lmMe, &lmText, &lmTS, &lmKind, &lmAtt, &lmDeleted, &lmStatus)
 	if err != nil {
 		return nil, err
 	}
 	c.Archived, c.Pinned, c.LowPriority = archived == 1, pinned == 1, low == 1
 	c.MentionsOnly, c.Request, c.Blocked = mentionsOnly == 1, request == 1, blocked == 1
-	c.ReadOnly = readOnly == 1
+	c.ReadOnly, c.Agents = readOnly == 1, agents == 1
 	c.Labels = []string{}
 	if labels != "" {
 		c.Labels = strings.Split(labels, ",")
@@ -345,6 +345,7 @@ type ChatPatch struct {
 	SnoozedUntil *int64
 	CustomTitle  *string
 	MentionsOnly *bool
+	Agents       *bool
 }
 
 // sql turns the patch into the SET clauses of an UPDATE and their arguments.
@@ -378,6 +379,10 @@ func (p ChatPatch) sql() (sets []string, args []any) {
 	if p.CustomTitle != nil {
 		sets = append(sets, "custom_title = ?")
 		args = append(args, *p.CustomTitle)
+	}
+	if p.Agents != nil {
+		sets = append(sets, "agents = ?")
+		args = append(args, b2i(*p.Agents))
 	}
 	if p.MentionsOnly != nil {
 		sets = append(sets, "mentions_only = ?")

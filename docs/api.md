@@ -191,7 +191,7 @@ How people use this is in [hands-free.md](hands-free.md). The app uses these rou
 | Route | Body | Answer |
 | --- | --- | --- |
 | `GET /v1/chats/{id}` | | The `Chat`. |
-| `PATCH /v1/chats/{id}` | Any of `archived`, `pinned`, `low_priority`, `mentions_only` (booleans), `muted_until`, `snoozed_until` (ms, `-1` mutes for ever, `null` clears) and `custom_title` (at most 100 characters, empty clears). Unknown fields are refused. With `mirror: true` a change of `pinned` or `muted_until` is repeated on the network, where it can be. | The `Chat`. |
+| `PATCH /v1/chats/{id}` | Any of `archived`, `pinned`, `low_priority`, `mentions_only`, `agents` (booleans), `muted_until`, `snoozed_until` (ms, `-1` mutes for ever, `null` clears) and `custom_title` (at most 100 characters, empty clears). Unknown fields are refused. With `mirror: true` a change of `pinned` or `muted_until` is repeated on the network, where it can be. | The `Chat`. |
 | `PATCH /v1/chats` | `{ids, patch}`: up to 5,000 chat IDs and a patch with the same fields as above. | `{results: [{id, ok, error?}]}`. All chats are changed in one transaction, a chat that does not exist gets `error: "not_found"`. The change goes out as `chats.updated` events (500 chats each), not one event per chat. Local state only, unless the patch has `mirror: true` and there are at most 20 chats. |
 | `POST /v1/chats/{id}/read` | optional `{receipt: false}` | The `Chat`. With `receipt: false` the other side is not told you read it. |
 | `POST /v1/chats/{id}/unread` | optional `{mirror: true}` | The `Chat`. |
@@ -223,6 +223,7 @@ The `export` route writes headers first. If it fails halfway the connection is a
 ### Read-only chats, forwarded messages and contacts
 
 - `Chat.read_only` is `true` when the user may not write there (a channel, or an announcement group where only admins post). Sending answers `400`; the composer should show one line instead. `capabilities.react` is `false` when reactions are closed too.
+- `Chat.agents` is `true` where the user lets their AI agent write as an agent. In other chats the agent routes refuse the mark (`400 no_agents_here`), and an agent cannot set `agents` itself. Saving a trigger turns it on.
 - `Message.agent` is `true` when an AI agent wrote it as itself. On the network the text starts with a line `🤖 Agent`; `text` leaves it out. Send with `agent: true` to add it.
 - `Message.forwarded` is `{from?}` for a forwarded message; `from` is the original sender or chat when the network tells it. `text` holds the forwarded text only.
 - `Message.contacts` is a list of shared contact cards `{name, org?, phones: [{number, label?, digits}], emails?}` and the message has `kind: "contact"`. To start a chat with a number use `POST /v1/accounts/{id}/people/find` with the number, then `POST /v1/accounts/{id}/chats`.

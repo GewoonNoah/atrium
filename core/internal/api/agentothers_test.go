@@ -38,11 +38,50 @@ func asked(t *testing.T, ts *httptest.Server) (open []agent.Request) {
 	return nil
 }
 
+func agentsIn(c *mcpClient, chat string) bool {
+	var one struct{ Agents bool }
+	c.must("get_chat", map[string]any{"chat_id": chat}, &one)
+	return one.Agents
+}
+
 func TestAMessageKeepsTheMarkOfAnAgent(t *testing.T) {
 	ts, dir := serveAgent(t)
 	allow(t, ts, "full")
 	c := startMCP(t, dir)
 	chat := aChat(c, "edit")
+
+	// Someone who does not work with agents never sees the mark, and an agent cannot change that.
+	for name, in := range map[string]map[string]any{
+		"send_message":     {"text": "Hi", "as_agent": true},
+		"schedule_message": {"text": "Hi", "as_agent": true, "send_at": "+2h"},
+	} {
+		in["chat_id"] = chat
+		if text, failed := c.tool(name, in); !failed || !strings.Contains(text, "without as_agent") {
+			t.Errorf("%s with a mark where nobody uses agents: %s", name, text)
+		}
+	}
+	if text, failed := c.tool("send_message", map[string]any{"chat_id": chat, "text": model.MarkAgent("Hi")}); !failed {
+		t.Errorf("a mark that was typed went out: %s", text)
+	}
+	key := agentKey(t, dir)
+	for path, body := range map[string]string{
+		"/chats/" + chat: `{"agents":true}`,
+		"/chats":         `{"ids":["` + chat + `"],"patch":{"agents":true}}`,
+	} {
+		req, _ := http.NewRequest("PATCH", ts.URL+"/v1/agent"+path, strings.NewReader(body))
+		req.Header.Set("Authorization", "Bearer "+key)
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = res.Body.Close()
+		if res.StatusCode != http.StatusForbidden {
+			t.Errorf("an agent turned it on with %s: %d", path, res.StatusCode)
+		}
+	}
+	if call(t, ts, "PATCH", "/v1/chats/"+chat, map[string]any{"agents": true}, nil); !agentsIn(c, chat) {
+		t.Fatal("the agent does not see that it may use the mark")
+	}
 
 	var sent struct {
 		ID, Text string
@@ -144,5 +183,8 @@ func TestATriggerAlwaysNeedsAYes(t *testing.T) {
 	call(t, ts, "POST", "/v1/agent-requests/"+open[0].ID, map[string]string{"status": "accepted"}, nil)
 	if len(starts.List()) != 1 {
 		t.Error("no trigger after a yes")
+	}
+	if chat, err := st.GetChat(ctx, chats[0].ID); err != nil || !chat.Agents {
+		t.Errorf("the agent that starts cannot answer as an agent: %v", err)
 	}
 }

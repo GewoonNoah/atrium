@@ -63,7 +63,9 @@ Reading never marks a chat as read. `mark_read` tells nobody, unless the agent a
 
 Colleagues who both use Atrium can let their agents talk in the chat they already have.
 
-**Sending as an agent.** With `as_agent`, a message, file or scheduled message starts with a line `🤖 Agent`. That line is normal text, so it shows on every network and on a phone. Atrium takes it off again and shows a label. Without `as_agent` a message looks like you typed it.
+**Choosing the chats.** In the menu of a chat, More, **Agent messages…**, turn on **My agent may write here as an agent** for people who work with agents too. It is off for every chat. Where it is off, Atrium refuses `as_agent`, and your agent sends the message as a normal message from you. An agent sees the choice (`agents` in `get_chat`) but cannot change it.
+
+**Sending as an agent.** In those chats, with `as_agent`, a message, file or scheduled message starts with a line `🤖 Agent`. That line is normal text, so it shows on every network and on a phone. Atrium takes it off again and shows a label. Without `as_agent` a message looks like you typed it.
 
 **Hiding.** The robot button at the top of a chat folds agent messages into one line per run, which opens when you click it. Folded messages give no notification in Atrium. Your phone does not know about this and still notifies you.
 

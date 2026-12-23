@@ -3192,5 +3192,7 @@
   "Agents cannot listen to status updates": "Agents kunnen niet naar statusupdates luisteren",
   "There is no such thread in T3 Code": "Dat gesprek staat niet in T3 Code",
   "There is no such project in T3 Code": "Dat project staat niet in T3 Code",
-  "T3 Code is not installed on this computer": "T3 Code staat niet op deze computer"
+  "T3 Code is not installed on this computer": "T3 Code staat niet op deze computer",
+  "My agent may write here as an agent": "Mijn agent mag hier als agent schrijven",
+  "For people who work with agents too. In all other chats your agent sends without the line 🤖 Agent, as a message from you.": "Voor mensen die ook met agents werken. In alle andere chats stuurt je agent zonder de regel 🤖 Agent, als een bericht van jou."
 }
