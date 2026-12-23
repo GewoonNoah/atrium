@@ -4,10 +4,12 @@ import type { SecretName } from '@shared/ipc'
 import { askAi } from '@/lib/ai'
 import { useVoiceText } from '@/lib/voiceText'
 import { useStore } from '@/store'
+import { isWebVersion } from '@/lib/web'
+import { AgentSettings } from './Agents'
 import { Group, Problem, Row, Switch, TextSetting, hasBridge } from './kit'
 import { SpeechModelRow } from './SpeechModel'
 
-function SecretRow({
+export function SecretRow({
   id,
   name,
   title,
@@ -164,6 +166,35 @@ export function ExtrasSettings() {
         title="AI help"
         hint="Summarise a chat, translate a message and turn voice messages into text. It uses a service you choose, with your own key."
       >
+        {secrets ? (
+          <SecretRow
+            id="ai-key"
+            name="ai"
+            title="AI key"
+            hint="Stored encrypted by your operating system and kept for the service address you chose. If you change the address, save the key again. It is never shown again."
+          >
+            <div className="secret">
+              <button
+                type="button"
+                className="btn"
+                disabled={test.busy}
+                onClick={() => void check()}
+              >
+                {test.busy ? 'Checking…' : 'Check the connection'}
+              </button>
+              {test.text &&
+                (test.ok ? (
+                  <span className="secret-state">{test.text}</span>
+                ) : (
+                  <Problem text={test.text} />
+                ))}
+            </div>
+          </SecretRow>
+        ) : (
+          <Row title="AI key" hint="Adding a key needs the desktop app." />
+        )}
+      </Group>
+      <Group title="Service and models" fold>
         <TextSetting
           id="ai-url"
           title="Service address"
@@ -196,46 +227,8 @@ export function ExtrasSettings() {
           validate={(v) => (v ? null : 'Enter a language.')}
           onCommit={(v) => setPref('language', v)}
         />
-        {secrets ? (
-          <SecretRow
-            id="ai-key"
-            name="ai"
-            title="AI key"
-            hint="Stored encrypted by your operating system and kept for the service address above. If you change the address, save the key again. It is never shown again."
-          >
-            <div className="secret">
-              <button
-                type="button"
-                className="btn"
-                disabled={test.busy}
-                onClick={() => void check()}
-              >
-                {test.busy ? 'Checking…' : 'Check the connection'}
-              </button>
-              {test.text &&
-                (test.ok ? (
-                  <span className="secret-state">{test.text}</span>
-                ) : (
-                  <Problem text={test.text} />
-                ))}
-            </div>
-          </SecretRow>
-        ) : (
-          <Row title="AI key" hint="Adding a key needs the desktop app." />
-        )}
       </Group>
-      <Group title="GIFs">
-        {secrets ? (
-          <SecretRow
-            id="giphy-key"
-            name="giphy"
-            title="Giphy key"
-            hint="Lets you search GIFs from the message box. Optional: without a key the GIF button stays hidden."
-          />
-        ) : (
-          <Row title="Giphy key" hint="Adding a key needs the desktop app." />
-        )}
-      </Group>
+      {!isWebVersion && <AgentSettings />}
     </>
   )
 }

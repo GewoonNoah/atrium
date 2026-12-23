@@ -22,7 +22,7 @@ type client struct {
 	patient bool
 }
 
-var errNotRunning = errors.New("Atrium is not running, or access for AI agents is off. Ask the user to open Atrium and turn on \"Let AI agents use Atrium\" in Settings, Accounts") //nolint:revive // a sentence for people
+var errNotRunning = errors.New("Atrium is not running, or access for AI agents is off. Ask the user to open Atrium and turn on \"Let AI agents use Atrium\" in Settings, AI and speech") //nolint:revive // a sentence for people
 
 // access reads where Atrium is, and what agents may do.
 func (c *client) access() (accessData, error) {

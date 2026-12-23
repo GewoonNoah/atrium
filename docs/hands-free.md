@@ -58,7 +58,7 @@ Atrium reads a message back and waits for your yes before it goes out. If someth
 
 ## At your computer
 
-1. Open Settings, **Hands-free** and press **Download** to get the speech model: 660 MB, once. It is the same one that turns voice messages into text, and what you say never leaves your computer. It uses about 2 GB of memory while it works, and all the time with **Listen for “Atrium”** on. Or add an AI key in Settings, Extras: any OpenAI-compatible service that turns speech into text will do. With both, Atrium uses the model.
+1. Open Settings, **Hands-free** and press **Download** to get the speech model: 660 MB, once. It is the same one that turns voice messages into text, and what you say never leaves your computer. It uses about 2 GB of memory while it works, and all the time with **Listen for “Atrium”** on. Or add an AI key in Settings, AI and speech: any OpenAI-compatible service that turns speech into text will do. With both, Atrium uses the model.
 2. Turn on **Hands-free**.
 3. Press <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>Space</kbd> and talk. A rising tone means that it is your turn. It stops listening when you stop talking.
 
@@ -167,7 +167,7 @@ What leaves your computer, and to whom, is in [privacy.md](privacy.md). In short
 
 | You notice | Try this |
 | --- | --- |
-| Atrium cannot hear you | Check the microphone that your system uses, and the AI key in Settings, Extras |
+| Atrium cannot hear you | Check the microphone that your system uses, and the AI key in Settings, AI and speech |
 | “Nothing answers at that address” | Start the tunnel again, and check that Atrium is open |
 | Siri says that the key is not right | You made a new key: copy it into the shortcut again |
 | Siri stops in the middle | Say “Hey Siri, Atrium” again. Atrium remembers what you were talking about for a while |

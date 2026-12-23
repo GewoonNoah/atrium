@@ -28,7 +28,7 @@ const (
 const cliTimeout = 30 * time.Minute // a person may have to answer first
 
 const cliHelp = `Use Atrium from the command line, as far as the user allows it in Atrium
-(Settings, Accounts, Let AI agents use Atrium).
+(Settings, AI and speech, Let AI agents use Atrium).
 
 Usage:
   atriumd cli <command> [options]

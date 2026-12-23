@@ -26,8 +26,8 @@ export function SystemSettings() {
     <>
       <Desktop />
       <LanguageGroup />
-      <BackupGroup />
       <StorageGroup />
+      <BackupGroup />
       <ExportGroup />
     </>
   )
@@ -210,7 +210,7 @@ function ExportGroup() {
   }
 
   return (
-    <Group title="Export">
+    <Group title="Export" fold>
       <Row
         id="export"
         title="Export a chat"

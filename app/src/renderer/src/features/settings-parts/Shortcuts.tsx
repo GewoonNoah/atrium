@@ -12,6 +12,7 @@ import {
 } from '@/lib/hotkeys'
 import { isMac } from '@/lib/keys'
 import { useStore } from '@/store'
+import { ActionSettings } from './Actions'
 import { Group, Problem, hasBridge } from './kit'
 
 const GROUPS = ['On a message', 'Write', 'Move around', 'Tidy up', 'App'] as const
@@ -84,9 +85,15 @@ export function ShortcutSettings() {
 
   return (
     <>
-      <GlobalHotkey />
+      <ActionSettings />
+      <Group
+        title="Shortcuts"
+        hint="Click a shortcut to change it. Single letters only work when you are not typing."
+      >
+        <GlobalHotkey />
+      </Group>
       {GROUPS.map((group) => (
-        <Group key={group} title={group} hint={GROUP_HINTS[group]}>
+        <Group key={group} title={group} hint={GROUP_HINTS[group]} fold>
           {HOTKEYS.filter((h) => h.group === group).map((h) => {
             const keys = keysOf(h.id, custom)
             const changed = h.id in custom
@@ -205,37 +212,35 @@ function GlobalHotkey() {
 
   if (!supported || !settings) return null
   return (
-    <Group title="From anywhere">
-      <div className="srow" id="s-global-hotkey">
-        <div className="srow-text">
-          <b>Show Atrium from anywhere</b>
-          <span>Works even when another app is in front.</span>
-          {error && <Problem text={error} />}
-        </div>
-        <div className="srow-actions">
-          {settings.globalHotkey && !recording && (
-            <button type="button" className="btn" onClick={() => void save('')}>
-              Turn off
-            </button>
-          )}
-          <button
-            type="button"
-            className={`keybtn${recording ? ' recording' : ''}`}
-            onClick={() => {
-              setError(null)
-              setRecording((r) => !r)
-            }}
-          >
-            {recording ? (
-              'Press the new keys… (Esc cancels)'
-            ) : settings.globalHotkey ? (
-              <span className="kbd">{showAccelerator(settings.globalHotkey)}</span>
-            ) : (
-              'Not set'
-            )}
-          </button>
-        </div>
+    <div className="srow" id="s-global-hotkey">
+      <div className="srow-text">
+        <b>Show Atrium from anywhere</b>
+        <span>Works even when another app is in front.</span>
+        {error && <Problem text={error} />}
       </div>
-    </Group>
+      <div className="srow-actions">
+        {settings.globalHotkey && !recording && (
+          <button type="button" className="btn" onClick={() => void save('')}>
+            Turn off
+          </button>
+        )}
+        <button
+          type="button"
+          className={`keybtn${recording ? ' recording' : ''}`}
+          onClick={() => {
+            setError(null)
+            setRecording((r) => !r)
+          }}
+        >
+          {recording ? (
+            'Press the new keys… (Esc cancels)'
+          ) : settings.globalHotkey ? (
+            <span className="kbd">{showAccelerator(settings.globalHotkey)}</span>
+          ) : (
+            'Not set'
+          )}
+        </button>
+      </div>
+    </div>
   )
 }

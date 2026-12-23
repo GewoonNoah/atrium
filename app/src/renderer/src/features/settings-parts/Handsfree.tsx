@@ -82,7 +82,7 @@ function Computer() {
       hint={
         here
           ? 'Atrium says new messages out loud and you answer by voice, through your headphones or speakers. The speech model turns what you say into text on this computer: the recording goes nowhere.'
-          : 'Atrium says new messages out loud and you answer by voice, through your headphones or speakers. What you say goes to the AI service under Extras to become text, unless you download the speech model there.'
+          : 'Atrium says new messages out loud and you answer by voice, through your headphones or speakers. What you say goes to the AI service under AI and speech to become text, unless you download the speech model there.'
       }
     >
       <Switch
@@ -150,7 +150,7 @@ function Talking({ status, change }: { status: HandsfreeStatus; change: Change }
     )
 
   return (
-    <Group title="Talking" hint="On every device: your computer, phone, watch and earbuds.">
+    <Group title="Talking" hint="On every device: your computer, phone, watch and earbuds." fold>
       <Row
         id="hf-voice"
         title="Language"
@@ -235,6 +235,7 @@ function T3Code({ status, change }: { status: HandsfreeStatus; change: Change })
   return (
     <Group
       title="T3 Code"
+      fold
       hint="Say “send this to T3 Code” after a message. When the agent is done you hear what it did, and you can send that to the person who asked."
     >
       <Switch

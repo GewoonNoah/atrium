@@ -53,7 +53,7 @@ func (s *Server) agentMailRoutes(route func(string, handlerFunc)) {
 	needs := func(levels string, fn handlerFunc) handlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) (any, error) {
 			if level := s.Agent.MailLevel(); !strings.Contains(levels, level) {
-				return nil, &apiError{http.StatusForbidden, "not_allowed", "The user does not allow this. They can change it in Atrium: Settings, Accounts, AI agents, Mail"}
+				return nil, &apiError{http.StatusForbidden, "not_allowed", "The user does not allow this. They can change it in Atrium: Settings, AI and speech, AI agents, Mail"}
 			}
 			return fn(w, r)
 		}

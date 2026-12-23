@@ -2,17 +2,16 @@ import { td } from '@/lib/i18n'
 import {
   AudioLines,
   Bell,
+  ChevronRight,
   CircleAlert,
   Info,
   Keyboard,
   Lock,
   Monitor,
-  MousePointerClick,
   Palette,
   PenLine,
   RefreshCw,
   Sparkles,
-  Tag,
   Users,
   type LucideIcon,
 } from 'lucide-react'
@@ -33,12 +32,10 @@ export const SECTION_TITLES: Record<SettingsSection, string> = {
   appearance: 'Appearance',
   privacy: 'Privacy',
   notifications: 'Notifications',
-  writing: 'Writing',
-  actions: 'Quick actions',
-  labels: 'Labels',
-  shortcuts: 'Shortcuts',
+  writing: 'Writing and labels',
+  shortcuts: 'Actions and shortcuts',
   handsfree: 'Hands-free',
-  extras: 'Extras',
+  extras: 'AI and speech',
   system: 'System',
   about: 'About',
 }
@@ -50,8 +47,6 @@ export const SECTION_ICONS: Record<SettingsSection, LucideIcon> = {
   privacy: Lock,
   notifications: Bell,
   writing: PenLine,
-  actions: MousePointerClick,
-  labels: Tag,
   shortcuts: Keyboard,
   handsfree: AudioLines,
   extras: Sparkles,
@@ -66,26 +61,37 @@ export const SECTION_HINTS: Partial<Record<SettingsSection, string>> = {
   appearance: 'Colours, sizes and layout. You see every change at once.',
   privacy: 'What others can see about you.',
   notifications: 'When Atrium asks for your attention, and how.',
-  writing: 'How the message field works, taking a message back, and text you use often.',
-  actions: 'What a click, a double click or a swipe does to a message or a chat.',
-  labels: 'Group chats from every network, such as Work or Family.',
-  shortcuts: 'Click a shortcut to change it. Single letters only work when you are not typing.',
+  writing: 'The message field, text you use often, GIFs, and labels for your chats.',
+  shortcuts: 'What a click, a swipe or a key does to a message or a chat.',
   handsfree:
     'Do everything by voice: at your computer, on your phone, and with Siri on AirPods and Apple Watch.',
-  extras:
-    'Voice messages as text, AI and GIFs. Optional and off by default: nothing leaves your computer until you add a key.',
+  extras: 'Voice messages as text, help from AI, and agents. Optional and off by default.',
   system: 'Startup, language, backups and storage.',
 }
 
 export function Group({
   title,
   hint,
+  fold,
   children,
 }: {
   title?: string
   hint?: string
+  /** Closed until you click the title: for what few people change. The search opens it. */
+  fold?: boolean
   children: ReactNode
 }) {
+  if (fold)
+    return (
+      <details className="sgroup">
+        <summary>
+          <ChevronRight size={16} aria-hidden="true" />
+          <h3>{title}</h3>
+        </summary>
+        {hint && <p className="fine">{hint}</p>}
+        <div className="srows">{children}</div>
+      </details>
+    )
   return (
     <section className="sgroup">
       {title && <h3>{title}</h3>}

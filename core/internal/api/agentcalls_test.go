@@ -373,7 +373,7 @@ func TestTheCommandLine(t *testing.T) {
 	if out, _, code := run("", "help", "send-message"); code != 0 || !strings.Contains(out, "--chat-id ID") {
 		t.Errorf("help of a command: %d %q", code, out)
 	}
-	if _, why, code := run("", "list-chats"); code != 1 || !strings.Contains(why, "Settings, Accounts") {
+	if _, why, code := run("", "list-chats"); code != 1 || !strings.Contains(why, "Settings, AI and speech") {
 		t.Errorf("while access is off: %d %q", code, why)
 	}
 	allow(t, ts, "full")

@@ -4,7 +4,9 @@ import { newTxnId } from '@/lib/id'
 import { UNDO_SECONDS, snippetName, type Snippet } from '@/lib/prefs'
 import { useStore } from '@/store'
 import { showCombo } from '@/lib/hotkeys'
-import { Group, Problem, Row, Segmented, Switch } from './kit'
+import { SecretRow } from './Extras'
+import { Group, Problem, Row, Segmented, Switch, hasBridge } from './kit'
+import { LabelSettings } from './LabelSettings'
 
 const UNDO = UNDO_SECONDS.map((v) => ({ value: v, label: v === 0 ? 'Off' : `${v} s` }))
 
@@ -15,6 +17,7 @@ export function WritingSettings() {
   const spellcheck = useStore((s) => s.prefs.spellcheck)
   const smileys = useStore((s) => s.prefs.smileys)
   const { setPref } = useStore.getState()
+  const secrets = hasBridge('hasSecret') && hasBridge('setSecret')
   return (
     <>
       <Group title="Message field">
@@ -73,6 +76,19 @@ export function WritingSettings() {
         </Row>
       </Group>
       <Snippets />
+      <LabelSettings />
+      <Group title="GIFs">
+        {secrets ? (
+          <SecretRow
+            id="giphy-key"
+            name="giphy"
+            title="Giphy key"
+            hint="Lets you search GIFs from the message box. Optional: without a key the GIF button stays hidden."
+          />
+        ) : (
+          <Row title="Giphy key" hint="Adding a key needs the desktop app." />
+        )}
+      </Group>
     </>
   )
 }

@@ -48,9 +48,9 @@ export function ShortcutsDialog() {
     { label: 'Swipe a chat to the right', keys: CHAT_NAMES[chat(prefs.rowSwipeRight)] },
   ].filter((line) => line.keys !== GESTURE_NAMES.none)
 
-  const settings = (section: 'shortcuts' | 'actions') => (): void => {
+  const change = (): void => {
     closeDialog()
-    useStore.getState().openSettings(section)
+    useStore.getState().openSettings('shortcuts')
   }
 
   return (
@@ -64,11 +64,8 @@ export function ShortcutsDialog() {
       foot={
         <>
           <span className="dlg-extra">
-            <button type="button" className="btn" onClick={settings('shortcuts')}>
+            <button type="button" className="btn" onClick={change}>
               Change shortcuts
-            </button>
-            <button type="button" className="btn" onClick={settings('actions')}>
-              Quick actions
             </button>
           </span>
           <button type="submit" className="btn primary" data-autofocus>

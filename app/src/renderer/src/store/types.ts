@@ -35,8 +35,6 @@ export type SettingsSection =
   | 'privacy'
   | 'notifications'
   | 'writing'
-  | 'actions'
-  | 'labels'
   | 'shortcuts'
   | 'handsfree'
   | 'extras'

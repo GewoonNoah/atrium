@@ -138,7 +138,7 @@ export function ActionSettings() {
         </Row>
       </Group>
 
-      <Group title="Mouse and trackpad on a message">
+      <Group title="Mouse and trackpad on a message" fold>
         <Choice
           id="double-click"
           title="Double click beside a message"
@@ -173,7 +173,7 @@ export function ActionSettings() {
         />
       </Group>
 
-      <Group title="On a chat in the inbox">
+      <Group title="On a chat in the inbox" fold>
         <Row
           id="row-actions"
           title="Buttons to show"

@@ -13,13 +13,11 @@ import { isWebVersion } from '@/lib/web'
 import { useStore } from '@/store'
 import type { SettingsSection } from '@/store/types'
 import { AboutSettings } from './settings-parts/About'
-import { ActionSettings } from './settings-parts/Actions'
 import { AccountsSettings } from './settings-parts/Accounts'
 import { appearanceEntries } from './customize/AppearanceSettings'
 import { AppearanceSettings } from './settings-parts/Appearance'
 import { ExtrasSettings } from './settings-parts/Extras'
 import { HandsfreeSettings } from './settings-parts/Handsfree'
-import { LabelSettings } from './settings-parts/LabelSettings'
 import { NotificationSettings } from './settings-parts/Notifications'
 import { PrivacySettings } from './settings-parts/Privacy'
 import { ShortcutSettings } from './settings-parts/Shortcuts'
@@ -41,8 +39,6 @@ const PAGES: Partial<Record<SettingsSection, () => ReactNode>> = {
   privacy: () => <PrivacySettings />,
   notifications: () => <NotificationSettings />,
   writing: () => <WritingSettings />,
-  actions: () => <ActionSettings />,
-  labels: () => <LabelSettings />,
   shortcuts: () => <ShortcutSettings />,
   handsfree: () => <HandsfreeSettings />,
   extras: () => <ExtrasSettings />,
@@ -57,9 +53,10 @@ const MENU: { title: string; sections: SettingsSection[] }[] = [
   { title: 'Connections', sections: ['accounts', 'sync'] },
   {
     title: 'Chats',
-    sections: ['notifications', 'handsfree', 'privacy', 'writing', 'actions', 'labels'],
+    sections: ['notifications', 'privacy', 'writing', 'shortcuts'],
   },
-  { title: 'App', sections: ['appearance', 'shortcuts', 'extras', 'system', 'about'] },
+  { title: 'Help from AI', sections: ['extras', 'handsfree'] },
+  { title: 'App', sections: ['appearance', 'system', 'about'] },
 ]
 
 const INDEX: SettingEntry[] = [
@@ -107,13 +104,13 @@ const INDEX: SettingEntry[] = [
   },
   {
     id: 'agents-mail',
-    section: 'accounts',
+    section: 'extras',
     title: 'What agents may do with your mail',
     words: 'mcp ai claude codex read send email permission',
   },
   {
     id: 'agents',
-    section: 'accounts',
+    section: 'extras',
     title: 'Let AI agents use Atrium',
     words:
       'mcp cli command line terminal send read messages permission claude code codex assistant connect automate',
@@ -215,85 +212,85 @@ const INDEX: SettingEntry[] = [
   { id: 'undo-send', section: 'writing', title: 'Undo send', words: 'take back delay' },
   {
     id: 'play-next-voice',
-    section: 'actions',
+    section: 'shortcuts',
     title: 'Play voice messages one after another',
     words: 'audio autoplay next automatic',
   },
   {
     id: 'read-on-archive',
-    section: 'actions',
+    section: 'shortcuts',
     title: 'Mark as read when you archive',
     words: 'unread automatic',
   },
   {
     id: 'quick-reactions',
-    section: 'actions',
+    section: 'shortcuts',
     title: 'Your reactions',
     words: 'emoji favourite like heart thumb quick',
   },
   {
     id: 'reaction-click',
-    section: 'actions',
+    section: 'shortcuts',
     title: 'Click on a reaction',
     words: 'emoji who toggle',
   },
   {
     id: 'hover-emoji',
-    section: 'actions',
+    section: 'shortcuts',
     title: 'Reactions when you point at a message',
     words: 'hover emoji toolbar',
   },
   {
     id: 'hover-buttons',
-    section: 'actions',
+    section: 'shortcuts',
     title: 'Buttons when you point at a message',
     words: 'hover toolbar reply forward copy bookmark',
   },
   {
     id: 'double-click',
-    section: 'actions',
+    section: 'shortcuts',
     title: 'Double click beside a message',
     words: 'reply mouse gesture',
   },
   {
     id: 'double-click-text',
-    section: 'actions',
+    section: 'shortcuts',
     title: 'Double click on the text of a message',
     words: 'like mouse gesture word',
   },
   {
     id: 'middle-click',
-    section: 'actions',
+    section: 'shortcuts',
     title: 'Middle mouse button on a message',
     words: 'wheel click gesture',
   },
   {
     id: 'swipe-reply',
-    section: 'actions',
+    section: 'shortcuts',
     title: 'Swipe to answer',
     words: 'trackpad reply gesture two fingers',
   },
   {
     id: 'row-actions',
-    section: 'actions',
+    section: 'shortcuts',
     title: 'Buttons when you point at a chat',
     words: 'hover inbox archive read pin mute',
   },
   {
     id: 'row-double-click',
-    section: 'actions',
+    section: 'shortcuts',
     title: 'Double click on a chat',
     words: 'inbox mouse window gesture',
   },
   {
     id: 'row-middle-click',
-    section: 'actions',
+    section: 'shortcuts',
     title: 'Middle mouse button on a chat',
     words: 'inbox wheel gesture',
   },
   {
     id: 'row-swipe-left',
-    section: 'actions',
+    section: 'shortcuts',
     title: 'Swipe a chat to the left or right',
     words: 'inbox trackpad archive gesture',
   },
@@ -303,7 +300,7 @@ const INDEX: SettingEntry[] = [
     title: 'Snippets',
     words: 'canned replies templates text shortcuts slash',
   },
-  { id: 'new-label', section: 'labels', title: 'Labels', words: 'tags order edit create' },
+  { id: 'new-label', section: 'writing', title: 'Labels', words: 'tags order edit create' },
   {
     id: 'global-hotkey',
     section: 'shortcuts',
@@ -358,7 +355,7 @@ const INDEX: SettingEntry[] = [
     words: 'siri shortcuts android iphone apple watch homepod tunnel tailscale cloudflare',
   },
   { id: 'hf-push', section: 'handsfree', title: 'Notify my phone', words: 'ntfy push agent done' },
-  { id: 'giphy-key', section: 'extras', title: 'Giphy key', words: 'gif api' },
+  { id: 'giphy-key', section: 'writing', title: 'Giphy key', words: 'gif api' },
   { id: 'tray', section: 'system', title: 'Keep running in the tray', words: 'background close' },
   { id: 'login', section: 'system', title: 'Open at login', words: 'startup autostart boot' },
   { id: 'proxy', section: 'system', title: 'Proxy', words: 'network socks vpn' },
@@ -454,6 +451,8 @@ export function Settings() {
   useEffect(() => {
     if (!target) return
     const show = (el: HTMLElement): void => {
+      const fold = el.closest('details')
+      if (fold) fold.open = true
       el.scrollIntoView({ block: 'center' })
       el.classList.add('flash')
       setTimeout(() => el.classList.remove('flash'), 1600)

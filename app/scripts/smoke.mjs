@@ -227,6 +227,7 @@ try {
   let agent
   await step('an AI agent connects and lists the accounts', async () => {
     await page.click('button', 'Settings')
+    await page.click('.settings-tab', 'AI and speech')
     await page.waitFor(`document.querySelector('#s-agents input:not(:disabled)')`)
     await page.click('#s-agents')
     // Turning it on copies the whole core, which takes a while on a busy computer.
