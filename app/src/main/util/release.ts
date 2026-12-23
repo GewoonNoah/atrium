@@ -16,6 +16,10 @@ export interface PickedRelease {
   assets: Map<string, number> | null
 }
 
+/** GitHub ignores capitals in the names of owners and repositories, and so must this. */
+const startsWith = (address: string, start: string): boolean =>
+  address.slice(0, start.length).toLowerCase() === start.toLowerCase()
+
 /** Who wants betas looks through the list; the "latest release" of GitHub never is one. */
 export function releasesPath(betas: boolean): string {
   return betas ? '/releases?per_page=10' : '/releases/latest'
@@ -49,7 +53,7 @@ export function pickUpdate(
     const tag = release.tag_name
     if (release.draft === true || typeof tag !== 'string') continue
     // Only ever point at our own repository, whatever the answer says.
-    if (typeof release.html_url === 'string' && !release.html_url.startsWith(`${repoUrl}/`)) {
+    if (typeof release.html_url === 'string' && !startsWith(release.html_url, `${repoUrl}/`)) {
       continue
     }
     const version = tag.replace(/^v/, '')
@@ -73,15 +77,15 @@ export function pickUpdate(
  * an hour per internet address, which an office can use up; the feed has no such limit.
  */
 export function releasesInFeed(xml: string, repoUrl: string): { tag_name: string }[] {
-  const start = `href="${repoUrl}/releases/tag/`
-  return xml
-    .split(start)
-    .slice(1)
-    .map((part) => ({ tag_name: part.slice(0, part.indexOf('"')) }))
+  const start = `${repoUrl}/releases/tag/`
+  return [...xml.matchAll(/href="([^"]*)"/g)]
+    .map(([, address = '']) => address)
+    .filter((address) => startsWith(address, start))
+    .map((address) => ({ tag_name: address.slice(start.length) }))
 }
 
 /** The release an address of our own repository points at; null for any other address. */
 export function releaseInAddress(address: string, repoUrl: string): { tag_name: string } | null {
   const start = `${repoUrl}/releases/tag/`
-  return address.startsWith(start) ? { tag_name: address.slice(start.length) } : null
+  return startsWith(address, start) ? { tag_name: address.slice(start.length) } : null
 }

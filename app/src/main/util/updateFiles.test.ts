@@ -36,6 +36,8 @@ describe('isAllowedDownload', () => {
   it('allows our release files and GitHub storage over https only', () => {
     const ok = (url: string): boolean => isAllowedDownload(url, repo, null)
     expect(ok(`${repo}/releases/download/v1.0.0/latest.yml`)).toBe(true)
+    // GitHub ignores capitals in names, and answers with its own spelling.
+    expect(ok('https://github.com/iamichan/Atrium/releases/download/v1.0.0/latest.yml')).toBe(true)
     expect(ok('https://release-assets.githubusercontent.com/x?sig=1')).toBe(true)
     expect(ok('http://release-assets.githubusercontent.com/x')).toBe(false)
     expect(ok('https://github.com/someone/else/releases/download/v1/a.exe')).toBe(false)

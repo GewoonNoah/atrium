@@ -34,7 +34,9 @@ export function isAllowedDownload(url: string, repoUrl: string, feed: string | n
   // GitHub serves release files from its own storage hosts after a redirect.
   if (target.hostname.endsWith('.githubusercontent.com')) return true
   const repo = new URL(repoUrl)
-  return target.origin === repo.origin && target.pathname.startsWith(`${repo.pathname}/releases/`)
+  // GitHub ignores capitals in the names of owners and repositories.
+  const files = `${repo.pathname}/releases/`.toLowerCase()
+  return target.origin === repo.origin && target.pathname.toLowerCase().startsWith(files)
 }
 
 /**
