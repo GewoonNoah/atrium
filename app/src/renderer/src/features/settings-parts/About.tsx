@@ -1,4 +1,4 @@
-import { ChevronDown } from 'lucide-react'
+import { ChevronDown, Star } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Logo } from '@/components/Logo'
 import { useUpdate } from '@/hooks/useUpdate'
@@ -41,6 +41,18 @@ export function AboutSettings() {
           {health?.demo && ' (demo data)'}
         </p>
       </div>
+      <Group>
+        <Row
+          id="star"
+          title="Do you like Atrium?"
+          hint="Give it a star on GitHub. It is free and helps others find Atrium."
+        >
+          <a className="btn" href={REPO_URL} target="_blank" rel="noreferrer">
+            <Star size={16} aria-hidden="true" />
+            Give a star
+          </a>
+        </Row>
+      </Group>
       <Group>
         <Updates />
         <Row

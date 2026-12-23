@@ -102,6 +102,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Click the name above a message in a group for a card with the photo and number of that person, and a button to open your chat with them.
 - Click a profile photo in the details, the member list or a group chat to see it large and save it.
 - Click a member of a group to open the chat with that person, and copy a number or username from the details.
+- Do you like Atrium? Settings, About has a button to give it a star on GitHub.
 
 ### Changed
 
