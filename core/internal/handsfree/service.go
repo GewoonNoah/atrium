@@ -65,6 +65,7 @@ type Announcement struct {
 
 	focus focus
 	rest  string
+	told  bool // someone heard it, or it started a conversation
 }
 
 // Service is the hands-free part of the core.

@@ -400,6 +400,16 @@ function Phone({
               <Code text={`${status.address}/#k=${status.key}`} />
             </Row>
           )}
+          {status.address && (
+            <Row
+              title="Start by itself at a new message"
+              hint={
+                status.messages
+                  ? 'Your phone can begin to talk when a message comes in, and you answer at once. Set it up on your phone: open the page, tap “Siri and Android” and follow the steps. An iPhone needs iOS 27, Android the app MacroDroid.'
+                  : 'Turn on “Say new messages out loud” above to use this.'
+              }
+            />
+          )}
           <Row
             title="On this computer, in a browser"
             hint="The same page in Chrome or Edge. The browser turns your voice into text, so this needs no AI key."

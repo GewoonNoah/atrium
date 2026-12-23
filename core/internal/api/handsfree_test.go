@@ -469,6 +469,59 @@ func TestPhone(t *testing.T) {
 	}
 }
 
+// A notification starts a conversation about what came in, and about nothing else.
+func TestNewsStartsTalk(t *testing.T) {
+	t.Parallel()
+	k := handsFree(t, "nl")
+	turn := func(client, text string) (a handsfree.Answer) {
+		call(t, k.ts, "POST", "/v1/handsfree/turn", map[string]any{"text": text, "client": client}, &a)
+		return a
+	}
+	k.say("stuur een appje naar Sanne ben je er al", "Naar Sanne")
+	k.say("ja", "Verstuurd")
+	news := k.heard("message")
+	a := turn("auto", handsfree.StartText)
+	if a.End || a.ChatID != news.ChatID || !strings.HasPrefix(a.Say, news.Say) {
+		t.Fatalf("started with %+v, want %q", a, news.Say)
+	}
+	if a = turn("auto", "antwoord tot zo"); !strings.Contains(a.Say, "Tot zo") || a.Ask != "yes" {
+		t.Fatalf("the reply gives %+v", a)
+	}
+	// A second message does not start a second conversation: this one mentions it.
+	if a = turn("auto", "ja"); !strings.Contains(a.Say, "Verstuurd") {
+		t.Fatalf("yes gives %+v", a)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
+	defer cancel()
+	if _, more := k.voice.After(ctx, news.ID); len(more) == 0 {
+		t.Fatal("no second message")
+	}
+	if a = turn("auto", handsfree.StartText); !a.End || a.Say != "" {
+		t.Fatalf("a second conversation: %+v", a)
+	}
+	if a = turn("auto", "help"); !strings.Contains(a.Say, "Er is ook nieuws: Sanne Verhoef") {
+		t.Fatalf("the second message is not named: %+v", a)
+	}
+	if a = turn("auto", "volgende"); !strings.Contains(a.Say, "Sanne Verhoef zegt") {
+		t.Fatalf("next gives %+v", a)
+	}
+	turn("auto", "antwoord zeker niet versturen")
+	// Silence ends it, and sends nothing.
+	if a = turn("auto", ""); !a.End || a.Say != "" {
+		t.Fatalf("silence gives %+v", a)
+	}
+	if got := k.last("whatsapp", "Sanne Verhoef").Text; strings.Contains(got, "zeker niet") {
+		t.Fatalf("sent %q", got)
+	}
+	if a = turn("auto", handsfree.EndText); !a.End || a.Say != "" {
+		t.Fatalf("the end gives %+v", a)
+	}
+	// Another phone does not tell the same news again.
+	if a = turn("other", handsfree.StartText); a.Say == news.Say {
+		t.Fatalf("told twice: %+v", a)
+	}
+}
+
 func TestNewMessageIsSaid(t *testing.T) {
 	t.Parallel()
 	k := handsFree(t, "nl")

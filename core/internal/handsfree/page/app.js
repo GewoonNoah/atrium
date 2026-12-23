@@ -25,6 +25,25 @@ const T = {
       ['Voeg na Einde als toe: Vraag om invoer, type Tekst, met Antwoord als vraag. Zet het resultaat in de variabele Gezegd.'],
     ],
     siriAgent: 'Maak een kopie met de naam T3 Code en als eerste tekst “Start een agent”. Dan is Hé Siri, T3 Code genoeg om een agent te starten. Op een Apple Watch Ultra kun je hem aan de actieknop geven.',
+    autoTitle: 'Vanzelf beginnen bij een nieuw bericht', autoIntro: 'Je telefoon begint dan zelf: je hoort wie er iets stuurt en kunt meteen antwoorden. Heb je het al gelezen of gehoord, dan blijft hij stil. Laat Nieuwe berichten voorlezen aan staan in Atrium.',
+    tapNews: 'Er is nieuws. Tik om het te horen.',
+    autoIphoneTitle: 'iPhone, met iOS 27 of nieuwer',
+    autoIphone: [
+      ['Maak eerst de opdracht Atrium hierboven. Maak daar een kopie van en noem die Atrium bericht.'],
+      ['Verander de eerste tekst in deze.', '@new'],
+      ['Verander de waarde van client in deze.', 'auto'],
+      ['Vervang Vraag om invoer door Spreek tekst uit met Antwoord, en daarna Dicteer tekst. Zet het gedicteerde in de variabele Gezegd.'],
+      ['Voeg een automatisering toe die begint bij een melding van WhatsApp, of van een andere app. Laat hem beginnen zonder te vragen, als je iPhone die keuze geeft.'],
+      ['Zet bij Privacy aan dat de opdracht mag werken als je iPhone vergrendeld is.'],
+    ],
+    autoAndroidTitle: 'Android',
+    autoAndroid: [
+      ['Zet deze pagina op je startscherm, open hem daar, tik één keer op de bol en sta de microfoon toe.'],
+      ['Installeer MacroDroid en maak een macro. Kies als trigger een ontvangen melding, van WhatsApp of van een andere app.'],
+      ['Kies als actie een website openen, met dit adres.', '@start'],
+      ['Kies als voorwaarde dat je oortjes verbonden zijn. Dan begint je telefoon niet hardop te praten in een kamer.'],
+      ['Sta MacroDroid toe om over andere apps heen te openen. Met een vergrendeld scherm begint Atrium niet.'],
+    ],
     androidTitle: 'Android', androidIntro: 'Kies in het menu van Chrome Toevoegen aan startscherm. Open Atrium voor je vertrekt en tik één keer op de bol. Laat het scherm aan en kies Zwart scherm als de telefoon in je zak gaat. De knop van je oortjes laat Atrium luisteren, als je telefoon dat doorgeeft.',
     forgetTitle: 'Deze telefoon loskoppelen', forgetIntro: 'De sleutel gaat van dit apparaat. Telefoon kwijt? Maak dan in Atrium een nieuwe sleutel.', forget: 'Loskoppelen', copy: 'Kopieer', copied: 'Gekopieerd',
   },
@@ -51,6 +70,25 @@ const T = {
       ['After End If, add Ask for Input, type Text, with Answer as the prompt. Put the result in the variable Said.'],
     ],
     siriAgent: 'Make a copy with the name T3 Code and “Start an agent” as the first text. Then Hey Siri, T3 Code is enough to start one. On an Apple Watch Ultra you can give it to the Action button.',
+    autoTitle: 'Start by itself when a message comes in', autoIntro: 'Your phone then starts by itself: you hear who wrote and can answer at once. It stays silent about what you read or heard already. Keep Say new messages out loud on in Atrium.',
+    tapNews: 'There is news. Tap to hear it.',
+    autoIphoneTitle: 'iPhone, with iOS 27 or newer',
+    autoIphone: [
+      ['First make the shortcut Atrium above. Make a copy of it and call that Atrium message.'],
+      ['Change the first text to this one.', '@new'],
+      ['Change the value of client to this one.', 'auto'],
+      ['Replace Ask for Input by Speak Text with Answer, and after it Dictate Text. Put what was dictated in the variable Said.'],
+      ['Add an automation that starts at a notification from WhatsApp, or from another app. Let it run without asking, if your iPhone offers that.'],
+      ['Under Privacy, allow the shortcut to run while your iPhone is locked.'],
+    ],
+    autoAndroidTitle: 'Android',
+    autoAndroid: [
+      ['Put this page on your home screen, open it there, tap the orb once and allow the microphone.'],
+      ['Install MacroDroid and make a macro. As the trigger, choose a received notification, from WhatsApp or from another app.'],
+      ['As the action, choose to open a website, with this address.', '@start'],
+      ['As the constraint, choose that your earbuds are connected. Then your phone does not start talking out loud in a room.'],
+      ['Allow MacroDroid to open over other apps. Atrium does not start while the screen is locked.'],
+    ],
     androidTitle: 'Android', androidIntro: 'Choose Add to Home screen in the menu of Chrome. Open Atrium before you leave and tap the orb once. Keep the screen on, and choose Black screen when the phone goes in your pocket. The button on your earbuds makes Atrium listen, if your phone passes it on.',
     forgetTitle: 'Disconnect this phone', forgetIntro: 'The key leaves this device. Lost a phone? Make a new key in Atrium.', forget: 'Disconnect', copy: 'Copy', copied: 'Copied',
   },
@@ -70,6 +108,10 @@ let recognizer = null
 let silent = null
 let lock = null
 let polling = false
+let auto = false // a notification started this, so the screen may go off after it
+let firstTap = '' // what the first tap asks
+
+const NEW = '@new' // asks for what just came in, see start.go
 
 const t = (k) => T[lang][k]
 
@@ -237,7 +279,7 @@ async function talk(first, spoken, question) {
       text = said
     }
     show('thinking')
-    $('you').textContent = text
+    $('you').textContent = text === NEW ? '' : text
     let out
     try {
       out = await api('api/turn', { text, client: device(), heard: heardId })
@@ -248,7 +290,7 @@ async function talk(first, spoken, question) {
     if (run !== mine) return
     text = undefined
     asked = out.ask
-    await speak(out.say, mine)
+    if (out.say) await speak(out.say, mine)
     if (out.next === 'end') break
   }
   if (run === mine) rest()
@@ -268,6 +310,7 @@ async function tell() {
 /** Back to waiting: for news, for the name, or for a tap. */
 function rest() {
   if (state === 'off') return
+  if (auto && !waiting.length) { stop(); return }
   show('ready')
   tone(440)
   if (waiting.length) setTimeout(() => void tell(), 600)
@@ -308,6 +351,36 @@ function start() {
   setTimeout(() => void tell(), 800)
 }
 
+/** After a conversation that a notification started: the screen may go off again. */
+function stop() {
+  run++
+  auto = false
+  show('off')
+  void lock?.release().catch(() => {})
+  lock = null
+  silent?.pause()
+  // Tells Atrium that it is over, so that the next notification starts a new one.
+  api('api/turn', { text: '@end', client: device(), heard: heardId }).catch(() => {})
+}
+
+/** A notification opened the page. Browsers allow sound without a tap for a page on the home screen. */
+async function byItself() {
+  if (auto || state !== 'off' || !key()) return
+  auto = true
+  audio ??= new (window.AudioContext ?? window.webkitAudioContext)()
+  await Promise.race([audio.resume().catch(() => {}), sleep(500)])
+  if (state !== 'off') return // tapped meanwhile
+  if (audio.state !== 'running') {
+    auto = false
+    firstTap = NEW
+    $('say').textContent = t('tapNews')
+    return
+  }
+  waiting = [] // Atrium knows what is new
+  start()
+  void talk(NEW)
+}
+
 async function keepAwake() {
   try { lock = await navigator.wakeLock?.request('screen') } catch { lock = null }
 }
@@ -315,7 +388,8 @@ async function keepAwake() {
 // The button on earbuds is "play" or "pause", and goes to the page that plays something. So this
 // plays silence.
 function buttons() {
-  if (silent || !('mediaSession' in navigator)) return
+  if (silent) { silent.play().catch(() => {}); return }
+  if (!('mediaSession' in navigator)) return
   const rate = 8000
   const size = rate * 12
   const wav = new DataView(new ArrayBuffer(44 + size))
@@ -335,6 +409,7 @@ function buttons() {
 
 function tap() {
   if (!key()) return
+  auto = false
   if (state === 'off') start()
   if (state === 'listening') {
     // Done talking: do not wait for the silence.
@@ -369,11 +444,11 @@ function setLang(next) {
     b.onclick = () => { if (state === 'off') start(); void talk(c) }
     return b
   }))
-  $('steps').replaceChildren(...t('steps').map(([text, value]) => {
+  for (const list of ['steps', 'autoIphone', 'autoAndroid']) $(list).replaceChildren(...t(list).map(([text, value]) => {
     const li = document.createElement('li')
     li.textContent = text
     if (!value) return li
-    const full = value === '@url' ? `${location.origin}/api/turn` : value === '@key' ? `Bearer ${key()}` : value
+    const full = value === '@url' ? `${location.origin}/api/turn` : value === '@key' ? `Bearer ${key()}` : value === '@start' ? `${location.origin}/?start=new` : value
     const code = document.createElement('code')
     code.textContent = value === '@key' ? 'Bearer ••••••••' : full
     const copy = document.createElement('button')
@@ -431,13 +506,32 @@ if (!key()) link(false, t('key'))
 else if (!Recognition) $('say').textContent = t('deaf')
 if (key()) void poll()
 // A shortcut on the home screen says at once what it is for; the tap for sound comes first.
-const wish = new URLSearchParams(location.search).get('say')
-if (wish === 'agent' || wish === 'news') {
-  history.replaceState(null, '', location.pathname)
-  document.body.addEventListener('click', (e) => {
-    if (!key() || e.target.closest('footer, header, dialog')) return
-    e.stopPropagation()
-    start()
-    void talk(t(wish))
-  }, { once: true, capture: true })
+document.body.addEventListener('click', (e) => {
+  if (!firstTap || state !== 'off' || !key() || e.target.closest('footer, header, dialog')) return
+  e.stopPropagation()
+  const text = firstTap
+  firstTap = ''
+  if (text === NEW) waiting = []
+  start()
+  void talk(text)
+}, { capture: true })
+
+function opened(search) {
+  const asked = new URLSearchParams(search)
+  const say = asked.get('say')
+  if (asked.get('start') === 'new') void byItself()
+  else if (say === 'agent' || say === 'news') {
+    if (state === 'off') firstTap = t(say)
+    else void talk(t(say))
+  }
 }
+const search = location.search
+if (search) history.replaceState(null, '', location.pathname)
+opened(search)
+// A page that is open already is not loaded again, so a conversation goes on.
+let first = true
+window.launchQueue?.setConsumer(({ targetURL }) => {
+  const again = !first || !search
+  first = false
+  if (targetURL && again) opened(new URL(targetURL).search)
+})

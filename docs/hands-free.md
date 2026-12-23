@@ -23,6 +23,7 @@ A conversation on the way sounds like this:
 | Computer, with speakers or any headphones | <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>Space</kbd> (<kbd>⌘</kbd> on a Mac) in every app, the button in the side bar, or say “Atrium” | An AI key in Settings, Extras, to turn your voice into text |
 | AirPods, iPhone, Apple Watch, HomePod | “Hey Siri, Atrium” | [An address](#use-it-on-the-way) and [a shortcut](#siri-airpods-and-apple-watch) that you make once |
 | Android, with any earbuds | Tap once before you leave. Then say “Atrium”, or press the button on your earbuds | [An address](#use-it-on-the-way), and Chrome |
+| iPhone or Android, without doing anything | [By itself, when a message comes in](#start-by-itself-at-a-new-message) | An address, and iOS 27 or the Android app MacroDroid |
 | A browser on your computer | Settings, Hands-free, **On this computer, in a browser** | Chrome or Edge, no AI key |
 
 Your computer has to be on and awake, with Atrium running (in the tray is fine): your messages and your agents live there.
@@ -132,6 +133,32 @@ New messages and finished agents are said out loud by themselves. Android stops 
 
 Chrome turns your voice into text with Google's speech service.
 
+### Start by itself at a new message
+
+Your phone can begin the conversation when a message comes in: you hear who wrote what, and answer at once. It is about what just came in, and not about everything you missed. When you read or heard the message already, it stays silent. A message that comes in during the conversation is named after your next answer: say *next* to hear it. When you say nothing, it ends and nothing is sent.
+
+Keep **Say new messages out loud** on in Settings, Hands-free. Chats that may not notify you start nothing. The steps are also on the page on your phone, with buttons to copy the values.
+
+**iPhone, with iOS 27 or newer.** Names in Shortcuts can differ a little.
+
+1. Make [the shortcut **Atrium**](#siri-airpods-and-apple-watch) first. Copy it, and call the copy **Atrium message**.
+2. Change the first text to `@new`, and the value of `client` to `auto`.
+3. Replace **Ask for Input** by **Speak Text** with `Answer`, and after it **Dictate Text**. Put the dictated text in the variable `Said`.
+4. Add an automation that starts at a notification from WhatsApp, or from another app. Let it run without asking, if your iPhone offers that.
+5. Under **Privacy**, allow the shortcut to run while your iPhone is locked.
+
+If your iPhone does not let it listen while it is locked, say “Hey Siri, Atrium” instead.
+
+**Android.**
+
+1. Add the page to your home screen, open it there, tap the orb once and allow the microphone.
+2. Install MacroDroid and make a macro. Trigger: a notification from WhatsApp, or from another app. Action: open a website, with your address and `/?start=new` behind it. Constraint: your earbuds are connected, so that your phone does not start talking in a room.
+3. Allow MacroDroid to open over other apps.
+
+Atrium does not start while the screen of Android is locked. After the conversation the screen may go off again. When the browser does not allow sound yet, the page asks for one tap.
+
+A notification of [ntfy](#siri-airpods-and-apple-watch) works as the start too, for all your networks at once and for agents: turn on **Notify my phone** and **Also for new messages**, and choose ntfy as the app. A tap on that notification opens the conversation as well.
+
 ## What goes where
 
 What leaves your computer, and to whom, is in [privacy.md](privacy.md). In short: your voice goes to the service that turns it into text (your AI service, Apple or Google), and the text goes to Atrium on your own computer. Everything here is off until you turn it on.
@@ -145,6 +172,7 @@ What leaves your computer, and to whom, is in [privacy.md](privacy.md). In short
 | Siri says that the key is not right | You made a new key: copy it into the shortcut again |
 | Siri stops in the middle | Say “Hey Siri, Atrium” again. Atrium remembers what you were talking about for a while |
 | The wrong person | Say the whole name. Atrium asks when two people match |
+| Your phone does not start by itself | Check that **Say new messages out loud** is on, that the chat may notify you, and that the message is still unread. News older than ten minutes starts nothing |
 | T3 Code cannot be started | Open T3 Code on your computer |
 
 Mind the traffic. Laws on phones and earbuds on a bike differ, and a message can always wait.

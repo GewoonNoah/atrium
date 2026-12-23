@@ -30,6 +30,8 @@ type focus struct {
 	chat string
 	msgs []string // what was read last, oldest first
 	job  string
+	// note is news in the queue that is said as it was announced.
+	note *Announcement
 }
 
 func focusOn(chat *model.Chat, msgs []*model.Message) focus {
@@ -70,6 +72,13 @@ type session struct {
 	heardID int64    // the last announcement that became the focus
 	unsure  bool     // who is meant was guessed: ask, whatever the settings say
 	ended   bool
+	auto    bool    // a notification started it, so silence ends it
+	also    []focus // news that came in during it, and was not named yet
+}
+
+// reset forgets what the conversation was about.
+func (ss *session) reset() {
+	ss.focus, ss.pending, ss.last, ss.rest, ss.queue, ss.also, ss.sent = focus{}, nil, "", "", nil, nil, sentInfo{}
 }
 
 type sentInfo struct{ chat, msg string }
@@ -99,11 +108,15 @@ type Answer struct {
 func (s *Service) Hear(ctx context.Context, t Turn) Answer {
 	l := s.lang()
 	ss := s.session(t.Client)
+	if strings.TrimSpace(t.Text) == StartText {
+		return s.startByItself(ctx, ss)
+	}
 	ss.turn.Lock()
 	defer ss.turn.Unlock()
 	now := s.now()
 	if now.Sub(ss.at) > forgets {
-		ss.focus, ss.pending, ss.last, ss.rest, ss.queue, ss.sent = focus{}, nil, "", "", nil, sentInfo{}
+		ss.reset()
+		ss.auto = false
 	}
 	ss.at, ss.ended = now, false
 	if ss.pending != nil && now.After(ss.pending.until) {
@@ -123,11 +136,25 @@ func (s *Service) Hear(ctx context.Context, t Turn) Answer {
 		text = string(r[:maxHeard])
 	}
 	b := brain{s: s, ss: ss, l: l}
+	if text == EndText || ss.auto && text == "" {
+		// Nobody answers: do not start about everything else.
+		ss.ended, ss.pending = true, nil
+		return Answer{End: true}
+	}
 	say := b.answer(ctx, text)
 	if say = strings.TrimSpace(say); say == "" {
 		say = l.say("Oké.", "Okay.")
 	}
+	return b.out(ctx, say)
+}
+
+// out keeps what is said, to repeat it, and tells the client what to do next.
+func (b brain) out(ctx context.Context, say string) Answer {
+	ss := b.ss
 	ss.last = say
+	if !ss.ended {
+		say += b.alsoNews(ctx)
+	}
 	out := Answer{Say: say, End: ss.ended, ChatID: b.chatID()}
 	if p := ss.pending; p != nil && p.yes != nil {
 		out.Ask = "yes"
@@ -160,12 +187,17 @@ func (s *Service) heard(ss *session, id int64) {
 	i := slices.IndexFunc(s.news, func(a *Announcement) bool { return a.ID == id })
 	var a Announcement
 	if i >= 0 {
+		s.news[i].told = true
 		a = *s.news[i]
 	}
 	s.mu.Unlock()
-	if i < 0 {
-		return
+	if i >= 0 {
+		ss.about(s, a)
 	}
+}
+
+// about makes an announcement what "this" means.
+func (ss *session) about(s *Service, a Announcement) {
 	ss.focus, ss.rest, ss.last = a.focus, a.rest, a.Say
 	if a.JobID != "" {
 		s.markHeard(a.JobID)
@@ -419,6 +451,12 @@ func (b brain) next(ctx context.Context, closing string) string {
 	for len(b.ss.queue) > 0 {
 		f := b.ss.queue[0]
 		b.ss.queue = b.ss.queue[1:]
+		if f.note != nil {
+			if !b.s.current(ctx, f.note) {
+				continue
+			}
+			return b.tellNote(f.note)
+		}
 		if f.job != "" {
 			if j, ok := b.s.job(f.job); ok {
 				return b.tellJob(j)

@@ -36,7 +36,8 @@ func pushNow(ctx context.Context, c Config, title, text, tag string) error {
 	}
 	body := map[string]any{"topic": c.PushTopic, "title": title, "message": text, "tags": []string{tag}, "priority": 4}
 	if c.Phone && c.Address != "" {
-		body["click"] = c.Address + "/"
+		// The page starts to talk about the news by itself, where the browser allows that.
+		body["click"] = c.Address + "/?start=new"
 	}
 	raw, err := json.Marshal(body)
 	if err != nil {
