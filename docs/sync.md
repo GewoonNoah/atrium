@@ -60,6 +60,8 @@ Not synced, on purpose:
   So a copy would break what it is meant to save. After you sign in, Atrium shows
   "Connect these on this computer too" with one click per network, and the mailboxes
   that still need a password or a sign-in here. You can skip it and come back to it.
+  Accounts can move to an Atrium that is always on, but only when you ask for it, and then
+  they stop on this computer ([cloud.md](cloud.md#moving-the-accounts-of-a-computer)).
 - **The sign-in of a web mailbox**, such as Outlook on the web (see [Mailboxes](#mailboxes)).
 - **Mail.** Every computer gets it from the mail server.
 - **Message history.** It comes from the networks, per computer, and what is

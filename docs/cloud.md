@@ -28,12 +28,34 @@ If you do not want this, run an [always-on Atrium](always-on.md) on a server of 
   also in Settings, Account and sync.
 
 Networks with a sign-in page of their own, such as Instagram and Slack, need a window that only the
-app can open: connect those from the app. Chats and networks of a computer are not copied.
+app can open: connect those from the app, or move them there.
 
 **Turning it off** signs out of the networks there and removes everything from the server. When you
 sign it out under **Your computers**, or replace the key of your account, it stops and keeps the
 chats for 30 days, so you can turn it on again. After that they are removed. Deleting your account
 turns it off as well. Backups of the server can keep it for some days longer.
+
+### Moving the accounts of a computer
+
+Settings, Account and sync, **Move your accounts** takes the accounts of the desktop app to the cloud,
+or to an [always-on Atrium](always-on.md) of your own. You choose which networks. Their sign-ins,
+chats, messages and planned messages go along, so you connect nothing again.
+
+- It is a move, not a copy. The same sign-in in two places makes the networks sign you out, so the
+  accounts stop on the computer before they start there. The chats of until then stay readable on the
+  computer.
+- The accounts are off while they move. If it fails, or you stop it, they go on working on the
+  computer. If everything was sent but there is no answer, they stay off there until it is certain
+  who has them.
+- A network can still sign you out, because you suddenly connect from a data centre. Then connect it
+  again there.
+- Photos and other files follow afterwards while Atrium is open, the small ones first. Files over
+  256 MB stay behind.
+- A network goes as a whole, and only when it is not connected there yet. Signal, Snapchat and mail
+  stay on the computer.
+- There is no button to move them back. Turning the cloud off signs the networks out; connect them on
+  the computer again after that.
+- Both sides need this version of Atrium or newer.
 
 ## Running it
 
@@ -66,13 +88,14 @@ of the service. That is what makes the choice show up in the app and the browser
 
 ## How it is protected
 
-- The service takes three requests: how it is, on and off. The chats never go through it; they use the
-  sealed connection of [web.md](web.md#how-it-works).
+- The service takes three requests: how it is, on and off. The chats never go through it, and neither
+  do accounts that move there; they use the sealed connection of [web.md](web.md#how-it-works).
 - Every request is checked with the sync server. On and off also need the data key of the account, so
   a stolen session alone is not enough. A session for the cloud takes a proof of that key as well.
 - Every account has a process, a folder and a database of its own. They run as the same system user, so
   this keeps mistakes apart, not somebody who takes over the server.
 - Only the page of the sync server may call it from a browser.
 
-The code: `core/cmd/atriumd/cloud.go` (service), `core/internal/sync/cloud.go` (app) and
+The code: `core/cmd/atriumd/cloud.go` (service), `core/internal/sync/cloud.go` (app),
+`core/internal/move` (moving accounts, both sides) and
 `app/src/renderer/src/web/account.ts` (browser).

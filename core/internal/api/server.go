@@ -23,6 +23,7 @@ import (
 	"github.com/IAMichan/atrium/core/internal/mail"
 	"github.com/IAMichan/atrium/core/internal/media"
 	"github.com/IAMichan/atrium/core/internal/model"
+	"github.com/IAMichan/atrium/core/internal/move"
 	"github.com/IAMichan/atrium/core/internal/store"
 	"github.com/IAMichan/atrium/core/internal/sync"
 	"github.com/IAMichan/atrium/core/internal/version"
@@ -124,6 +125,10 @@ type Options struct {
 	AlwaysOn bool
 	// Source is the always-on Atrium this computer can follow; nil when not available.
 	Source Source
+	// Move takes accounts from this computer to an always-on Atrium; nil when not available.
+	Move *move.Sender
+	// MoveIn takes them in, on an always-on Atrium.
+	MoveIn *move.Receiver
 	// DataDir is the folder that backups are made of; empty turns them off.
 	DataDir string
 }
@@ -260,6 +265,7 @@ func (s *Server) routes() *http.ServeMux {
 	route("POST /v1/restore", s.restoreBackup)
 	route("DELETE /v1/restore", s.dropRestore)
 	s.syncRoutes(route)
+	s.moveRoutes(route)
 	s.webHostRoutes(route)
 	s.agentRoutes(route)
 	s.importRoutes(route)

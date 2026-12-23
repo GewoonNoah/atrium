@@ -46,6 +46,8 @@ import type {
   SyncDevice,
   SyncMethod,
   SyncPairStatus,
+  SyncMove,
+  SyncMoveChoice,
   SyncSource,
   SyncStatus,
   YearStats,
@@ -415,6 +417,12 @@ export function createHttpClient(
     syncSources: () => get<SyncSource[]>('/v1/sync/sources'),
     /** Where the chats come from; an empty id is this computer. Every window starts again. */
     syncSetSource: (id: string) => put<SyncStatus>('/v1/sync/source', { id }),
+    syncMove: () => get<SyncMove>('/v1/sync/move'),
+    /** What can go to this always-on Atrium. */
+    syncMoveChoices: (to: string) => get<SyncMoveChoice[]>(`/v1/sync/move/choices?to=${enc(to)}`),
+    syncStartMove: (to: string, networks: string[]) =>
+      post<SyncMove>('/v1/sync/move', { to, networks }),
+    syncStopMove: () => del('/v1/sync/move'),
     syncDevices: () => get<SyncDevice[]>('/v1/sync/devices'),
     syncRevokeDevice: (id: string) => del(`/v1/sync/devices/${enc(id)}`),
     /** Signs a computer out and replaces the key (needs the password). */

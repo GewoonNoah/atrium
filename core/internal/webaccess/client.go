@@ -55,6 +55,8 @@ type Client struct {
 	Log    zerolog.Logger
 	Engine *sync.Engine
 
+	target func() *sync.Follow // where to, when that is not what the app follows (Line)
+
 	mu   gosync.Mutex
 	call *dialing
 }
@@ -66,8 +68,15 @@ type dialing struct {
 	err  error
 }
 
+func (c *Client) following() *sync.Follow {
+	if c.target != nil {
+		return c.target()
+	}
+	return c.Engine.Following()
+}
+
 // On says whether this computer follows another Atrium.
-func (c *Client) On() bool { return c.Engine.Following() != nil }
+func (c *Client) On() bool { return c.following() != nil }
 
 // Sources lists the other computers of the account that take connections now.
 func (c *Client) Sources(ctx context.Context) ([]Source, error) {
@@ -152,7 +161,7 @@ func (c *Client) link(ctx context.Context) (*link, error) {
 }
 
 func (c *Client) dial() (*link, error) {
-	login, to := c.Engine.WebLogin(), c.Engine.Following()
+	login, to := c.Engine.WebLogin(), c.following()
 	if login == nil || to == nil {
 		return nil, ErrOffline
 	}
@@ -226,7 +235,7 @@ func (l *link) greet() error {
 }
 
 func (l *link) wanted() bool {
-	to := l.c.Engine.Following()
+	to := l.c.following()
 	return to != nil && to.ID == l.host && l.c.Engine.WebLogin() == l.login
 }
 

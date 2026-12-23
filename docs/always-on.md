@@ -69,7 +69,10 @@ Instagram, Messenger, Slack and others that sign in through a web page need a wi
 app can open. Choose the always-on Atrium in the app and connect them there; the browser shows
 them right after. Snapchat cannot run on a server, because it needs the app itself all the time.
 
-Networks that were already connected on a computer stay connected there. Sign them out there if you
+To take the accounts of a computer along, with their chats, use **Move your accounts** in the same
+place: see [cloud.md](cloud.md#moving-the-accounts-of-a-computer).
+
+Networks that you do not move stay connected on the computer. Sign them out there if you
 do not need them twice: some networks limit the number of devices.
 
 While an app shows the chats of an always-on Atrium, these still belong to the computer
@@ -94,7 +97,8 @@ Make backups of the data folder only while it is stopped, and treat them like th
 - What a browser or app asks goes through the connection of [web.md](web.md#how-it-works): sealed from
   end to end with keys that the sync server does not have.
 - Only a fixed list of routes is allowed (`core/internal/api/remote.go`). On top of what a browser
-  may do with a computer that is connecting and removing networks, and cleaning up files. Your
+  may do with a computer that is connecting and removing networks, taking in accounts that move there,
+  and cleaning up files. Your
   account, its password and other devices cannot be changed through it.
 - An answer from it is not trusted by the app either: the local core sets its own content security
   policy and only shows safe media types.

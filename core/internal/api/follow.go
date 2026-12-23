@@ -12,6 +12,7 @@ import (
 
 	"github.com/coder/websocket"
 
+	"github.com/IAMichan/atrium/core/internal/move"
 	"github.com/IAMichan/atrium/core/internal/sync"
 	"github.com/IAMichan/atrium/core/internal/webaccess"
 )
@@ -145,7 +146,7 @@ func (s *Server) followStream(w http.ResponseWriter, r *http.Request) {
 	}()
 	since, _ := strconv.ParseUint(r.URL.Query().Get("since"), 10, 64)
 	_ = s.Source.Listen(ctx, since, func(e webaccess.Event) error {
-		if localEvent(e.Type) {
+		if localEvent(e.Type) && e.Type != sourceChanged { // that one: accounts moved to it
 			return nil // about the other computer
 		}
 		if err := write(e); err != nil || e.Type != "hello" {
@@ -199,10 +200,24 @@ func (s *Server) syncSetSource(w http.ResponseWriter, r *http.Request) (any, err
 			return nil, badRequest(webaccess.ErrOffline.Error())
 		}
 	}
-	if err := s.Sync.SetFollow(to); err != nil {
+	if err := s.show(to); err != nil {
 		return nil, err
+	}
+	return s.Sync.Status(r.Context()), nil
+}
+
+func (s *Server) show(to *sync.Follow) error {
+	if err := s.Sync.SetFollow(to); err != nil {
+		return err
 	}
 	s.agentRequests.DeclineAll() // they are about the chats that were on the screen
 	s.Hub.Publish(sourceChanged, nil)
-	return s.Sync.Status(r.Context()), nil
+	return nil
+}
+
+// ShowMoved makes the app show the chats of the Atrium that the accounts moved to.
+func (s *Server) ShowMoved(h move.Host) {
+	if err := s.show(&sync.Follow{ID: h.ID, Name: h.Name}); err != nil {
+		s.Log.Warn().Err(err).Msg("Could not show the chats that moved")
+	}
 }

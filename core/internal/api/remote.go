@@ -112,12 +112,25 @@ var connectRoutes = map[string]bool{
 	"POST /v1/storage/clean":      true,
 }
 
+// moveInRoutes are open on an always-on Atrium for the computers of the account that move their
+// accounts to it. They only add: a network that is connected there is never replaced, and nothing
+// that is there can be read with them.
+var moveInRoutes = map[string]bool{
+	"GET /v1/move":                true,
+	"POST /v1/move":               true,
+	"PUT /v1/move/{id}/parts/{n}": true,
+	"POST /v1/move/{id}/commit":   true,
+	"DELETE /v1/move/{id}":        true,
+	"POST /v1/move/files":         true,
+	"PUT /v1/move/files/{id}":     true,
+}
+
 // Remote is the API for a browser elsewhere. It has no check of its own: only the browser
 // access uses it, for somebody who proved to have the key of the account.
 func (s *Server) Remote() http.Handler {
 	mux := s.routes()
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if _, pattern := mux.Handler(r); !remoteRoutes[pattern] && !(s.AlwaysOn && connectRoutes[pattern]) {
+		if _, pattern := mux.Handler(r); !remoteRoutes[pattern] && !(s.AlwaysOn && (connectRoutes[pattern] || moveInRoutes[pattern])) {
 			writeError(w, http.StatusForbidden, "only_on_computer", "This only works in the Atrium app on your computer")
 			return
 		}

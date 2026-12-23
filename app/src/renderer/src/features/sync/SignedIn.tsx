@@ -26,6 +26,7 @@ import { CloudSettings } from './Cloud'
 import { EmailFlow } from './EmailFlow'
 import { syncError } from './forms'
 import { MailPasswords, MailSignInRow } from './MailSync'
+import { MoveAccounts } from './Move'
 import { serverName } from './server'
 import { refreshSyncStatus, syncStatus } from './syncState'
 
@@ -183,7 +184,7 @@ export function SignedIn({ status, onRecoveryKey }: Props) {
         />
         <Row
           title="Not synced"
-          hint="Network sign-ins and their keys, message history, mail and attachments. Each computer connects its networks itself, and history comes from the networks, so it can differ per computer."
+          hint="Network sign-ins and their keys, message history, mail and attachments. Each computer connects its networks itself, and history comes from the networks, so it can differ per computer. You can move accounts to an Atrium that is always on, but only when you ask for it."
         />
         <Row
           title="Mailboxes in their own web page"
@@ -206,6 +207,7 @@ export function SignedIn({ status, onRecoveryKey }: Props) {
         load={() => getClient().syncCloud()}
         change={(on) => getClient().syncSetCloud(on)}
       />
+      <MoveAccounts />
       <WhereFrom status={status} />
       <InTheBrowser status={status} />
       {!status.follow && <Networks status={status} />}

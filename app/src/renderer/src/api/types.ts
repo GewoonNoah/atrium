@@ -752,6 +752,29 @@ export interface SyncCloud {
   full?: boolean
 }
 
+/** Moving the accounts of this computer to an always-on Atrium. */
+export interface SyncMove {
+  /** Empty when nothing is being moved. waiting: sent, but nobody knows whether it arrived. */
+  state: '' | 'sending' | 'finishing' | 'waiting'
+  networks: string[]
+  /** The name of the Atrium that takes them. */
+  to?: string
+  sent: number
+  total: number
+  /** Why the last move did not happen. */
+  error?: string
+  moved: string[]
+  /** How many photos and other files still follow. */
+  files: number
+}
+
+export interface SyncMoveChoice {
+  network: string
+  accounts: string[]
+  /** Why it cannot be moved: it does not work there, or is connected there already. */
+  reason?: 'elsewhere' | 'taken'
+}
+
 /** An always-on Atrium of the account. */
 export interface SyncSource {
   id: string

@@ -33,6 +33,7 @@ import (
 	"github.com/IAMichan/atrium/core/internal/handsfree"
 	"github.com/IAMichan/atrium/core/internal/mail"
 	"github.com/IAMichan/atrium/core/internal/media"
+	"github.com/IAMichan/atrium/core/internal/move"
 	"github.com/IAMichan/atrium/core/internal/schedule"
 	"github.com/IAMichan/atrium/core/internal/store"
 	"github.com/IAMichan/atrium/core/internal/sync"
@@ -221,16 +222,32 @@ func run(o options) error {
 	}
 
 	var backend api.Backend
+	var moveOut *move.Sender
+	var moveIn *move.Receiver
+	source := &webaccess.Client{Log: log, Engine: syncer}
 	if o.demo {
 		if backend, err = demo.New(ctx, st, md); err != nil {
 			return fmt.Errorf("seed demo: %w", err)
 		}
 	} else {
 		mgr := bridges.NewManager(log, st, md, o.dataDir)
+		if o.alwaysOn {
+			moveIn = &move.Receiver{Log: log, Store: st, Media: md, Hub: hub, Nets: mgr, Dir: o.dataDir, Context: ctx}
+			err = moveIn.Recover(ctx)
+		} else {
+			moveOut = &move.Sender{Log: log, Store: st, Media: md, Nets: mgr, Line: webaccess.NewLine(source), Dir: o.dataDir, Foreign: syncer.Skip}
+			err = moveOut.Prepare(ctx)
+		}
+		if err != nil {
+			return fmt.Errorf("go on with moving accounts: %w", err)
+		}
 		if err = mgr.Start(ctx); err != nil {
 			return err
 		}
 		defer mgr.Stop()
+		if moveIn != nil {
+			defer func() { stop(); moveIn.Close() }()
+		}
 		backend = mgr
 	}
 
@@ -244,7 +261,7 @@ func run(o options) error {
 		return err
 	}
 	if o.alwaysOn {
-		srv, err := api.New(api.Options{Log: log, Store: st, Media: md, Hub: hub, Backend: backend, Scheduler: sched, Sync: syncer, Token: token, Demo: o.demo, AlwaysOn: true})
+		srv, err := api.New(api.Options{Log: log, Store: st, Media: md, Hub: hub, Backend: backend, Scheduler: sched, Sync: syncer, Token: token, Demo: o.demo, AlwaysOn: true, MoveIn: moveIn})
 		if err != nil {
 			return err
 		}
@@ -270,11 +287,18 @@ func run(o options) error {
 	srv, err := api.New(api.Options{
 		Log: log, Store: st, Media: md, Hub: hub, Backend: backend, Scheduler: sched, Sync: syncer, Agent: agents, Mail: mails, Handsfree: voice, Token: token, Demo: o.demo, DataDir: o.dataDir,
 		WebHost:        bridges.WebHost,
-		Source:         &webaccess.Client{Log: log, Engine: syncer},
+		Source:         source,
+		Move:           moveOut,
 		AllowedOrigins: strings.FieldsFunc(o.allowOrigins, func(r rune) bool { return r == ',' }),
 	})
 	if err != nil {
 		return err
+	}
+	if moveOut != nil {
+		moveOut.Moved = srv.ShowMoved
+		done := make(chan struct{})
+		go func() { defer close(done); moveOut.Run() }()
+		defer func() { stop(); <-done }() // before the networks and the database close
 	}
 	// Optional: reading along in a browser. It connects to nothing until the person turns it on.
 	web := &webaccess.Host{Log: log, Engine: syncer, Hub: hub, API: srv.Remote()}

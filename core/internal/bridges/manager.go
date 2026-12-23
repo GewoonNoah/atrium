@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"maps"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -78,7 +79,8 @@ type netBridge struct {
 	br      *bridgev2.Bridge
 	mx      *localMX
 	db      *dbutil.Database
-	phone   phone // only set by tests, see phoneOf
+	phone   phone              // only set by tests, see phoneOf
+	cancel  context.CancelFunc // ends what goes on next to the bridge
 }
 
 // Manager owns all bridges and implements the API backend.
@@ -91,6 +93,7 @@ type Manager struct {
 	mu     sync.RWMutex
 	nets   map[string]*netBridge
 	logins map[string]*loginSession
+	held   map[string]bool // networks that stay off, see move.go
 	ctx    context.Context
 
 	// accountMu keeps a late connection state from bringing back an account that
@@ -98,7 +101,7 @@ type Manager struct {
 	accountMu sync.Mutex
 
 	// started has a channel per network that closes once that network has started
-	// or failed to. Filled by Start before anything reads it.
+	// or failed to. Filled by Start before anything reads it; Release replaces one, under mu.
 	started map[string]chan struct{}
 
 	// waiters holds a waiter per event ID, see act.
@@ -201,13 +204,20 @@ func (m *Manager) Start(ctx context.Context) error {
 		return err
 	}
 	// Networks start in parallel: each opens its own database and bridge.
+	m.mu.Lock()
 	m.started = make(map[string]chan struct{}, len(registry))
 	for _, c := range registry {
 		m.started[c.Network] = make(chan struct{})
 	}
+	started := maps.Clone(m.started)
+	m.mu.Unlock()
 	for _, c := range registry {
+		done := started[c.Network]
 		go func(c Connector) {
-			defer close(m.started[c.Network])
+			defer close(done)
+			if m.isHeld(c.Network) {
+				return
+			}
 			if err := m.startNetwork(ctx, dir, c); err != nil {
 				m.log.Error().Err(err).Str("network", c.Network).Msg("Network failed to start")
 			}
@@ -232,6 +242,7 @@ func (m *Manager) startNetwork(ctx context.Context, dir string, c Connector) err
 	db.RawDB.SetMaxOpenConns(4)
 	log := m.log.With().Str("network", c.Network).Logger()
 	db.Log = dbutil.ZeroLogger(log.With().Str("db_section", "main").Logger())
+	ctx, cancel := context.WithCancel(ctx)
 	mx := newLocalMX(m, c.Network)
 	cfg := bridgeConfig()
 	cfg.ViewLimitedMedia = c.MarksViewOnce
@@ -241,7 +252,7 @@ func (m *Manager) startNetwork(ctx context.Context, dir string, c Connector) err
 	if dl, ok := nc.(bridgev2.DirectMediableNetwork); ok && c.Later {
 		dl.SetUseDirectMedia()
 	}
-	nb := &netBridge{network: c.Network, conn: c, dir: dir, br: br, mx: mx, db: db}
+	nb := &netBridge{network: c.Network, conn: c, dir: dir, br: br, mx: mx, db: db, cancel: cancel}
 	nb.ready.Store(c.Setup == nil || c.Setup.Load(nc, dir))
 	m.mu.Lock()
 	m.nets[c.Network] = nb
@@ -250,6 +261,8 @@ func (m *Manager) startNetwork(ctx context.Context, dir string, c Connector) err
 		m.mu.Lock()
 		delete(m.nets, c.Network)
 		m.mu.Unlock()
+		cancel()
+		_ = db.Close()
 		return err
 	}
 	m.log.Info().Str("network", c.Network).Msg("Network started")
@@ -263,8 +276,8 @@ func (m *Manager) startNetwork(ctx context.Context, dir string, c Connector) err
 // Stop shuts all bridges down.
 func (m *Manager) Stop() {
 	// One that is still starting must not be left running with its database open.
-	for _, done := range m.started {
-		<-done
+	for _, c := range registry {
+		m.waitStarted(c.Network)
 	}
 	m.stopViewing()
 	m.mu.Lock()
@@ -281,22 +294,33 @@ func (m *Manager) Stop() {
 		wg.Add(1)
 		go func(nb *netBridge) {
 			defer wg.Done()
-			nb.br.StopWithTimeout(5 * time.Second)
-			_ = nb.db.Close()
+			nb.stop()
 		}(nb)
 	}
 	wg.Wait()
 }
 
+func (m *Manager) waitStarted(network string) {
+	m.mu.RLock()
+	done := m.started[network]
+	m.mu.RUnlock()
+	if done != nil {
+		<-done
+	}
+}
+
+var errHeld = errors.New("This network is being moved to another Atrium")
+
 // net returns a started network, and waits for it while it is starting. Code that
 // runs as part of starting a network (localMX) must not call this.
 func (m *Manager) net(network string) (*netBridge, error) {
-	if done, ok := m.started[network]; ok {
-		<-done
-	}
+	m.waitStarted(network)
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	nb, ok := m.nets[network]
+	if m.held[network] {
+		return nil, errHeld
+	}
 	if !ok {
 		return nil, fmt.Errorf("%s is not available in this build", network)
 	}

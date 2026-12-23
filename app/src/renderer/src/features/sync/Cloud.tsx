@@ -13,7 +13,10 @@ export function CloudTerms() {
   return (
     <ul className="cloud-terms">
       <li>Your chats work in the browser and on all your computers, also when they are all off.</li>
-      <li>You connect your networks once more, in the cloud. Each one sees it as a new device.</li>
+      <li>
+        You connect your networks in the cloud, or move them there from the app on your computer. A
+        network can see it as a new device.
+      </li>
       <li>
         <b>
           Your messages and network sign-ins are kept on that server and are not end-to-end
@@ -68,7 +71,7 @@ export function CloudSettings({
   // Without an answer there is nothing to say, unless it was there a moment ago.
   if (!cloud?.available) return null
   const hint = {
-    on: 'Your chats work while your computers are off. Connect your networks there: choose it under “Which chats this app shows”, or open Atrium in the browser.',
+    on: 'Your chats work while your computers are off. Move your accounts there below, or connect them there: choose it under “Which chats this app shows”, or open Atrium in the browser.',
     off: cloud.full
       ? 'It is full right now. Try again later.'
       : 'Keep your chats working when your computers are off. Your networks are then connected on a server.',
