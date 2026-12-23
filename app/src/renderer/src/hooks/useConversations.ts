@@ -1,5 +1,10 @@
 import { useMemo } from 'react'
-import { buildConversations, filterConversations, type Conversation } from '@/lib/merge'
+import {
+  buildConversations,
+  filterConversations,
+  type Conversation,
+  type InboxTab,
+} from '@/lib/merge'
 import { useStore } from '@/store'
 import { conversationByKey, inboxFilter } from '@/store/selectors'
 import { useNow } from './useNow'
@@ -29,8 +34,10 @@ export function useAllConversations(): Conversation[] {
 
 const NO_DRAFTS = {}
 
-export function useVisibleConversations(all: Conversation[]): Conversation[] {
-  const tab = useStore((s) => s.tab)
+/** `only` looks at another list than the one that is open, with the same network and label. */
+export function useVisibleConversations(all: Conversation[], only?: InboxTab): Conversation[] {
+  const open = useStore((s) => s.tab)
+  const tab = only ?? open
   const networkFilter = useStore((s) => s.networkFilter)
   const accountFilter = useStore((s) => s.accountFilter)
   const labelFilter = useStore((s) => s.labelFilter)

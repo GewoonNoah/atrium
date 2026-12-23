@@ -120,10 +120,11 @@
   letter-spacing: -0.01em;
 }
 
-.inbox-count {
-  color: var(--muted);
-  font-size: var(--fs-sm);
+.tab-count {
+  margin-left: 5px;
+  font-size: var(--fs-xs);
   font-variant-numeric: tabular-nums;
+  opacity: 0.75;
 }
 
 .icon-btn.small {
@@ -483,6 +484,11 @@
   padding-top: 6px;
 }
 
+.rail-menu {
+  width: max-content;
+  white-space: nowrap;
+}
+
 .rail-sep {
   flex-shrink: 0;
   width: 24px;
@@ -825,7 +831,7 @@
   border-bottom: 1px solid var(--border);
 }
 
-/* Too narrow for every button: these two are in the menu as well. */
+/* Too narrow for every button: this one is in the menu as well. */
 @container chat-head (max-width: 480px) {
   .chat-actions .tip:has(> .spare) {
     display: none;

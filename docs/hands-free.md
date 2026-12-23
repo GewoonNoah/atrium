@@ -20,7 +20,7 @@ A conversation on the way sounds like this:
 
 | With | How you start | What it needs |
 | --- | --- | --- |
-| Computer, with speakers or any headphones | <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>Space</kbd> (<kbd>⌘</kbd> on a Mac) in every app, the button in the side bar, or say “Atrium” | The [speech model](#at-your-computer) or an AI key, to turn your voice into text |
+| Computer, with speakers or any headphones | <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>Space</kbd> (<kbd>⌘</kbd> on a Mac) in every app, **More** (⋯) in the side bar, or say “Atrium” | The [speech model](#at-your-computer) or an AI key, to turn your voice into text |
 | AirPods, iPhone, Apple Watch, HomePod | “Hey Siri, Atrium” | [An address](#use-it-on-the-way) and [a shortcut](#siri-airpods-and-apple-watch) that you make once |
 | Android, with any earbuds | Tap once before you leave. Then say “Atrium”, or press the button on your earbuds | [An address](#use-it-on-the-way), and Chrome |
 | iPhone or Android, without doing anything | [By itself, when a message comes in](#start-by-itself-at-a-new-message) | An address, and iOS 27 or the Android app MacroDroid |

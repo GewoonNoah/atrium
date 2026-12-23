@@ -2,7 +2,9 @@ import {
   Archive,
   AudioLines,
   ChartNoAxesColumn,
+  Check,
   CircleDashed,
+  Ellipsis,
   Eye,
   EyeOff,
   Inbox,
@@ -13,11 +15,13 @@ import {
   Settings,
   SquarePen,
   Sun,
+  type LucideIcon,
 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { getClient } from '@/api/session'
 import { Logo } from '@/components/Logo'
 import { NetworkBadge } from '@/components/NetworkBadge'
+import { Popover } from '@/components/Popover'
 import { usePhone } from '@/hooks/useNarrow'
 import { useRail, type RailNetwork } from '@/hooks/useRail'
 import { useStatusGroups } from '@/hooks/useStatusGroups'
@@ -75,6 +79,8 @@ interface ButtonProps {
   warn?: boolean
   /** Its chats are kept out of All chats. */
   hidden?: boolean
+  /** It opens a menu. */
+  menu?: { 'aria-expanded': boolean; 'aria-haspopup': 'menu' }
   onMenu?: (x: number, y: number) => void
   onClick: () => void
   onTip: (tip: Tip | null) => void
@@ -88,6 +94,7 @@ function RailButton({
   unread = 0,
   warn,
   hidden,
+  menu,
   onMenu,
   onClick,
   onTip,
@@ -109,6 +116,7 @@ function RailButton({
         .filter(Boolean)
         .join(', ')}
       aria-pressed={pressed}
+      {...menu}
       onClick={() => {
         onTip(null)
         onClick()
@@ -167,6 +175,97 @@ function MailButton(props: Pick<ButtonProps, 'pressed' | 'onTip'>) {
   )
 }
 
+/** What you need now and then, so the side bar is about your chats. */
+function MoreButton(props: {
+  archived: boolean
+  onArchived: () => void
+  onTip: (tip: Tip | null) => void
+}) {
+  const { archived, onArchived, onTip } = props
+  const view = useStore((s) => s.view)
+  const hotkeys = useStore((s) => s.prefs.hotkeys)
+  const dark = useStore((s) => resolveTheme(s.prefs.theme) === 'dark')
+  const talking = useHands((h) => h.on)
+  const { setView, toggleTheme } = useStore.getState()
+  const numbers = view === 'stats'
+  const adding = view === 'add-account' || view === 'move-accounts'
+  return (
+    <Popover
+      label="More"
+      side="top"
+      align="start"
+      className="rail-menu"
+      trigger={({ onClick, ...menu }) => (
+        <RailButton
+          label="More"
+          pressed={archived || numbers || adding}
+          menu={menu}
+          onClick={onClick}
+          onTip={onTip}
+        >
+          <Ellipsis size={18} />
+        </RailButton>
+      )}
+    >
+      {(close) => {
+        const item = (
+          label: string,
+          Icon: LucideIcon,
+          run: () => void,
+          on?: boolean,
+          keys = '',
+        ) => (
+          <button
+            type="button"
+            className="menu-item"
+            aria-current={on || undefined}
+            onClick={() => {
+              close()
+              run()
+            }}
+          >
+            <Icon size={15} aria-hidden="true" />
+            <span>{label}</span>
+            {on ? (
+              <Check size={14} className="menu-check" aria-hidden="true" />
+            ) : (
+              keys && <span className="hint keys">{keys}</span>
+            )}
+          </button>
+        )
+        return (
+          <>
+            {item('Archived', Archive, onArchived, archived)}
+            {item(
+              'Numbers',
+              ChartNoAxesColumn,
+              () => setView(numbers ? 'inbox' : 'stats'),
+              numbers,
+            )}
+            {!isWebVersion &&
+              item(
+                'Hands-free',
+                AudioLines,
+                () => useHands.getState().toggle(),
+                talking,
+                showCombo(keysOf('handsfree', hotkeys)),
+              )}
+            <div className="menu-sep" role="separator" />
+            {item('Add account', Plus, () => setView('add-account'), adding)}
+            {item(
+              dark ? 'Switch to light mode' : 'Switch to dark mode',
+              dark ? Sun : Moon,
+              toggleTheme,
+              false,
+              showCombo(keysOf('theme', hotkeys)),
+            )}
+          </>
+        )
+      }}
+    </Popover>
+  )
+}
+
 /** The networks, labels and pages: beside the chats, or as a bar with names under them on a phone. */
 export function Rail() {
   return usePhone() ? <PhoneBar /> : <SideRail />
@@ -182,17 +281,8 @@ function SideRail() {
   const photos = useStore((s) => s.prefs.accountPhotos)
   const hiddenAccounts = useStore((s) => s.prefs.hiddenAccounts)
   const tab = useStore((s) => s.tab)
-  const dark = useStore((s) => resolveTheme(s.prefs.theme) === 'dark')
-  const {
-    setTab,
-    setNetworkFilter,
-    setLabelFilter,
-    toggleTheme,
-    openSettings,
-    setView,
-    openDialog,
-  } = useStore.getState()
-  const talking = useHands((h) => h.on)
+  const { setTab, setNetworkFilter, setLabelFilter, openSettings, setView, openDialog } =
+    useStore.getState()
   const [menu, setMenu] = useState<{ item: RailNetwork; x: number; y: number } | null>(null)
   const [channelMenu, setChannelMenu] = useState<{ x: number; y: number } | null>(null)
   const [tip, setTip] = useState<Tip | null>(null)
@@ -279,14 +369,6 @@ function SideRail() {
             <Megaphone size={18} />
           </RailButton>
         )}
-        <RailButton
-          label="Archived"
-          pressed={place === 'archived'}
-          onClick={() => showPlace('archived')}
-          onTip={setTip}
-        >
-          <Archive size={18} />
-        </RailButton>
         {networkList.length > 0 && <div className="rail-sep" role="separator" />}
         {networkList.map((item) => {
           const { id, account, accountId, name, mark, color, photo, problem } = item
@@ -326,40 +408,11 @@ function SideRail() {
         ))}
       </div>
       <div className="rail-foot">
-        {!isWebVersion && (
-          <RailButton
-            label="Hands-free"
-            tip={`Hands-free  ${showCombo(keysOf('handsfree', hotkeys))}`}
-            pressed={talking}
-            onClick={() => useHands.getState().toggle()}
-            onTip={setTip}
-          >
-            <AudioLines size={18} />
-          </RailButton>
-        )}
-        <RailButton
-          label="Numbers"
-          pressed={view === 'stats'}
-          onClick={() => setView(view === 'stats' ? 'inbox' : 'stats')}
+        <MoreButton
+          archived={place === 'archived'}
+          onArchived={() => showPlace('archived')}
           onTip={setTip}
-        >
-          <ChartNoAxesColumn size={18} />
-        </RailButton>
-        <RailButton
-          label="Add account"
-          pressed={view === 'add-account' || view === 'move-accounts'}
-          onClick={() => setView('add-account')}
-          onTip={setTip}
-        >
-          <Plus size={18} />
-        </RailButton>
-        <RailButton
-          label={dark ? 'Switch to light mode' : 'Switch to dark mode'}
-          onClick={toggleTheme}
-          onTip={setTip}
-        >
-          {dark ? <Sun size={18} /> : <Moon size={18} />}
-        </RailButton>
+        />
         <RailButton
           label="Settings"
           tip={`Settings  ${showCombo(keysOf('settings', hotkeys))}`}

@@ -173,6 +173,7 @@ export function Inbox() {
   const { setTab, setPaletteOpen, loadAll, setNetworkFilter, setLabelFilter } = useStore.getState()
   const all = useAllConversations()
   const visible = useVisibleConversations(all)
+  const unread = useVisibleConversations(all, 'unread').length
   const list = useRef<VListHandle>(null)
   const selecting = useStore((s) => s.selected.length > 0)
   const hints = useJumpHints()
@@ -181,14 +182,13 @@ export function Inbox() {
 
   const counts = useMemo(() => {
     const drafts = new Set(draftKeys.split('\n'))
-    const out = { unread: 0, requests: 0, low: 0, lowUnread: 0, drafts: 0 }
+    const out = { requests: 0, low: 0, lowUnread: 0, drafts: 0 }
     const hidden = networkFilter || labelFilter ? [] : hiddenAccounts
     for (const c of all) {
       if (isHidden(c, hidden)) continue
       // A channel counts in its own list, not in that of the chats.
       if (!channelsInInbox && (c.kind === 'channel') !== (tab === 'channels')) continue
       const waiting = c.unread > 0 && c.snoozedUntil === null
-      if (waiting && !c.archived && !c.muted) out.unread += 1
       if (networkFilter && !c.networks.includes(networkFilter)) continue
       if (accountFilter && !c.accountIds.includes(accountFilter)) continue
       if (drafts.has(c.key)) out.drafts += 1
@@ -210,7 +210,6 @@ export function Inbox() {
     channelsInInbox,
     tab,
   ])
-  const { unread } = counts
 
   const items = useMemo<Item[]>(() => {
     const out: Item[] = []
@@ -296,33 +295,36 @@ export function Inbox() {
   return (
     <section className="inbox" aria-label="Inbox">
       <div className="inbox-head">
-        <div className="inbox-title">
-          {filtered && (
-            <button
-              className="icon-btn small back"
-              aria-label="Back to all chats"
-              title="Back to all chats"
-              onClick={backToAll}
-            >
-              <ArrowLeft size={16} />
-            </button>
-          )}
-          {label && <LabelIcon label={label} size={18} />}
-          {!label && network && <NetworkBadge id={network.id} size={20} />}
-          <h1 className="truncate">{title}</h1>
-          <span className="inbox-count">{unread > 0 ? `${unread} unread` : ''}</span>
-          {phone && (
-            <button
-              className="inbox-new"
-              aria-label="New chat"
-              onClick={() => useStore.getState().openDialog({ type: 'new-chat' })}
-            >
-              <span className="rail-new">
-                <SquarePen size={16} />
-              </span>
-            </button>
-          )}
-        </div>
+        {filtered || phone ? (
+          <div className="inbox-title">
+            {filtered && (
+              <button
+                className="icon-btn small back"
+                aria-label="Back to all chats"
+                title="Back to all chats"
+                onClick={backToAll}
+              >
+                <ArrowLeft size={16} />
+              </button>
+            )}
+            {label && <LabelIcon label={label} size={18} />}
+            {!label && network && <NetworkBadge id={network.id} size={20} />}
+            <h1 className="truncate">{title}</h1>
+            {phone && (
+              <button
+                className="inbox-new"
+                aria-label="New chat"
+                onClick={() => useStore.getState().openDialog({ type: 'new-chat' })}
+              >
+                <span className="rail-new">
+                  <SquarePen size={16} />
+                </span>
+              </button>
+            )}
+          </div>
+        ) : (
+          <h1 className="sr-only">{title}</h1>
+        )}
         <button className="inbox-search" onClick={() => setPaletteOpen(true)}>
           <Search size={15} aria-hidden="true" />
           <span>Search or run…</span>
@@ -336,6 +338,9 @@ export function Inbox() {
             {TABS.map((t) => (
               <button key={t.id} aria-pressed={tab === t.id} onClick={() => setTab(t.id)}>
                 {t.label}
+                {t.id === 'unread' && unread > 0 && (
+                  <span className="tab-count">{unread > 99 ? '99+' : unread}</span>
+                )}
               </button>
             ))}
             <FilterMenu counts={counts} />

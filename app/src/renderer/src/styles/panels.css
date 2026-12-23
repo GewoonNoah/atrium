@@ -312,18 +312,6 @@ mark {
   color: var(--muted);
 }
 
-.panel-actions .popover {
-  display: flex;
-}
-
-.panel-actions .popover > .panel-action {
-  flex: 1;
-}
-
-.panel-actions .popover .menu {
-  min-width: 232px;
-}
-
 .panel-note {
   flex-direction: row !important;
   align-items: center;
@@ -623,12 +611,6 @@ mark {
 
 .panel-link:hover {
   background: var(--hover);
-}
-
-.panel-danger {
-  gap: 0 !important;
-  padding-top: 8px;
-  border-top: 1px solid var(--border);
 }
 
 .files-video {

@@ -7,19 +7,14 @@ import {
   Copy,
   Eye,
   FolderOpen,
-  LogOut,
-  MoreHorizontal,
   Pencil,
   Pin,
   PinOff,
   Search,
-  ShieldAlert,
   Tag,
   Timer,
-  Trash2,
   UserMinus,
   UserPlus,
-  UserX,
   Volume2,
   X,
 } from 'lucide-react'
@@ -32,26 +27,16 @@ import { getClient } from '@/api/session'
 import type { Chat, Contact, MergeSuggestion, Person } from '@/api/types'
 import { Avatar } from '@/components/Avatar'
 import { NetworkBadge, useNetwork } from '@/components/NetworkBadge'
-import { Popover } from '@/components/Popover'
 import { labelsOf } from '@/lib/labels'
 import { photoOf, type Conversation } from '@/lib/merge'
 import { privacyOf } from '@/lib/prefs'
 import { playSound, SOUNDS, type SoundId } from '@/lib/sound'
 import { useStore } from '@/store'
 import type { MediaItem } from '@/store/types'
-import {
-  can,
-  confirmBlock,
-  confirmDelete,
-  confirmLeave,
-  isMentionsOnly,
-  openPersonChat,
-  unblock,
-} from './chatActions'
+import { isMentionsOnly, openPersonChat, unblock } from './chatActions'
 import { LabelIcon } from './labelIcon'
 import { useMembers } from './members'
 import { copyText } from './messageActions'
-import { ChatMenu } from './RowMenu'
 import { GroupPhoto } from './thread-parts/GroupPhoto'
 
 const MAX_MEDIA = 9
@@ -87,7 +72,7 @@ export function ContactPanel({
             name={title}
             seed={conversation.contactId ?? conversation.key}
             url={photoOf(conversation, lane, contact)}
-            size={128}
+            size={88}
             zoom
           />
           {group && primary?.capabilities.set_avatar && conversation.chats.length === 1 && (
@@ -128,18 +113,6 @@ export function ContactPanel({
           <Search size={17} />
           <span>Search</span>
         </button>
-        <Popover
-          label="More actions"
-          align="end"
-          trigger={(p) => (
-            <button className="panel-action" title="More actions" {...p}>
-              <MoreHorizontal size={17} />
-              <span>More</span>
-            </button>
-          )}
-        >
-          {(close) => <ChatMenu conversation={conversation} close={close} />}
-        </Popover>
       </div>
       {blocked && (
         <section className="panel-note">
@@ -163,33 +136,6 @@ export function ContactPanel({
       {group && primary && <Members key={primary.id} chat={primary} conversation={conversation} />}
       <SharedMedia chatIds={conversation.chatIds} />
       <ChatNumbers key={conversation.key} conversation={conversation} />
-      {(can(conversation, 'leave') ||
-        can(conversation, 'block') ||
-        can(conversation, 'report') ||
-        can(conversation, 'delete_chat')) && (
-        <section className="panel-danger">
-          {group && can(conversation, 'leave') && (
-            <button className="menu-item danger" onClick={() => confirmLeave(conversation)}>
-              <LogOut size={15} aria-hidden="true" /> Leave group
-            </button>
-          )}
-          {dm && !blocked && can(conversation, 'block') && (
-            <button className="menu-item danger" onClick={() => confirmBlock(conversation, false)}>
-              <UserX size={15} aria-hidden="true" /> Block {title}
-            </button>
-          )}
-          {dm && !blocked && can(conversation, 'report') && (
-            <button className="menu-item danger" onClick={() => confirmBlock(conversation, true)}>
-              <ShieldAlert size={15} aria-hidden="true" /> Report and block
-            </button>
-          )}
-          {can(conversation, 'delete_chat') && (
-            <button className="menu-item danger" onClick={() => confirmDelete(conversation)}>
-              <Trash2 size={15} aria-hidden="true" /> Delete chat
-            </button>
-          )}
-        </section>
-      )}
     </aside>
   )
 }
