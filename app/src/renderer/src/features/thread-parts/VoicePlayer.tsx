@@ -238,7 +238,7 @@ function useText(
 
   if (!message || !a) return { button: null, shown: null }
   const has = said !== undefined
-  const busy = !has && job?.state === 'busy'
+  const busy = !has && job?.state === 'busy' ? job : null
   const press = (): void => {
     if (has) return setHidden(!hidden)
     if (here || service) return void makeText(message, a)
@@ -255,14 +255,22 @@ function useText(
       aria-label={visible ? 'Hide text' : has ? 'Show text' : 'Turn into text'}
       aria-pressed={visible}
       title={visible ? 'Hide text' : has ? 'Show text' : 'Turn into text'}
-      disabled={busy}
+      disabled={!!busy && !busy.queued}
       onClick={press}
     >
       <TextQuote size={14} />
     </button>
   )
   let shown: ReactNode = null
-  if (busy) shown = <p className="voice-text busy">Listening…</p>
+  if (busy?.text) {
+    shown = (
+      <div className="voice-text" aria-busy="true">
+        <Foldable id={jobKey(message, a)} text={busy.text} open={open}>
+          {busy.text} …
+        </Foldable>
+      </div>
+    )
+  } else if (busy) shown = <p className="voice-text busy">Listening…</p>
   else if (visible && !said) shown = <p className="voice-text busy">No speech found.</p>
   else if (visible) {
     shown = (

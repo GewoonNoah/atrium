@@ -424,6 +424,10 @@ func listen(t *testing.T, ts *httptest.Server) <-chan streamEvent {
 	}
 	conn.SetReadLimit(1 << 20)
 	t.Cleanup(func() { _ = conn.CloseNow() })
+	// The connection is there before the server listens for events. It says hello when it does.
+	if _, _, err := conn.Read(t.Context()); err != nil {
+		t.Fatal(err)
+	}
 	out := make(chan streamEvent, 100)
 	go func() {
 		defer close(out)

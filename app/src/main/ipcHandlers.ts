@@ -205,7 +205,13 @@ export function registerIpc(deps: IpcDeps): void {
   handle(IPC.getSpeechState, () => speech.getState())
   handle(IPC.downloadSpeech, () => speech.download())
   handle(IPC.removeSpeech, () => speech.remove())
-  handle(IPC.transcribeHere, (_event, samples: unknown) => speech.transcribe(samples))
+  handle(IPC.transcribeHere, (event, samples: unknown, id: unknown) =>
+    speech.transcribe(samples, (sofar) => {
+      if (isString(id, 100) && !event.sender.isDestroyed()) {
+        event.sender.send(IPC.speechSofar, id, sofar)
+      }
+    }),
+  )
   handle(IPC.aiHear, (_event, params: unknown) =>
     aiHear(secrets, params as Parameters<typeof aiHear>[1]),
   )

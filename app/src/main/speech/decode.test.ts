@@ -3,17 +3,18 @@ import { SAMPLE_RATE, joinPieces, parseVocab, splitAtSilence, walk } from './dec
 
 describe('splitAtSilence', () => {
   it('leaves a short recording whole', () => {
-    expect(splitAtSilence(new Float32Array(SAMPLE_RATE * 30))).toHaveLength(1)
+    expect(splitAtSilence(new Float32Array(SAMPLE_RATE * 12))).toHaveLength(1)
     expect(splitAtSilence(new Float32Array(0))).toHaveLength(1)
   })
 
   it('cuts in the pause and loses nothing', () => {
     const samples = new Float32Array(SAMPLE_RATE * 70).fill(0.5)
-    samples.fill(0, SAMPLE_RATE * 24, SAMPLE_RATE * 25)
+    samples.fill(0, SAMPLE_RATE * 6, SAMPLE_RATE * 7)
     const parts = splitAtSilence(samples)
     expect(parts.length).toBeGreaterThan(2)
-    expect(parts[0]!.length).toBeGreaterThanOrEqual(SAMPLE_RATE * 24)
-    expect(parts[0]!.length).toBeLessThanOrEqual(SAMPLE_RATE * 25)
+    expect(parts[0]!.length).toBeGreaterThanOrEqual(SAMPLE_RATE * 6)
+    expect(parts[0]!.length).toBeLessThanOrEqual(SAMPLE_RATE * 7)
+    expect(parts[1]!.length).toBeLessThanOrEqual(SAMPLE_RATE * 16)
     expect(parts.every((p) => p.length <= SAMPLE_RATE * 30)).toBe(true)
     expect(parts.reduce((n, p) => n + p.length, 0)).toBe(samples.length)
   })
