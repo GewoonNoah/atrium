@@ -129,6 +129,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- The message field looks like the one you know from WhatsApp, on a phone and on a computer: round buttons with the field between them. A new button takes a photo on a phone, or picks a photo or video on a computer. It makes room as soon as you type. In the browser on an iPhone the field is now right above the keyboard, without an empty strip.
 - Signing in to Atrium in the browser has a new look, on a computer and on a phone. The recovery key is typed in the groups it was shown in, with what is still missing visible.
 - Approving a new computer or browser is quicker: Atrium asks right away, wherever you are in the app and with a notification when it is in the background, and the code is sent as soon as you typed it. With Atrium open on two computers the second one no longer cancels the request, and a short loss of connection no longer ends the waiting.
 - Atrium gives back the memory of the speech model (up to 2 GB) 15 seconds after the last voice message became text, instead of after a minute and a half. While you talk to hands-free it stays ready, as before.

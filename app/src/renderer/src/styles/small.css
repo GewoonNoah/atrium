@@ -310,31 +310,21 @@
     padding-bottom: max(8px, var(--safe-bottom));
   }
 
-  /* Everything on one line; the text grows upwards. */
-  :root .composer-row.composer-row:not(.recording) {
-    flex-wrap: nowrap;
-    padding: 5px;
+  /* Right on top of the keyboard. */
+  :root[data-keyboard] .composer-wrap {
+    padding-bottom: 4px;
   }
 
-  :root .composer-row.composer-row > textarea {
-    flex: 1 1 0;
-    order: 0;
+  .composer {
+    --bar-gap: 6px;
+  }
+
+  .composer textarea {
     max-height: 132px;
-    padding-bottom: 9px;
-  }
-
-  :root .composer-row.composer-row > textarea + * {
-    margin-left: 0;
-  }
-
-  .composer textarea::placeholder {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
 
   /* The keyboard has emoji too, so while you write the text gets the room. */
-  .composer-row:has(textarea:not(:placeholder-shown)) > .emoji-btn {
+  .composer-field:has(textarea:not(:placeholder-shown)) > .emoji-btn {
     display: none;
   }
 
@@ -970,15 +960,18 @@
     height: 40px;
   }
 
+  .composer {
+    --bar: 44px;
+  }
+
   .tool-btn,
-  .send,
   .via {
-    min-width: 40px;
-    height: 40px;
+    min-width: 36px;
+    height: 36px;
   }
 
   .composer textarea {
-    padding-block: 9px;
+    padding-block: 7px;
     line-height: 22px;
   }
 

@@ -5,22 +5,35 @@
   padding-bottom: 12px;
 }
 
+/* Round buttons with the field between them, all as high as one line of text. */
 .composer {
-  position: relative;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--r-lg);
-  background: var(--bg);
-}
+  --bar: 40px;
+  --bar-gap: 8px;
 
-.composer:focus-within {
-  border-color: var(--muted);
+  position: relative;
 }
 
 .composer-row {
   display: flex;
   align-items: flex-end;
-  gap: 4px;
-  padding: 7px;
+  gap: var(--bar-gap);
+}
+
+.composer-field {
+  display: flex;
+  flex: 1;
+  align-items: flex-end;
+  gap: 2px;
+  min-width: 0;
+  min-height: var(--bar);
+  padding: 3px 4px 3px 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-bar);
+  background: var(--field);
+}
+
+.composer-field:focus-within {
+  border-color: var(--border-strong);
 }
 
 .composer textarea {
@@ -61,6 +74,42 @@
   color: var(--text);
 }
 
+.composer-field :is(.tool-btn, .via) {
+  border-radius: var(--r-bar);
+}
+
+.composer-row .tool-btn.round {
+  width: var(--bar);
+  min-width: 0;
+  height: var(--bar);
+  border: 1px solid var(--border);
+  border-radius: var(--r-bar);
+  background: var(--field);
+  color: var(--text);
+}
+
+.composer-row .tool-btn.round:hover,
+.composer-row .tool-btn.round[aria-expanded='true'] {
+  background: var(--border);
+}
+
+.composer-row .photo-btn {
+  overflow: hidden;
+  transition:
+    width var(--dur) var(--ease),
+    margin-left var(--dur) var(--ease),
+    opacity var(--dur) var(--ease),
+    visibility var(--dur);
+}
+
+.composer-row[data-writing] > .photo-btn {
+  visibility: hidden;
+  width: 0;
+  margin-left: calc(-1 * var(--bar-gap));
+  border-width: 0;
+  opacity: 0;
+}
+
 .via {
   display: inline-flex;
   flex-shrink: 0;
@@ -69,7 +118,6 @@
   height: 32px;
   padding: 0 8px;
   border-radius: var(--r-md);
-  background: var(--field);
   font-size: var(--fs-sm);
 }
 
@@ -82,10 +130,9 @@
   flex-shrink: 0;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
-  margin-left: 2px;
-  border-radius: var(--r-md);
+  width: var(--bar);
+  height: var(--bar);
+  border-radius: var(--r-bar);
   background: var(--accent);
   color: var(--on-accent);
   transition: background-color 120ms var(--ease);
@@ -101,16 +148,6 @@
   background: var(--accent-hover);
 }
 
-.send.mic {
-  background: var(--field);
-  color: var(--soft);
-}
-
-.send.mic:hover {
-  background: var(--border);
-  color: var(--text);
-}
-
 .composer-over {
   align-self: center;
   color: var(--danger);
@@ -122,7 +159,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin: 7px 7px 0;
+  margin-bottom: 8px;
   padding: 5px 6px 5px 10px;
   border-radius: var(--r-md);
   background: var(--field);
@@ -138,7 +175,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  padding: 8px 8px 0;
+  padding-bottom: 8px;
 }
 
 .composer-file {
@@ -177,7 +214,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  padding: 8px 8px 2px;
+  padding-bottom: 8px;
 }
 
 .reply-ideas > button:not(.mini-btn) {
@@ -355,6 +392,9 @@
 /* Voice recording */
 .recording {
   align-items: center;
+  padding-left: 4px;
+  border-radius: var(--r-bar);
+  background: var(--field);
 }
 
 .rec-dot {

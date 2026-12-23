@@ -77,6 +77,8 @@
   --r-lg: 12px;
   --r-xl: 16px;
   --r-pill: 999px;
+  /* The message field and the buttons beside it: round, also when the text has more lines. */
+  --r-bar: 22px;
 
   /* Type */
   --font-sans: 'Inter Variable', Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
@@ -328,6 +330,7 @@
   --r-md: 2px;
   --r-lg: 3px;
   --r-xl: 4px;
+  --r-bar: 3px;
 }
 
 /* Text size: Electron zooms the page; these only carry the choice for CSS and screenshots. */

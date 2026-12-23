@@ -2,6 +2,7 @@ import { AccountTag } from '@/components/AccountTag'
 import { otherWays, viaName, type OtherWay } from '@/lib/accounts'
 import {
   Bold,
+  Camera,
   Check,
   ChevronDown,
   Code,
@@ -248,6 +249,7 @@ function Writer({ conversation, chat, messages, canSwitch, onSwitch }: Props) {
   const input = useRef<HTMLTextAreaElement>(null)
   const anyPicker = useRef<HTMLInputElement>(null)
   const mediaPicker = useRef<HTMLInputElement>(null)
+  const cameraPicker = useRef<HTMLInputElement>(null)
   const emojiButton = useRef<HTMLButtonElement>(null)
   const network = useNetwork(chat.network)
   // "WhatsApp · Work" when there are several WhatsApp accounts: which one this goes out from.
@@ -709,16 +711,17 @@ function Writer({ conversation, chat, messages, canSwitch, onSwitch }: Props) {
   })
 
   const phone = usePhone()
+  const touch = isTouch()
   const quoted = editing ?? replyTo
   const who = conversation.kind === 'dm' ? firstName(conversation.title) : conversation.title
   const placeholder =
     files.length > 0
       ? 'Add a caption'
-      : merged || via !== network.name
-        ? phone
-          ? `Message ${who}`
-          : `Message ${who} via ${via}`
-        : `Message ${who}`
+      : phone
+        ? 'Message' // A name does not fit between the buttons, and is above the chat already.
+        : merged || via !== network.name
+          ? `Message ${who} via ${via}`
+          : `Message ${who}`
 
   return (
     <div className="composer-wrap" ref={root}>
@@ -811,15 +814,21 @@ function Writer({ conversation, chat, messages, canSwitch, onSwitch }: Props) {
             onSend={sendRecording}
           />
         ) : (
-          <div className="composer-row">
+          <div className="composer-row" data-writing={hasContent || undefined}>
             {!editing && (
               <Popover
                 label="Add"
                 side="top"
                 align="start"
                 trigger={(p) => (
-                  <button type="button" className="tool-btn" aria-label="Add" title="Add" {...p}>
-                    <Plus size={18} />
+                  <button
+                    type="button"
+                    className="tool-btn round"
+                    aria-label="Add"
+                    title="Add"
+                    {...p}
+                  >
+                    <Plus size={20} />
                   </button>
                 )}
               >
@@ -855,96 +864,110 @@ function Writer({ conversation, chat, messages, canSwitch, onSwitch }: Props) {
                 )}
               </Popover>
             )}
-            <textarea
-              ref={input}
-              rows={1}
-              value={text}
-              placeholder={placeholder}
-              aria-label="Message"
-              aria-autocomplete={showSuggest ? 'list' : undefined}
-              aria-controls={showSuggest ? 'composer-suggest' : undefined}
-              data-composer
-              onChange={(e) => change(e.target.value, e.target.selectionStart)}
-              spellCheck={spellcheck}
-              onSelect={(e) => {
-                const el = e.currentTarget
-                setCaret(el.selectionStart)
-                setMarked(el.selectionStart !== el.selectionEnd)
-              }}
-              onKeyDown={onKeyDown}
-              onBlur={() => {
-                typing.stop()
-                setMarked(false)
-              }}
-              onPaste={(e) => {
-                if (e.clipboardData.files.length === 0) return
-                e.preventDefault()
-                addFiles(e.clipboardData.files)
-              }}
-            />
-            {over > 0 && <span className="composer-over">{over} too long</span>}
-            {help.button}
-            <button
-              ref={emojiButton}
-              type="button"
-              className="tool-btn emoji-btn"
-              aria-label="Emoji, GIFs and stickers"
-              title={emojiKeys ? `Emoji (${emojiKeys})` : 'Emoji'}
-              aria-expanded={picker}
-              onClick={() => setPicker((o) => !o)}
-            >
-              <Smile size={18} />
-            </button>
-            {(merged || others.length > 0) && (
-              <Popover
-                label="Send via"
-                side="top"
-                trigger={(p) => (
-                  <button
-                    type="button"
-                    className="via"
-                    aria-label={`Send via ${via}, change`}
-                    title={`Sending via ${via}`}
-                    disabled={starting}
-                    {...p}
-                  >
-                    <NetworkBadge id={chat.network} size={16} />
-                    <AccountTag accountId={chat.account_id} dot />
-                    <ChevronDown size={13} aria-hidden="true" />
-                  </button>
-                )}
+            <div className="composer-field">
+              <textarea
+                ref={input}
+                rows={1}
+                value={text}
+                placeholder={placeholder}
+                aria-label="Message"
+                aria-autocomplete={showSuggest ? 'list' : undefined}
+                aria-controls={showSuggest ? 'composer-suggest' : undefined}
+                data-composer
+                onChange={(e) => change(e.target.value, e.target.selectionStart)}
+                spellCheck={spellcheck}
+                onSelect={(e) => {
+                  const el = e.currentTarget
+                  setCaret(el.selectionStart)
+                  setMarked(el.selectionStart !== el.selectionEnd)
+                }}
+                onKeyDown={onKeyDown}
+                onBlur={() => {
+                  typing.stop()
+                  setMarked(false)
+                }}
+                onPaste={(e) => {
+                  if (e.clipboardData.files.length === 0) return
+                  e.preventDefault()
+                  addFiles(e.clipboardData.files)
+                }}
+              />
+              {over > 0 && <span className="composer-over">{over} too long</span>}
+              {help.button}
+              <button
+                ref={emojiButton}
+                type="button"
+                className="tool-btn emoji-btn"
+                aria-label="Emoji, GIFs and stickers"
+                title={emojiKeys ? `Emoji (${emojiKeys})` : 'Emoji'}
+                aria-expanded={picker}
+                onClick={() => setPicker((o) => !o)}
               >
-                {(close) => (
-                  <>
-                    {conversation.chats.map((c) => (
-                      <ViaItem
-                        key={c.id}
-                        network={c.network}
-                        accountId={c.account_id}
-                        selected={c.id === chat.id}
-                        onPick={() => {
-                          close()
-                          if (replyTo && replyTo.chat_id !== c.id) setReplyTo(null)
-                          onSwitch(c.id)
-                          input.current?.focus()
-                        }}
-                      />
-                    ))}
-                    {others.map((way) => (
-                      <ViaItem
-                        key={way.account.id}
-                        network={way.account.network}
-                        accountId={way.account.id}
-                        isNew
-                        onPick={() => {
-                          close()
-                          void startVia(way)
-                        }}
-                      />
-                    ))}
-                  </>
-                )}
-              </Popover>
+                <Smile size={18} />
+              </button>
+              {(merged || others.length > 0) && (
+                <Popover
+                  label="Send via"
+                  side="top"
+                  trigger={(p) => (
+                    <button
+                      type="button"
+                      className="via"
+                      aria-label={`Send via ${via}, change`}
+                      title={`Sending via ${via}`}
+                      disabled={starting}
+                      {...p}
+                    >
+                      <NetworkBadge id={chat.network} size={16} />
+                      <AccountTag accountId={chat.account_id} dot />
+                      <ChevronDown size={13} aria-hidden="true" />
+                    </button>
+                  )}
+                >
+                  {(close) => (
+                    <>
+                      {conversation.chats.map((c) => (
+                        <ViaItem
+                          key={c.id}
+                          network={c.network}
+                          accountId={c.account_id}
+                          selected={c.id === chat.id}
+                          onPick={() => {
+                            close()
+                            if (replyTo && replyTo.chat_id !== c.id) setReplyTo(null)
+                            onSwitch(c.id)
+                            input.current?.focus()
+                          }}
+                        />
+                      ))}
+                      {others.map((way) => (
+                        <ViaItem
+                          key={way.account.id}
+                          network={way.account.network}
+                          accountId={way.account.id}
+                          isNew
+                          onPick={() => {
+                            close()
+                            void startVia(way)
+                          }}
+                        />
+                      ))}
+                    </>
+                  )}
+                </Popover>
+              )}
+            </div>
+            {/* Makes room for the text as soon as there is any. */}
+            {caps.attachments && !editing && (
+              <button
+                type="button"
+                className="tool-btn round photo-btn"
+                aria-label={touch ? 'Take a photo' : 'Photo or video'}
+                title={touch ? 'Take a photo' : 'Photo or video'}
+                onClick={() => (touch ? cameraPicker : mediaPicker).current?.click()}
+              >
+                {touch ? <Camera size={20} /> : <ImageIcon size={18} />}
+              </button>
             )}
             {!hasContent && canRecord && !editing ? (
               <button
@@ -954,7 +977,7 @@ function Writer({ conversation, chat, messages, canSwitch, onSwitch }: Props) {
                 title="Record a voice message"
                 onClick={() => void startRecording()}
               >
-                <Mic size={16} />
+                <Mic size={18} />
               </button>
             ) : (
               <button
@@ -963,7 +986,7 @@ function Writer({ conversation, chat, messages, canSwitch, onSwitch }: Props) {
                 aria-label={editing ? 'Save' : 'Send'}
                 disabled={!canSend}
               >
-                {editing ? <Check size={16} /> : <SendHorizontal size={16} />}
+                {editing ? <Check size={18} /> : <SendHorizontal size={18} />}
               </button>
             )}
           </div>
@@ -984,6 +1007,18 @@ function Writer({ conversation, chat, messages, canSwitch, onSwitch }: Props) {
           type="file"
           accept="image/*,video/*"
           multiple
+          hidden
+          tabIndex={-1}
+          onChange={(e) => {
+            addFiles(e.target.files ?? [])
+            e.target.value = ''
+          }}
+        />
+        <input
+          ref={cameraPicker}
+          type="file"
+          accept="image/*"
+          capture="environment"
           hidden
           tabIndex={-1}
           onChange={(e) => {

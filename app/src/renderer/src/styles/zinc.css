@@ -308,28 +308,10 @@
   border-radius: var(--r-pill);
 }
 
-/* ---- Message field: raised, with a round send button ---- */
-:root[data-variant='zinc'] .composer {
-  border-color: var(--border);
-  border-radius: var(--r-xl);
+/* ---- Message field: raised ---- */
+:root[data-variant='zinc'] :is(.composer-field, .composer-row .tool-btn.round) {
   background: var(--raised);
   box-shadow: var(--shadow-xs);
-}
-
-:root[data-variant='zinc'] .composer:focus-within {
-  border-color: var(--border-strong);
-}
-
-:root[data-variant='zinc'] .composer-row:not(.recording) {
-  padding: 8px;
-}
-
-:root[data-variant='zinc'] .tool-btn {
-  border-radius: var(--r-lg);
-}
-
-:root[data-variant='zinc'] .send {
-  border-radius: var(--r-pill);
 }
 
 :root[data-variant='zinc'] :is(.composer-context, .composer-file) {

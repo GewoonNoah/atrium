@@ -17,6 +17,7 @@
   --r-md: 0px;
   --r-lg: 0px;
   --r-xl: 0px;
+  --r-bar: 0px;
 }
 
 :root[data-variant='infaris'] .inbox {
