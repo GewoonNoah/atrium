@@ -16,8 +16,11 @@ import (
 
 // WhatsApp tells of every member of a group when a message reached them. The bridge library only
 // has a place for that in direct chats and drops it for groups, so Atrium listens along.
+//
+// A device that nobody is using, like a phone in a pocket, says "inactive" instead of "delivered".
+// The message did arrive, but the bridge library drops that everywhere, also in direct chats.
 
-// waConnector is the WhatsApp connector, with an ear for deliveries in groups on every account.
+// waConnector is the WhatsApp connector, with an ear for deliveries on every account.
 type waConnector struct {
 	*whatsapp.WhatsAppConnector
 	m *Manager
@@ -41,7 +44,18 @@ func (c *waConnector) LoadUserLogin(ctx context.Context, login *bridgev2.UserLog
 	}
 	wa.Client.AddEventHandler(func(evt any) {
 		r, ok := evt.(*events.Receipt)
-		if !ok || !isGroupDelivery(r) {
+		if !ok {
+			return
+		}
+		if isQuietDelivery(r) {
+			chat := r.Chat.ToNonAD()
+			alt, _ := wa.GetStore().LIDs.GetLIDForPN(c.m.ctx, chat)
+			if evt := quietDelivery(r, login.ID, []types.JID{wa.GetLID(), wa.JID}, alt); evt != nil {
+				login.QueueRemoteEvent(evt)
+			}
+			return
+		}
+		if !isGroupDelivery(r) {
 			return
 		}
 		sender, alt := r.Sender, r.SenderAlt
@@ -56,7 +70,49 @@ func (c *waConnector) LoadUserLogin(ctx context.Context, login *bridgev2.UserLog
 
 // isGroupDelivery tells whether a receipt says that a message of the user reached someone in a group.
 func isGroupDelivery(r *events.Receipt) bool {
-	return r.Type == types.ReceiptTypeDelivered && r.Chat.Server == types.GroupServer && !r.IsFromMe && !r.Sender.IsEmpty()
+	return arrived(r) && r.Chat.Server == types.GroupServer && !r.IsFromMe && !r.Sender.IsEmpty()
+}
+
+// arrived tells whether a receipt says that a message is on a device, in use or not.
+func arrived(r *events.Receipt) bool {
+	return r.Type == types.ReceiptTypeDelivered || r.Type == types.ReceiptTypeInactive
+}
+
+// isQuietDelivery tells whether a message of the user reached a device in a direct chat that nobody
+// is using. The bridge library handles the other deliveries there.
+func isQuietDelivery(r *events.Receipt) bool {
+	direct := r.Chat.Server == types.DefaultUserServer || r.Chat.Server == types.HiddenUserServer
+	return r.Type == types.ReceiptTypeInactive && direct && !r.IsFromMe
+}
+
+// quietDelivery is the event the bridge library makes of a normal delivery in a direct chat. The
+// chat goes by the hidden ID of the other person when there is one; hidden is that of a number.
+func quietDelivery(r *events.Receipt, login networkid.UserLoginID, own []types.JID, hidden types.JID) *simplevent.Receipt {
+	chats := []types.JID{r.Chat.ToNonAD()}
+	if chats[0].Server == types.DefaultUserServer && !hidden.IsEmpty() {
+		chats = []types.JID{hidden.ToNonAD(), chats[0]}
+	}
+	var targets []networkid.MessageID
+	for _, id := range r.MessageIDs {
+		for _, chat := range chats {
+			for _, me := range own {
+				if !me.IsEmpty() {
+					targets = append(targets, waid.MakeMessageID(chat, me, id))
+				}
+			}
+		}
+	}
+	if len(targets) == 0 {
+		return nil
+	}
+	return &simplevent.Receipt{
+		EventMeta: simplevent.EventMeta{
+			Type: bridgev2.RemoteEventDeliveryReceipt, OnlyExisting: true, Timestamp: r.Timestamp,
+			PortalKey: networkid.PortalKey{ID: waid.MakePortalID(chats[0]), Receiver: login},
+			Sender:    bridgev2.EventSender{Sender: waid.MakeUserID(chats[0])},
+		},
+		Targets: targets,
+	}
 }
 
 // groupDelivery gives the names the bridge uses. A group knows people by their number or by their

@@ -84,6 +84,7 @@ func TestGroupDelivery(t *testing.T) {
 		want bool
 	}{
 		"delivered":   {receipt(nil), true},
+		"not in use":  {receipt(func(r *events.Receipt) { r.Type = types.ReceiptTypeInactive }), true},
 		"read":        {receipt(func(r *events.Receipt) { r.Type = types.ReceiptTypeRead }), false},
 		"own device":  {receipt(func(r *events.Receipt) { r.IsFromMe = true }), false},
 		"direct chat": {receipt(func(r *events.Receipt) { r.Chat = phone }), false},
@@ -96,6 +97,39 @@ func TestGroupDelivery(t *testing.T) {
 		chat, targets, people := groupDelivery(receipt(nil), []types.JID{meHidden, me}, names[0], names[1])
 		if string(chat) != group.String() || len(targets) != 2 || !slices.Equal(people, []networkid.UserID{"lid-200", "31600000002"}) {
 			t.Errorf("%v: %s %v %v", names, chat, targets, people)
+		}
+	}
+}
+
+// A phone that nobody is using says "inactive": the message is there all the same.
+func TestQuietDelivery(t *testing.T) {
+	phone, hidden := types.NewJID("31600000002", types.DefaultUserServer), types.NewJID("200", types.HiddenUserServer)
+	me, meHidden := types.NewJID("31600000001", types.DefaultUserServer), types.NewJID("100", types.HiddenUserServer)
+	receipt := func(chat types.JID, typ types.ReceiptType, mine bool) *events.Receipt {
+		return &events.Receipt{
+			MessageSource: types.MessageSource{Chat: chat, Sender: chat, IsFromMe: mine}, MessageIDs: []string{"A"}, Type: typ,
+		}
+	}
+	for name, c := range map[string]struct {
+		r    *events.Receipt
+		want bool
+	}{
+		"hidden":     {receipt(hidden, types.ReceiptTypeInactive, false), true},
+		"number":     {receipt(phone, types.ReceiptTypeInactive, false), true},
+		"in use":     {receipt(hidden, types.ReceiptTypeDelivered, false), false}, // the library does it
+		"retry":      {receipt(hidden, types.ReceiptTypeRetry, false), false},
+		"own device": {receipt(hidden, types.ReceiptTypeInactive, true), false},
+		"group":      {receipt(types.NewJID("1", types.GroupServer), types.ReceiptTypeInactive, false), false},
+	} {
+		if got := isQuietDelivery(c.r); got != c.want {
+			t.Errorf("%s: %v", name, got)
+		}
+	}
+	for _, chat := range []types.JID{hidden, phone} {
+		evt := quietDelivery(receipt(chat, types.ReceiptTypeInactive, false), "me", []types.JID{meHidden, me}, hidden)
+		if evt.PortalKey != (networkid.PortalKey{ID: "200@lid", Receiver: "me"}) || evt.Sender.Sender != "lid-200" ||
+			!slices.Contains(evt.Targets, "200@lid:100@lid:A") {
+			t.Errorf("%v: %+v", chat, evt)
 		}
 	}
 }
