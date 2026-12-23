@@ -116,7 +116,7 @@ func readKey(raw string) (*signer, error) {
 }
 
 // about says who sends, for the owner of a push service. It is the project, not the person.
-const about = "https://github.com/IAMichan/atrium"
+const about = "https://github.com/IAMichan/Atrium"
 
 // header is the Authorization of a message (RFC 8292). It is only good for the service it goes to.
 func (s *signer) header(endpoint *url.URL, now time.Time) (string, error) {
