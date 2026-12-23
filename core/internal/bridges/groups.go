@@ -24,6 +24,7 @@ type waiter struct {
 }
 
 func (m *Manager) finish(evtID id.EventID, err error) {
+	m.own.arrived(evtID)
 	if w, ok := m.waiters.LoadAndDelete(evtID); ok {
 		w.(waiter).ch <- err
 	}

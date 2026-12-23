@@ -39,6 +39,7 @@ func (m *Manager) Typing(_ context.Context, chat *model.Chat, typing bool) error
 	users := []id.UserID{}
 	if typing {
 		users = append(users, userMXID)
+		m.own.busy(chat.Network) // a message is coming
 	}
 	return m.sendAside(chat, &event.Event{Type: event.EphemeralEventTyping, Content: event.Content{Parsed: &event.TypingEventContent{UserIDs: users}}})
 }

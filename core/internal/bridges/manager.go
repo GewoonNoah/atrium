@@ -130,6 +130,8 @@ type Manager struct {
 	lines lineStates
 	// viewers holds the open chat of each account, see viewing.go.
 	viewers viewers
+	// own lets what the user sends go before the import, see ownfirst.go.
+	own ownFirst
 }
 
 func NewManager(log zerolog.Logger, st *store.Store, md *media.Store, dataDir string) *Manager {

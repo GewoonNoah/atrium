@@ -83,6 +83,9 @@ func (m *Manager) queue(chat *model.Chat, evt *event.Event) error {
 	if evt.Timestamp == 0 {
 		evt.Timestamp = time.Now().UnixMilli()
 	}
+	if evt.Type.Class != event.EphemeralEventType {
+		m.own.left(chat.Network, evt.ID)
+	}
 	_, asked := m.waiters.Load(evt.ID)
 	m.enqueue(&outItem{chat: chat, evt: evt, asked: asked, since: time.Now(), done: make(chan struct{})}, false)
 	return nil

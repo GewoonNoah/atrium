@@ -231,6 +231,9 @@ func (m *Manager) importChat(ctx context.Context, nb *netBridge, chat *model.Cha
 		if !here && !askPhone {
 			return
 		}
+		if !m.letOwnGoFirst(ctx, chat.Network) {
+			return
+		}
 		m.showHistory(ctx, chat.Title, false)
 		more, err := m.loadAtPace(ctx, chat, here)
 		switch {
@@ -282,7 +285,8 @@ func (m *Manager) loadAtPace(ctx context.Context, chat *model.Chat, here bool) (
 	}
 	asked := time.Now()
 	defer func() { pace.leave(asked, err == nil) }()
-	if !m.waitForRest(ctx) {
+	// Waiting for a place can take a while, so the user may have started a message since.
+	if !m.waitForRest(ctx) || !m.letOwnGoFirst(ctx, chat.Network) {
 		return false, ctx.Err()
 	}
 	asked = time.Now()
