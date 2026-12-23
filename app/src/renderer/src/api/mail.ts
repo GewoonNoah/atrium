@@ -511,6 +511,9 @@ export function mailClient(http: Http) {
       put<void>(box(id, '/recent'), recent),
     forgetRecent: (id: string) => del(box(id, '/recent')),
     folders: (id: string) => get<MailFolder[]>(box(id, '/folders')),
+    /** One name, and the folder it comes in; without one it is at the top. */
+    addFolder: (id: string, body: { name: string; parent_id?: string }) =>
+      post<MailFolder>(box(id, '/folders'), body),
     microsoft: () => get<MicrosoftApp>('/v1/mail/microsoft'),
     setMicrosoft: (client_id: string) => put<MicrosoftApp>('/v1/mail/microsoft', { client_id }),
     startMicrosoft: (ask: MicrosoftAsk) =>

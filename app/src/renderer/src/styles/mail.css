@@ -170,8 +170,10 @@
 }
 
 .box-row.folder {
+  gap: 9px;
   min-height: 30px;
-  padding-left: 22px;
+  padding-block: 3px;
+  padding-inline-start: calc(22px + var(--depth, 0) * 14px);
 }
 
 .box-row.folder > svg {
@@ -181,12 +183,25 @@
 
 .box-fold {
   position: relative;
+  border-radius: var(--r-md);
+}
+
+/* A line for every folder around this one, from below its arrow. */
+.box-fold::before {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 12px;
+  width: calc(var(--depth, 0) * 14px);
+  background: repeating-linear-gradient(to right, var(--border-strong) 0 1px, transparent 1px 14px);
+  content: '';
+  pointer-events: none;
 }
 
 .box-fold-toggle {
   position: absolute;
   z-index: 1;
   top: 4px;
+  inset-inline-start: calc(3px + var(--depth, 0) * 14px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -207,6 +222,104 @@
 
 .box-fold-toggle svg.open {
   rotate: 90deg;
+}
+
+.box-fold-more {
+  position: absolute;
+  z-index: 1;
+  top: 3px;
+  inset-inline-end: 5px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--r-sm);
+  color: var(--muted);
+  opacity: 0;
+}
+
+.box-fold-more:hover {
+  color: var(--text);
+}
+
+.box-fold:hover > .box-fold-more,
+.box-fold-more:focus-visible {
+  opacity: 1;
+}
+
+/* The button comes in the place of the number. */
+.box-fold:hover:has(.box-fold-more) .mail-count,
+.box-fold:has(.box-fold-more:focus-visible) .mail-count {
+  visibility: hidden;
+}
+
+.box-fold:hover:has(.box-fold-more) .box-row.folder {
+  padding-inline-end: 32px;
+}
+
+/* Unread mail that is further inside. */
+.mail-count.inside {
+  opacity: 0.7;
+  font-weight: var(--fw-regular);
+}
+
+.box-where {
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+
+.box-none {
+  padding: 6px 22px;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+/* Mail that hangs above a folder. */
+.box-fold.drop-into {
+  background: color-mix(in srgb, var(--link) 16%, transparent);
+  box-shadow: inset 0 0 0 1.5px var(--link);
+}
+
+.box-fold.drop-into .box-row {
+  color: var(--text);
+}
+
+.box-fold.drop-off .box-row {
+  opacity: 0.45;
+}
+
+.mail-drag {
+  position: fixed;
+  top: -200px;
+  left: 0;
+  max-width: 260px;
+  overflow: hidden;
+  padding: 7px 12px;
+  border-radius: var(--r-md);
+  background: var(--link);
+  color: var(--bg);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-medium);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.box-pins {
+  margin: 10px 0 8px;
+}
+
+.box-pins .section-label {
+  display: block;
+  padding: 4px 10px;
+}
+
+.box-pins .box-folders {
+  margin-bottom: 0;
+}
+
+.box-row.folder.pinned {
+  padding-inline-start: 13px;
 }
 
 .box-find {
@@ -368,7 +481,7 @@
 }
 
 /* The folder of a web mailbox that a search found it in. */
-.mail-place {
+.mail-found-in {
   flex: none;
   max-width: 40%;
   color: var(--muted);
@@ -472,7 +585,22 @@
 }
 
 .mail-move {
+  max-width: 320px;
   max-height: min(420px, 60vh);
+}
+
+.mail-move .menu-item > svg {
+  flex-shrink: 0;
+}
+
+.mail-move .menu-item:disabled {
+  opacity: 0.5;
+}
+
+.mail-move-find {
+  width: calc(100% - 8px);
+  margin: 4px 4px 6px;
+  padding: 6px 10px;
 }
 
 .mail-head {
@@ -1152,6 +1280,136 @@ button.mail-file:hover:not(:disabled) {
 
 .mail-page .empty {
   padding-bottom: 14vh;
+}
+
+/* ---- Answers that were written ahead ---- */
+.mail-section-acts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px 16px;
+}
+
+.ready-busy {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+.ready-busy .spinner {
+  width: 14px;
+  height: 14px;
+}
+
+.ready-problem {
+  margin: 0;
+  color: var(--warn);
+  font-size: var(--fs-sm);
+}
+
+.ready-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ready-card {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+}
+
+.ready-from {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border);
+  background: var(--rail);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  text-align: left;
+}
+
+.ready-from:hover {
+  background: var(--hover);
+}
+
+.ready-from:focus-visible {
+  outline-offset: -2px;
+}
+
+.ready-who {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ready-who .row-time {
+  margin-inline-start: auto;
+}
+
+.ready-who b {
+  color: var(--text);
+  font-size: var(--fs-base);
+  font-weight: var(--fw-semibold);
+}
+
+.ready-text {
+  max-height: 320px;
+  padding: 16px;
+  color: var(--text);
+  font-size: var(--fs-base);
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.ready-text mark {
+  padding: 1px 4px;
+  border-radius: var(--r-xs);
+  background: color-mix(in srgb, var(--warn) 22%, transparent);
+  color: var(--text);
+}
+
+.ready-card > .ready-problem {
+  padding: 0 16px 10px;
+}
+
+.ready-card > footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px 12px 16px;
+}
+
+.ready-to {
+  flex: 1;
+  margin-inline-start: 6px;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+.mail-notice.ready-note {
+  justify-content: flex-start;
+}
+
+.mail-notice.ready-note > svg {
+  flex-shrink: 0;
+  color: var(--link);
+}
+
+.mail-notice.ready-note > span {
+  flex: 1;
 }
 
 .mail-section > header {

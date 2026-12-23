@@ -1,7 +1,8 @@
-import { Archive, Clock, Newspaper, TriangleAlert } from 'lucide-react'
+import { Archive, Clock, Newspaper, Sparkles, TriangleAlert } from 'lucide-react'
 import { useEffect } from 'react'
 import type { Mailbox, MailOverview, PlannedMail } from '@/api/mail'
 import { useNow } from '@/hooks/useNow'
+import { isReadyAnswer } from '@/lib/mailAnswers'
 import { td } from '@/lib/i18n'
 import { ALL_INBOXES } from '@/lib/mail'
 import { formatClock, startOfDay } from '@/lib/time'
@@ -10,8 +11,10 @@ import { useStore } from '@/store'
 import { nothingIn } from '@/lib/today'
 import { TodayChatSections, useTodayChats } from '../../TodayChats'
 import { BoxMark, boxProblem } from '../BoxMark'
+import { useAiReady } from '../../chatActions'
 import { askSnooze } from '../later'
 import { FollowLine, PlannedLine } from './lines'
+import { PrepareButton } from './Ready'
 import { attempt, Line, LineTool, MailLine, Page, Section } from './kit'
 
 const DAY = 86_400_000
@@ -64,7 +67,9 @@ function useMailNews(o: MailOverview | null) {
   const going = o.planned.filter((p) => p.state === 'waiting' && p.send_at < tomorrow)
   const later = o.planned.filter((p) => p.state === 'waiting').length - going.length
   const attention = o.trouble.length + signIns.length
+  const answers = useStore.getState().mail.drafts.some(isReadyAnswer)
   const quiet =
+    !answers &&
     attention + o.unread.messages.length + o.unread.lists + pages.length === 0 &&
     going.length + o.waiting.due.length + o.snoozed.today.length === 0
   return { signIns, pages, going, later, attention, quiet }
@@ -80,6 +85,8 @@ function MailSections({
   const boxes = useStore((s) => s.mail.boxes)
   const web = useStore((s) => s.mail.web)
   const { openMailPage, openMail, setMailFilter } = useStore.getState()
+  const ai = useAiReady()
+  const answers = useStore((s) => s.mail.drafts.filter(isReadyAnswer).length)
   const seeUnread = (): void => {
     openMail(ALL_INBOXES)
     setMailFilter('unread')
@@ -106,13 +113,26 @@ function MailSections({
           </ul>
         </Section>
       )}
+      {answers > 0 && (
+        <ul className="mail-lines">
+          <Line
+            mark={<Mark icon={Sparkles} />}
+            title={answers === 1 ? '1 answer is ready' : `${answers} answers are ready`}
+            sub="Written by your AI service. You read and send them."
+            onOpen={() => openMailPage('ready')}
+          />
+        </ul>
+      )}
       {o.unread.messages.length > 0 && (
         <Section
           title="Mail from people"
           action={
-            <button className="link-btn" onClick={seeUnread}>
-              All unread mail
-            </button>
+            <span className="mail-section-acts">
+              {ai && <PrepareButton quiet />}
+              <button className="link-btn" onClick={seeUnread}>
+                All unread mail
+              </button>
+            </span>
           }
         >
           <ul className="mail-lines">

@@ -135,6 +135,7 @@ export type DialogState =
   | { type: 'chat-rule'; rule: ChatRule | NewChatRule }
   | { type: 'mail-rule'; rule: MailRule | NewMailRule }
   | { type: 'mail-template'; start: Partial<MailTemplate> }
+  | { type: 'mail-folder'; mailbox: string; parent?: string }
   | { type: 'mail-share'; share: MailShare }
   | { type: 'mail-picture'; url: string; name: string; save: () => void }
   | {

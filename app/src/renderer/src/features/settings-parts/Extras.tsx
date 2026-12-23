@@ -5,6 +5,7 @@ import { askAi } from '@/lib/ai'
 import { useVoiceText } from '@/lib/voiceText'
 import { useStore } from '@/store'
 import { isWebVersion } from '@/lib/web'
+import { useAnswers } from '../mail/ready'
 import { AgentSettings } from './Agents'
 import { Group, Problem, Row, Switch, TextSetting, hasBridge } from './kit'
 import { SpeechModelRow } from './SpeechModel'
@@ -135,6 +136,24 @@ function VoiceTextGroup() {
   )
 }
 
+/** Off until chosen: it is the one AI helper that works without a click for each mail. */
+function AnswersAhead() {
+  const mail = useStore((s) => s.mail.boxes.some((b) => b.kind === 'imap'))
+  const { ahead, setAhead } = useAnswers()
+  if (!mail) return null
+  return (
+    <Group title="Answers to mail">
+      <Switch
+        id="answers-ahead"
+        title="Prepare answers to new mail"
+        hint="When a person writes you, that mail, its conversation and up to three mails you sent them before go to your AI service by themselves. The answer waits under Answers ready in Mail until you read and send it. Newsletters and automatic mail stay out, and it stops at 40 mails a day."
+        checked={ahead}
+        onChange={setAhead}
+      />
+    </Group>
+  )
+}
+
 export function ExtrasSettings() {
   const prefs = useStore((s) => s.prefs)
   // An agent would be connected to a folder that is gone afterwards.
@@ -196,6 +215,7 @@ export function ExtrasSettings() {
           <Row title="AI key" hint="Adding a key needs the desktop app." />
         )}
       </Group>
+      {secrets && !isWebVersion && <AnswersAhead />}
       <Group title="Service and models" fold>
         <TextSetting
           id="ai-url"

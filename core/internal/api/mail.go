@@ -70,6 +70,16 @@ func (s *Server) mailRoutes(mux *http.ServeMux, route func(string, handlerFunc))
 	route("GET /v1/mail/mailboxes/{id}/folders", func(_ http.ResponseWriter, r *http.Request) (any, error) {
 		return s.Mail.Folders(r.Context(), r.PathValue("id"))
 	})
+	route("POST /v1/mail/mailboxes/{id}/folders", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		var in struct {
+			Name     string `json:"name"`
+			ParentID string `json:"parent_id"`
+		}
+		if err := decode(w, r, &in); err != nil {
+			return nil, err
+		}
+		return s.Mail.NewFolder(r.Context(), r.PathValue("id"), in.ParentID, in.Name)
+	})
 	route("GET /v1/mail/guess", func(_ http.ResponseWriter, r *http.Request) (any, error) {
 		return s.Mail.Guess(r.Context(), r.URL.Query().Get("email"))
 	})

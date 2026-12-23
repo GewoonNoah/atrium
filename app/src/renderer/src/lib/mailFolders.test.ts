@@ -1,0 +1,82 @@
+import { describe, expect, it } from 'vitest'
+import type { MailFolder, MailRole } from '@/api/mail'
+import {
+  allFolders,
+  findFolders,
+  folderLabel,
+  folderRows,
+  foldersAbove,
+  folderTree,
+  inboxHasFolders,
+  unreadInside,
+} from './mailFolders'
+
+const folder = (name: string, unread = 0, role?: MailRole): MailFolder => ({
+  id: `f-${name}`,
+  mailbox_id: 'b',
+  name,
+  role,
+  unread,
+  total: unread,
+})
+
+const list = [
+  folder('INBOX', 3, 'inbox'),
+  folder('Drafts', 2, 'drafts'),
+  folder('Deleted', 9, 'trash'),
+  folder('Deleted / Strato', 4),
+  folder('Deleted / Bever', 1),
+  folder('Inbox / Infaris', 1),
+  folder('Inbox / Infaris / Alerts', 734),
+  folder('Clients / Map 10', 1),
+  folder('Clients / Map 9'),
+]
+const shape = (nodes = folderTree(list)): unknown =>
+  nodes.map((n) => (n.children.length ? [n.label, shape(n.children)] : n.label))
+
+describe('the folders of a mailbox', () => {
+  it('are inside each other, also when the one around them is not in the list', () => {
+    expect(shape()).toEqual([
+      ['Inbox', [['Infaris', ['Alerts']]]],
+      'Drafts',
+      ['Trash', ['Bever', 'Strato']],
+      ['Clients', ['Map 9', 'Map 10']],
+    ])
+    const clients = folderTree(list).at(-1)
+    expect(clients?.folder).toBeNull()
+    expect(clients?.key).toBe('b:Clients')
+  })
+
+  it('show only what is open', () => {
+    const rows = folderRows(folderTree(list), (n) => n.key === 'f-INBOX')
+    expect(rows.map((n) => [n.label, n.depth])).toEqual([
+      ['Inbox', 0],
+      ['Infaris', 1],
+      ['Drafts', 0],
+      ['Trash', 0],
+      ['Clients', 0],
+    ])
+  })
+
+  it('count what is unread inside, but not in the trash', () => {
+    const counts = Object.fromEntries(folderTree(list).map((n) => [n.label, unreadInside(n)]))
+    expect(counts).toEqual({ Inbox: 735, Drafts: 0, Trash: 0, Clients: 1 })
+  })
+
+  it('are found by their own name, with the ones around them to choose between', () => {
+    const find = (words: string) => findFolders(folderTree(list), words).map((n) => n.label)
+    expect(find('alert')).toEqual(['Alerts'])
+    expect(find('infaris')).toEqual(['Infaris'])
+    expect(find('infaris al')).toEqual(['Alerts'])
+    expect(find('clients')).toEqual([])
+  })
+
+  it('know where they are', () => {
+    const alerts = allFolders(folderTree(list)).find((n) => n.label === 'Alerts')
+    expect(alerts && foldersAbove(alerts).map((n) => n.label)).toEqual(['Inbox', 'Infaris'])
+    expect(folderLabel(folder('Inbox / Infaris / Alerts'))).toBe('Alerts')
+    expect(folderLabel(folder('Deleted', 0, 'trash'))).toBe('Trash')
+    expect(inboxHasFolders(list)).toBe(true)
+    expect(inboxHasFolders([folder('INBOX', 0, 'inbox'), folder('Clients')])).toBe(false)
+  })
+})

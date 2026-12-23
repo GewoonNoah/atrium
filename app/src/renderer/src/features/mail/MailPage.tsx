@@ -11,6 +11,7 @@ import { WebMail } from './WebMail'
 // Each page is a file of its own that loads when somebody opens it.
 const PAGES: Record<MailPageId, ReturnType<typeof lazy>> = {
   today: lazy(() => import('./pages/Today')),
+  ready: lazy(() => import('./pages/Ready')),
   snoozed: lazy(() => import('./pages/Snoozed')),
   outbox: lazy(() => import('./pages/Outbox')),
   waiting: lazy(() => import('./pages/Waiting')),

@@ -8,6 +8,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- Folders inside folders for Microsoft, Gmail and IMAP mailboxes: a real tree instead of long names, with a field to find one. Pin the folders you use most, make a new folder inside another one, and drag mail to a folder. The move button above a mail shows the same tree.
+- Answers ready, in Mail: your own AI service writes a first answer to mail that seems to want one, in the tone you used with that person before. What only you know stays open as a gap, and nothing goes out until you press Send. Do it for one mail or a few at once, or let it happen for new mail with Prepare answers to new mail in Settings, AI and speech (off by default). Not yet tested with a real AI service.
 - Look around before you connect anything: a new Atrium offers sample chats and mail on its first page. You can try everything, nothing is sent to anyone, and when you connect your own chats nothing of it stays behind.
 - Help with writing in a chat, from your own AI service: it suggests answers to the last message, corrects your spelling, makes a text shorter, friendlier or more formal, or translates it to the language of the chat. It only fills the message field; you send it yourself, and Ctrl+Z brings your own text back.
 - A model on your own computer, such as Ollama, now works for all AI help without a key.

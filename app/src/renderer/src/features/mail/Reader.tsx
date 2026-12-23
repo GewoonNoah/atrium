@@ -5,8 +5,6 @@ import {
   Download,
   File as FileIcon,
   Filter,
-  Folder,
-  FolderInput,
   Forward,
   Inbox,
   Mail,
@@ -18,6 +16,7 @@ import {
   Reply,
   ReplyAll,
   ShieldAlert,
+  Sparkles,
   Star,
   Trash2,
   Undo2,
@@ -28,7 +27,8 @@ import { getClient } from '@/api/session'
 import type { MailAddress, MailAttachment, MailBody, MailMessage } from '@/api/mail'
 import { Avatar } from '@/components/Avatar'
 import { Popover } from '@/components/Popover'
-import { folderName, formatAddress, personName } from '@/lib/mail'
+import { formatAddress, personName } from '@/lib/mail'
+import { isReadyAnswer } from '@/lib/mailAnswers'
 import { showMailKey, type MailKey } from '@/lib/mailKeys'
 import { plainText } from '@/lib/richtext'
 import { formatFileSize } from '@/lib/time'
@@ -42,7 +42,9 @@ import { InviteCard, useInvite } from './InviteCard'
 import { toggleStar, toggleUnread } from './keys'
 import { askSnooze } from './later'
 import { askLeave } from './leave'
+import { MoveMenu } from './MoveMenu'
 import { canShow, MAX_PREVIEW, openMailFile, PREVIEW, saveMailFile } from './openFile'
+import { prepareAnswer, useAnswers } from './ready'
 import { RemindMenu } from './RemindMenu'
 import { Sender } from './Sender'
 import { shareMail, shareMailFile } from './share'
@@ -126,6 +128,7 @@ export function Reader({ id }: { id: string }) {
         <InsightLines m={m} insight={insight} images={images} />
         <InviteCard state={invite} />
         <AiNote help={help} />
+        <ReadyNote id={id} />
         <Conversation key={id} id={id} parts={parts} />
         {body?.remote_images && !images && (
           <div className="mail-notice">
@@ -276,6 +279,7 @@ function Toolbar({
             action="forward"
             onClick={() => void answerMail(m.id, 'forward')}
           />
+          {help.ready && !mine && role !== 'sent' && <PrepareTool id={m.id} />}
         </>
       )}
       <span className="mail-tools-gap" />
@@ -324,7 +328,7 @@ function Toolbar({
           onClick={() => void moveMail(ids, { role: 'trash' })}
         />
       )}
-      <MoveMenu m={m} />
+      <MoveMenu ids={ids} mailbox={m.mailbox_id} from={m.folder_id} />
       <Tool
         icon={PanelRight}
         label="About this person"
@@ -396,6 +400,46 @@ function Toolbar({
   )
 }
 
+/** Lets the AI service write a first answer. */
+function PrepareTool({ id }: { id: string }) {
+  const busy = useAnswers((s) => s.busy.includes(id))
+  const started = useStore((s) => s.mail.drafts.some((d) => d.replyTo === id))
+  if (started || busy) return null
+  return (
+    <button
+      className="icon-btn"
+      aria-label="Prepare an answer"
+      title="Prepare an answer. This mail, its conversation and what you wrote this person before go to your AI service"
+      onClick={() => void prepareAnswer(id)}
+    >
+      <Sparkles size={17} />
+    </button>
+  )
+}
+
+/** An answer to this mail that is there already, or on its way. */
+function ReadyNote({ id }: { id: string }) {
+  const busy = useAnswers((s) => s.busy.includes(id))
+  const ready = useStore((s) => s.mail.drafts.find((d) => d.replyTo === id && isReadyAnswer(d))?.id)
+  if (busy)
+    return (
+      <p className="mail-quiet" role="status">
+        <span className="spinner" aria-hidden="true" />
+        <span>Writing an answer…</span>
+      </p>
+    )
+  if (!ready) return null
+  return (
+    <div className="mail-notice ready-note">
+      <Sparkles size={16} aria-hidden="true" />
+      <span>An answer is ready. You read and send it.</span>
+      <button className="btn" onClick={() => useStore.getState().resumeMail(ready)}>
+        See the answer
+      </button>
+    </div>
+  )
+}
+
 function MenuButton({
   icon: Icon,
   label,
@@ -409,38 +453,6 @@ function MenuButton({
     <button type="button" className="menu-item" onClick={onClick}>
       <Icon size={15} aria-hidden="true" /> <span className="truncate">{label}</span>
     </button>
-  )
-}
-
-function MoveMenu({ m }: { m: MailMessage }) {
-  const folders = useStore((s) => s.mail.folders[m.mailbox_id])
-  const list = (folders ?? []).filter(
-    (f) => f.id !== m.folder_id && f.role !== 'drafts' && f.role !== 'sent',
-  )
-  return (
-    <Popover
-      label="Move to a folder"
-      className="mail-move scroll"
-      trigger={(p) => (
-        <button className="icon-btn" aria-label="Move to a folder" title="Move to a folder" {...p}>
-          <FolderInput size={17} />
-        </button>
-      )}
-    >
-      {(close) =>
-        list.map((f) => (
-          <MenuButton
-            key={f.id}
-            icon={Folder}
-            label={folderName(f)}
-            onClick={() => {
-              close()
-              void useStore.getState().moveMail([m.id], { folder: f })
-            }}
-          />
-        ))
-      }
-    </Popover>
   )
 }
 

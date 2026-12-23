@@ -12,7 +12,15 @@ import {
   Trash2,
   X,
 } from 'lucide-react'
-import { memo, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react'
+import {
+  memo,
+  useEffect,
+  useRef,
+  useState,
+  type DragEvent,
+  type KeyboardEvent,
+  type MouseEvent,
+} from 'react'
 import { VList, type VListHandle } from 'virtua'
 import { useShallow } from 'zustand/react/shallow'
 import type { Mailbox, MailMessage } from '@/api/mail'
@@ -20,15 +28,18 @@ import type { MailWebState } from '@shared/ipc'
 import { Avatar } from '@/components/Avatar'
 import { useNow } from '@/hooks/useNow'
 import { hasMod, isTypingTarget } from '@/lib/keys'
-import { folderName, personName, viewKey, type MailFilter } from '@/lib/mail'
+import { personName, viewKey, webMailOf, type MailFilter } from '@/lib/mail'
+import { folderLabel } from '@/lib/mailFolders'
 import { showMailKey } from '@/lib/mailKeys'
 import { formatRelative } from '@/lib/time'
 import { td } from '@/lib/i18n'
 import { useStore } from '@/store'
+import { useFolders } from '@/store/mailFolders'
 import { BoxMark, BoxTag } from './BoxMark'
 import { CodeChip } from './CodeChip'
 import { toggleUnread } from './keys'
 import { askSnooze } from './later'
+import { MoveMenu } from './MoveMenu'
 
 const FILTERS: { id: MailFilter; label: string }[] = [
   { id: 'all', label: 'All' },
@@ -52,8 +63,13 @@ export function MailList() {
     const box = s.mail.boxes.find((b) => b.id === view.mailbox)
     if (!box) return 'All inboxes'
     const folder = s.mail.folders[box.id]?.find((f) => f.id === view.folder)
-    return folder && folder.role !== 'inbox' ? folderName(folder) : box.name
+    return folder && folder.role !== 'inbox' ? folderLabel(folder) : box.name
   })
+  const path = useStore((s) =>
+    view.folder
+      ? s.mail.folders[view.mailbox ?? '']?.find((f) => f.id === view.folder)?.name
+      : undefined,
+  )
   // Mail of web mailboxes has no stars here, so without another mailbox there is nothing to show.
   const stars = useStore(
     (s) => view.filter === 'starred' || s.mail.boxes.some((b) => b.kind === 'imap'),
@@ -96,7 +112,9 @@ export function MailList() {
     <section className="inbox mail-list" aria-label="Mail">
       <div className="inbox-head">
         <div className="inbox-title">
-          <h1 className="truncate">{title}</h1>
+          <h1 className="truncate" title={path}>
+            {title}
+          </h1>
           <button
             className="icon-btn small"
             aria-label="Check for new mail"
@@ -345,10 +363,48 @@ function ServerSearch() {
   )
 }
 
+/** The mailbox of these mails, or null when they are of several or in the page of a web mailbox. */
+function mailboxOf(ids: readonly string[]): string | null {
+  const { messages } = useStore.getState().mail
+  const boxes = new Set(ids.map((id) => messages[id]?.mailbox_id))
+  const [first] = boxes
+  return boxes.size === 1 && first && !ids.some(webMailOf) ? first : null
+}
+
+/** What hangs on the pointer while mail is dragged. */
+function dragLabel(text: string): HTMLElement {
+  const el = document.createElement('div')
+  el.className = 'mail-drag'
+  el.textContent = text
+  document.body.append(el)
+  // The browser takes a picture of it right after this.
+  setTimeout(() => el.remove())
+  return el
+}
+
+function dragMail(e: DragEvent, id: string, subject: string): void {
+  const s = useStore.getState()
+  const { selected } = s.mail
+  const ids = selected.includes(id) ? selected : [id]
+  const mailbox = mailboxOf(ids)
+  e.dataTransfer.effectAllowed = 'move'
+  e.dataTransfer.setData('text/x-atrium-mail', ids.join('\n'))
+  e.dataTransfer.setDragImage(
+    dragLabel(ids.length === 1 ? subject : `${ids.length} mails`),
+    -12,
+    -8,
+  )
+  if (mailbox && !s.mail.folders[mailbox]) void s.loadMailFolders(mailbox)
+  // Folders that come up at this very moment would end the drag.
+  setTimeout(() => useFolders.getState().setDrag({ ids, mailbox }))
+}
+
 function SelectionBar() {
   const selected = useStore((s) => s.mail.selected)
   const unread = useStore((s) => s.mail.selected.some((id) => s.mail.messages[id]?.unread))
   const all = useStore((s) => s.mail.lists[s.mail.showing]?.ids ?? selected)
+  // A folder is of one mailbox, so mail of several has no folder to go to.
+  const mailbox = useStore((s) => mailboxOf(s.mail.selected))
   const { moveMail, clearMailSelection } = useStore.getState()
   const readLabel = unread ? 'Mark as read' : 'Mark as unread'
   return (
@@ -386,6 +442,7 @@ function SelectionBar() {
       >
         <Archive size={16} />
       </button>
+      {mailbox && <MoveMenu ids={selected} mailbox={mailbox} small />}
       <button
         className="icon-btn small"
         aria-label="Move to the trash"
@@ -463,6 +520,9 @@ const Row = memo(function Row({ id, tabbable, mixed }: RowProps) {
         onPointerDown={(e) => {
           if (e.button === 0) void useStore.getState().loadMailBody(id)
         }}
+        draggable={!m.web}
+        onDragStart={(e) => dragMail(e, id, subject)}
+        onDragEnd={() => setTimeout(() => useFolders.getState().setDrag(null))}
         onClick={onClick}
         onKeyDown={onKeyDown}
       >
@@ -494,7 +554,7 @@ const Row = memo(function Row({ id, tabbable, mixed }: RowProps) {
           <span className="row-line">
             <span className="mail-subject truncate">{subject}</span>
             {m.folder && (
-              <span className="mail-place truncate" title={m.folder}>
+              <span className="mail-found-in truncate" title={m.folder}>
                 <bdi>{m.folder.split(' > ').at(-1)}</bdi>
               </span>
             )}

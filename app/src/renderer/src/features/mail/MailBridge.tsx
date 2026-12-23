@@ -5,6 +5,7 @@ import { flushMailDrafts } from '@/lib/mailDrafts'
 import { loadMailFiles } from '@/lib/mailFiles'
 import { useStore } from '@/store'
 import { openMailto } from './compose'
+import { mailArrived } from './ready'
 
 /** Keeps the web mailboxes in the desktop shell in step. Only in the main window. */
 export function MailBridge(): null {
@@ -47,6 +48,14 @@ export function MailBridge(): null {
         getClient()
           .mail.putRecent(id, recent)
           .catch(() => undefined)
+      }),
+    [],
+  )
+
+  useEffect(
+    () =>
+      useStore.subscribe((s, old) => {
+        if (s.mail.arrived !== old.mail.arrived) void mailArrived(s.mail.arrived)
       }),
     [],
   )

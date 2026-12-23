@@ -21,6 +21,25 @@ export function loadMailWeb(): MailWebSettings {
   }
 }
 
+const ANSWERS = 'atrium.mail.answers'
+
+/** Whether the AI service writes answers to new mail ahead, on this computer. Off until chosen. */
+export function loadAnswersAhead(): boolean {
+  try {
+    return localStorage.getItem(ANSWERS) === 'on'
+  } catch {
+    return false
+  }
+}
+
+export function saveAnswersAhead(on: boolean): void {
+  try {
+    localStorage.setItem(ANSWERS, on ? 'on' : 'off')
+  } catch {
+    // Storage may be unavailable; it then stays off.
+  }
+}
+
 export function saveMailWeb(settings: MailWebSettings): void {
   try {
     localStorage.setItem(KEY, JSON.stringify(settings))

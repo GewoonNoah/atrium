@@ -1303,18 +1303,8 @@ func (w *worker) move(ctx context.Context, f, to Folder, list []Message) error {
 	})
 }
 
-func (w *worker) create(ctx context.Context, path, role string) (Folder, error) {
-	// Some servers only take folders below the inbox, and say so in their namespace.
-	if w.c.Caps().Has(imap.CapNamespace) || w.c.Caps().Has(imap.CapIMAP4rev2) {
-		if ns, err := w.c.Namespace().Wait(); err == nil && len(ns.Personal) > 0 {
-			path = ns.Personal[0].Prefix + path
-		}
-	}
-	if err := w.c.Create(path, nil).Wait(); err != nil {
-		return Folder{}, err
-	}
-	_ = w.c.Subscribe(path).Wait()
-	if err := w.syncFolders(ctx); err != nil {
+func (w *worker) create(ctx context.Context, name, role string) (Folder, error) {
+	if err := w.make(ctx, w.personal()+name); err != nil {
 		return Folder{}, err
 	}
 	return w.s.db.folderByRole(ctx, w.box.ID, role)

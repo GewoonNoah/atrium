@@ -1,16 +1,14 @@
 import {
-  Archive,
   ArrowDown,
   ArrowUp,
   BellRing,
   CalendarCheck,
   ChevronRight,
   Clock,
-  File as FileIcon,
   Files,
   Filter,
   Folder,
-  Inbox,
+  FolderPlus,
   LogOut,
   Mails,
   Newspaper,
@@ -18,40 +16,33 @@ import {
   PenLine,
   Plus,
   RefreshCw,
-  Send,
   SendHorizontal,
-  ShieldAlert,
   Signature,
-  Trash2,
+  Sparkles,
   Undo2,
   Zap,
   type LucideIcon,
 } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { getClient } from '@/api/session'
-import type { Mailbox, MailFolder, MailRole } from '@/api/mail'
+import type { Mailbox, MailRole } from '@/api/mail'
 import { td } from '@/lib/i18n'
-import { ALL_INBOXES, folderName } from '@/lib/mail'
+import { ALL_INBOXES } from '@/lib/mail'
+import { isReadyAnswer } from '@/lib/mailAnswers'
+import { inboxHasFolders } from '@/lib/mailFolders'
 import type { MailPageId } from '@/store/mail'
 import { showMailKey } from '@/lib/mailKeys'
 import { useStore } from '@/store'
+import { useFolders } from '@/store/mailFolders'
 import { ContextMenu } from '../RowMenu'
 import { errorMessage } from '../dialogs/kit'
 import { BoxMark, boxProblem, boxStatus } from './BoxMark'
 import { takeBack } from './compose'
 import { fasterWay } from './faster'
-
-const ICONS: Record<MailRole, LucideIcon> = {
-  inbox: Inbox,
-  drafts: FileIcon,
-  sent: Send,
-  archive: Archive,
-  junk: ShieldAlert,
-  trash: Trash2,
-}
-
-const countText = (n: number): string => (n > 999 ? '999+' : String(n))
+import { countText, ROLE_ICONS } from './folderIcons'
+import { Folders, PinnedFolders } from './FolderTree'
+import { useAnswers } from './ready'
 
 function Count({ n }: { n: number }) {
   if (n <= 0) return null
@@ -87,8 +78,12 @@ export function Mailboxes() {
   }
   // The open folder has the mark, not its mailbox as well.
   const inFolder = useStore(
-    (s) => !!s.mail.web[s.mail.view.mailbox ?? '']?.folders?.some((f) => f.selected),
+    (s) =>
+      !!s.mail.web[s.mail.view.mailbox ?? '']?.folders?.some((f) => f.selected) ||
+      inboxHasFolders(s.mail.folders[s.mail.view.mailbox ?? '']),
   )
+  // While mail is dragged its mailbox shows its folders, to drop it in one.
+  const target = useFolders((s) => s.drag?.mailbox)
   const over = (event: DragEvent<HTMLElement>, index: number): void => {
     if (!drag) return
     event.preventDefault()
@@ -131,6 +126,8 @@ export function Mailboxes() {
             <Count n={total} />
           </button>
         )}
+        <ReadyRow />
+        <PinnedFolders />
         <div onDrop={drop} onDragEnd={() => setDrag(null)}>
           {boxes.map((box, i) => (
             <div
@@ -151,8 +148,8 @@ export function Mailboxes() {
                 }}
                 onMenu={(x, y) => setMenu({ box, x, y })}
               />
-              {place[0] === box.id && box.kind === 'imap' && (
-                <Folders mailbox={box.id} current={place[1]} />
+              {(place[0] === box.id || target === box.id) && box.kind === 'imap' && (
+                <Folders mailbox={box.id} current={place[0] === box.id ? place[1] : null} />
               )}
               {place[0] === box.id && box.kind === 'web' && <WebFolders box={box} />}
             </div>
@@ -203,7 +200,7 @@ function PlaceRow({
   const current = useStore((s) => s.mail.page === page)
   return (
     <button
-      className={`box-row${page === 'today' ? '' : ' mail-place'}`}
+      className={`box-row${page === 'today' || page === 'ready' ? '' : ' mail-place'}`}
       aria-current={current || undefined}
       onClick={() => useStore.getState().openMailPage(page)}
     >
@@ -219,6 +216,23 @@ function PlaceRow({
         </span>
       )}
     </button>
+  )
+}
+
+/** Answers that wait to be read. Without any there is nothing to go to, unless they come by themselves. */
+function ReadyRow() {
+  const count = useStore((s) => s.mail.drafts.filter(isReadyAnswer).length)
+  const show = useAnswers((s) => s.ahead || s.busy.length > 0)
+  const here = useStore((s) => s.mail.page === 'ready')
+  if (count === 0 && !show && !here) return null
+  return (
+    <PlaceRow
+      page="ready"
+      icon={Sparkles}
+      label="Answers ready"
+      count={count}
+      what="answers to read"
+    />
   )
 }
 
@@ -284,6 +298,8 @@ function BoxRow({
   onMenu: (x: number, y: number) => void
 }) {
   const web = useStore((s) => s.mail.web[box.id])
+  // The row of the inbox right below says the same number.
+  const counted = useStore((s) => open && inboxHasFolders(s.mail.folders[box.id]))
   const problem = boxProblem(box, web)
   const busy = box.state === 'connecting' || web?.status === 'loading'
   const pointing = useRef<ReturnType<typeof setTimeout>>(undefined)
@@ -329,7 +345,7 @@ function BoxRow({
           aria-hidden="true"
         />
       )}
-      <Count n={box.unread} />
+      {!counted && <Count n={box.unread} />}
     </button>
   )
 }
@@ -388,14 +404,13 @@ function WebFolders({ box }: { box: Mailbox }) {
       )}
       {shown.map((f) => {
         const role = WEB_ROLES.find(([pattern]) => pattern.test(f.name))?.[1]
-        const Icon = role && f.depth === 0 ? ICONS[role] : Folder
+        const Icon = role && f.depth === 0 ? ROLE_ICONS[role] : Folder
         const depth = words ? 0 : Math.min(f.depth, 6)
         return (
-          <li key={f.key} className="box-fold">
+          <li key={f.key} className="box-fold" style={{ '--depth': depth } as CSSProperties}>
             {f.open !== undefined && !words && (
               <button
                 className="box-fold-toggle"
-                style={{ insetInlineStart: 4 + depth * 14 }}
                 aria-expanded={f.open}
                 aria-label={`Folders in ${f.name}`}
                 onClick={() => change(f.key, f.open ? 'collapse' : 'expand')}
@@ -405,12 +420,11 @@ function WebFolders({ box }: { box: Mailbox }) {
             )}
             <button
               className="box-row folder"
-              style={depth ? { paddingInlineStart: 22 + depth * 14 } : undefined}
               aria-current={f.selected || undefined}
               title={f.depth ? f.key : undefined}
               onClick={() => change(f.key, 'open')}
             >
-              <Icon size={14} aria-hidden="true" />
+              <Icon size={15} aria-hidden="true" />
               <span className="truncate">
                 <bdi>{td(f.name)}</bdi>
               </span>
@@ -437,43 +451,13 @@ function WebFolders({ box }: { box: Mailbox }) {
   )
 }
 
-function Folders({ mailbox, current }: { mailbox: string; current: string | null }) {
-  const folders = useStore((s) => s.mail.folders[mailbox])
-  const { openMail } = useStore.getState()
-  // The inbox is the row of the mailbox itself.
-  const list = folders?.filter((f) => f.role !== 'inbox') ?? []
-  return (
-    <ul className="box-folders">
-      {list.map((f: MailFolder) => {
-        const Icon = f.role ? ICONS[f.role] : Folder
-        // The total of drafts says more than which are unread.
-        const n =
-          f.role === 'drafts' ? f.total : f.role === 'sent' || f.role === 'trash' ? 0 : f.unread
-        return (
-          <li key={f.id}>
-            <button
-              className="box-row folder"
-              aria-current={current === f.id || undefined}
-              onClick={() => openMail({ mailbox, folder: f.id })}
-            >
-              <Icon size={14} aria-hidden="true" />
-              <span className="truncate">{folderName(f)}</span>
-              {n > 0 && <span className="mail-count">{countText(n)}</span>}
-            </button>
-          </li>
-        )
-      })}
-    </ul>
-  )
-}
-
 /** Mail that was started here and is not sent, and mail that can still be taken back. */
 function Unfinished() {
   // As one text, so typing in the composer does not render this for every letter.
   const raw = useStore((s) =>
     JSON.stringify(
       s.mail.drafts
-        .filter((d) => d.id !== s.mail.composing)
+        .filter((d) => d.id !== s.mail.composing && !isReadyAnswer(d))
         .map((d) => [
           d.id,
           d.state,
@@ -546,6 +530,8 @@ function BoxMenu({
               .catch((e: unknown) => showToast(errorMessage(e), { tone: 'error' }))
           })
         : window.atrium?.mailWebSignOut && item(LogOut, 'Sign out…', () => confirmWebSignOut(box))}
+      {box.kind === 'imap' &&
+        item(FolderPlus, 'New folder…', () => openDialog({ type: 'mail-folder', mailbox: box.id }))}
       {fasterWay(box, mail.boxes) &&
         item(Zap, 'Faster, in Atrium itself…', () =>
           openDialog({ type: 'mail-add', instead: box.id }),

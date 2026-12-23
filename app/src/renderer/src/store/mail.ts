@@ -57,7 +57,7 @@ export interface MailList {
 
 /** The places in mail that are not a list of a mailbox. */
 export type MailPageId =
-  'today' | 'snoozed' | 'outbox' | 'waiting' | 'newsletters' | 'rules' | 'files' | 'texts'
+  'today' | 'ready' | 'snoozed' | 'outbox' | 'waiting' | 'newsletters' | 'rules' | 'files' | 'texts'
 
 export interface MailState {
   /** The mailboxes were read at least once. Before that nothing may be concluded from an empty list. */
@@ -96,6 +96,8 @@ export interface MailState {
   web: Record<string, MailWebState>
   webSettings: MailWebSettings
   drafts: readonly MailDraft[]
+  /** Mail that came in a moment ago, for what works on new mail. */
+  arrived: readonly MailMessage[]
   /** The draft that is open in the composer. */
   composing: string | null
 }
@@ -141,6 +143,8 @@ export interface MailActions {
   /** Opens the composer on a new draft and gives its id; null without a mailbox to send from. */
   startMail(fields: Partial<MailDraft>): string | null
   resumeMail(id: string): void
+  /** Puts a draft with the others without opening it. */
+  keepDraft(draft: MailDraft): void
   /** Opens a draft again that was given to the outbox a moment ago. */
   restoreDraft(draft: MailDraft): void
   /** The signature of a mailbox, from memory when it was needed before. */
@@ -192,6 +196,7 @@ export function initialMail(): MailState {
     web: {},
     webSettings: loadMailWeb(),
     drafts: loadMailDrafts(),
+    arrived: [],
     composing: null,
   }
 }
@@ -683,6 +688,7 @@ export function createMailActions(set: SetState, get: Get): MailActions {
             messages: MailMessage[] | null
           }
           clearTimeout(counting.get(data.mailbox_id))
+          if (!late && data.messages?.length) patch({ arrived: data.messages })
           if (data.notify) notifyNew(data.mailbox_id, data.messages ?? [])
           break
         }
@@ -1205,6 +1211,10 @@ export function createMailActions(set: SetState, get: Get): MailActions {
             )
           })
       return draft.id
+    },
+
+    keepDraft(draft) {
+      setDrafts([...mail().drafts.filter((d) => d.id !== draft.id), draft], true)
     },
 
     restoreDraft(draft) {

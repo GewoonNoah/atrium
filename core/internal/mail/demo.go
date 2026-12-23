@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -32,6 +33,12 @@ var demoInbox = map[string][]demoMail{
 // demoLists are the senders of newsletters.
 var demoLists = map[string]*listInfo{"news@running.example": {ID: "news.running.example", Name: "Running club", Mail: "mailto:leave@running.example?subject=unsubscribe"}}
 
+// demoFolders are folders of the person. One of them is in the inbox, as Outlook shows those.
+var demoFolders = map[string][]string{
+	"mdemo-work": {"Archive/2025", "Archive/2026", "Clients/Halden", "Clients/Halden/Invoices", "Clients/Halden/Photos", "Clients/Noord", "Inbox/To read", "Team"},
+	"mdemo-home": {"House", "House/Insurance", "Travel"},
+}
+
 func (s *Service) seedDemo(ctx context.Context) error {
 	boxes := []Mailbox{
 		{ID: "mdemo-work", Kind: KindIMAP, Provider: ProviderIMAP, Name: "Work", Email: "alex@studio.example", Color: "#2563eb"},
@@ -47,6 +54,12 @@ func (s *Service) seedDemo(ctx context.Context) error {
 		}
 		for _, f := range [][2]string{{RoleInbox, "INBOX"}, {RoleDrafts, "Drafts"}, {RoleSent, "Sent"}, {RoleArchive, "Archive"}, {RoleJunk, "Spam"}, {RoleTrash, "Trash"}} {
 			if _, err := s.db.w.ExecContext(ctx, `INSERT INTO folders (id, mailbox_id, path, name, role) VALUES (?, ?, ?, ?, ?)`, "f"+m.ID+f[0], m.ID, f[1], f[1], f[0]); err != nil {
+				return err
+			}
+		}
+		// Folders inside folders, also one that a server does not list itself ("Clients").
+		for _, path := range demoFolders[m.ID] {
+			if _, err := s.db.w.ExecContext(ctx, `INSERT INTO folders (id, mailbox_id, path, name) VALUES (?, ?, ?, ?)`, folderID(m.ID, path), m.ID, path, strings.ReplaceAll(path, "/", " / ")); err != nil {
 				return err
 			}
 		}

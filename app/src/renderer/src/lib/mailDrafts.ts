@@ -1,4 +1,5 @@
 import type { MailAddress } from '@/api/mail'
+import type { AnswerSource } from './mailAnswers'
 
 /** A mail that is being written. It lives on this computer until it is sent or saved. */
 export interface MailDraft {
@@ -35,6 +36,8 @@ export interface MailDraft {
   /** When a held mail goes out. */
   sendAt?: number
   problem?: string
+  /** The AI service wrote this answer ahead; from which mail. */
+  ai?: AnswerSource
   /** What it said when it was opened, to know whether something was written. */
   start: string
   at: number

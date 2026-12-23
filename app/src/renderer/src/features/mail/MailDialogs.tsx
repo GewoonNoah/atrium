@@ -6,6 +6,7 @@ import { closeDialog } from '../dialogs/kit'
 import { SampleOnly } from '../Sample'
 import { AddMailbox } from './AddMailbox'
 import { EditMailbox } from './EditMailbox'
+import { FolderDialog } from './FolderDialog'
 import { ShareDialog } from './ShareDialog'
 import { WhenDialog } from './WhenDialog'
 
@@ -43,6 +44,8 @@ export function MailDialogs() {
           <TemplateDialog start={dialog.start} />
         </Suspense>
       )
+    case 'mail-folder':
+      return <FolderDialog mailbox={dialog.mailbox} parent={dialog.parent} />
     case 'mail-share':
       return <ShareDialog share={dialog.share} />
     case 'mail-picture':

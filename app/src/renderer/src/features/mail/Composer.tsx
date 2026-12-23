@@ -1,10 +1,11 @@
-import { File as FileIcon, Paperclip, Send, Trash2, X } from 'lucide-react'
+import { File as FileIcon, Paperclip, Send, Sparkles, Trash2, X } from 'lucide-react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useFileDrop } from '@/hooks/useFileDrop'
 import { hasMod } from '@/lib/keys'
 import { addPeople, mailPeople, parseAddresses } from '@/lib/mail'
+import { firstGap } from '@/lib/mailAnswers'
 import { draftText, isUntouched, type MailDraft } from '@/lib/mailDrafts'
-import { swapSignature } from '@/lib/mailText'
+import { ownWords, swapSignature } from '@/lib/mailText'
 import { td } from '@/lib/i18n'
 import { formatFileSize } from '@/lib/time'
 import { getClient } from '@/api/session'
@@ -72,7 +73,9 @@ function Form({ draft: d }: { draft: MailDraft }) {
 
   const change = (patch: Partial<MailDraft>): void => {
     setError(null)
-    patchDraft(d.id, { problem: undefined, ...patch })
+    // From the first letter on it is a mail of the person, not one of the AI service.
+    const ai = d.ai && !d.ai.edited && 'text' in patch ? { ai: { ...d.ai, edited: true } } : {}
+    patchDraft(d.id, { problem: undefined, ...ai, ...patch })
   }
   const addFiles = (files: File[]): void => {
     if (files.length === 0) return
@@ -88,7 +91,9 @@ function Form({ draft: d }: { draft: MailDraft }) {
   useEffect(() => {
     if (toFirst || !area.current) return
     area.current.focus()
-    area.current.setSelectionRange(0, 0)
+    // Of an answer that was written ahead, first what is still missing.
+    const gap = d.ai && firstGap(ownWords(d.text, d.signature).words)
+    area.current.setSelectionRange(gap?.start ?? 0, gap?.end ?? 0)
     area.current.scrollTop = 0
     // Only when it opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -167,6 +172,12 @@ function Form({ draft: d }: { draft: MailDraft }) {
     if (!next) return
     if (next.to.length + next.cc.length + next.bcc.length === 0)
       return setError('Fill in who gets this mail')
+    const gap = next.ai && firstGap(ownWords(next.text, next.signature).words)
+    if (gap) {
+      area.current?.focus()
+      area.current?.setSelectionRange(gap.start, gap.end)
+      return setError('Something is still missing: fill in what is between [ and ].')
+    }
     if (next.subject.trim()) return go()
     openDialog({
       type: 'confirm',
@@ -259,6 +270,12 @@ function Form({ draft: d }: { draft: MailDraft }) {
           {planned.waiting
             ? `${goesOut(planned.at, d.at)}. Until you save, it goes as it was.`
             : 'This mail is in the outbox and waits for you.'}
+        </p>
+      )}
+      {d.ai && !d.ai.edited && (
+        <p className="mail-notice ready-note">
+          <Sparkles size={16} aria-hidden="true" />
+          <span>Your AI service wrote this. Read it before you send it.</span>
         </p>
       )}
       <div className="mail-fields">

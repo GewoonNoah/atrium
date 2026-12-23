@@ -498,6 +498,7 @@ export function mailCommands(s: AppState): Command[] {
 
 const MAIL_PAGES: [MailPageId, string, string, MailKey?][] = [
   ['today', 'Mail: Today', 'start overview', 'today'],
+  ['ready', 'Mail: Answers ready', 'ai drafts concepts reply'],
   ['snoozed', 'Mail: Snoozed', 'snoozed later', 'snoozed'],
   ['outbox', 'Mail: Outbox', 'planned scheduled send later', 'outbox'],
   ['waiting', 'Mail: Waiting for an answer', 'follow up reminder', 'waiting'],
