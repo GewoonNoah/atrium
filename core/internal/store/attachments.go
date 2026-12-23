@@ -30,17 +30,25 @@ func (s *Store) SetAttachments(ctx context.Context, id string, atts []model.Atta
 // phone for this file". It is no edit by a person: nothing is kept as the earlier text and the
 // message does not say "edited". False when the message is not such a line.
 func (s *Store) FillNotice(ctx context.Context, id, kind, text, html string, atts []model.Attachment) (bool, error) {
+	return s.FillNoticeWith(ctx, NewMessage{ID: id, Kind: kind, Text: text, HTML: html, Attachments: atts})
+}
+
+// FillNoticeWith is FillNotice for content with more to it, such as a poll or a place. Who wrote it,
+// when and in which chat stay as they are.
+func (s *Store) FillNoticeWith(ctx context.Context, n NewMessage) (bool, error) {
+	id, kind := n.ID, n.Kind
 	raw := "[]"
-	if len(atts) > 0 {
-		b, err := json.Marshal(stripURLs(atts))
+	if len(n.Attachments) > 0 {
+		b, err := json.Marshal(stripURLs(n.Attachments))
 		if err != nil {
 			return false, err
 		}
 		raw = string(b)
 	}
 	res, err := s.w.ExecContext(ctx, `
-		UPDATE messages SET kind = ?, text = ?, html = ?, attachments = ?, edited_at = 0
-		WHERE id = ? AND kind = 'notice' AND deleted = 0`, kind, text, html, raw, id)
+		UPDATE messages SET kind = ?1, text = ?2, html = ?3, attachments = ?4, edited_at = 0,
+			extra = CASE WHEN ?5 = '' THEN extra WHEN extra = '' THEN ?5 ELSE json_patch(extra, ?5) END
+		WHERE id = ?6 AND kind = 'notice' AND deleted = 0`, kind, n.Text, n.HTML, raw, n.extraJSON(), id)
 	if err != nil {
 		return false, err
 	}
@@ -62,6 +70,12 @@ func (s *Store) FillNotice(ctx context.Context, id, kind, text, html string, att
 			ID: m.ID, ChatID: m.ChatID, SenderID: m.Sender.ID, SenderName: m.Sender.Name,
 			Kind: m.Kind, Text: m.Text, Attachments: m.Attachments, CountUnread: true,
 		})
+	}
+	if n.Mention && !m.Sender.IsMe {
+		// The line counted as unread already, unless the chat was read since.
+		if _, err = s.w.ExecContext(ctx, `UPDATE chats SET mentions = mentions + 1 WHERE id = ? AND unread_count > mentions`, m.ChatID); err != nil {
+			return false, err
+		}
 	}
 	s.emit("message.upserted", m)
 	chat, err := s.emitChat(ctx, m.ChatID)
@@ -101,6 +115,39 @@ func (s *Store) EditedNotices(ctx context.Context, network string, starts ...str
 		}
 	}
 	return out, nil
+}
+
+// NameEmptyTexts gives the messages of a network that hold nothing at all this line instead, and says
+// how many there were. An earlier version showed them as an empty bubble.
+func (s *Store) NameEmptyTexts(ctx context.Context, network, line string) (int, error) {
+	rows, err := s.r.QueryContext(ctx, `
+		SELECT id FROM messages
+		WHERE kind = 'text' AND text = '' AND attachments IN ('', '[]') AND extra = '' AND deleted = 0
+			AND (SELECT network FROM chats WHERE chats.id = messages.chat_id) = ?`, network)
+	if err != nil {
+		return 0, err
+	}
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err = rows.Scan(&id); err != nil {
+			break
+		}
+		ids = append(ids, id)
+	}
+	rows.Close()
+	if err = errors.Join(err, rows.Err()); err != nil {
+		return 0, err
+	}
+	for i, id := range ids {
+		if _, err = s.w.ExecContext(ctx, `UPDATE messages SET kind = 'notice', text = ? WHERE id = ? AND text = '' AND deleted = 0`, line, id); err != nil {
+			return i, err
+		}
+		if _, err = s.emitMessage(ctx, id); err != nil {
+			return i, err
+		}
+	}
+	return len(ids), nil
 }
 
 // EmptiedNotices lists the messages where a file came in later but an earlier version of Atrium

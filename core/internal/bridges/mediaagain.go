@@ -11,6 +11,7 @@ import (
 	"maunium.net/go/mautrix/event"
 
 	"github.com/IAMichan/atrium/core/internal/model"
+	"github.com/IAMichan/atrium/core/internal/store"
 )
 
 // WhatsApp keeps files on its servers for a few weeks. For an older one the connector first writes
@@ -18,7 +19,8 @@ import (
 // the photo, video or document. applyEdit makes such an edit the message it should have been.
 //
 // The same goes for a message that could not be decrypted at first: the sender sends it again, and
-// the connector "edits" the line into the text.
+// the connector "edits" the line into the text, the place, the contact or whatever it was. A poll
+// comes as an event of its own, see fillPoll.
 //
 // quiet marks an edit that no person made, such as the HD version of a photo that comes after the
 // small one.
@@ -40,7 +42,12 @@ func (mx *localMX) applyEdit(ctx context.Context, msgID string, evtType event.Ty
 	}
 	if kind != "" {
 		if atts := mx.attachments(ctx, nc, kind); len(atts) > 0 {
-			done, err := mx.m.store.FillNotice(ctx, msgID, "media", text, html, atts)
+			n := store.NewMessage{ID: msgID, Kind: "media", Text: text, HTML: html, Attachments: atts, Mention: mentionsMe(nc)}
+			// A shared contact arrives as a vCard file.
+			if cards := mx.readVCards(atts[0]); len(cards) > 0 {
+				n.SetContacts(cards)
+			}
+			done, err := mx.m.store.FillNoticeWith(ctx, n)
 			mx.later.kick("")
 			if err != nil || done {
 				return err
@@ -56,17 +63,37 @@ func (mx *localMX) applyEdit(ctx context.Context, msgID string, evtType event.Ty
 		if clear := noticeText(text); clear != text {
 			text, html = clear, ""
 		}
-		done, err := mx.m.store.FillNotice(ctx, msgID, "notice", text, html, nil)
+		kind := "notice"
+		if isViewOnceNotice(nc.Body) {
+			kind, text, html = model.KindViewOnce, model.ViewOnceText, ""
+		}
+		done, err := mx.m.store.FillNotice(ctx, msgID, kind, text, html, nil)
 		if err != nil || done {
 			return err
 		}
-	} else if nc.MsgType == event.MsgText && text != "" {
-		done, err := mx.m.store.FillNotice(ctx, msgID, "text", text, html, nil)
+	} else if text != "" {
+		n := store.NewMessage{ID: msgID, Kind: "text", Text: text, HTML: html, Previews: mx.previews(nc), Mention: mentionsMe(nc)}
+		if nc.MsgType == event.MsgLocation {
+			setPlace(&n, nc)
+		}
+		done, err := mx.m.store.FillNoticeWith(ctx, n)
 		if err != nil || done {
 			return err
 		}
 	}
 	_, err := mx.m.store.EditMessage(ctx, msgID, text, html, ts)
+	return err
+}
+
+// fillPoll puts a poll in place of the line that stood in for it. The connector sends it as an edit,
+// with the poll in the new content.
+func (mx *localMX) fillPoll(ctx context.Context, msgID string, content *event.Content) error {
+	raw, _ := content.Raw["m.new_content"].(map[string]any)
+	poll, _ := pollOf(&event.Content{Raw: raw})
+	if poll == nil {
+		return nil
+	}
+	_, err := mx.m.store.FillNoticeWith(ctx, store.NewMessage{ID: msgID, Kind: "poll", Text: poll.Question, Poll: poll})
 	return err
 }
 
@@ -88,7 +115,7 @@ var clearNotices = []struct {
 	{regexp.MustCompile(`^Old [a-z ]+\. Media will be requested from your phone automatically [a-z]+\.`), waitingText},
 	{regexp.MustCompile(`^Failed to bridge media after re-requesting it from your phone: [^\n]*`), goneText},
 	{regexp.MustCompile(`^Failed to bridge [a-z ]+, please view it on the WhatsApp app`), missingText},
-	{regexp.MustCompile(`^(Failed to transfer media\. Check Telegram app\.|Attachment no longer available[^\n]*|Failed to handle (attachment|sticker)[^\n]*)`), missingText},
+	{regexp.MustCompile(`^(Failed to transfer media\. Check Telegram app\.|Failed to transfer attachment$|Attachment no longer available[^\n]*|Failed to handle (attachment|sticker)[^\n]*)`), missingText},
 	{regexp.MustCompile(`^(Decrypting message (from WhatsApp )?failed, waiting for sender to re-send\.\.\.( \(\[learn more\]\([^)\n]*\)\))?|Message couldn't be decrypted\.[^\n]*)`), unreadableText},
 	{regexp.MustCompile(`^(Unknown message type|Unsupported |Unrecognized |This message is not supported on |The bridge does not support |[A-Z][a-z ]+ are not yet supported)[\s\S]*`), unsupportedText},
 	{regexp.MustCompile(`^You received a one-time passcode\.[\s\S]*`), codeText},
@@ -113,6 +140,11 @@ func (m *Manager) restoreTexts(ctx context.Context, nb *netBridge) {
 	if err != nil {
 		m.log.Warn().Err(err).Msg("Could not look for messages that were kept as a line")
 		return
+	}
+	if n, err := m.store.NameEmptyTexts(ctx, nb.network, unsupportedText); err != nil {
+		m.log.Warn().Err(err).Msg("Could not look for empty messages")
+	} else if n > 0 {
+		m.log.Info().Int("messages", n).Msg("Empty messages say that they cannot be shown")
 	}
 	restored := 0
 	for id, text := range lines {

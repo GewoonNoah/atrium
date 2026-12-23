@@ -110,11 +110,7 @@ func (mx *localMX) project(ctx context.Context, sender *intent, roomID id.RoomID
 					}
 				}
 			case event.MsgLocation:
-				n.Text = strings.TrimSpace(capText(mc.Body))
-				if loc := parseGeo(mc.GeoURI); loc != nil {
-					loc.Name = n.Text
-					n.Kind, n.Location = "location", loc
-				}
+				setPlace(&n, mc)
 			}
 		}
 		if cards := telegramContact(content.Raw); len(cards) > 0 && evtType == event.EventMessage {
@@ -127,8 +123,10 @@ func (mx *localMX) project(ctx context.Context, sender *intent, roomID id.RoomID
 		}
 		mx.relate(&n, mc.RelatesTo)
 		n.Previews = mx.previews(mc)
-		if mc.Mentions != nil && (mc.Mentions.Room || slices.Contains(mc.Mentions.UserIDs, userMXID)) {
-			n.Mention = true
+		n.Mention = mentionsMe(mc)
+		if n.Kind == "" && strings.TrimSpace(n.Text) == "" && len(n.Attachments)+len(n.Previews) == 0 {
+			// The connector had nothing to say about it: better a line than an empty bubble.
+			n.Kind, n.Text, n.HTML = "notice", unsupportedText, ""
 		}
 		if mc.BeeperViewLimited != nil {
 			return mx.keepViewOnce(ctx, n, was, mc)
@@ -169,22 +167,21 @@ func (mx *localMX) project(ctx context.Context, sender *intent, roomID id.RoomID
 		return nil
 
 	case event.EventUnstablePollStart:
-		var pc event.PollStartEventContent
-		if !reparse(content, &pc) || len(pc.PollStart.Answers) == 0 {
+		if mc, ok := content.Parsed.(*event.MessageEventContent); ok && mc.RelatesTo.GetReplaceID() != "" {
+			if b, ok := ctx.Value(batchKey{}).(*messageBatch); ok {
+				mx.flushBatch(ctx, b)
+			}
+			return mx.fillPoll(ctx, MessageIDFromEvent(mc.RelatesTo.GetReplaceID()), content)
+		}
+		poll, relatesTo := pollOf(content)
+		if poll == nil {
 			return nil
-		}
-		poll := &model.Poll{Question: pc.PollStart.Question.GetText(), MaxChoices: pc.PollStart.MaxSelections}
-		for _, a := range pc.PollStart.Answers {
-			poll.Options = append(poll.Options, model.PollOption{ID: a.ID, Text: a.GetText()})
-		}
-		if poll.MaxChoices <= 0 || poll.MaxChoices > len(poll.Options) {
-			poll.MaxChoices = len(poll.Options)
 		}
 		n := store.NewMessage{
 			ID: msgID, ChatID: chatID, SenderID: senderID, SenderName: senderName, IsMe: isMe,
 			Timestamp: ts, Kind: "poll", Text: poll.Question, Poll: poll, CountUnread: !historical,
 		}
-		mx.relate(&n, pc.RelatesTo)
+		mx.relate(&n, relatesTo)
 		err = mx.insertMessage(ctx, n)
 		return err
 
@@ -211,6 +208,35 @@ func (mx *localMX) project(ctx context.Context, sender *intent, roomID id.RoomID
 	default:
 		return nil
 	}
+}
+
+// pollOf reads the poll in an event, nil when there is none.
+func pollOf(content *event.Content) (*model.Poll, *event.RelatesTo) {
+	var pc event.PollStartEventContent
+	if !reparse(content, &pc) || len(pc.PollStart.Answers) == 0 {
+		return nil, nil
+	}
+	poll := &model.Poll{Question: pc.PollStart.Question.GetText(), MaxChoices: pc.PollStart.MaxSelections}
+	for _, a := range pc.PollStart.Answers {
+		poll.Options = append(poll.Options, model.PollOption{ID: a.ID, Text: a.GetText()})
+	}
+	if poll.MaxChoices <= 0 || poll.MaxChoices > len(poll.Options) {
+		poll.MaxChoices = len(poll.Options)
+	}
+	return poll, pc.RelatesTo
+}
+
+// setPlace makes a shared location of the message, or keeps only its text when it has no coordinates.
+func setPlace(n *store.NewMessage, mc *event.MessageEventContent) {
+	n.Text = strings.TrimSpace(capText(mc.Body))
+	if loc := parseGeo(mc.GeoURI); loc != nil {
+		loc.Name = n.Text
+		n.Kind, n.Location = "location", loc
+	}
+}
+
+func mentionsMe(mc *event.MessageEventContent) bool {
+	return mc.Mentions != nil && (mc.Mentions.Room || slices.Contains(mc.Mentions.UserIDs, userMXID))
 }
 
 // timeIsUp is the reason that bridgev2 gives (sendDisappearRedaction) when the timer of a

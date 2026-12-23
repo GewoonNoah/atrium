@@ -14,6 +14,7 @@ import (
 	"maunium.net/go/mautrix/bridgev2/networkid"
 	"maunium.net/go/mautrix/bridgev2/simplevent"
 	"maunium.net/go/mautrix/event"
+	"maunium.net/go/mautrix/id"
 
 	"github.com/IAMichan/atrium/core/internal/model"
 	"github.com/IAMichan/atrium/core/internal/store"
@@ -23,6 +24,14 @@ const oldPhoto = "Old photo. Media will be requested from your phone automatical
 
 // notice is what a connector writes where a file should be.
 func (c *fakeClient) notice(id, text string) {
+	c.post(id, event.MsgNotice, text)
+}
+
+func (c *fakeClient) say(id, text string) {
+	c.post(id, event.MsgText, text)
+}
+
+func (c *fakeClient) post(id string, msgType event.MessageType, text string) {
 	c.login.QueueRemoteEvent(&simplevent.PreConvertedMessage{
 		EventMeta: simplevent.EventMeta{
 			Type: bridgev2.RemoteEventMessage, CreatePortal: true, Timestamp: time.Now(),
@@ -30,13 +39,17 @@ func (c *fakeClient) notice(id, text string) {
 		},
 		ID: networkid.MessageID(id),
 		Data: &bridgev2.ConvertedMessage{Parts: []*bridgev2.ConvertedMessagePart{{
-			Type: event.EventMessage, Content: &event.MessageEventContent{MsgType: event.MsgNotice, Body: text},
+			Type: event.EventMessage, Content: &event.MessageEventContent{MsgType: msgType, Body: text},
 		}}},
 	})
 }
 
 // replace is the edit that follows when the phone answers.
 func (c *fakeClient) replace(id string, make func(ctx context.Context, intent bridgev2.MatrixAPI) *event.MessageEventContent) {
+	c.replaceWith(id, event.EventMessage, nil, make)
+}
+
+func (c *fakeClient) replaceWith(id string, evtType event.Type, extra map[string]any, make func(ctx context.Context, intent bridgev2.MatrixAPI) *event.MessageEventContent) {
 	c.login.QueueRemoteEvent(&simplevent.Message[string]{
 		EventMeta: simplevent.EventMeta{
 			Type: bridgev2.RemoteEventEdit, Timestamp: time.Now(),
@@ -45,7 +58,7 @@ func (c *fakeClient) replace(id string, make func(ctx context.Context, intent br
 		TargetMessage: networkid.MessageID(id),
 		ConvertEditFunc: func(ctx context.Context, _ *bridgev2.Portal, intent bridgev2.MatrixAPI, existing []*database.Message, _ string) (*bridgev2.ConvertedEdit, error) {
 			return &bridgev2.ConvertedEdit{ModifiedParts: []*bridgev2.ConvertedEditPart{{
-				Part: existing[0], Type: event.EventMessage, Content: make(ctx, intent),
+				Part: existing[0], Type: evtType, Content: make(ctx, intent), Extra: extra,
 			}}}, nil
 		},
 	})
@@ -134,6 +147,79 @@ func TestATextThatComesInLaterIsAMessage(t *testing.T) {
 	m = onlyMessage(t, st, "the edit", func(m *model.Message) bool { return m.Text == "Dinner at six?" })
 	if m.Kind != "text" || m.EditedAt == 0 {
 		t.Errorf("got %+v", m)
+	}
+}
+
+// What could not be decrypted at first can be anything, not only text.
+func TestWhatComesInLaterIsWhatItWas(t *testing.T) {
+	_, st, client, _ := startFake(t)
+	late := func(id string, evtType event.Type, extra map[string]any, make func(ctx context.Context, intent bridgev2.MatrixAPI) *event.MessageEventContent) *model.Message {
+		t.Helper()
+		client.notice(id, undecryptable)
+		line := onlyMessage(t, st, "the line of "+id, func(m *model.Message) bool { return m.Kind == "notice" })
+		client.replaceWith(id, evtType, extra, make)
+		return onlyMessage(t, st, id, func(m *model.Message) bool { return m.ID == line.ID && m.Kind != "notice" })
+	}
+	says := func(mc event.MessageEventContent) func(context.Context, bridgev2.MatrixAPI) *event.MessageEventContent {
+		return func(context.Context, bridgev2.MatrixAPI) *event.MessageEventContent { return &mc }
+	}
+
+	m := late("place", event.EventMessage, nil, says(event.MessageEventContent{MsgType: event.MsgLocation, Body: "The station", GeoURI: "geo:52.09,5.11"}))
+	if m.Kind != "location" || m.Location == nil || m.Location.Lat != 52.09 || m.EditedAt != 0 {
+		t.Errorf("place: %+v", m)
+	}
+
+	m = late("once", event.EventMessage, nil, says(event.MessageEventContent{MsgType: event.MsgNotice, Body: "You received a view once message. For added privacy, you can only open it on the WhatsApp app."}))
+	if m.Kind != model.KindViewOnce || m.Text != model.ViewOnceText {
+		t.Errorf("view once: %+v", m)
+	}
+
+	m = late("contact", event.EventMessage, nil, func(ctx context.Context, intent bridgev2.MatrixAPI) *event.MessageEventContent {
+		card := "BEGIN:VCARD\nVERSION:3.0\nFN:Noor\nTEL:+31600000000\nEND:VCARD\n"
+		uri, _, err := intent.UploadMedia(ctx, "", []byte(card), "Noor.vcf", "text/vcard")
+		if err != nil {
+			t.Error(err)
+		}
+		return &event.MessageEventContent{MsgType: event.MsgFile, Body: "Noor.vcf", FileName: "Noor.vcf", URL: uri, Info: &event.FileInfo{MimeType: "text/vcard"}}
+	})
+	if m.Kind != "contact" || len(m.Contacts) != 1 || m.Contacts[0].Name != "Noor" || len(m.Attachments) != 0 {
+		t.Errorf("contact: %+v", m)
+	}
+
+	m = late("poll", event.EventUnstablePollStart, map[string]any{"org.matrix.msc3381.poll.start": map[string]any{
+		"kind": "org.matrix.msc3381.poll.disclosed", "max_selections": 1,
+		"question": map[string]any{"org.matrix.msc1767.text": "Which day?"},
+		"answers": []map[string]any{
+			{"id": "a", "org.matrix.msc1767.text": "Friday"}, {"id": "b", "org.matrix.msc1767.text": "Saturday"},
+		},
+	}}, says(event.MessageEventContent{MsgType: event.MsgText, Body: "Which day?"}))
+	if m.Kind != "poll" || m.Text != "Which day?" || m.Poll == nil || len(m.Poll.Options) != 2 || m.Poll.Options[1].Text != "Saturday" {
+		t.Errorf("poll: %+v", m)
+	}
+
+	m = late("mention", event.EventMessage, nil, says(event.MessageEventContent{MsgType: event.MsgText, Body: "@you?", Mentions: &event.Mentions{UserIDs: []id.UserID{userMXID}}}))
+	if c, err := st.GetChat(context.Background(), m.ChatID); err != nil || c.Mentions != 1 {
+		t.Errorf("mention: %+v %v", c, err)
+	}
+}
+
+func TestAMessageWithNothingInItSaysSo(t *testing.T) {
+	m, st, client, _ := startFake(t)
+	ctx := context.Background()
+	client.say("empty", "")
+	got := onlyMessage(t, st, "the line", func(m *model.Message) bool { return m.Kind == "notice" })
+	if got.Text != unsupportedText {
+		t.Errorf("got %+v", got)
+	}
+	// What an earlier version stored.
+	old, err := st.InsertMessage(ctx, store.NewMessage{ID: "mold", ChatID: got.ChatID, SenderID: "bob", SenderName: "Bob"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	nb, _ := m.net("signal")
+	m.restoreTexts(ctx, nb)
+	if got, _ = st.GetMessage(ctx, old.ID); got.Kind != "notice" || got.Text != unsupportedText {
+		t.Errorf("an empty bubble stayed: %+v", got)
 	}
 }
 

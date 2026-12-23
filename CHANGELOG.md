@@ -151,6 +151,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- A poll, location, contact or view-once message that could not be decrypted at first shows as what it is once it comes in, and a mention in it counts. A poll never came, and the others stayed a line of text or a loose file.
+- A message in which the network gave nothing to show says so, instead of being an empty bubble. This also goes for the ones you already have.
 - A message that could not be decrypted at first is a normal message once its text comes in, with the name and photo of who wrote it. It stayed a small grey line in the middle of the chat and did not notify you. The ones that this already happened to are put right by themselves.
 - A web mailbox of Microsoft no longer says "Sign in again" while you are still signed in: Atrium answers the question which account it is, also when signing in with 1Password.
 - The letters of a mailbox come from its address, one of the person and one of the domain, so mailboxes of the same person differ.
