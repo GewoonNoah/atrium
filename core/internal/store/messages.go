@@ -426,11 +426,11 @@ func (s *Store) MarkMessageDeleted(ctx context.Context, id string) (*model.Messa
 	return m, err
 }
 
-// SetMessageStatus updates the delivery state of an outgoing message. It never goes back from read,
-// or from delivered to sent.
+// SetMessageStatus updates the delivery state of an outgoing message. What arrived does not go back
+// to sent: the receipt of the other side can be here before the answer of the network.
 func (s *Store) SetMessageStatus(ctx context.Context, id, status, errMsg string) (*model.Message, error) {
-	res, err := s.w.ExecContext(ctx, `UPDATE messages SET status = ?, error = ? WHERE id = ? AND status <> 'read'
-		AND NOT (status = 'delivered' AND ? = 'sent')`, status, errMsg, id, status)
+	res, err := s.w.ExecContext(ctx, `UPDATE messages SET status = ?1, error = ?2 WHERE id = ?3 AND status <> 'read'
+		AND NOT (status = 'delivered' AND ?1 IN ('sent','delivered'))`, status, errMsg, id)
 	if err != nil {
 		return nil, err
 	}

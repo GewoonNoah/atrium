@@ -103,6 +103,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- “Sign in with 1Password” goes on when Microsoft waits for the Authenticator app on your phone: if the login in 1Password has a verification code, Atrium chooses that way and fills it in.
+- Web mailboxes are ready sooner after a start: Atrium loads them side by side instead of one after another. It keeps more of them open on a computer with more memory (Settings, Accounts: Automatic), and one that sleeps starts to load when you point at it.
 - Voice messages become text about three to four times as fast on your own computer, and the first words show at once while the rest is still being worked on. One you ask for goes before those that Atrium does by itself. Macs with Intel keep the slower way, but show the first words early too.
 - Clicking the name above a chat again closes the details, and the profile photo there is larger.
 - Sync between your computers is faster: a change is usually on the other one within half a second, instead of about two. It also asks the server half as often.
@@ -128,10 +130,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- Old WhatsApp photos come in much sooner. Files your phone had to send held up all others when it was slow to answer; now they wait on their own, and what you look at goes first.
 - Signing in to a web mailbox of Microsoft no longer gets stuck on “The endpoint only accepts POST requests”: Atrium starts the sign-in again by itself. Reload and back do that too on a sign-in page, where reload did nothing and back could end in an error.
 - Profile and group photos come back by themselves when their files are gone, for example after you moved to another computer with a backup without photos and files. Atrium fetches them again a little at a time, those of your chats first. WhatsApp photos, videos and files in chats that went missing that way are fetched again when you look at them, as long as WhatsApp or your phone still has them.
 - AI agents no longer say that Atrium failed to start when your computer is busy. They now start a small program instead of a copy of the whole core, about four times as fast, and Atrium starts it once itself after an update, so the virus scanner is done with it. It also gets replaced when conversations with an earlier version are still open.
-- Your message in a direct WhatsApp chat goes from “Sent” to “Delivered” once it has reached the other side. It stayed on “Sent” until it was read.
 - "This file could not be fetched. Open it on your phone." for photos and files in older WhatsApp chats: Atrium now asks your phone for the message again and fetches the file when you look at it, also for lines that are already there. "Try again" really asks again, instead of repeating the first answer.
 - WhatsApp messages no longer hang on “Sending…” on a connection that is dead without anybody noticing, for example after a change of Wi-Fi. Atrium checks the connection when you open a chat and when a message gets no answer within 5 seconds, makes a new one if needed and sends the message again. WhatsApp shows it once.
 - The first WhatsApp message in a chat leaves faster: what WhatsApp has to be asked first is fetched when you open the chat.
@@ -142,6 +144,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - A person on WhatsApp no longer shows twice with the same number under Accounts. WhatsApp knows them by number and by a hidden ID; Atrium now shows that as one account.
 - A person you only write with on your second account of a network is now part of their merged conversation, so all their networks are in the header. Someone you write with from two accounts of one network still has two conversations.
 - Picking one account in the header of a merged conversation shows the photo the person has there.
+- Two grey check marks when your message has arrived but is not read yet, in direct chats on WhatsApp and other networks that tell it. Atrium got this from the network but did not keep it, so a message stayed at one check mark until it was read.
 - You see when others are typing on WhatsApp, in encrypted chats on Messenger, and on X. These networks only tell it while you have a chat open, and Atrium never said so. While you look at such a chat you can show as online there; not in chats that you read privately. On networks that repeat the signal slowly, “typing…” no longer goes away too early.
 - A chat you open from the command bar (Ctrl or Cmd+K, then Enter) has the cursor in the message field, so you can write at once.
 - The buttons on a message go away once you have reacted with an emoji. They come back when you point at the message again.

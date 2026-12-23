@@ -244,7 +244,7 @@ export interface MailWebRecent {
 }
 
 export interface MailWebSettings {
-  /** How many pages stay in memory at the same time, 1 to 10. */
+  /** How many pages stay in memory at the same time, 1 to 10; 0 lets the memory of the computer decide. */
   awake: number
   /** Look for new mail in sleeping mailboxes every so many minutes; 0 is never. */
   checkMinutes: number
@@ -337,6 +337,8 @@ export interface AtriumBridge {
   mailWebSync(boxes: MailWebBox[], settings: MailWebSettings): Promise<void>
   /** Puts the page of a mailbox in the window at this place, above the renderer. */
   mailWebShow(id: string, bounds: MailWebBounds): void
+  /** Someone points at a mailbox: its page can start loading. */
+  mailWebSoon?(id: string): void
   /** Takes the page out of the window; it stays in memory. */
   mailWebHide(): void
   mailWebAction(id: string, action: 'reload' | 'home' | 'back'): void
@@ -413,6 +415,7 @@ export const IPC = {
   openUpdateDownload: 'atrium:open-update-download',
   mailWebSync: 'atrium:mail-web-sync',
   mailWebShow: 'atrium:mail-web-show',
+  mailWebSoon: 'atrium:mail-web-soon',
   mailWebHide: 'atrium:mail-web-hide',
   mailWebAction: 'atrium:mail-web-action',
   mailWebFolder: 'atrium:mail-web-folder',

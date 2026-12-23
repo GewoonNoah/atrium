@@ -41,6 +41,8 @@ describe('parseBoxes', () => {
 describe('settings, bounds and ids', () => {
   it('checks them', () => {
     expect(parseMailSettings({ awake: 2, checkMinutes: 5 })).toEqual({ awake: 2, checkMinutes: 5 })
+    expect(parseMailSettings({ awake: 0, checkMinutes: 5 })).toEqual({ awake: 0, checkMinutes: 5 })
+    expect(parseMailSettings({ awake: -1, checkMinutes: 5 })).toBeNull()
     expect(parseMailSettings({ awake: 11, checkMinutes: 5 })).toBeNull()
     expect(parseMailSettings({ awake: 2, checkMinutes: -1 })).toBeNull()
     expect(parseMailSettings({ awake: 2, checkMinutes: NaN })).toBeNull()

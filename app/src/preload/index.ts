@@ -78,6 +78,7 @@ const bridge: AtriumBridge = {
   openUpdateDownload: () => ipcRenderer.invoke(IPC.openUpdateDownload),
   mailWebSync: (boxes, settings) => ipcRenderer.invoke(IPC.mailWebSync, boxes, settings),
   mailWebShow: (id, bounds) => ipcRenderer.send(IPC.mailWebShow, id, bounds),
+  mailWebSoon: (id) => ipcRenderer.send(IPC.mailWebSoon, id),
   mailWebHide: () => ipcRenderer.send(IPC.mailWebHide),
   mailWebAction: (id, action) => ipcRenderer.send(IPC.mailWebAction, id, action),
   mailWebLogins: (id, address) => ipcRenderer.invoke(IPC.mailWebLogins, id, address),

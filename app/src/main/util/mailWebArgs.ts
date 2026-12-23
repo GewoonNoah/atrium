@@ -51,7 +51,7 @@ export function parseBoxes(value: unknown): MailWebBox[] | null {
 export function parseMailSettings(value: unknown): MailWebSettings | null {
   if (!isObject(value)) return null
   const { awake, checkMinutes } = value
-  if (!Number.isInteger(awake) || (awake as number) < 1 || (awake as number) > 10) return null
+  if (!Number.isInteger(awake) || (awake as number) < 0 || (awake as number) > 10) return null
   if (typeof checkMinutes !== 'number' || !(checkMinutes >= 0 && checkMinutes <= 1440)) return null
   return { awake: awake as number, checkMinutes }
 }

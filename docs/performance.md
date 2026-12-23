@@ -185,6 +185,9 @@ takes 2 s to answer. The real one differs with the connection and the mailbox.
 | Trash one mail from the list | 3.0 s | 0.3 s |
 
 - The check for new mail opens the page a person would get and keeps it, while there is room.
+- After a start the pages load side by side, one second apart, and are read one after another. With
+  three mailboxes the last one was ready after 10.6 s instead of 21.7 s, of which 5 s is the wait
+  before Atrium begins.
 - A page outside the window draws nothing, also with throttling off, and web mail fills its list only
   when it draws. While Atrium works in such a page it has one pixel in the corner of the window.
 - Small changes happen in that page only with the buttons of the row. Opening the mail could tell its

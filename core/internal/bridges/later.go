@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -34,7 +35,14 @@ const laterFrom = 25_000_000
 
 const (
 	laterPrefix = "later-"
-	laterAtOnce = 3 // downloads side by side, per network
+	laterAtOnce = 6 // downloads side by side, per network
+
+	// laterAsks is how many files wait for the phone side by side. Such a wait takes long and costs
+	// nothing, so it has places of its own: a phone that is asleep holds up no other file.
+	laterAsks = 12
+	// laterOnServer is how long WhatsApp surely keeps a file. An older one often has to come from
+	// the phone.
+	laterOnServer = 14 * 24 * time.Hour
 )
 
 // laterPauses is how long to wait after each try that did not work. The first is short: a message
@@ -113,6 +121,12 @@ func (q *laterQueue) takeFirst() []string {
 	return ids
 }
 
+func (q *laterQueue) hasFirst() bool {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	return len(q.first) > 0
+}
+
 func (q *laterQueue) failed(ref string) int {
 	q.mu.Lock()
 	defer q.mu.Unlock()
@@ -140,42 +154,66 @@ func (q *laterQueue) takeAgain(ref string) bool {
 	return again
 }
 
-// fetchLater runs for as long as the network does.
+// fetchLater runs for as long as the network does. Every time a place is free it looks again at
+// what should come first: what a person asked for last is what they look at now.
 func (m *Manager) fetchLater(ctx context.Context, nb *netBridge) {
-	slots := make(chan struct{}, laterAtOnce)
-	busy := sync.Map{} // message ID
+	servers, phone := make(chan struct{}, laterAtOnce), make(chan struct{}, laterAsks)
+	var busy, paused sync.Map // by message ID; paused has the time of the next try
+	var asked []string        // by a person and not here yet, the last one first
 	for {
-		ids := nb.mx.later.takeFirst()
-		if waiting, err := m.store.QueuedMedia(ctx, nb.network, 50); err == nil {
+		for _, id := range nb.mx.later.takeFirst() {
+			paused.Delete(id)
+			asked = slices.Insert(slices.DeleteFunc(asked, func(old string) bool { return old == id }), 0, id)
+		}
+		ids := slices.Clone(asked)
+		if waiting, err := m.store.QueuedMedia(ctx, nb.network, 100); err == nil {
 			ids = append(ids, waiting...)
 		}
-		started := 0
+		full := map[chan struct{}]bool{} // for the rest of this round, or a later file would jump the queue
 		for _, msgID := range ids {
-			if _, running := busy.LoadOrStore(msgID, true); running {
+			if len(full) == 2 {
+				break
+			}
+			if _, running := busy.Load(msgID); running {
+				continue
+			}
+			if until, ok := paused.Load(msgID); ok && time.Now().Before(until.(time.Time)) {
+				continue
+			}
+			waits, slow := m.laterNeeds(ctx, nb.network, msgID)
+			if !waits {
+				asked = slices.DeleteFunc(asked, func(old string) bool { return old == msgID })
+				continue
+			}
+			slots := servers
+			if slow {
+				slots = phone
+			}
+			if full[slots] {
 				continue
 			}
 			select {
 			case slots <- struct{}{}:
-			case <-ctx.Done():
-				return
+			default:
+				full[slots] = true
+				continue
 			}
-			started++
+			if nb.mx.later.hasFirst() { // someone asked for a file meanwhile: start over with that one
+				<-slots
+				break
+			}
+			busy.Store(msgID, true)
 			go func() {
-				defer func() {
-					busy.Delete(msgID)
-					<-slots
-					nb.mx.later.kick("")
-				}()
-				if wait := m.fetchWaiting(ctx, nb, msgID); wait > 0 {
-					select {
-					case <-ctx.Done():
-					case <-time.After(wait):
-					}
+				wait := m.fetchWaiting(ctx, nb, msgID)
+				paused.Delete(msgID)
+				if wait > 0 {
+					paused.Store(msgID, time.Now().Add(wait))
+					time.AfterFunc(wait, func() { nb.mx.later.kick("") })
 				}
+				busy.Delete(msgID)
+				<-slots
+				nb.mx.later.kick("")
 			}()
-		}
-		if started > 0 {
-			continue
 		}
 		select {
 		case <-ctx.Done():
@@ -184,6 +222,22 @@ func (m *Manager) fetchLater(ctx context.Context, nb *netBridge) {
 		case <-time.After(time.Minute):
 		}
 	}
+}
+
+// laterNeeds says whether a message still has a file to fetch, and whether that likely takes an
+// answer of the phone.
+func (m *Manager) laterNeeds(ctx context.Context, network, msgID string) (waits, slow bool) {
+	msg, err := m.store.GetMessage(ctx, msgID)
+	if err != nil {
+		return false, false
+	}
+	old := network == "whatsapp" && time.Since(time.UnixMilli(msg.Timestamp)) > laterOnServer
+	for _, a := range msg.Attachments {
+		if a.State == model.MediaQueued {
+			waits, slow = true, slow || old || isAsk(a.RetryRef)
+		}
+	}
+	return waits, slow
 }
 
 // fetchWaiting fetches the queued files of one message. It answers how long to wait before another
