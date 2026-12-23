@@ -2,8 +2,8 @@
 //   node scripts/changelog.mjs markdown <version> [commit]   for the release on GitHub
 //   node scripts/changelog.mjs json <version> [commit]       for "What's new" in the app
 // Needs the whole history with its tags. Titles follow Conventional Commits; only what people
-// notice is listed: feat, fix and perf. The release on GitHub also says who made each change and
-// thanks everyone who helped, also with work behind the scenes.
+// notice is listed: feat, fix and perf. Both also say who made each change and
+// thank everyone who helped, also with work behind the scenes.
 import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 import { compareVersions } from "./next-version.mjs";
@@ -13,8 +13,6 @@ const KINDS = { feat: "new", fix: "fixed", perf: "faster" };
 const HEADINGS = { new: "New", fixed: "Fixed", faster: "Faster" };
 /** Work on the project itself, whatever its type says. */
 const INSIDE = /^(ci|deps|deps-dev|docs|test|tests|build|release)$/;
-/** The app shows this many versions; GitHub has them all. */
-const SHOWN = 10;
 
 /** One title as a line of the changelog, or null when people do not notice it. */
 export function entryOf(title) {
@@ -80,12 +78,16 @@ const plain = (text) =>
 const credit = ({ login, name }) =>
   login ? `@${login}` : plain(name).replace(/[\\`*_[\]]/g, "\\$&");
 
+/** Everyone once, by name. */
+export function everyone(people) {
+  const key = (p) => (p.login ? `@${p.login}` : p.name).toLowerCase();
+  return [...new Map(people.map((p) => [key(p), p])).values()].sort((a, b) =>
+    (a.login ?? a.name).localeCompare(b.login ?? b.name, "en"),
+  );
+}
+
 function thanks(people) {
-  const names = [
-    ...new Map(
-      people.map(credit).map((name) => [name.toLowerCase(), name]),
-    ).values(),
-  ].sort((a, b) => a.localeCompare(b, "en"));
+  const names = everyone(people).map(credit);
   if (!names.length) return "";
   const list = new Intl.ListFormat("en").format(names);
   return `### Thank you\n\nThanks to ${list} for helping to make this version.\n\n`;
@@ -175,13 +177,14 @@ if (
       .reverse();
     const list = [
       read(version, commit),
-      ...older.slice(0, SHOWN - 1).map((v) => read(v, `v${v}`)),
+      ...older.map((v) => read(v, `v${v}`)),
     ];
-    const shown = list.map(({ version, date, items }) => ({
+    const shown = list.map(({ version, date, items, people }) => ({
       version,
       date,
-      items: items.map(({ kind, text, pr }) => ({ kind, text, pr })),
+      items,
+      people: everyone(people),
     }));
-    process.stdout.write(`${JSON.stringify(shown, null, 2)}\n`);
+    process.stdout.write(`${JSON.stringify(shown)}\n`);
   }
 }

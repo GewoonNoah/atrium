@@ -8,6 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- What’s new in Settings, About lists every version, not only the last ten. Open a version to see what changed, who made it and everyone who helped. The open source notices below it are easier to read.
 - Folders inside folders for Microsoft, Gmail and IMAP mailboxes: a real tree instead of long names, with a field to find one. Pin the folders you use most, make a new folder inside another one, and drag mail to a folder. The move button above a mail shows the same tree.
 - Answers ready, in Mail: your own AI service writes a first answer to mail that seems to want one, in the tone you used with that person before. What only you know stays open as a gap, and nothing goes out until you press Send. Do it for one mail or a few at once, or let it happen for new mail with Prepare answers to new mail in Settings, AI and speech (off by default). Not yet tested with a real AI service.
 - Atrium in German: choose Deutsch in Settings, System, or leave it on System when your computer is in German. You can type times such as “Freitag 9 Uhr”, and mail templates, answers to invitations and the filters of the mail search know German too. Hands-free still talks Dutch and English.

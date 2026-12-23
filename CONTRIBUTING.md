@@ -96,7 +96,7 @@ Write texts in English where they are used; do not wrap them. While the app is b
 
 - Use [Conventional Commits](https://www.conventionalcommits.org/): `feat(core): ...`, `fix(app): ...`, `docs: ...`, `chore: ...`.
 - Sign off every commit with the Developer Certificate of Origin: `git commit -s`. This adds a `Signed-off-by:` line and states that you have the right to submit the work under the project license ([developercertificate.org](https://developercertificate.org/)).
-- Keep pull requests small and focused. Fill in the template. The title of a `feat`, `fix` or `perf` pull request ends up in "What's new" of the next beta, on GitHub and in the app, so write it for people who use Atrium. The release on GitHub names you next to your change and thanks everyone who helped, from the authors and `Co-authored-by` lines of the commits. Update docs and `CHANGELOG.md` (Unreleased) when behavior changes.
+- Keep pull requests small and focused. Fill in the template. The title of a `feat`, `fix` or `perf` pull request ends up in "What's new" of the next beta, on GitHub and in the app, so write it for people who use Atrium. The release on GitHub and "What's new" in the app name you next to your change and thank everyone who helped, from the authors and `Co-authored-by` lines of the commits. Update docs and `CHANGELOG.md` (Unreleased) when behavior changes.
 - CI must be green (`ci-ok`) before a maintainer merges. It only runs the jobs your change can affect ([scripts/ci-changes.mjs](scripts/ci-changes.mjs)); skipped jobs are fine.
 
 ## Adding a network

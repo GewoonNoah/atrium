@@ -2,6 +2,7 @@ import { td } from '@/lib/i18n'
 import {
   AudioLines,
   Bell,
+  ChevronDown,
   ChevronRight,
   CircleAlert,
   Info,
@@ -124,6 +125,32 @@ export function Row({ id, title, hint, children, stacked }: RowProps) {
       </div>
       {children && <div className="srow-control">{children}</div>}
     </div>
+  )
+}
+
+/** A row that opens to show more under it. The search opens it too. */
+export function FoldRow({
+  id,
+  title,
+  hint,
+  children,
+}: {
+  id?: string
+  title: ReactNode
+  hint?: ReactNode
+  children: ReactNode
+}) {
+  return (
+    <details className="sfold" id={id ? `s-${id}` : undefined}>
+      <summary className="srow">
+        <span className="srow-text">
+          <b>{title}</b>
+          {hint && <span>{hint}</span>}
+        </span>
+        <ChevronDown size={16} aria-hidden="true" />
+      </summary>
+      <div className="sfold-body">{children}</div>
+    </details>
   )
 }
 

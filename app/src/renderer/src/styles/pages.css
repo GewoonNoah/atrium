@@ -618,6 +618,54 @@ details.sgroup > .srows {
   background: color-mix(in srgb, var(--link) 14%, transparent);
 }
 
+/* A row that opens */
+.sfold {
+  border-radius: inherit;
+}
+
+:is(.srow, .sfold) + .sfold,
+.sfold + .srow {
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+}
+
+/* The last one keeps the round corners of the list. */
+.sfold:last-child {
+  border-bottom-right-radius: inherit;
+  border-bottom-left-radius: inherit;
+}
+
+.sfold > summary {
+  cursor: pointer;
+  list-style: none;
+}
+
+.sfold > summary::-webkit-details-marker {
+  display: none;
+}
+
+.sfold > summary:hover {
+  background: var(--hover);
+}
+
+.sfold > summary > svg {
+  flex-shrink: 0;
+  color: var(--muted);
+  transition: rotate var(--dur) var(--ease);
+}
+
+.sfold[open] > summary > svg {
+  rotate: 180deg;
+}
+
+.sfold-body {
+  padding: var(--space-1) 16px var(--space-4);
+}
+
+.sfold.flash > summary {
+  background: color-mix(in srgb, var(--link) 14%, transparent);
+}
+
 .srow-text {
   display: flex;
   flex: 1;
@@ -849,37 +897,30 @@ details.sgroup > .srows {
   list-style: none;
 }
 
-.notices-toggle {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  width: 100%;
-  font-weight: 500;
-}
-
-.notices-toggle[aria-expanded='true'] svg {
-  rotate: 180deg;
-}
-
 .notices {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
   margin: 0;
   padding: 0;
   list-style: none;
-  color: var(--soft);
-  font-size: var(--fs-base);
 }
 
 .notices li {
   display: flex;
-  justify-content: space-between;
+  align-items: center;
   gap: var(--space-4);
+  padding: 10px 0;
 }
 
-.notices li .fine {
+.notices li + li {
+  border-top: 1px solid var(--border);
+}
+
+.notices-licence {
   flex-shrink: 0;
+  padding: 2px 8px;
+  border-radius: var(--r-sm);
+  background: var(--field);
+  color: var(--soft);
+  font-size: var(--fs-sm);
 }
 
 .about {
@@ -1228,6 +1269,29 @@ details.sgroup > .srows {
   margin: 0;
   padding-left: 18px;
   color: var(--soft);
+}
+
+.changes-by {
+  word-spacing: 2px;
+}
+
+.changes :is(.changes-by, .changes-thanks) {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+.changes :is(.changes-by, .changes-thanks) a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.changes :is(.changes-by, .changes-thanks) a:hover {
+  color: var(--text);
+  text-decoration: underline;
+}
+
+.sfold-body > .changes {
+  margin-bottom: 0;
 }
 
 .update-actions {

@@ -4,6 +4,7 @@ import { test } from "node:test";
 import {
   coAuthorsOf,
   entryOf,
+  everyone,
   markdown,
   personOf,
   previousVersion,
@@ -85,6 +86,12 @@ test("people are credited, bots and AI agents are not, and no address gets out",
       "",
     ]),
     [{ login: "cy" }],
+  );
+});
+test("everyone is listed once, by name, whatever the case of a login", () => {
+  assert.deepEqual(
+    everyone([{ login: "cy" }, { name: "Bo Li" }, { login: "Cy" }]),
+    [{ name: "Bo Li" }, { login: "Cy" }],
   );
 });
 test("every change names its maker and everyone is thanked once", () => {

@@ -1,4 +1,4 @@
-import { ChevronDown, RefreshCw, Star } from 'lucide-react'
+import { RefreshCw, Star } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Logo } from '@/components/Logo'
 import { useUpdate } from '@/hooks/useUpdate'
@@ -6,25 +6,27 @@ import { LICENSE_NAME, REPO_URL } from '@/lib/app'
 import { releaseUrl, updateText } from '@/lib/update'
 import { useStore } from '@/store'
 import { WhatsNew } from './WhatsNew'
-import { Group, Row, Switch } from './kit'
+import { FoldRow, Group, Row, Switch } from './kit'
 
-const NOTICES: [string, string][] = [
-  ['Electron, electron-updater, React, zustand, qrcode, virtua, emojibase-data', 'MIT'],
-  ['lucide-react (icons)', 'ISC'],
-  ['Inter, Instrument Sans, JetBrains Mono (typefaces)', 'SIL Open Font License 1.1'],
+/** What it is, what it is for, and its licence. */
+const NOTICES: [name: string, use: string, licence: string][] = [
+  ['Electron, electron-updater, React, zustand, qrcode, virtua', 'The app', 'MIT'],
+  ['emojibase-data', 'Emoji', 'MIT'],
+  ['lucide-react', 'Icons', 'ISC'],
+  ['Inter, Instrument Sans, JetBrains Mono', 'Typefaces', 'SIL OFL 1.1'],
   [
-    'mautrix connectors for WhatsApp, Telegram, Signal, Instagram, Messenger, LinkedIn, Slack, Discord, Google Messages, X and Bluesky',
+    'mautrix',
+    'WhatsApp, Telegram, Signal, Instagram, Messenger, LinkedIn, Slack, Discord, Google Messages, X and Bluesky',
     'AGPL-3.0',
   ],
-  ['mautrix-teams by YourSandwich (Microsoft Teams connector)', 'AGPL-3.0'],
-  ['mautrix-go (bridge framework)', 'MPL-2.0'],
-  ['whatsmeow (WhatsApp protocol)', 'MPL-2.0'],
+  ['mautrix-teams', 'Microsoft Teams, by YourSandwich', 'AGPL-3.0'],
+  ['mautrix-go', 'The base of the network connectors', 'MPL-2.0'],
+  ['whatsmeow', 'The WhatsApp protocol', 'MPL-2.0'],
 ]
 
 export function AboutSettings() {
   const health = useStore((s) => s.health)
   const [version, setVersion] = useState('')
-  const [notices, setNotices] = useState(false)
 
   useEffect(() => {
     void window.atrium?.getAppVersion().then(setVersion)
@@ -73,33 +75,29 @@ export function AboutSettings() {
       </Group>
       <WhatsNew />
       <Group>
-        <div className="srow stacked" id="s-notices">
-          <button
-            type="button"
-            className="notices-toggle"
-            aria-expanded={notices}
-            onClick={() => setNotices((n) => !n)}
-          >
-            <b>Open source notices</b>
-            <ChevronDown size={16} aria-hidden="true" />
-          </button>
-          {notices && (
-            <>
-              <ul className="notices">
-                {NOTICES.map(([name, licence]) => (
-                  <li key={name}>
-                    <span>{name}</span>
-                    <span className="fine">{licence}</span>
-                  </li>
-                ))}
-              </ul>
-              <p className="fine">
-                The full licence texts are in the source code. Atrium is not affiliated with any of
-                the networks it connects to. Their names belong to their owners.
-              </p>
-            </>
-          )}
-        </div>
+        <FoldRow
+          id="notices"
+          title="Open source notices"
+          hint="The free software that Atrium is made with, and its licences."
+        >
+          <ul className="notices">
+            {NOTICES.map(([name, use, licence]) => (
+              <li key={name}>
+                <span className="srow-text">
+                  <b translate="no">{name}</b>
+                  <span>{use}</span>
+                </span>
+                <span className="notices-licence" translate="no">
+                  {licence}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <p className="fine">
+            The full licence texts are in the source code. Atrium is not affiliated with any of the
+            networks it connects to. Their names belong to their owners.
+          </p>
+        </FoldRow>
       </Group>
     </>
   )
