@@ -33,8 +33,7 @@ export function AskPage() {
   const within = useStore((s) => s.askIn)
   const { openSettings } = useStore.getState()
   const local = isLocalService(url)
-  // A model on this computer often needs no key.
-  const ready = useAiReady() || local
+  const ready = useAiReady()
   const [question, setQuestion] = useState('')
   const [asked, setAsked] = useState('')
   const [state, setState] = useState<State>({ step: 'idle' })

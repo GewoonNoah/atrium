@@ -22,12 +22,14 @@ const checkProxy = (v: string): string | null => {
 }
 
 export function SystemSettings() {
+  // A backup of made-up chats is of no use, and one that is put back there would be lost.
+  const sample = useStore((s) => s.sample)
   return (
     <>
       <Desktop />
       <LanguageGroup />
       <StorageGroup />
-      <BackupGroup />
+      {!sample && <BackupGroup />}
       <ExportGroup />
     </>
   )

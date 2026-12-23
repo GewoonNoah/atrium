@@ -3227,5 +3227,20 @@
   "Greets with": "Begroet met",
   "Thanks with": "Bedankt met",
   "Closes with": "Sluit af met",
-  "Question mark after a question": "Vraagteken achter een vraag"
+  "Question mark after a question": "Vraagteken achter een vraag",
+  "Look around first, with sample chats": "Kijk eerst rond, met voorbeeldchats",
+  "Connect my own chats": "Mijn eigen chats koppelen",
+  "These are sample chats. Try anything: nothing is sent to anyone.": "Dit zijn voorbeeldchats. Probeer gerust alles: er wordt niets naar iemand verstuurd.",
+  "First leave the sample chats": "Verlaat eerst de voorbeeldchats",
+  "This works with your own accounts. The sample chats disappear, and what you changed in them too.": "Dit werkt met je eigen accounts. De voorbeeldchats verdwijnen, en wat je erin hebt veranderd ook.",
+  "That did not work. Start Atrium again.": "Dat is niet gelukt. Start Atrium opnieuw.",
+  "Suggest answers": "Antwoorden voorstellen",
+  "Suggested answers": "Voorgestelde antwoorden",
+  "Hide the suggestions": "Voorstellen verbergen",
+  "Correct spelling": "Spelling verbeteren",
+  "Make it more formal": "Zakelijker maken",
+  "Translate to the language of this chat": "Vertalen naar de taal van deze chat",
+  "The text goes to your AI service. For answers and the language of the chat, the last messages go along.": "De tekst gaat naar je AI-dienst. Voor antwoorden en de taal van de chat gaan de laatste berichten mee.",
+  "The AI service gave no answers. Try again.": "De AI-dienst gaf geen antwoorden. Probeer het opnieuw.",
+  "Nothing to change": "Niets te veranderen"
 }

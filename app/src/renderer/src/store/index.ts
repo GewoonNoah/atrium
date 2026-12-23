@@ -24,6 +24,7 @@ export const useStore = create<AppState>()((set, get) => {
     loadError: null,
     epoch: 0,
     health: null,
+    sample: false,
     view: 'inbox',
     signInTo: null,
     settingsSection: 'accounts',

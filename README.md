@@ -102,6 +102,8 @@ Ten mailboxes with ten different sign-ins are fine: only the pages you use stay 
 
 ## Install
 
+Not sure yet? Atrium can show sample chats first, so you can look around before you connect an account.
+
 Open the [releases page](https://github.com/IAMichan/Atrium/releases) and take the file for your system from the newest beta, at the top.
 
 | System | Download | Also available |

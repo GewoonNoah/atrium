@@ -23,6 +23,7 @@ const bridge: AtriumBridge = {
   getAppVersion: () => ipcRenderer.invoke(IPC.getAppVersion),
   getConnection: () => ipcRenderer.invoke(IPC.getConnection),
   restartCore: () => ipcRenderer.invoke(IPC.restartCore),
+  setSample: (on) => ipcRenderer.invoke(IPC.setSample, on),
   onCoreStatus: (listener) => subscribe<CoreStatus>(IPC.coreStatus, listener),
   openLoginWindow: (params: LoginWindowParams) => ipcRenderer.invoke(IPC.openLoginWindow, params),
   setBadgeCount: (count: number) => ipcRenderer.send(IPC.setBadgeCount, count),

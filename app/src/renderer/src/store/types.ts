@@ -159,6 +159,8 @@ export interface UiState {
   /** Bumped whenever the client is replaced; media URLs depend on it. */
   epoch: number
   health: Health | null
+  /** Made-up chats are on the screen, for a person who looks around first. */
+  sample: boolean
   view: View
   /** The network to sign in to when the add-account page opens. */
   signInTo: NetworkID | null

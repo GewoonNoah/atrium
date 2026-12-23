@@ -2,6 +2,7 @@ import { LocateFixed, MapPin, Plus, Settings, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { GeoLocation, Outgoing } from '@/api/types'
 import { summarize } from '@/lib/ai'
+import { isLocalService } from '@/lib/ask'
 import { mapUrl, parseLocation } from '@/lib/location'
 import { mergeTimeline } from '@/store/selectors'
 import { useStore } from '@/store'
@@ -358,7 +359,9 @@ export function SummaryDialog({ chatKey }: { chatKey: string }) {
     }, 'Could not get a summary. Check the AI settings and try again.')
   }
 
-  const notReady = configured === false
+  // A model on this computer needs no key.
+  const local = !!window.atrium && isLocalService(aiUrl)
+  const notReady = configured === false && !local
   const host = aiHost(aiUrl)
 
   return (

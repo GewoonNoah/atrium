@@ -24,6 +24,7 @@ import { announceMessage } from '@/lib/arrivals'
 import { isQuiet } from '@/lib/prefs'
 import { td } from '@/lib/i18n'
 import { loadLater } from '@/lib/later'
+import { isSwitching, settleSample } from '@/lib/sample'
 import { playSound } from '@/lib/sound'
 import { applyEvent, applyEvents, indexById } from './reducers'
 import { chatKey } from './conversations'
@@ -266,6 +267,8 @@ export function createConnectionActions(set: Set, get: Get): ConnectionActions {
   }
 
   function onCoreStatus(status: CoreStatus): void {
+    // The page loads again in a moment; until then it must not mix the two sets of chats.
+    if (isSwitching()) return
     switch (status.state) {
       case 'starting':
         set({ coreStatus: 'connecting' })
@@ -290,6 +293,10 @@ export function createConnectionActions(set: Set, get: Get): ConnectionActions {
   }
 
   async function adopt(connection: CoreConnection): Promise<void> {
+    const sample = !!connection.sample
+    // A window with one chat follows the main window.
+    if (window.atrium && !get().soloKey && settleSample(sample)) return
+    set({ sample })
     await startSession(createHttpClient(connection), connection.token)
   }
 

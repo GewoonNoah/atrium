@@ -56,6 +56,7 @@ import {
 import { PickerPanel } from './thread-parts/PickerPanel'
 import { STICKER_SIZE, stickerFile, type PackSticker } from './thread-parts/stickerPack'
 import { SuggestList, type Suggestion } from './thread-parts/SuggestList'
+import { useWriteHelp } from './thread-parts/WriteHelp'
 import {
   completeShortcode,
   findTrigger,
@@ -698,6 +699,15 @@ function Writer({ conversation, chat, messages, canSwitch, onSwitch }: Props) {
     }
   }, [attachKey, voiceKey, caps.attachments, canRecord, editing])
 
+  const help = useWriteHelp({
+    text,
+    messages,
+    editing: !!editing,
+    onText: (next) => {
+      if (input.current) insertText(input.current, next, 0, input.current.value.length)
+    },
+  })
+
   const phone = usePhone()
   const quoted = editing ?? replyTo
   const who = conversation.kind === 'dm' ? firstName(conversation.title) : conversation.title
@@ -790,6 +800,7 @@ function Writer({ conversation, chat, messages, canSwitch, onSwitch }: Props) {
             ))}
           </div>
         )}
+        {!voiceMode && help.replies}
         {files.length > 0 && <PendingFiles files={files} onRemove={removeFile} onMove={moveFile} />}
         {voiceMode ? (
           <RecordingBar
@@ -872,6 +883,7 @@ function Writer({ conversation, chat, messages, canSwitch, onSwitch }: Props) {
               }}
             />
             {over > 0 && <span className="composer-over">{over} too long</span>}
+            {help.button}
             <button
               ref={emojiButton}
               type="button"

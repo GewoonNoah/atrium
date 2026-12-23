@@ -274,6 +274,10 @@ export class Windows {
     this.showMain()
   }
 
+  closeChats(): void {
+    for (const win of [...this.chats.values()]) if (!win.isDestroyed()) win.close()
+  }
+
   /** One window per conversation; asking again brings the existing window forward. */
   openChat(key: string): void {
     const existing = this.chats.get(key)

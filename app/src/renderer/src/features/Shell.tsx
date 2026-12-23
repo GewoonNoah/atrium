@@ -8,6 +8,7 @@ import { Conversation } from './Conversation'
 import { Inbox } from './Inbox'
 import { OnComputerOnly } from './OnComputerOnly'
 import { Rail } from './Rail'
+import { SampleBanner, SampleOnly } from './Sample'
 import { useOtherComputer } from './sync/elsewhere'
 
 const Settings = later(() => import('./Settings').then((m) => m.Settings))
@@ -40,6 +41,7 @@ export function Shell() {
   const status = useStore((s) => s.coreStatus)
   const agentLogin = useStore((s) => s.agentLogin?.id)
   const elsewhere = useOtherComputer()
+  const sample = useStore((s) => s.sample)
   const finding = useStore((s) => s.side?.type === 'find')
   const phone = usePhone()
   // On a phone the list waits behind the chat, so there is nothing to hide.
@@ -60,10 +62,15 @@ export function Shell() {
           safe.
         </div>
       )}
+      <SampleBanner />
       <div className={classes.filter(Boolean).join(' ')}>
         <Rail />
-        {(elsewhere && view === 'add-account') ||
-        ((elsewhere || isWebVersion) && view === 'move-accounts') ? (
+        {sample && (view === 'add-account' || view === 'move-accounts') ? (
+          <main className="stage">
+            <SampleOnly />
+          </main>
+        ) : (elsewhere && view === 'add-account') ||
+          ((elsewhere || isWebVersion) && view === 'move-accounts') ? (
           <OnComputerOnly />
         ) : view === 'add-account' ? (
           <AddAccount key={agentLogin} />

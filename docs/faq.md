@@ -8,6 +8,10 @@ A desktop app that puts your chats from several networks in one calm inbox. It r
 
 Yes, and open source under the AGPL-3.0. No paywall, no limit on accounts.
 
+## Can I try it without connecting an account?
+
+Yes. On the first page, choose **Look around first, with sample chats**. The chats and mail are made up, nothing connects to a network and nothing is sent. **Connect my own chats** at the top ends it. The sample chats are then removed, and your settings are as they were before.
+
 ## Do I need an Atrium account?
 
 No. You add your accounts of the networks and that is it. There is an optional sync account for people who want their settings on more than one computer. It is off until you make one, goes through a server run by Infaris, or one you host yourself, and that server only sees encrypted records. Network sessions and message history are not synced. See [sync.md](sync.md).

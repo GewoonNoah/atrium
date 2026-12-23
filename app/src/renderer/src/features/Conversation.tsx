@@ -37,6 +37,7 @@ import { ContactPanel } from './ContactPanel'
 import { accountLabel, viaName } from '@/lib/accounts'
 import { useMembers } from './members'
 import { ChatMenu } from './RowMenu'
+import { LookAround } from './Sample'
 import { Sheet } from './Sheet'
 import { SidePanelHost } from './SidePanel'
 import { Timeline } from './Timeline'
@@ -124,6 +125,7 @@ function FirstRun() {
         <button className="btn primary" onClick={() => useStore.getState().setView('add-account')}>
           <Plus size={16} aria-hidden="true" /> Add an account
         </button>
+        <LookAround />
       </div>
     </main>
   )

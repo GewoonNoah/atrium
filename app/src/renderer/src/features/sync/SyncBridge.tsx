@@ -80,9 +80,11 @@ class NameBook implements Names {
 export function SyncBridge() {
   const loaded = useStore((s) => s.loaded)
   const epoch = useStore((s) => s.epoch)
+  // Made-up chats have an empty document: compared with it, everything looks removed elsewhere.
+  const sample = useStore((s) => s.sample)
 
   useEffect(() => {
-    if (!loaded) return
+    if (!loaded || sample) return
     let alive = true
     const names = new NameBook()
     const known = loadKnown()
@@ -219,7 +221,7 @@ export function SyncBridge() {
       unsubscribe()
       stream.close()
     }
-  }, [loaded, epoch])
+  }, [loaded, epoch, sample])
 
   // Only the app sees whether the page of a web mailbox is signed in; the core keeps the list.
   const todo = useSyncStatus()?.mail_sign_in
@@ -236,7 +238,7 @@ export function SyncBridge() {
 
   // A new computer asking to be approved: tell the person once.
   useEffect(() => {
-    if (!loaded || isWebVersion) return // a computer approves, a browser cannot
+    if (!loaded || sample || isWebVersion) return // a computer approves, a browser cannot
     const told = new Set<string>()
     const timer = setInterval(() => {
       const st = syncStatus()
@@ -256,7 +258,7 @@ export function SyncBridge() {
         .catch(() => undefined)
     }, 8000)
     return () => clearInterval(timer)
-  }, [loaded, epoch])
+  }, [loaded, epoch, sample])
 
   return null
 }

@@ -7,6 +7,7 @@ import { friendlyError } from '@/lib/loginError'
 import { networkInfo } from '@/lib/networks'
 import { isWebVersion } from '@/lib/web'
 import { useStore } from '@/store'
+import { LookAround } from './Sample'
 import { SyncWelcome } from './sync'
 import { CookieLogin, Display, Done, Fields, Problem, tidy } from './settings-parts/connect/Steps'
 
@@ -151,6 +152,7 @@ function Overview({
             : 'Pick a network. You sign in from this computer. Your messages and sign-ins stay here. You can add more than one account per network.'}
       </p>
       {first && !hosted && <SyncWelcome />}
+      {first && <LookAround />}
       {available.length === 0 && (
         <span className="spinner" role="status" aria-label="Loading networks" />
       )}

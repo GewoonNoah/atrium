@@ -17,6 +17,7 @@ import type { Chat } from '@/api/types'
 import { downloadBlob, fileName } from '@/lib/files'
 import type { HotkeyId } from '@/lib/hotkeys'
 import type { Conversation } from '@/lib/merge'
+import { isLocalService } from '@/lib/ask'
 import { networkInfo } from '@/lib/networks'
 import type { ChatAction } from '@/lib/quick'
 import { useStore } from '@/store'
@@ -52,9 +53,13 @@ export const hasOwnWindow = (): boolean => !!window.atrium?.openChatWindow
 export const askAbout = (c: Pick<Conversation, 'title' | 'chatIds'>): void =>
   useStore.setState({ view: 'ask', askIn: { title: c.title, chatIds: c.chatIds } })
 
-/** True once an AI service key is stored, so "Summarize" is only offered when it can work. */
+/**
+ * True once an AI service key is stored, so "Summarize" is only offered when it can work. A model
+ * on this computer, such as Ollama, needs no key.
+ */
 export function useAiReady(): boolean {
   const [ready, setReady] = useState(false)
+  const local = useStore((s) => isLocalService(s.prefs.aiUrl))
   useEffect(() => {
     let live = true
     void window.atrium?.hasSecret('ai').then(
@@ -65,7 +70,7 @@ export function useAiReady(): boolean {
       live = false
     }
   }, [])
-  return ready
+  return ready || (local && !!window.atrium)
 }
 
 export function muteFor(c: Conversation, hours: number | null): void {

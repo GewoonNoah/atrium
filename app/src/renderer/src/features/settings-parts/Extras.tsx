@@ -137,6 +137,8 @@ function VoiceTextGroup() {
 
 export function ExtrasSettings() {
   const prefs = useStore((s) => s.prefs)
+  // An agent would be connected to a folder that is gone afterwards.
+  const sample = useStore((s) => s.sample)
   const { setPref } = useStore.getState()
   const secrets = hasBridge('hasSecret') && hasBridge('setSecret')
   const [test, setTest] = useState<{ busy: boolean; ok: boolean; text: string | null }>({
@@ -228,7 +230,7 @@ export function ExtrasSettings() {
           onCommit={(v) => setPref('language', v)}
         />
       </Group>
-      {!isWebVersion && <AgentSettings />}
+      {!isWebVersion && !sample && <AgentSettings />}
     </>
   )
 }

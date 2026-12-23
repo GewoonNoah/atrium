@@ -12,6 +12,7 @@ import { HOTKEYS, comboOf, showCombo } from '@/lib/hotkeys'
 import { isWebVersion } from '@/lib/web'
 import { useStore } from '@/store'
 import type { SettingsSection } from '@/store/types'
+import { SampleOnly } from './Sample'
 import { AboutSettings } from './settings-parts/About'
 import { AccountsSettings } from './settings-parts/Accounts'
 import { appearanceEntries } from './customize/AppearanceSettings'
@@ -447,6 +448,7 @@ const INDEX: SettingEntry[] = [
 
 export function Settings() {
   const section = useStore((s) => s.settingsSection)
+  const sample = useStore((s) => s.sample)
   const phone = usePhone()
   const pageOpen = useStore((s) => s.settingsPage)
   const { openSettings, setView } = useStore.getState()
@@ -665,7 +667,7 @@ export function Settings() {
                 <h2>{SECTION_TITLES[section]}</h2>
                 {SECTION_HINTS[section] && <p>{SECTION_HINTS[section]}</p>}
               </header>
-              {page?.()}
+              {sample && section === 'sync' ? <SampleOnly /> : page?.()}
             </>
           )}
         </div>

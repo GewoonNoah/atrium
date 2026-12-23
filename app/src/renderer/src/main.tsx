@@ -1,4 +1,5 @@
 import '@/web/early'
+import '@/lib/sampleEarly'
 import '@fontsource-variable/inter'
 import '@fontsource-variable/instrument-sans'
 import '@fontsource-variable/jetbrains-mono'
@@ -27,6 +28,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { startAppearance } from '@/features/customize/live'
 import { watchLongPress } from '@/lib/longPress'
+import { wantsToConnect } from '@/lib/sample'
 import { watchSpeech } from '@/lib/voiceText'
 import { applyTheme } from '@/lib/theme'
 import { useStore } from '@/store'
@@ -56,5 +58,6 @@ if (import.meta.env.VITE_ATRIUM_WEB === true) {
       <App />
     </StrictMode>,
   )
+  if (wantsToConnect()) useStore.getState().setView('add-account')
   void useStore.getState().connect()
 }

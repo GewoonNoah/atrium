@@ -3,6 +3,7 @@ import { lazy, Suspense } from 'react'
 import { Dialog } from '@/components/Dialog'
 import { useStore } from '@/store'
 import { closeDialog } from '../dialogs/kit'
+import { SampleOnly } from '../Sample'
 import { AddMailbox } from './AddMailbox'
 import { EditMailbox } from './EditMailbox'
 import { ShareDialog } from './ShareDialog'
@@ -16,8 +17,15 @@ const TemplateDialog = lazy(() =>
 /** The dialogs of the mail part, opened with `openDialog` like all others. */
 export function MailDialogs() {
   const dialog = useStore((s) => (s.dialog?.type.startsWith('mail-') ? s.dialog : null))
+  const sample = useStore((s) => s.sample)
   switch (dialog?.type) {
     case 'mail-add':
+      if (sample)
+        return (
+          <Dialog label="Add mailbox" width={420} onClose={closeDialog}>
+            <SampleOnly />
+          </Dialog>
+        )
       return <AddMailbox ask={dialog.ask} insteadId={dialog.instead} />
     case 'mail-edit':
       return <EditMailbox id={dialog.id} />

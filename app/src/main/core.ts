@@ -56,6 +56,7 @@ export class CoreSupervisor {
   private extraEnv: Record<string, string> = {}
   /** Counts starts and stops, so that a start that still waits for the key does not go on. */
   private turn = 0
+  private sampling = false
   private waiters: Array<{ resolve: (c: CoreConnection) => void; reject: (e: Error) => void }> = []
 
   constructor(
@@ -79,6 +80,17 @@ export class CoreSupervisor {
     if (this.status.state === 'ready') return Promise.resolve(this.status.connection)
     if (this.status.state === 'failed') return Promise.reject(new Error(this.status.message))
     return new Promise((resolve, reject) => this.waiters.push({ resolve, reject }))
+  }
+
+  /** Whether the core runs on made-up chats. Not stored: the next start of Atrium is the real one. */
+  get sample(): boolean {
+    return this.sampling
+  }
+
+  async setSample(on: boolean): Promise<void> {
+    if (this.sampling === on) return
+    this.sampling = on
+    await this.restart()
   }
 
   /** Extra environment for the next start of the core, such as the proxy. */
@@ -155,6 +167,9 @@ export class CoreSupervisor {
     const args = ['--with-parent', '--data-dir', join(this.dataDir, 'core')]
     if (this.devOrigin) args.push('--allow-origin', this.devOrigin)
     if (key) args.push('--key-stdin')
+    // The core then works in a temporary folder and connects to nothing.
+    const sample = this.sampling
+    if (sample) args.push('--demo')
     args.push(...overrides().args)
     const child = spawn(binary, args, {
       stdio: ['pipe', 'pipe', 'pipe'],
@@ -187,6 +202,7 @@ export class CoreSupervisor {
             token: parsed.token,
             mediaToken: mediaTokenFor(parsed.token),
             version: parsed.version,
+            ...(sample && { sample }),
           },
         })
       } catch {
@@ -208,6 +224,8 @@ export class CoreSupervisor {
     if (wasReady && Date.now() - startedAt > STABLE_AFTER_MS) this.failures = 0
     this.failures += 1
     if (this.failures > MAX_FAILURES) {
+      // "Try again" then starts the real one.
+      this.sampling = false
       this.setStatus({ state: 'failed', message: `The core keeps stopping (${reason}).` })
       return
     }

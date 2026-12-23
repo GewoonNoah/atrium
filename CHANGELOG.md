@@ -8,6 +8,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- Look around before you connect anything: a new Atrium offers sample chats and mail on its first page. You can try everything, nothing is sent to anyone, and when you connect your own chats nothing of it stays behind.
+- Help with writing in a chat, from your own AI service: it suggests answers to the last message, corrects your spelling, makes a text shorter, friendlier or more formal, or translates it to the language of the chat. It only fills the message field; you send it yourself, and Ctrl+Z brings your own text back.
+- A model on your own computer, such as Ollama, now works for all AI help without a key.
 - Search the whole archive of Outlook on the web at once. While nothing else is going on, Atrium reads the lists of all folders, also those inside others, and keeps the sender, subject, first words and folder on your computer. A search then takes milliseconds instead of seconds, also finds mail by the name of its folder, and says which folder it is in. AI agents search the same way. Switch it off in Settings, Accounts, Search all mail on this computer.
 - The same accounts and chats on all your computers, without anybody in between who can read them: turn on “Open this computer elsewhere” on the computer with your networks, and choose it on another one in Settings, Account and sync, Which chats this app shows. It works while that computer is on, over the same end-to-end encrypted connection as the browser. Nothing is connected twice ([docs/web.md](docs/web.md#on-your-other-computers)).
 - Signatures with a logo or photo, one for each mailbox, in Mail, Signatures and templates. Drafts and mail that an AI agent writes get it too, also in Outlook on the web, where many mailboxes have no signature of their own.
