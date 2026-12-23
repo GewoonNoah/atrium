@@ -7,7 +7,7 @@ name: Beta
 #   3. publish it as a pre-release (publish.yml)
 #   4. download the published beta and check its files (check.yml)
 # stable.yml later turns a beta that has been out for a day into a stable release. A beta can also
-# be started by hand (Actions, Beta, Run workflow) or by pushing a tag such as v0.2.0-beta.1.
+# be started by hand (Actions, Beta, Run workflow) or by pushing a tag such as v0.2.0-beta.101.
 on:
   workflow_run:
     workflows: [CI]

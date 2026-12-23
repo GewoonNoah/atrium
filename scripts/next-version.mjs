@@ -1,7 +1,7 @@
 // Picks the version of the next release from the tags that exist.
 //   node scripts/next-version.mjs <patch|minor|major> [--auto] < tags.txt
 //   node scripts/next-version.mjs v0.2.0-beta.3 < tags.txt
-// Prints beta=0.2.0-beta.1 for $GITHUB_OUTPUT. With --auto it never goes below a beta that is
+// Prints beta=0.2.0-beta.101 for $GITHUB_OUTPUT. With --auto it never goes below a beta that is
 // already out, because whoever runs that beta would not get the new one. With --auto --close it
 // also starts the next version when the betas of the current one are closed (see isClosed).
 //   node scripts/next-version.mjs since [--close] < tags.txt
@@ -15,6 +15,11 @@ import { fileURLToPath } from "node:url";
 
 const STABLE = /^v(\d+)\.(\d+)\.(\d+)$/;
 const BETA = /^v(\d+)\.(\d+)\.(\d+)-beta\.([1-9]\d*)$/;
+/**
+ * The number of the first beta of a version. The releases page of GitHub sorts tags as text, which
+ * puts beta.9 above beta.12, so every beta has three digits. Semver does not allow beta.009.
+ */
+const FIRST_BETA = 101;
 /** How long a version gets new betas. */
 const LINE_SECONDS = 24 * 3600;
 
@@ -119,7 +124,7 @@ export function nextBeta(want, tags, auto = false, closed = false) {
   const open = openBeta(tags)?.slice(0, 3);
   if (auto && open && compare(open, next) > 0) next = open;
   const last = read(BETA, tags).find((b) => compare(b.slice(0, 3), next) === 0);
-  return `${next.join(".")}-beta.${(last?.[3] ?? 0) + 1}`;
+  return `${next.join(".")}-beta.${last ? last[3] + 1 : FIRST_BETA}`;
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

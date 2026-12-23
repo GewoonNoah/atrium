@@ -114,9 +114,9 @@ If anything fails, the run stops and the last release stays the latest one.
 | Wait longer or shorter than 24 hours | Repository variable `STABLE_AFTER_HOURS`                                          |
 | Hold back the next stable release    | An open issue with the label `release-blocker`                                    |
 | Make the newest beta stable now      | **Actions, Stable, Run workflow**                                                 |
-| Choose the number of the next beta   | **Actions, Beta, Run workflow**, or push a tag such as `v0.2.0-beta.1`            |
+| Choose the number of the next beta   | **Actions, Beta, Run workflow**, or push a tag such as `v0.2.0-beta.101`          |
 
-A version gets betas for a day. The first beta after that starts the next version, so `v0.2.0-beta.1` can follow `v0.1.0-beta.17` before `v0.1.0` is out. Only the last beta of a version can become stable: `v0.1.0` counts as newer than all its betas, so nobody on a beta ever goes back to older code.
+A version gets betas for a day. The first beta after that starts the next version, so `v0.2.0-beta.101` can follow `v0.1.0-beta.117` before `v0.1.0` is out. The first beta of a version is number 101, because GitHub sorts the releases page as text and would show `beta.9` above `beta.12`. Only the last beta of a version can become stable: `v0.1.0` counts as newer than all its betas, so nobody on a beta ever goes back to older code.
 
 Close a `release-blocker` as completed when it is fixed: only betas made after that can become stable. Close it as not planned when it was a false alarm: then the betas that were waiting still count.
 

@@ -5,23 +5,29 @@ import { isClosed, nextBeta, promotable, versionBefore } from './next-version.mj
 import { releaseNotes } from './release-notes.mjs'
 
 test('the first release is 0.1.0', () => {
-  assert.equal(nextBeta('minor', []), '0.1.0-beta.1')
+  assert.equal(nextBeta('minor', []), '0.1.0-beta.101')
   assert.equal(nextBeta('patch', ['v0.1.0-beta.3'], true), '0.1.0-beta.4')
 })
 test('a beta is followed by the next beta of the same version', () => {
   const tags = ['v0.1.0', 'v0.2.0-beta.1', 'v0.2.0-beta.10', 'v0.2.0-beta.9']
   assert.equal(nextBeta('minor', tags), '0.2.0-beta.11')
-  assert.equal(nextBeta('patch', tags), '0.1.1-beta.1')
+  assert.equal(nextBeta('patch', tags), '0.1.1-beta.101')
+})
+test('GitHub, which sorts tags as text, shows the newest beta of a version first', () => {
+  const tags = []
+  for (let i = 0; i < 150; i += 1) tags.push(`v${nextBeta('minor', tags)}`)
+  assert.equal(tags[0], 'v0.1.0-beta.101')
+  assert.deepEqual([...tags].sort(), tags)
 })
 test('an automatic beta never goes below a beta that is out', () => {
   assert.equal(nextBeta('patch', ['v0.1.0', 'v0.2.0-beta.1'], true), '0.2.0-beta.2')
-  assert.equal(nextBeta('minor', ['v0.1.0', 'v0.1.1-beta.1'], true), '0.2.0-beta.1')
+  assert.equal(nextBeta('minor', ['v0.1.0', 'v0.1.1-beta.1'], true), '0.2.0-beta.101')
   // That beta became stable: start counting from there.
-  assert.equal(nextBeta('patch', ['v0.2.0', 'v0.2.0-beta.7'], true), '0.2.1-beta.1')
+  assert.equal(nextBeta('patch', ['v0.2.0', 'v0.2.0-beta.7'], true), '0.2.1-beta.101')
 })
 test('versions are compared as numbers', () => {
-  assert.equal(nextBeta('patch', ['v0.9.0', 'v0.10.0']), '0.10.1-beta.1')
-  assert.equal(nextBeta('major', ['v0.9.0', 'v0.10.0']), '1.0.0-beta.1')
+  assert.equal(nextBeta('patch', ['v0.9.0', 'v0.10.0']), '0.10.1-beta.101')
+  assert.equal(nextBeta('major', ['v0.9.0', 'v0.10.0']), '1.0.0-beta.101')
 })
 test('a pushed beta tag sets the version', () => {
   assert.equal(nextBeta('v2.0.0-beta.1', ['v1.0.0', 'v2.0.0-beta.1']), '2.0.0-beta.1')
@@ -56,8 +62,8 @@ test('after a closed version the betas go on with a higher one', () => {
   assert.equal(versionBefore(tags), null)
   assert.equal(versionBefore(tags, true), 'v0.1.0-beta.17')
   assert.equal(nextBeta('minor', tags, true), '0.1.0-beta.18')
-  assert.equal(nextBeta('minor', tags, true, true), '0.2.0-beta.1')
-  assert.equal(nextBeta('patch', tags, true, true), '0.1.1-beta.1')
+  assert.equal(nextBeta('minor', tags, true, true), '0.2.0-beta.101')
+  assert.equal(nextBeta('patch', tags, true, true), '0.1.1-beta.101')
   // The closed version still waits for its stable release, or just got it.
   for (const next of [
     [...tags, 'v0.2.0-beta.1'],
