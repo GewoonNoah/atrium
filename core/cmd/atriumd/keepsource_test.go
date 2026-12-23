@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -23,7 +25,7 @@ import (
 // newDesk is an app on another computer, that nobody signed in to yet.
 func newDesk(t *testing.T) (*sync.Engine, *store.Store) {
 	t.Helper()
-	st, hub, err := openStore(context.Background(), t.TempDir())
+	st, hub, err := openStore(context.Background(), t.TempDir(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -75,7 +77,8 @@ func TestNewComputerShowsTheCloud(t *testing.T) {
 		t.Fatalf("shows a cloud without anything in it: %+v", f)
 	}
 
-	in, _, err := openStore(ctx, filepath.Join(r.dir, cloudID(first.WebLogin().UserID)))
+	id := cloudID(first.WebLogin().UserID)
+	in, _, err := openStore(ctx, filepath.Join(r.dir, id), folderVault(t, r, id, first))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -119,13 +122,18 @@ func TestNewComputerShowsTheCloud(t *testing.T) {
 	until(t, "it shows this computer again", func() bool { return laptop.Following() == nil && laptop.FollowOpen() })
 }
 
-// With a key a copy of the disk does not open the accounts, and without it nothing is thrown away.
-func TestCloudSealsSignIns(t *testing.T) {
+// An older version sealed only the sign-in, with a key of the server. Without that key the folder waits
+// and nothing is thrown away. With it, it goes on and is sealed as every other.
+func TestCloudTakesOverSealedSignIns(t *testing.T) {
 	ctx := context.Background()
-	t.Setenv(credentialsKey, base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{9}, 32)))
-	if err := keyFromEnv(); err != nil {
-		t.Fatal(err)
+	key := base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{9}, 32))
+	setKey := func(text string) {
+		t.Setenv(credentialsKey, text)
+		if err := keyFromEnv(); err != nil {
+			t.Fatal(err)
+		}
 	}
+	setKey(key)
 	t.Cleanup(func() { _ = sync.SetFileKey(nil) })
 	if sync.CredentialProtection() != "sealed-with-key" {
 		t.Skip("Windows has a way of its own")
@@ -135,29 +143,44 @@ func TestCloudSealsSignIns(t *testing.T) {
 	if err := e.CloudOn(ctx); err != nil {
 		t.Fatal(err)
 	}
-	probe := &webaccess.Client{Log: zerolog.Nop(), Engine: e}
-	on := func() bool { all, _ := probe.Sources(ctx); return len(all) == 1 }
-	until(t, "the cloud takes connections", on)
-	dir := filepath.Join(r.dir, cloudID(e.WebLogin().UserID))
-	raw, err := os.ReadFile(filepath.Join(dir, "sync", "credentials.json"))
-	if err != nil || bytes.Contains(raw, []byte("data_key")) || bytes.Contains(raw, []byte(base64.StdEncoding.EncodeToString(e.WebLogin().DataKey))) {
-		t.Fatalf("not sealed: %s %v", raw, err)
+	id := cloudID(e.WebLogin().UserID)
+	r.stop()
+	dir := filepath.Join(r.dir, id)
+	raw, err := folderVault(t, r, id, e).ReadFile(filepath.Join(dir, "sync", "credentials.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner, err := os.ReadFile(filepath.Join(dir, ownerFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var login sync.Credentials
+	if err = errors.Join(json.Unmarshal(raw, &login), os.RemoveAll(dir), os.Remove(dir+".key"), os.MkdirAll(filepath.Join(dir, "sync"), 0o700),
+		os.WriteFile(filepath.Join(dir, ownerFile), owner, 0o600)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = sync.SaveLogin(filepath.Join(dir, "sync"), &login, nil); err != nil {
+		t.Fatal(err)
 	}
 
-	key := os.Getenv(credentialsKey)
-	t.Setenv(credentialsKey, "")
+	setKey("")
 	r.restart(t, ts)
-	until(t, "it is off without the key", func() bool { return !on() })
-	time.Sleep(2 * time.Second)
+	time.Sleep(time.Second)
 	if _, err = os.Stat(dir + ".stopped"); err == nil {
 		t.Fatal("counts as signed out, so it would be removed")
 	}
-	t.Setenv(credentialsKey, key)
-	r.restart(t, ts)
-	until(t, "it goes on with the key", on)
-	if s := cloudState(t, e); s.State != proto.CloudOn {
-		t.Fatalf("%+v", s)
+	if _, err = os.Stat(filepath.Join(dir, "sync", "credentials.json")); err != nil {
+		t.Fatal(err)
 	}
+	setKey(key)
+	r.restart(t, ts)
+	until(t, "it goes on with the key", func() bool { return cloudState(t, e).State == proto.CloudOn && isSealed(dir) })
+	setKey("") // no longer needed
+	r.restart(t, ts)
+	if err = e.CloudUnlock(ctx, false); err != nil {
+		t.Fatal(err)
+	}
+	until(t, "it is on without it", func() bool { return cloudState(t, e).State == proto.CloudOn })
 }
 
 func TestKeyFromApp(t *testing.T) {

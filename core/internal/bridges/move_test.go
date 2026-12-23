@@ -96,7 +96,7 @@ func TestHoldAndMoveANetwork(t *testing.T) {
 	if err = m.Release("signal"); err != nil {
 		t.Fatal(err)
 	}
-	db, err := openPlain(filepath.Join(dir, "signal.db"))
+	db, err := (&Manager{}).openDB("signal", filepath.Join(dir, "signal.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

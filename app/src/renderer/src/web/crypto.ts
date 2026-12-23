@@ -70,6 +70,9 @@ export function proofSign(dataKey: Uint8Array, challenge: Uint8Array, action: st
   return new Uint8Array(ed25519.sign(message, derive(dataKey, 'proof-ed25519')))
 }
 
+/** Opens what the Atrium in the cloud keeps, and nothing else of the account. */
+export const cloudKey = (dataKey: Uint8Array): Uint8Array => derive(dataKey, 'cloud-vault')
+
 // --- signing in ---------------------------------------------------------------------------
 
 export interface Kdf {

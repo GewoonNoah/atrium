@@ -132,7 +132,7 @@ type Options struct {
 	// AlwaysOn is an Atrium on a server (atriumd serve): what may only be done at a computer can
 	// be done from elsewhere there, because nobody sits in front of it.
 	AlwaysOn bool
-	// Source is the always-on Atrium this computer can follow; nil when not available.
+	// Source is the other Atrium this computer can follow; nil when not available.
 	Source Source
 	// SourcePace makes KeepSource faster in tests; 0 is the normal pace.
 	SourcePace time.Duration

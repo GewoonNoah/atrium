@@ -42,7 +42,7 @@ func (s *Server) agentHandler(api *http.ServeMux) http.Handler {
 		// The person sees other chats than the ones here, so an agent would read and send in
 		// accounts that are not on the screen.
 		if s.following() && !agentHere(r) {
-			writeError(w, http.StatusConflict, "elsewhere", "Atrium shows the chats of an always-on Atrium now, which AI agents "+
+			writeError(w, http.StatusConflict, "elsewhere", "Atrium shows the chats of another computer or an always-on Atrium now, which AI agents "+
 				"cannot use. The user can change that in Atrium: Settings, Account and sync, Which chats this app shows")
 			return
 		}

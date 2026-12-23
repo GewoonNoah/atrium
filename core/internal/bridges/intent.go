@@ -173,12 +173,9 @@ func (in *intent) DownloadMedia(_ context.Context, uri id.ContentURIString, _ *e
 	if err != nil {
 		return nil, err
 	}
-	st, err := f.Stat()
+	size := f.Size()
 	_ = f.Close()
-	if err != nil {
-		return nil, err
-	}
-	if err = in.mx.m.media.CheckSize(st.Size(), 0); err != nil {
+	if err = in.mx.m.media.CheckSize(size, 0); err != nil {
 		return nil, err
 	}
 	return in.mx.m.media.Read(mid)
@@ -194,8 +191,8 @@ func (in *intent) DownloadMediaToFile(ctx context.Context, uri id.ContentURIStri
 		return err
 	}
 	defer src.Close()
-	if !writable {
-		return callback(src)
+	if f := src.Plain(); f != nil && !writable {
+		return callback(f)
 	}
 	tmp, err := in.mx.m.media.TempFile()
 	if err != nil {

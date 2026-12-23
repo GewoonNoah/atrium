@@ -1,6 +1,7 @@
 import { ApiError } from '@/api/client'
 import type { SyncCloud, SyncCodeSent, SyncPairStatus } from '@/api/types'
 import {
+  cloudKey,
   equal,
   formatRecoveryKey,
   fromBase64,
@@ -386,9 +387,10 @@ async function callCloud(
   method: string,
   token: string,
   body?: unknown,
+  action = '',
 ): Promise<SyncCloud> {
   try {
-    const answer = await call<CloudAnswer>(method, `${url}/v1/cloud`, { token, body })
+    const answer = await call<CloudAnswer>(method, `${url}/v1/cloud${action}`, { token, body })
     return { available: true, ...answer }
   } catch (e) {
     if (e instanceof ApiError && e.code === 'offline')
@@ -404,23 +406,36 @@ export async function cloudStatus(s: WebSession): Promise<SyncCloud> {
   return cloud ? callCloud(cloud, 'GET', s.token) : { available: false, state: 'off' }
 }
 
-/** On gives the service a session of its own and the data key. Off removes the chats there. */
-export async function setCloud(s: WebSession, on: boolean): Promise<SyncCloud> {
+async function cloudAddress(): Promise<string> {
   const { cloud } = await authInfo()
   if (!cloud) throw new Error('This sync server does not offer Atrium in the cloud')
-  const data_key = toBase64(s.dataKey)
-  if (!on) return callCloud(cloud, 'DELETE', s.token, { data_key })
+  return cloud
+}
+
+/** Shows that this browser has the data key, without sending it. */
+async function cloudProof(s: WebSession): Promise<{ challenge: string; sig: string }> {
   const ch = await call<{ id: string; challenge: string }>('POST', '/v1/challenge', {
     token: s.token,
   })
   const sig = toBase64(proofSign(s.dataKey, fromBase64(ch.challenge), 'cloud-session'))
+  return { challenge: ch.id, sig }
+}
+
+/**
+ * On gives the service a session of its own and the data key. Off removes the chats there; it gets
+ * a proof and the key of what it keeps, with which it can sign out of the networks.
+ */
+export async function setCloud(s: WebSession, on: boolean): Promise<SyncCloud> {
+  const cloud = await cloudAddress()
+  const proof = await cloudProof(s)
+  if (!on) return callCloud(cloud, 'DELETE', s.token, { proof, key: toBase64(cloudKey(s.dataKey)) })
   const made = await call<{ token: string; device_id: string }>('POST', '/v1/cloud/session', {
     token: s.token,
-    body: { proof: { challenge: ch.id, sig } },
+    body: { proof },
   })
   try {
     return await callCloud(cloud, 'PUT', made.token, {
-      data_key,
+      data_key: toBase64(s.dataKey),
       device_id: made.device_id,
       user: s.name,
     })
@@ -428,6 +443,28 @@ export async function setCloud(s: WebSession, on: boolean): Promise<SyncCloud> {
     void logOut(made.token) // nobody uses it
     throw e
   }
+}
+
+/** Makes the service forget the key of what it keeps. Nothing comes in until it is unlocked. */
+export async function lockCloud(s: WebSession): Promise<SyncCloud> {
+  const cloud = await cloudAddress()
+  await callCloud(cloud, 'POST', s.token, { proof: await cloudProof(s) }, '/lock')
+  return callCloud(cloud, 'GET', s.token)
+}
+
+/** `asked` says that the person did it, which also ends a lock of their own. */
+export async function unlockCloud(s: WebSession, asked: boolean): Promise<SyncCloud> {
+  const cloud = await cloudAddress()
+  const key = toBase64(cloudKey(s.dataKey))
+  await callCloud(cloud, 'POST', s.token, { key, asked }, '/unlock')
+  return callCloud(cloud, 'GET', s.token)
+}
+
+/** Looks how the cloud is, and gives the key back when the service started again. */
+export async function keepCloud(s: WebSession): Promise<SyncCloud> {
+  const c = await cloudStatus(s)
+  if (c.state !== 'locked' || c.paused) return c
+  return unlockCloud(s, false).catch(() => c) // the person can try, and then hears why
 }
 
 export interface Computer {

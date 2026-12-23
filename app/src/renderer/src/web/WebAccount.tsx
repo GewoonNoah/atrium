@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
+import type { SyncCloud } from '@/api/types'
 import { Group, Row } from '@/features/settings-parts/kit'
 import { CloudSettings } from '@/features/sync/Cloud'
-import { cloudStatus, computers, setCloud, type Computer } from './account'
+import { cloudStatus, computers, lockCloud, setCloud, unlockCloud, type Computer } from './account'
 import { signOutOfBrowser } from './runtime'
-import { chooseComputer, chosenComputer, loadSession } from './session'
+import { askForComputer, chooseComputer, chosenComputer, loadSession } from './session'
 
 /** The settings page "Account and sync" in the browser. The account itself is managed on a computer. */
 export default function WebAccount() {
@@ -14,6 +15,16 @@ export default function WebAccount() {
   useEffect(() => {
     if (session) computers(session).then(setList, () => undefined)
   }, [session])
+  /** For what ends the cloud. When its chats are the ones on the screen, the page starts again. */
+  const without = async (end: () => Promise<SyncCloud>): Promise<SyncCloud> => {
+    const was = session && (await cloudStatus(session))
+    const now = await end()
+    if (was?.device_id && was.device_id === current) {
+      chooseComputer(null)
+      location.reload()
+    }
+    return now
+  }
   const mine = list.find((c) => c.id === current)
   const others = list.filter((c) => c.id !== current)
   return (
@@ -50,7 +61,7 @@ export default function WebAccount() {
               className="btn"
               type="button"
               onClick={() => {
-                chooseComputer(null)
+                askForComputer()
                 location.reload()
               }}
             >
@@ -62,15 +73,10 @@ export default function WebAccount() {
       {session && (
         <CloudSettings
           load={() => cloudStatus(session)}
-          change={async (on) => {
-            const was = on ? null : await cloudStatus(session)
-            const now = await setCloud(session, on)
-            if (was?.device_id && was.device_id === current) {
-              chooseComputer(null) // the chats on the screen are gone
-              location.reload()
-            }
-            return now
-          }}
+          change={(on) => (on ? setCloud(session, true) : without(() => setCloud(session, false)))}
+          lock={(locked) =>
+            locked ? without(() => lockCloud(session)) : unlockCloud(session, true)
+          }
         />
       )}
     </>

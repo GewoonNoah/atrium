@@ -4,7 +4,8 @@ Normally your networks are connected on your computer, and a second computer con
 for itself. An always-on Atrium is the other way: one Atrium runs on a server of your own, your
 networks are connected there **once**, and the app on every computer and every browser shows the
 same accounts, chats and messages. It works while your computers are off, and you can connect a
-network from the browser.
+network from the browser. If one of your computers is on when you need your chats, you do not need
+this: another computer can [show the chats of that one](web.md#on-your-other-computers).
 
 It is optional and nothing changes until you set it up. You run it yourself. The owner of a sync
 server can also run one for its accounts: see [cloud.md](cloud.md).
@@ -54,8 +55,11 @@ there. Your password and your recovery key are never typed on the server.
 | `atriumd serve` | Connects the networks and takes connections of your own account. Stop it with Ctrl+C or SIGTERM. |
 | `atriumd erase` | Signs out of every network and of the account, and removes all data. It asks first. |
 
-Set `ATRIUM_CREDENTIALS_KEY` for all three to seal the Atrium sign-in on the disk
-([cloud.md](cloud.md#the-key-for-the-sign-ins)).
+Set `ATRIUM_CREDENTIALS_KEY` for all three to seal the Atrium sign-in on the disk, so that a copy
+of the disk does not open your account. It is 32 random bytes in base64, such as from
+`openssl rand -base64 32`. Keep it with the secrets of your server, not next to the data. Without the
+right key Atrium does not start and removes nothing; if it is lost, run `atriumd login` again. The
+messages and the sign-ins of the networks are **not** sealed with it: use an encrypted disk.
 
 All three take `-data-dir` (or `ATRIUM_DATA`) and `-log-level`, and one of them at a time can use
 the folder: stop the container before `login` or `erase`.

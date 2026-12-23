@@ -89,7 +89,7 @@ func (m *Manager) StartLogin(ctx context.Context, network, flowID string) (*mode
 // finishSetup stores the setup values and starts the login itself.
 func (ls *loginSession) finishSetup(fields map[string]string) (*model.LoginStep, error) {
 	nb := ls.nb
-	if err := nb.conn.Setup.Save(nb.br.Network, nb.dir, fields); err != nil {
+	if err := nb.conn.Setup.Save(nb.br.Network, nb.dir, ls.m.Vault, fields); err != nil {
 		return nil, err
 	}
 	nb.ready.Store(true)

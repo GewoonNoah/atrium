@@ -11,6 +11,7 @@ import { isWebVersion } from '@/lib/web'
 import { useStore } from '@/store'
 import { hasSpaces } from '../dialogs/SpacesDialog'
 import { MailSettings } from '../mail/MailSettings'
+import { useOtherComputer } from '../sync/elsewhere'
 import { Group, Problem, Switch } from './kit'
 
 export function AccountsSettings() {
@@ -74,6 +75,7 @@ export function AccountsSettings() {
 }
 
 function AccountRow({ account }: { account: Account }) {
+  const elsewhere = useOtherComputer()
   const { name } = useNetwork(account.network)
   const now = useNow()
   const hosted = useStore((s) => s.health?.always_on)
@@ -206,7 +208,7 @@ function AccountRow({ account }: { account: Account }) {
               {busy ? 'Connecting…' : 'Reconnect'}
             </button>
           ))}
-        {(!isWebVersion || hosted) && (
+        {!elsewhere && (
           <button
             type="button"
             className="btn quiet"

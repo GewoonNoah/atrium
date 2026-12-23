@@ -4,6 +4,7 @@
 package media
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -12,8 +13,10 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"time"
 
+	"github.com/IAMichan/atrium/core/internal/atrest"
 	"github.com/IAMichan/atrium/core/internal/vault"
 )
 
@@ -27,6 +30,7 @@ type Store struct {
 	maxFile int64
 	minFree uint64
 	freeFn  func(dir string) (uint64, bool) // replaced in tests
+	v       *atrest.Vault                   // seals every file; nil: they are stored as they are
 	vault   *vault.Vault                    // see sealed.go
 }
 
@@ -37,10 +41,168 @@ func New(dir string) (*Store, error) {
 	return &Store{dir: dir, maxFile: DefaultMaxFile, minFree: DefaultMinFree, freeFn: freeSpace}, nil
 }
 
+// NewSealed is New for files that are sealed on the disk. Only one program may use the folder. The
+// connectors need a real file while they fetch or send one, so for that moment it is in tmp as it
+// is; what a program that was killed left there is removed here.
+func NewSealed(dir string, v *atrest.Vault) (*Store, error) {
+	if v != nil {
+		if err := os.RemoveAll(filepath.Join(dir, "tmp")); err != nil {
+			return nil, err
+		}
+	}
+	s, err := New(dir)
+	if err == nil {
+		s.v = v
+	}
+	return s, err
+}
+
+// Sealed files have folders of their own, so that what a file says it is never decides how it is read.
+const (
+	sealedDir      = "sealed"
+	thumbsDir      = "thumbs"
+	sealedThumbDir = "sealed-thumbs"
+)
+
+func (s *Store) thumbs() string {
+	if s.v != nil {
+		return sealedThumbDir
+	}
+	return thumbsDir
+}
+
+// SealAll seals the files that were stored as they are until now. It can be done again when it was
+// interrupted. Thumbnails are made again when somebody looks at them.
+func (s *Store) SealAll(ctx context.Context) error {
+	if s.v == nil {
+		return nil
+	}
+	if err := os.RemoveAll(filepath.Join(s.dir, thumbsDir)); err != nil {
+		return err
+	}
+	dirs, err := os.ReadDir(s.dir)
+	if err != nil {
+		return err
+	}
+	for _, d := range dirs {
+		if !d.IsDir() || len(d.Name()) != 2 {
+			continue
+		}
+		from := filepath.Join(s.dir, d.Name())
+		files, err := os.ReadDir(from)
+		if err != nil {
+			return err
+		}
+		for _, f := range files {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			id, kept := strings.CutSuffix(f.Name(), sealedExt)
+			if !validID.MatchString(id) {
+				continue
+			}
+			if err = s.sealOne(filepath.Join(from, f.Name()), id, kept); err != nil {
+				return err
+			}
+		}
+		_ = os.Remove(from) // it is empty now
+	}
+	return nil
+}
+
+// sealOne seals one file. A kept one was encrypted with a key of its own, see sealed.go.
+func (s *Store) sealOne(path, id string, kept bool) error {
+	var from io.ReadCloser
+	var err error
+	if kept {
+		if s.vault == nil {
+			return errors.New("there is no key for the kept files")
+		}
+		from, err = s.vault.OpenFile(path, id)
+	} else {
+		from, err = os.Open(path) // #nosec G304 -- listed above
+	}
+	if err != nil {
+		return err
+	}
+	defer func() { _ = from.Close() }()
+	tmp, err := os.CreateTemp(filepath.Join(s.dir, "tmp"), "seal-*")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = os.Remove(tmp.Name()) }()
+	w, err := s.v.NewWriter(tmp)
+	if err == nil {
+		if _, err = io.Copy(w, from); err == nil {
+			err = errors.Join(w.Close(), tmp.Sync())
+		}
+	}
+	if err = errors.Join(err, tmp.Close(), from.Close()); err != nil {
+		return err
+	}
+	to, err := s.Path(id)
+	if err != nil {
+		return err
+	}
+	if kept {
+		to += sealedExt
+	}
+	if err = os.MkdirAll(filepath.Dir(to), 0o700); err != nil {
+		return err
+	}
+	if err = os.Rename(tmp.Name(), to); err != nil {
+		return err
+	}
+	return os.Remove(path)
+}
+
+// File is a stored file, open for reading.
+type File struct {
+	io.ReadSeeker
+	f    *os.File
+	size int64
+}
+
+func (f *File) Close() error { return f.f.Close() }
+func (f *File) Size() int64  { return f.size }
+
+// Plain is the file on the disk itself, or nil when it is sealed there.
+func (f *File) Plain() *os.File {
+	if f.ReadSeeker == io.ReadSeeker(f.f) {
+		return f.f
+	}
+	return nil
+}
+
+func (s *Store) openFile(path string) (*File, error) {
+	f, err := os.Open(path) // #nosec G304 -- made of a checked id
+	if err != nil {
+		return nil, err
+	}
+	st, err := f.Stat()
+	if err != nil {
+		_ = f.Close()
+		return nil, err
+	}
+	if s.v == nil {
+		return &File{f, f, st.Size()}, nil
+	}
+	r, err := s.v.NewReader(f, st.Size())
+	if err != nil {
+		_ = f.Close()
+		return nil, err
+	}
+	return &File{r, f, r.Size()}, nil
+}
+
 // Path returns the on-disk path of a media object.
 func (s *Store) Path(id string) (string, error) {
 	if !validID.MatchString(id) {
 		return "", ErrInvalidID
+	}
+	if s.v != nil {
+		name := s.v.Name(id)
+		return filepath.Join(s.dir, sealedDir, name[:2], name), nil
 	}
 	return filepath.Join(s.dir, id[:2], id), nil
 }
@@ -57,14 +219,18 @@ func (s *Store) Put(r io.Reader) (id string, size int64, err error) {
 		_ = os.Remove(tmp.Name())
 	}()
 	h := sha256.New()
-	size, err = io.Copy(io.MultiWriter(tmp, h), io.LimitReader(r, s.maxFile+1))
+	w, err := s.v.NewWriter(tmp)
+	if err != nil {
+		return "", 0, err
+	}
+	size, err = io.Copy(io.MultiWriter(w, h), io.LimitReader(r, s.maxFile+1))
 	if err != nil {
 		return "", 0, err
 	}
 	if size > s.maxFile {
 		return "", 0, &Refusal{Reason: ReasonTooLarge, Limit: s.maxFile}
 	}
-	if err = tmp.Close(); err != nil {
+	if err = errors.Join(w.Close(), tmp.Close()); err != nil {
 		return "", 0, err
 	}
 	id = hex.EncodeToString(h.Sum(nil))
@@ -137,18 +303,21 @@ func (s *Store) TempFile() (*os.File, error) {
 	return os.CreateTemp(filepath.Join(s.dir, "tmp"), "tmp-*")
 }
 
-func (s *Store) Open(id string) (*os.File, error) {
+func (s *Store) Open(id string) (*File, error) {
 	p, err := s.Path(id)
 	if err != nil {
 		return nil, err
 	}
-	return os.Open(p) // #nosec G304 -- validated content id
+	return s.openFile(p)
 }
 
 func (s *Store) Read(id string) ([]byte, error) {
-	p, err := s.Path(id)
+	f, err := s.Open(id)
 	if err != nil {
 		return nil, err
 	}
-	return os.ReadFile(p) // #nosec G304 -- validated content id
+	defer func() { _ = f.Close() }()
+	b := make([]byte, f.Size())
+	_, err = io.ReadFull(f, b)
+	return b, err
 }

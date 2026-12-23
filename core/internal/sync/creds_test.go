@@ -93,7 +93,7 @@ func TestCredentialsSealedWithAKey(t *testing.T) {
 		if c, err := loadCreds(dir); c != nil || !errors.Is(err, ErrLocked) {
 			t.Fatalf("%+v %v", c, err)
 		}
-		if _, err := LoginDevice(dir); !errors.Is(err, ErrLocked) {
+		if _, err := PlainLogin(dir); !errors.Is(err, ErrLocked) {
 			t.Fatal(err)
 		}
 	}
@@ -102,7 +102,7 @@ func TestCredentialsSealedWithAKey(t *testing.T) {
 	}
 
 	// Signing in again takes its place.
-	if old, err := SaveLogin(dir, in); err != nil || old != nil {
+	if old, err := SaveLogin(dir, in, nil); err != nil || old != nil {
 		t.Fatal(old, err)
 	}
 	if c, err := loadCreds(dir); err != nil || c == nil {

@@ -168,7 +168,13 @@ func (e *Engine) signedIn(base, user, email, deviceName string, sess proto.Sessi
 	}
 	c := &Credentials{Server: base, User: user, Email: email, UserID: sess.UserID, DeviceID: sess.DeviceID, DeviceName: deviceName,
 		Token: sess.Token, DataKey: dataKey, Epoch: sess.Epoch, KDF: kdf}
-	if err := saveCreds(e.Dir, c); err != nil {
+	if sameAccount { // the cloud may still have to hear of the new key
+		c.OldCloudKey = e.creds.OldCloudKey
+		if c.OldCloudKey == nil && !crypt.Equal(dataKey, e.creds.DataKey) {
+			c.OldCloudKey = crypt.CloudKey(e.creds.DataKey)
+		}
+	}
+	if err := e.keep.save(c); err != nil {
 		return err
 	}
 	if !sameAccount {
@@ -213,7 +219,7 @@ func (e *Engine) forgetLocked(ctx context.Context) error {
 	for _, id := range ids {
 		_ = e.Store.RemoveScheduled(ctx, id)
 	}
-	deleteCreds(e.Dir)
+	e.keep.forget()
 	e.creds, e.srv = nil, nil
 	e.shareLogin()
 	e.recs = map[string]*rec{}
@@ -300,7 +306,7 @@ func (e *Engine) ChangePassword(ctx context.Context, oldPassword, newPassword st
 		return "", err
 	}
 	c.KDF = maxKDF(c.KDF, req.KDF)
-	_ = saveCreds(e.Dir, c)
+	_ = e.keep.save(c)
 	return "", nil
 }
 
@@ -418,11 +424,17 @@ func (e *Engine) rekeyLocked(ctx context.Context, password string, oldAuth []byt
 	}
 	e.keyShown.Store(time.Now().UnixMilli())
 	next.Epoch, next.KDF = out.Epoch, maxKDF(c.KDF, kdf)
-	if err := saveCreds(e.Dir, &next); err != nil {
+	if next.OldCloudKey == nil {
+		next.OldCloudKey = crypt.CloudKey(c.DataKey)
+	}
+	if err := e.keep.save(&next); err != nil {
 		return "", err
 	}
 	e.creds = &next
 	e.shareLogin()
+	cctx, stop := context.WithTimeout(ctx, 10*time.Second)
+	_ = e.cloudNewKey(cctx) // KeepCloud tries again
+	stop()
 	// The server has a new history: read it from the start, once.
 	for id, r := range e.recs {
 		r.Base = 0

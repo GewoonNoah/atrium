@@ -21,8 +21,8 @@ import (
 	"github.com/IAMichan/atrium/core/internal/sync/proto"
 )
 
-// ErrOffline says that the always-on Atrium could not be reached.
-var ErrOffline = errors.New("Your always-on Atrium cannot be reached right now")
+// ErrOffline says that the followed Atrium could not be reached.
+var ErrOffline = errors.New("The Atrium whose chats you see here cannot be reached right now")
 
 // Source is an Atrium of the account that takes connections right now.
 type Source struct {
@@ -49,7 +49,7 @@ func readLabel(raw []byte) Source {
 }
 
 // Client is the other end of Host: with it the app on this computer shows the chats of the
-// always-on Atrium that it follows (sync.Engine.Following). One connection carries everything,
+// Atrium that it follows (sync.Engine.Following), an always-on one or another computer. One connection carries everything,
 // and it is made when something is asked.
 type Client struct {
 	Log    zerolog.Logger
@@ -228,7 +228,7 @@ func (l *link) greet() error {
 		return ErrOffline
 	}
 	if l.ch, err = offer.Accept(answer); err != nil {
-		l.c.Log.Warn().Msg("The always-on Atrium does not have the key of this account; the connection was closed")
+		l.c.Log.Warn().Msg("The other Atrium does not have the key of this account; the connection was closed")
 		return ErrOffline
 	}
 	return l.send(kindHello, 0, []byte{flowHello})
@@ -269,7 +269,7 @@ func (l *link) read(heard func()) {
 		heard()
 		msg, err := l.ch.Open(sealed)
 		if err != nil || len(msg) < headSize {
-			l.c.Log.Warn().Msg("A message of the always-on Atrium was changed on the way; the connection was closed")
+			l.c.Log.Warn().Msg("A message of the other Atrium was changed on the way; the connection was closed")
 			return
 		}
 		l.pass(binary.BigEndian.Uint32(msg[1:headSize]), frame{msg[0], msg[headSize:]})
@@ -330,7 +330,7 @@ func (l *link) end(id uint32, complete bool) {
 	}
 }
 
-// Forward answers r with what the always-on Atrium says. Only the path, the query, the type and
+// Forward answers r with what the followed Atrium says. Only the path, the query, the type and
 // the body go there: never the token of the local API or another header. ErrOffline means that
 // nothing was written yet.
 func (c *Client) Forward(w http.ResponseWriter, r *http.Request) error {

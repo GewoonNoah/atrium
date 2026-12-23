@@ -763,7 +763,7 @@ export interface SyncStatus {
   web_state?: 'connecting' | 'online' | 'unsupported'
   /** How many browsers are connected right now. */
   web_clients?: number
-  /** The always-on Atrium whose chats are shown, instead of those of this computer. */
+  /** The other computer or always-on Atrium whose chats are shown, instead of those of this computer. */
   follow?: SyncSource
   connect_skipped: boolean
   connect_here: SyncNetwork[]
@@ -794,9 +794,14 @@ export interface SyncMailSignIn {
 export interface SyncCloud {
   /** This sync server offers it. */
   available: boolean
-  /** stopped: signed out, or from before a new key; turning it on goes on with the same chats. */
-  state: 'off' | 'on' | 'stopped' | 'deleting'
+  /**
+   * locked: it does not have the key of what it keeps, so nothing comes in until a device gives it.
+   * stopped: signed out, or from before a new key; turning it on goes on with the same chats.
+   */
+  state: 'off' | 'on' | 'locked' | 'stopped' | 'deleting'
   device_id?: string
+  /** The person locked it, so no device unlocks it by itself. */
+  paused?: boolean
   /** It takes no new accounts now. */
   full?: boolean
 }
@@ -824,10 +829,11 @@ export interface SyncMoveChoice {
   reason?: 'elsewhere' | 'taken'
 }
 
-/** An always-on Atrium of the account. */
+/** Another Atrium of the account: a computer that is on, or an always-on one. */
 export interface SyncSource {
   id: string
   name: string
+  always_on?: boolean
 }
 
 /** Something about the server the person must know about until they accept it. */

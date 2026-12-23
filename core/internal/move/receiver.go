@@ -15,6 +15,7 @@ import (
 
 	"github.com/rs/zerolog"
 
+	"github.com/IAMichan/atrium/core/internal/atrest"
 	"github.com/IAMichan/atrium/core/internal/events"
 	"github.com/IAMichan/atrium/core/internal/media"
 	"github.com/IAMichan/atrium/core/internal/store"
@@ -78,7 +79,8 @@ type Receiver struct {
 	Media *media.Store
 	Hub   *events.Hub
 	Nets  Networks
-	Dir   string // the data folder
+	Dir   string        // the data folder
+	Vault *atrest.Vault // seals what is on the disk; nil: it is stored as it is
 	// Context ends when the program does.
 	Context context.Context //nolint:containedctx // the work goes on after the request
 
@@ -212,7 +214,12 @@ func (r *Receiver) Part(id string, n int, body io.Reader) error {
 	if err != nil {
 		return err
 	}
-	size, err := io.Copy(f, io.LimitReader(body, PartSize+1))
+	size := int64(0)
+	w, err := r.Vault.NewWriter(f)
+	if err == nil {
+		size, err = io.Copy(w, io.LimitReader(body, PartSize+1))
+		err = errors.Join(err, w.Close())
+	}
 	if err = errors.Join(err, f.Close()); err != nil {
 		return err
 	}
@@ -288,8 +295,8 @@ func (r *Receiver) apply(cur *incoming, in Commit) {
 func (r *Receiver) take(cur *incoming, in Commit) error {
 	ctx, dir := r.Context, r.dir(cur.ID)
 	data := filepath.Join(dir, "data")
-	parts := &partReader{dir: dir, parts: in.Parts, sum: sha256.New()}
-	err := unpack(parts, data, func(size int64) error {
+	parts := &partReader{v: r.Vault, dir: dir, parts: in.Parts, sum: sha256.New()}
+	err := unpack(parts, data, r.Vault, func(size int64) error {
 		if r.Media.CheckRoom(size*2) != nil {
 			return refuse("There is not enough room on the disk of that Atrium")
 		}
@@ -306,7 +313,7 @@ func (r *Receiver) take(cur *incoming, in Commit) error {
 		return errDamaged
 	}
 	file := filepath.Join(data, dataFile)
-	if err = store.CheckFile(ctx, file); err != nil {
+	if err = r.Store.CheckMoving(ctx, file); err != nil {
 		return err
 	}
 	for _, n := range cur.Networks {
@@ -351,10 +358,12 @@ func (r *Receiver) take(cur *incoming, in Commit) error {
 
 // partReader reads the parts in order and adds up their hash.
 type partReader struct {
+	v     *atrest.Vault
 	dir   string
 	parts int
 	next  int
 	f     *os.File
+	in    io.Reader // what is in f
 	sum   interface {
 		io.Writer
 		Sum(b []byte) []byte
@@ -371,10 +380,19 @@ func (p *partReader) Read(b []byte) (int, error) {
 			if err != nil {
 				return 0, err
 			}
-			p.f = f
+			p.f, p.in = f, f
+			if p.v != nil {
+				st, err := f.Stat()
+				if err != nil {
+					return 0, err
+				}
+				if p.in, err = p.v.NewReader(f, st.Size()); err != nil {
+					return 0, err
+				}
+			}
 			p.next++
 		}
-		n, err := p.f.Read(b)
+		n, err := p.in.Read(b)
 		_, _ = p.sum.Write(b[:n])
 		if errors.Is(err, io.EOF) {
 			err = p.f.Close()

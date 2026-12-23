@@ -133,7 +133,7 @@ const INDEX: SettingEntry[] = [
   {
     id: 'web-access',
     section: 'sync',
-    title: 'Open this computer in the browser',
+    title: 'Open this computer elsewhere',
     words: 'web website online phone anywhere remote',
   },
   {

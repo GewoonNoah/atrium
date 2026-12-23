@@ -11,7 +11,7 @@ with Atrium running**.
 ## Turning it on
 
 1. In the Atrium app on your computer, sign in under Settings, Account and sync.
-2. Turn on **Open this computer in the browser**. It is off until you do.
+2. Turn on **Open this computer elsewhere**. It is off until you do.
 3. Open the address of your sync server in a browser and sign in to the same account.
 
 With more than one computer switched on you choose which one to open. The same page of the
@@ -49,6 +49,20 @@ iPhone or iPad they only work from the home screen: Share, **Add to Home Screen*
 - Signing the browser out ends them. When you do that from another computer it can take five minutes.
 
 The code: `core/internal/push`, `app/src/renderer/src/web/push.ts` and `sw.js`.
+
+## On your other computers
+
+The Atrium app on another computer can show the same accounts and chats too, over the same sealed
+connection. Nothing is connected twice and the sync server cannot read any of it.
+
+1. On the computer with your networks, turn on **Open this computer elsewhere**.
+2. On the other one, sign in to the same account and go to Settings, Account and sync, **Which chats
+   this app shows**. Choose the first computer.
+
+What you read, send, pin or archive is then the same on both, because there is one Atrium that does
+it. The first computer has to be on, with Atrium running. While it is off the other one shows no
+chats. Choose **This computer** to go back. Networks are connected and removed on the computer
+itself. Mail and AI agents stay with each computer.
 
 ## On a phone
 

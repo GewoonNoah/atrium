@@ -18,6 +18,7 @@ import (
 
 	"github.com/rs/zerolog"
 
+	"github.com/IAMichan/atrium/core/internal/atrest"
 	"github.com/IAMichan/atrium/core/internal/bridges"
 	"github.com/IAMichan/atrium/core/internal/events"
 	"github.com/IAMichan/atrium/core/internal/media"
@@ -73,10 +74,13 @@ func runAlwaysOn(name string, args []string) error {
 		f.StringVar(&c.server, "server", defaultServer, "the sync server of your Atrium account")
 		f.StringVar(&c.name, "name", defaultName, "what this Atrium is called in the app")
 	}
-	check := new(bool)
+	check, sealed := new(bool), false
 	switch name {
 	case "serve":
 		f.BoolVar(&o.withParent, "with-parent", false, "exit when stdin closes (used by atriumd cloud)")
+		f.BoolVar(&sealed, "sealed", false, "the first line of stdin is the key of the folder (used by atriumd cloud)")
+	case "erase":
+		f.BoolVar(&sealed, "sealed", false, "the first line of stdin is the key of the folder (used by atriumd cloud)")
 	case "cloud":
 		check = f.Bool("healthcheck", false, "ask a running service if it is healthy and exit (for container health checks)")
 	}
@@ -103,6 +107,22 @@ func runAlwaysOn(name string, args []string) error {
 	defer unlock()
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	if sealed {
+		if o.vault, err = readKey(c.in); err != nil {
+			return err
+		}
+		if err = sealFolder(ctx, o.dataDir, o.vault); err != nil {
+			return fmt.Errorf("seal the folder: %w", err)
+		}
+		// Connectors convert some files in the temporary folder of the system. This one is emptied at
+		// every start.
+		tmp := filepath.Join(o.dataDir, "media", "tmp")
+		for _, name := range []string{"TMPDIR", "TMP", "TEMP"} {
+			if err = os.Setenv(name, tmp); err != nil {
+				return err
+			}
+		}
+	}
 	return alwaysOnCommands[name](ctx, o, c)
 }
 
@@ -185,9 +205,9 @@ func watchSignedIn(ctx context.Context, e *sync.Engine, stop context.CancelCause
 	}
 }
 
-func openStore(ctx context.Context, dir string) (*store.Store, *events.Hub, error) {
+func openStore(ctx context.Context, dir string, v *atrest.Vault) (*store.Store, *events.Hub, error) {
 	hub := events.NewHub()
-	st, err := store.Open(ctx, filepath.Join(dir, "atrium.db"), hub)
+	st, err := store.OpenSealed(ctx, filepath.Join(dir, "atrium.db"), hub, v)
 	if err != nil {
 		return nil, nil, fmt.Errorf("open database: %w", err)
 	}
@@ -197,12 +217,12 @@ func openStore(ctx context.Context, dir string) (*store.Store, *events.Hub, erro
 // login adds this server to the account. A computer that is signed in has to approve it, so the
 // password and the recovery key are never typed on the server.
 func login(ctx context.Context, o options, c console) error {
-	st, hub, err := openStore(ctx, o.dataDir)
+	st, hub, err := openStore(ctx, o.dataDir, nil)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = st.Close() }()
-	e, err := openSync(o.dataDir, c.name, zerolog.Nop(), st, hub, nil)
+	e, err := openSync(o.dataDir, c.name, zerolog.Nop(), st, hub, nil, nil)
 	if err != nil {
 		return err
 	}
@@ -316,7 +336,7 @@ func erase(ctx context.Context, o options, c console) error {
 	if typed, err := c.ask("Type erase to go on:"); err != nil || typed != "erase" {
 		return errors.Join(errors.New("nothing was removed"), err)
 	}
-	if err := signOutEverywhere(ctx, o.dataDir, c); err != nil {
+	if err := signOutEverywhere(ctx, o.dataDir, o.vault, c); err != nil {
 		return fmt.Errorf("nothing was removed: %w", err)
 	}
 	entries, err := os.ReadDir(o.dataDir)
@@ -363,18 +383,19 @@ func connectedAccounts(ctx context.Context, st *store.Store) ([]*model.Account, 
 	}
 }
 
-func signOutEverywhere(ctx context.Context, dir string, c console) error {
+func signOutEverywhere(ctx context.Context, dir string, v *atrest.Vault, c console) error {
 	log := zerolog.Nop()
-	st, hub, err := openStore(ctx, dir)
+	st, hub, err := openStore(ctx, dir, v)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = st.Close() }()
-	md, err := media.New(filepath.Join(dir, "media"))
+	md, err := media.NewSealed(filepath.Join(dir, "media"), v)
 	if err != nil {
 		return err
 	}
 	mgr := bridges.NewManager(log, st, md, dir)
+	mgr.Vault = v
 	if err = mgr.Start(ctx); err != nil {
 		return err
 	}
@@ -395,7 +416,7 @@ func signOutEverywhere(ctx context.Context, dir string, c console) error {
 			c.say("Could not sign out of %s (%s). Remove this device in the app of the network itself.", a.Network, err)
 		}
 	}
-	e, err := openSync(dir, "", log, st, hub, nil)
+	e, err := openSync(dir, "", log, st, hub, nil, v)
 	if err != nil {
 		return err
 	}

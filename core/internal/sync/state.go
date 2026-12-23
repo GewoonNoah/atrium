@@ -13,14 +13,18 @@ import (
 
 	_ "modernc.org/sqlite"
 
+	"github.com/IAMichan/atrium/core/internal/atrest"
 	"github.com/IAMichan/atrium/core/internal/sync/crypt"
 	"github.com/IAMichan/atrium/core/internal/sync/merge"
 	"github.com/IAMichan/atrium/core/internal/sync/proto"
 )
 
-// Credentials are what this device keeps to stay signed in. They live in the
-// core's data directory in a file only the owner can read, the way the core
-// keeps the Telegram keys. Network sign-in sessions are never part of this.
+// VaultDB is what the vault calls the database of the sync state.
+const VaultDB = "sync"
+
+// Credentials are what this device keeps to stay signed in. They live in a file in the
+// core's data directory; keep.go says how it is protected. Network sign-in sessions are
+// never part of this.
 type Credentials struct {
 	Server string `json:"server"`
 	User   string `json:"user"`
@@ -35,9 +39,14 @@ type Credentials struct {
 	// KDF is the password hashing cost this device has seen for the account. It
 	// is never lowered: a server that offers less is refused.
 	KDF proto.KDF `json:"kdf"`
+	// OldCloudKey is crypt.CloudKey of the data key from before, for as long as the Atrium in the
+	// cloud was not told of the new one.
+	OldCloudKey []byte `json:"old_cloud_key,omitempty"`
 }
 
-func credPath(dir string) string { return filepath.Join(dir, "credentials.json") }
+const credName = "credentials.json"
+
+func credPath(dir string) string { return filepath.Join(dir, credName) }
 
 // The file is the JSON of Credentials. On Windows it is "ATRIUMDPAPI1:" and the
 // DPAPI-sealed JSON in base64. Elsewhere it is "ATRIUMKEY1:" and the JSON sealed with the key of
@@ -99,7 +108,7 @@ func loadCreds(dir string) (*Credentials, error) {
 		if derr != nil || fileKey == nil {
 			return nil, ErrLocked
 		}
-		if b, derr = crypt.OpenRecord(fileKey, "this-device", "credentials.json", raw); derr != nil {
+		if b, derr = crypt.OpenRecord(fileKey, "this-device", credName, raw); derr != nil {
 			return nil, ErrLocked
 		}
 	}
@@ -125,7 +134,7 @@ func saveCreds(dir string, c *Credentials) error {
 		}
 		b = []byte(sealedPrefix + base64.StdEncoding.EncodeToString(sealed))
 	} else if usesFileKey() {
-		b = []byte(keyedPrefix + base64.StdEncoding.EncodeToString(crypt.SealRecord(fileKey, "this-device", "credentials.json", b)))
+		b = []byte(keyedPrefix + base64.StdEncoding.EncodeToString(crypt.SealRecord(fileKey, "this-device", credName, b)))
 	}
 	tmp := credPath(dir) + ".tmp"
 	if err = os.WriteFile(tmp, b, 0o600); err != nil {
@@ -196,7 +205,7 @@ func (r *rec) mergeIn(o *merge.Record) {
 // can be thrown away on sign-out without touching the chats.
 type db struct{ sql *sql.DB }
 
-func openState(dir string) (*db, error) {
+func openState(dir string, v *atrest.Vault) (*db, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
@@ -204,7 +213,11 @@ func openState(dir string) (*db, error) {
 	q.Add("_pragma", "journal_mode(WAL)")
 	q.Add("_pragma", "synchronous(NORMAL)")
 	q.Add("_pragma", "busy_timeout(5000)")
-	d, err := sql.Open("sqlite", "file:"+filepath.ToSlash(filepath.Join(dir, "sync.db"))+"?"+q.Encode())
+	dsn, err := v.DSN(VaultDB, filepath.ToSlash(filepath.Join(dir, "sync.db")), q)
+	if err != nil {
+		return nil, err
+	}
+	d, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, err
 	}

@@ -5,9 +5,11 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"net/url"
 	"regexp"
 	"strings"
 
+	"github.com/IAMichan/atrium/core/internal/atrest"
 	"github.com/IAMichan/atrium/core/internal/model"
 	"github.com/IAMichan/atrium/core/internal/vault"
 )
@@ -133,8 +135,8 @@ func withSource(ctx context.Context, db *sql.DB, path string, fn func(tx *sql.Tx
 }
 
 // prepare makes a database file ready for this version, or a new one when there is none.
-func prepare(ctx context.Context, path string) (*sql.DB, error) {
-	db, err := sql.Open("sqlite", dsn(path, false))
+func prepare(ctx context.Context, v *atrest.Vault, path string) (*sql.DB, error) {
+	db, err := openDB("sqlite", v, MovingDBName, path, false)
 	if err != nil {
 		return nil, err
 	}
@@ -155,7 +157,7 @@ func Schema() int { return len(migrations) }
 // ExportNetworks writes everything of the networks into a new database at path. Scheduled messages
 // that another computer sends stay out. It returns the IDs of those that went along.
 func (s *Store) ExportNetworks(ctx context.Context, path string, networks []string, foreign func(id string) bool) (scheduled []string, err error) {
-	db, err := prepare(ctx, path)
+	db, err := prepare(ctx, nil, path)
 	if err != nil {
 		return nil, err
 	}
@@ -220,7 +222,7 @@ func (s *Store) ExportNetworks(ctx context.Context, path string, networks []stri
 // ImportNetworks takes in what ExportNetworks wrote. The core state done is set in the same
 // transaction, so that it says for sure whether this happened.
 func (s *Store) ImportNetworks(ctx context.Context, path string, networks []string, done string) error {
-	src, err := prepare(ctx, path) // it may come from an older version
+	src, err := prepare(ctx, s.v, path) // it may come from an older version
 	if err != nil {
 		return err
 	}
@@ -230,6 +232,11 @@ func (s *Store) ImportNetworks(ctx context.Context, path string, networks []stri
 	here, err := setsOf("main", networks)
 	if err != nil {
 		return err
+	}
+	if s.v != nil { // it has a key of its own
+		if path, err = s.v.DSN(MovingDBName, path, url.Values{}); err != nil {
+			return err
+		}
 	}
 	can := s.canKeep()
 	err = withSource(ctx, s.w, path, func(tx *sql.Tx) error {

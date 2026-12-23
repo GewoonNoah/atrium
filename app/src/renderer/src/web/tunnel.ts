@@ -29,6 +29,8 @@ const AT_ONCE = 32
 /** Stop reading a file to send while this much still waits to go out. */
 const HIGH_WATER = 1 << 20
 const OPEN_WITHIN = 20_000
+/** How often to say that the other side cannot be reached. */
+const SAY_AGAIN = 60_000
 
 function uint32(n: number): Bytes {
   const out = new Uint8Array(4)
@@ -204,11 +206,13 @@ export class Tunnel {
   private live: Link | null = null
   private running = 0
   private queue: (() => void)[] = []
+  private saidAt = 0
 
   constructor(
     private session: WebSession,
     readonly host: string,
     private onSignedOut: () => void,
+    private onUnreachable: () => void = () => undefined,
   ) {
     window.addEventListener('offline', () => this.live?.close())
     document.addEventListener('visibilitychange', () => void this.check())
@@ -223,6 +227,10 @@ export class Tunnel {
       (error: unknown) => {
         this.link = null
         if (isSignedOut(error)) this.onSignedOut()
+        else if (Date.now() - this.saidAt > SAY_AGAIN) {
+          this.saidAt = Date.now()
+          this.onUnreachable()
+        }
         throw error
       },
     )

@@ -26,6 +26,7 @@ import (
 
 	"github.com/IAMichan/atrium/core/internal/agent"
 	"github.com/IAMichan/atrium/core/internal/api"
+	"github.com/IAMichan/atrium/core/internal/atrest"
 	"github.com/IAMichan/atrium/core/internal/backup"
 	"github.com/IAMichan/atrium/core/internal/bridges"
 	"github.com/IAMichan/atrium/core/internal/demo"
@@ -53,7 +54,8 @@ type options struct {
 	demo         bool
 	withParent   bool
 	keyStdin     bool
-	alwaysOn     bool // atriumd serve
+	alwaysOn     bool          // atriumd serve
+	vault        *atrest.Vault // of atriumd cloud: seals everything in the folder
 }
 
 // credentialsKey is the variable with the key that seals the sign-ins of a server on disk. It belongs
@@ -188,12 +190,12 @@ func run(o options) error {
 		log.Info().Msg("A backup was restored")
 	}
 	hub := events.NewHub()
-	st, err := store.Open(ctx, filepath.Join(o.dataDir, "atrium.db"), hub)
+	st, err := store.OpenSealed(ctx, filepath.Join(o.dataDir, "atrium.db"), hub, o.vault)
 	if err != nil {
 		return fmt.Errorf("open database: %w", err)
 	}
 	defer func() { _ = st.Close() }()
-	md, err := media.New(filepath.Join(o.dataDir, "media"))
+	md, err := media.NewSealed(filepath.Join(o.dataDir, "media"), o.vault)
 	if err != nil {
 		return err
 	}
@@ -203,8 +205,11 @@ func run(o options) error {
 
 	// The key for what is kept of deleted messages. The data of the demo is gone afterwards.
 	keys := vault.New(o.dataDir)
-	if o.demo {
+	switch {
+	case o.demo:
 		keys = vault.InMemory()
+	case o.vault != nil:
+		keys = vault.In(o.dataDir, o.vault)
 	}
 	kept.Start(ctx, log, st, md, keys)
 
@@ -227,7 +232,7 @@ func run(o options) error {
 	}
 
 	// Optional account and sync; it does nothing until the person signs in.
-	syncer, err := openSync(o.dataDir, "", log, st, hub, syncedMail)
+	syncer, err := openSync(o.dataDir, "", log, st, hub, syncedMail, o.vault)
 	if err != nil {
 		return err
 	}
@@ -262,8 +267,9 @@ func run(o options) error {
 		}
 	} else {
 		mgr := bridges.NewManager(log, st, md, o.dataDir)
+		mgr.Vault = o.vault
 		if o.alwaysOn {
-			moveIn = &move.Receiver{Log: log, Store: st, Media: md, Hub: hub, Nets: mgr, Dir: o.dataDir, Context: ctx}
+			moveIn = &move.Receiver{Log: log, Store: st, Media: md, Hub: hub, Nets: mgr, Dir: o.dataDir, Vault: o.vault, Context: ctx}
 			err = moveIn.Recover(ctx)
 		} else {
 			moveOut = &move.Sender{Log: log, Store: st, Media: md, Nets: mgr, Line: webaccess.NewLine(source), Dir: o.dataDir, Foreign: syncer.Skip}
@@ -347,6 +353,9 @@ func run(o options) error {
 	// Optional: reading along in a browser. It connects to nothing until the person turns it on.
 	web := &webaccess.Host{Log: log, Engine: syncer, Hub: hub, API: srv.Remote()}
 	go web.Run(ctx)
+	if !o.demo {
+		go srv.KeepCloud(ctx)
+	}
 
 	ln, err := net.Listen("tcp", o.addr)
 	if err != nil {
@@ -400,7 +409,7 @@ func coder(demo bool) handsfree.Coder {
 }
 
 // openSync opens the account and sync. name is what this computer is called when it signs in.
-func openSync(dataDir, name string, log zerolog.Logger, st *store.Store, hub *events.Hub, mails *mail.Service) (*sync.Engine, error) {
+func openSync(dataDir, name string, log zerolog.Logger, st *store.Store, hub *events.Hub, mails *mail.Service, v *atrest.Vault) (*sync.Engine, error) {
 	dir := filepath.Join(dataDir, "sync")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
@@ -408,7 +417,7 @@ func openSync(dataDir, name string, log zerolog.Logger, st *store.Store, hub *ev
 	if name == "" {
 		name, _ = os.Hostname()
 	}
-	e, err := sync.New(sync.Options{Log: log, Store: st, Mail: mails, Hub: hub, Dir: dir, DeviceName: name, Platform: runtime.GOOS})
+	e, err := sync.New(sync.Options{Log: log, Store: st, Mail: mails, Hub: hub, Dir: dir, Vault: v, DeviceName: name, Platform: runtime.GOOS})
 	if err != nil {
 		return nil, fmt.Errorf("open sync state: %w", err)
 	}

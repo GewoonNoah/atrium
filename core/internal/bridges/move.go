@@ -135,7 +135,13 @@ func (m *Manager) Movable() []string {
 	return out
 }
 
-func openPlain(path string) (*sql.DB, error) { return sql.Open("sqlite", bridgeDSN(path)) }
+func (m *Manager) openDB(network, path string) (*sql.DB, error) {
+	dsn, err := bridgeDSN(m.Vault, network, path)
+	if err != nil {
+		return nil, err
+	}
+	return sql.Open("sqlite", dsn)
+}
 
 // ExportNetwork copies what the connector of a held network keeps into dir.
 func (m *Manager) ExportNetwork(ctx context.Context, network, dir string) error {
@@ -149,7 +155,7 @@ func (m *Manager) ExportNetwork(ctx context.Context, network, dir string) error 
 	if _, err := os.Stat(from); err != nil {
 		return err
 	}
-	db, err := openPlain(from)
+	db, err := m.openDB(network, from)
 	if err != nil {
 		return err
 	}
@@ -162,7 +168,7 @@ func (m *Manager) ExportNetwork(ctx context.Context, network, dir string) error 
 	}
 	// A session of Telegram belongs to the keys that it was made with. Those can be in this build.
 	nc := &connector.TelegramConnector{}
-	if !(telegramSetup{}).Load(nc, m.bridgesDir()) {
+	if !(telegramSetup{}).Load(nc, m.bridgesDir(), m.Vault) {
 		return nil
 	}
 	raw, err := json.Marshal(telegramKeys{ID: nc.Config.APIID, Hash: nc.Config.APIHash})
@@ -179,7 +185,7 @@ func (m *Manager) CheckNetwork(ctx context.Context, network, dir string) error {
 	if err != nil {
 		return err
 	}
-	theirs, err := openPlain(filepath.Join(dir, network+".db"))
+	theirs, err := m.openDB(network, filepath.Join(dir, network+".db"))
 	if err != nil {
 		return err
 	}
@@ -272,7 +278,7 @@ func (m *Manager) ForgetNetwork(network string) error {
 		return err
 	}
 	var all error
-	for _, end := range []string{"-wal", "-shm", ""} {
+	for _, end := range []string{"-wal", "-shm", "-journal", ""} {
 		if err := os.Remove(filepath.Join(m.bridgesDir(), network+".db"+end)); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			all = errors.Join(all, err)
 		}

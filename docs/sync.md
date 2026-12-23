@@ -10,7 +10,8 @@ Everything is encrypted on your computer before it is sent. The sync server
 stores sealed blobs and cannot read a name, a setting or a message.
 
 With an account you can also open your chats in a browser, through your own computer: see
-[web.md](web.md). To have the same accounts and chats on every device, run an
+[web.md](web.md). The app on your other computers can show those same accounts
+and chats as well, while that computer is on. To have them when it is off, run an
 [always-on Atrium](always-on.md).
 
 ## Which server
@@ -207,9 +208,14 @@ an account with a password" on the first step leads to that form.
   of the folder on another account or computer is useless. On Linux the app seals it with a random key
   that your keyring protects (`core-key.json`, through Electron `safeStorage`); the core gets that key
   over a pipe. When the keyring is locked, Atrium says so and leaves the file alone. Without a keyring, and
-  on macOS, it is only readable by your user (mode 0600), the same as other secrets Atrium keeps. A server
-  can seal it with `ATRIUM_CREDENTIALS_KEY` ([cloud.md](cloud.md#the-key-for-the-sign-ins)). A person or
+  on macOS, it is only readable by your user (mode 0600), the same as other secrets Atrium keeps. An
+  [always-on Atrium](always-on.md) can seal it with `ATRIUM_CREDENTIALS_KEY`. A person or
   program running as you can still get at it.
+- **The data key stays on your devices.** It only leaves them sealed: for the server under your
+  password or recovery key, and for a new device that you approve. The one exception is turning on
+  [Atrium in the cloud](cloud.md), which works with it in memory. Turning that off, unlocking it and
+  deleting the account never send the key (tested with a sync server that names an address of its
+  own).
 - **Sessions**: a device that has not been seen for 180 days (server setting) is
   signed out and asks for the password once.
 - **Transport**: the apps refuse plain `http` except for `localhost`. The server

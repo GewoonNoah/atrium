@@ -40,6 +40,10 @@ func (s *Store) Seal(id string) error {
 	if err != nil {
 		return err
 	}
+	if s.v != nil { // encrypted already: only its name says that it is kept
+		s.removeThumbs(id)
+		return os.Rename(p, p+sealedExt)
+	}
 	if s.vault == nil {
 		return errors.New("there is no key")
 	}
@@ -76,12 +80,18 @@ func (s *Store) seal(p, id string) error {
 func (s *Store) Reader(id string) (f io.ReadSeekCloser, size int64, sealed bool, err error) {
 	plain, err := s.Open(id)
 	if err == nil {
-		st, err := plain.Stat()
+		return plain, plain.Size(), false, nil
+	}
+	if s.v != nil {
+		p, err := s.Path(id)
 		if err != nil {
-			_ = plain.Close()
 			return nil, 0, false, err
 		}
-		return plain, st.Size(), false, nil
+		kept, err := s.openFile(p + sealedExt)
+		if err != nil {
+			return nil, 0, false, err
+		}
+		return kept, kept.Size(), true, nil
 	}
 	// Not only when it is gone: Windows refuses to open a file that is being removed at that moment.
 	if s.vault == nil || !s.Sealed(id) {

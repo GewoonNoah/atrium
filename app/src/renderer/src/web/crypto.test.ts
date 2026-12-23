@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
+  cloudKey,
   formatRecoveryKey,
   fromBase64,
   fromPassword,
@@ -36,6 +37,10 @@ describe('the same steps as the core', () => {
     expect(toBase64(proofSign(bytes('data_key'), bytes('salt'), 'cloud-session'))).toBe(
       str('proof'),
     )
+  })
+
+  it('makes the key of the cloud', () => {
+    expect(toBase64(cloudKey(bytes('data_key')))).toBe(str('cloud_key'))
   })
 
   it('signs in', async () => {

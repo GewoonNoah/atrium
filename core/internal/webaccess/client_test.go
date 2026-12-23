@@ -23,7 +23,12 @@ import (
 // app follows it, as a server that passes everything on.
 func follow(t *testing.T, api http.Handler) (server, desk *computer, c *webaccess.Client, url string) {
 	t.Helper()
-	server = newComputerThat(t, "Server", api, true)
+	return followThat(t, api, true)
+}
+
+func followThat(t *testing.T, api http.Handler, alwaysOn bool) (server, desk *computer, c *webaccess.Client, url string) {
+	t.Helper()
+	server = newComputerThat(t, "Server", api, alwaysOn)
 	login := server.signUp(t, newServer(t, true), "alex")
 	if err := server.eng.SetWebAccess(true); err != nil {
 		t.Fatal(err)
@@ -35,7 +40,7 @@ func follow(t *testing.T, api http.Handler) (server, desk *computer, c *webacces
 	}
 	c = &webaccess.Client{Log: zerolog.Nop(), Engine: desk.eng}
 	list, err := c.Sources(context.Background())
-	if err != nil || len(list) != 1 || list[0] != (webaccess.Source{ID: login.DeviceID, Name: "Server", AlwaysOn: true}) {
+	if err != nil || len(list) != 1 || list[0] != (webaccess.Source{ID: login.DeviceID, Name: "Server", AlwaysOn: alwaysOn}) {
 		t.Fatalf("%+v %v", list, err)
 	}
 	if err = desk.eng.SetFollow(&sync.Follow{ID: list[0].ID, Name: list[0].Name}); err != nil {
@@ -129,6 +134,36 @@ func TestFollowing(t *testing.T) {
 		t.Fatal(err)
 	}
 	if res, err = http.Post(url+"/echo", "text/plain", strings.NewReader("hi")); err != nil || res.StatusCode != http.StatusServiceUnavailable { // #nosec G107
+		t.Fatal(res, err)
+	}
+	_ = res.Body.Close()
+}
+
+// The chats of an ordinary computer: they come while it is open to others, and stop with that. How
+// networks sign in there stays there.
+func TestFollowingAComputer(t *testing.T) {
+	server, _, c, url := followThat(t, testAPI(), false)
+	got := make(chan webaccess.Event, 100)
+	ended := make(chan error, 1)
+	go func() {
+		ended <- c.Listen(context.Background(), 0, func(e webaccess.Event) error { got <- e; return nil })
+	}()
+	if e := <-got; e.Type != "hello" {
+		t.Fatalf("%+v", e)
+	}
+	server.hub.Publish("login.updated", "a code to scan")
+	server.hub.Publish("chat.updated", "a chat")
+	if e := <-got; e.Type != "chat.updated" {
+		t.Fatalf("%+v", e)
+	}
+	if err := server.eng.SetWebAccess(false); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-ended; !errors.Is(err, webaccess.ErrOffline) {
+		t.Fatal(err)
+	}
+	res, err := http.Get(url + "/v1/chats") // #nosec G107 -- a test server
+	if err != nil || res.StatusCode != http.StatusServiceUnavailable {
 		t.Fatal(res, err)
 	}
 	_ = res.Body.Close()

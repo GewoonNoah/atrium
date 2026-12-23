@@ -1,7 +1,7 @@
 package bridges
 
 import (
-	"os"
+	"io"
 	"strings"
 
 	"github.com/IAMichan/atrium/core/internal/model"
@@ -15,17 +15,13 @@ func (mx *localMX) readVCards(att model.Attachment) []model.ContactCard {
 	if !model.IsVCard(att.Mime, att.Name) {
 		return nil
 	}
-	path, err := mx.m.media.Path(att.ID)
-	if err != nil {
-		return nil
-	}
-	f, err := os.Open(path)
+	f, err := mx.m.media.Open(att.ID)
 	if err != nil {
 		return nil
 	}
 	defer f.Close()
 	buf := make([]byte, vcardLimit)
-	n, _ := f.Read(buf)
+	n, _ := io.ReadFull(f, buf)
 	return model.ParseVCards(buf[:n])
 }
 

@@ -61,7 +61,7 @@ export function MoveAccounts() {
     const find = (): void => {
       getClient()
         .syncSources()
-        .then((l) => alive && setHosts(l))
+        .then((l) => alive && setHosts(l.filter((h) => h.always_on)))
         .catch(() => undefined)
     }
     find()

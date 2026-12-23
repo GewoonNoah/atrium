@@ -17,7 +17,8 @@ import (
 	"github.com/IAMichan/atrium/core/internal/webaccess"
 )
 
-// Source is an always-on Atrium elsewhere (webaccess.Client). While this computer follows it, the
+// Source is another Atrium of the account (webaccess.Client): an always-on one, or a computer that
+// lets itself be opened. While this computer follows it, the
 // app here shows its chats: the same ones, with the same state, as every other computer and
 // browser of the person. The app does not notice the difference, because its requests are
 // answered from there.
@@ -156,22 +157,15 @@ func (s *Server) followStream(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// syncSources lists the always-on Atriums that can be followed now.
+// syncSources lists what can be followed now: always-on Atriums, and computers that are on and let
+// themselves be opened. What a computer allows is the same as for a browser (Remote), so networks
+// cannot be connected on it from here.
 func (s *Server) syncSources(_ http.ResponseWriter, r *http.Request) (any, error) {
 	if s.Source == nil {
 		return []webaccess.Source{}, nil
 	}
 	all, err := s.Source.Sources(r.Context())
-	if err != nil {
-		return nil, syncErr(err)
-	}
-	out := []webaccess.Source{}
-	for _, c := range all {
-		if c.AlwaysOn {
-			out = append(out, c)
-		}
-	}
-	return out, nil
+	return all, syncErr(err)
 }
 
 // syncSetSource chooses where the chats in the app come from; an empty id is this computer.
@@ -192,7 +186,7 @@ func (s *Server) syncSetSource(w http.ResponseWriter, r *http.Request) (any, err
 			return nil, syncErr(err)
 		}
 		for _, c := range all {
-			if c.ID == *in.ID && c.AlwaysOn {
+			if c.ID == *in.ID {
 				to = &sync.Follow{ID: c.ID, Name: c.Name}
 			}
 		}

@@ -22,6 +22,7 @@ type webVectors struct {
 	Wrapped     []byte    `json:"wrapped"`
 	DataKey     []byte    `json:"data_key"`
 	KeyCheck    []byte    `json:"key_check"`
+	CloudKey    []byte    `json:"cloud_key"`
 	Proof       []byte    `json:"proof"` // over the salt, as the challenge
 	Account     string    `json:"account"`
 	Label       []byte    `json:"label"` // sealed "Desk é"
@@ -55,6 +56,7 @@ func writeVectors(t *testing.T) {
 		Account: "account-1", Host: "device-1", Private: Random(32), PairNonce: Random(16)}
 	cr := FromPassword(v.RecoveryKey, v.Salt, k)
 	v.Auth, v.Wrapped, v.KeyCheck = cr.Auth, WrapKey(cr.Wrap, v.DataKey, v.User), KeyCheck(v.DataKey)
+	v.CloudKey = CloudKey(v.DataKey)
 	v.Proof = ProofSign(v.DataKey, v.Salt, proto.CloudAction, nil)
 	v.Label = SealRecord(v.DataKey, v.Account, proto.RelayLabelID, []byte("Desk é"))
 
@@ -108,6 +110,9 @@ func TestWebVectors(t *testing.T) {
 	}
 	if !Equal(ProofSign(key, v.Salt, proto.CloudAction, nil), v.Proof) {
 		t.Fatal("proofs changed")
+	}
+	if !Equal(CloudKey(key), v.CloudKey) {
+		t.Fatal("the key of the cloud changed")
 	}
 	if name, err := OpenRecord(key, v.Account, proto.RelayLabelID, v.Label); err != nil || string(name) != "Desk é" {
 		t.Fatal("records changed")

@@ -16,12 +16,15 @@ import (
 	"strconv"
 	"strings"
 	gosync "sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/rs/zerolog"
 	"golang.org/x/time/rate"
 
+	"github.com/IAMichan/atrium/core/internal/atrest"
 	"github.com/IAMichan/atrium/core/internal/sync"
+	"github.com/IAMichan/atrium/core/internal/sync/crypt"
 	"github.com/IAMichan/atrium/core/internal/sync/proto"
 )
 
@@ -29,7 +32,14 @@ import (
 // that asks for it. Each one is a process of its own (atriumd serve) with a folder of its own, so
 // the chats of two people are never in the same program or database.
 //
-//	accounts/<id>/         the data folder of one account
+// The person decides, the service only keeps it running. A folder is sealed, and its key is only in
+// memory here (sealed.go). So after a restart of the service every account is locked, until a device
+// of the person gives the key back. Nobody can turn it on, unlock it, lock it or turn it off without
+// a key of the account.
+//
+//	accounts/<id>/         the data folder of one account, sealed
+//	accounts/<id>.key      its key, sealed with one that only the devices of the person have
+//	accounts/<id>.locked   the person locked it, so no device unlocks it by itself
 //	accounts/<id>.stopped  it was signed out; removed after keepStopped
 //	accounts/<id>.erase    it was turned off; being removed
 
@@ -62,7 +72,11 @@ type cloudAccount struct {
 	mu   gosync.Mutex
 	stop context.CancelFunc
 	done chan struct{}
+	key  atomic.Pointer[[]byte] // of the folder; nil while it is locked
 }
+
+func (a *cloudAccount) keep(key []byte) { a.key.Store(&key) }
+func (a *cloudAccount) forget()         { a.key.Store(nil) }
 
 func runCloud(ctx context.Context, o options, _ console) error {
 	level, err := zerolog.ParseLevel(o.logLevel)
@@ -121,7 +135,8 @@ func checkCloud() error {
 	return nil
 }
 
-// newCloud goes on with what was there: it starts every account and finishes what was being removed.
+// newCloud finishes what was being removed. The accounts wait for their key. One from before there was
+// a key has everything on the disk to go on, so that one is sealed and started.
 func newCloud(ctx context.Context, log zerolog.Logger, dir, server string, most int) (*cloudServer, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
@@ -137,7 +152,17 @@ func newCloud(ctx context.Context, log zerolog.Logger, dir, server string, most 
 		case c.marked(id, "erase"):
 			c.erase(id, a)
 		case !c.marked(id, "stopped"):
-			c.start(id, a)
+			if err = c.adopt(id, a); err != nil {
+				c.log.Error().Err(err).Str("account", id).Msg("Could not seal the folder of an older version, so it waits")
+			}
+		default:
+			c.work.Go(func() {
+				a.mu.Lock()
+				defer a.mu.Unlock()
+				if err := c.sealStopped(id, a); err != nil && c.ctx.Err() == nil {
+					c.log.Error().Err(err).Str("account", id).Msg("Could not seal the folder of an older version")
+				}
+			})
 		}
 	}
 	c.work.Go(c.sweep)
@@ -168,6 +193,78 @@ func (c *cloudServer) unmark(id, mark string) {
 	if err := os.Remove(c.path(id) + "." + mark); err != nil && !errors.Is(err, os.ErrNotExist) {
 		c.log.Error().Err(err).Str("account", id).Msg("Could not remove a mark")
 	}
+}
+
+func (c *cloudServer) keyFile(id string) string { return c.path(id) + ".key" }
+
+// oldKey finds the key for the folder of an older version, which has the key of the account in it as it
+// is, or makes one. That also goes on with a folder whose sealing was interrupted. It says false for
+// a folder that needs a device of the person.
+func (c *cloudServer) oldKey(id string, a *cloudAccount) (bool, error) {
+	f, err := readFolderKey(c.keyFile(id))
+	if err != nil || isSealed(c.path(id)) {
+		return false, err
+	}
+	login, err := sync.PlainLogin(filepath.Join(c.path(id), "sync"))
+	if err != nil || login == nil {
+		return false, err
+	}
+	cloudKey := crypt.CloudKey(login.DataKey)
+	if f == nil {
+		return true, c.newKey(id, a, login.DeviceID, cloudKey)
+	}
+	key := f.open(id, cloudKey)
+	if key == nil {
+		return false, nil
+	}
+	a.keep(key)
+	return true, nil
+}
+
+// adopt seals the folder of an older version and goes on with it.
+func (c *cloudServer) adopt(id string, a *cloudAccount) error {
+	ok, err := c.oldKey(id, a)
+	if err != nil {
+		return err
+	}
+	if ok {
+		c.start(id, a)
+		return nil
+	}
+	if f, err := readFolderKey(c.keyFile(id)); err != nil || f != nil {
+		return err
+	}
+	c.log.Warn().Str("account", id).Msg("Nobody is signed in to the folder of an older version, so it cannot be sealed. It is removed after 30 days")
+	return c.mark(id, "stopped")
+}
+
+// sealStopped is adopt for one that was signed out: it stays off.
+func (c *cloudServer) sealStopped(id string, a *cloudAccount) error {
+	if !c.marked(id, "stopped") || c.marked(id, "erase") || isSealed(c.path(id)) {
+		return nil
+	}
+	if ok, err := c.oldKey(id, a); err != nil {
+		return err
+	} else if !ok {
+		c.log.Warn().Str("account", id).Msg("A stopped folder of an older version cannot be sealed without a device of the person. It is removed 30 days after it stopped")
+		return nil
+	}
+	v, err := atrest.New(*a.key.Load())
+	a.forget()
+	if err != nil {
+		return err
+	}
+	return sealFolder(c.ctx, c.path(id), v)
+}
+
+func (c *cloudServer) newKey(id string, a *cloudAccount, device string, cloudKey []byte) error {
+	key := atrest.NewKey()
+	f := folderKey{Device: device, Sealed: sealKey(id, cloudKey, key)}
+	if err := f.write(c.keyFile(id)); err != nil {
+		return err
+	}
+	a.keep(key)
+	return nil
 }
 
 // ids are the accounts that have a folder, or one that is not completely gone yet.
@@ -209,6 +306,8 @@ func (c *cloudServer) state(id string) string {
 		return proto.CloudOff
 	case c.marked(id, "stopped"):
 		return proto.CloudStopped
+	case c.account(id).key.Load() == nil:
+		return proto.CloudLocked
 	}
 	return proto.CloudOn
 }
@@ -254,12 +353,17 @@ func (c *cloudServer) start(id string, a *cloudAccount) {
 	ctx, stop := context.WithCancel(c.ctx)
 	done := make(chan struct{})
 	a.stop, a.done = stop, done
+	key := a.key.Load()
+	if key == nil {
+		panic("started without a key")
+	}
 	c.work.Go(func() {
 		defer close(done)
 		defer stop()
 		for retry := time.Second; ; retry = min(retry*2, 5*time.Minute) {
 			began := time.Now()
-			err := child(ctx, "", "serve", "-with-parent", "-log-level", "warn", "-data-dir", c.path(id))
+			// Its log would come in that of the server, with names and numbers in it. How it ended does.
+			err := child(ctx, keyLine(*key), "serve", "-with-parent", "-sealed", "-log-level", "disabled", "-data-dir", c.path(id))
 			if ctx.Err() != nil {
 				return
 			}
@@ -269,6 +373,7 @@ func (c *cloudServer) start(id string, a *cloudAccount) {
 				if err = c.mark(id, "stopped"); err != nil {
 					c.log.Error().Err(err).Str("account", id).Msg("Could not note that it stopped")
 				}
+				a.key.CompareAndSwap(key, nil)
 				return
 			}
 			if time.Since(began) > 10*time.Minute {
@@ -302,24 +407,42 @@ func (c *cloudServer) erase(id string, a *cloudAccount) {
 		if !c.marked(id, "erase") {
 			return // done by another one
 		}
-		ctx, cancel := context.WithTimeout(c.ctx, eraseTime)
-		err := child(ctx, "erase\n", "erase", "-data-dir", c.path(id))
-		cancel()
-		if c.ctx.Err() != nil {
+		// The person wants it gone, so it goes, also when the networks cannot be told.
+		if err := c.signOut(id, a); c.ctx.Err() != nil {
 			return // goes on at the next start
-		}
-		if err != nil {
-			// The person wants it gone, so it goes, also when a network could not be told.
+		} else if err != nil {
 			c.log.Warn().Err(err).Str("account", id).Msg("Could not sign out of everything before removing it")
 		}
-		if err = os.RemoveAll(c.path(id)); err != nil {
+		a.forget()
+		if err := errors.Join(os.RemoveAll(c.path(id)), c.removeKey(id)); err != nil {
 			c.log.Error().Err(err).Str("account", id).Msg("Could not remove the data; trying again later")
 			return
 		}
+		c.unmark(id, "locked")
 		c.unmark(id, "stopped")
 		c.unmark(id, "erase")
 		c.log.Info().Str("account", id).Msg("Turned off and removed")
 	})
+}
+
+func (c *cloudServer) removeKey(id string) error {
+	if err := os.Remove(c.keyFile(id)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	return nil
+}
+
+// signOut tells the networks and the sync server that the cloud is gone.
+func (c *cloudServer) signOut(id string, a *cloudAccount) error {
+	args, stdin := []string{"erase", "-data-dir", c.path(id)}, "erase\n"
+	if key := a.key.Load(); key != nil {
+		args, stdin = append(args, "-sealed"), keyLine(*key)+stdin
+	} else if f, err := readFolderKey(c.keyFile(id)); err != nil || f != nil {
+		return errors.Join(errors.New("it was locked"), err)
+	}
+	ctx, cancel := context.WithTimeout(c.ctx, eraseTime)
+	defer cancel()
+	return child(ctx, stdin, args...)
 }
 
 // sweep removes what was signed out long ago, and tries again what could not be removed.
@@ -375,9 +498,12 @@ func (c *cloudServer) handler() http.Handler {
 	mux.HandleFunc("GET /v1/cloud", c.route(c.status))
 	mux.HandleFunc("PUT /v1/cloud", c.route(c.turnOn))
 	mux.HandleFunc("DELETE /v1/cloud", c.route(c.turnOff))
-	mux.HandleFunc("OPTIONS /v1/cloud", func(w http.ResponseWriter, _ *http.Request) {
+	mux.HandleFunc("POST /v1/cloud/unlock", c.route(c.unlock))
+	mux.HandleFunc("POST /v1/cloud/lock", c.route(c.lock))
+	mux.HandleFunc("POST /v1/cloud/key", c.route(c.replaceKey))
+	mux.HandleFunc("OPTIONS /v1/", func(w http.ResponseWriter, _ *http.Request) {
 		c.cors(w)
-		w.Header().Set("Access-Control-Allow-Methods", "GET, PUT, DELETE")
+		w.Header().Set("Access-Control-Allow-Methods", "GET, PUT, POST, DELETE")
 		w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type")
 		w.Header().Set("Access-Control-Max-Age", "600")
 		w.WriteHeader(http.StatusNoContent)
@@ -445,12 +571,15 @@ func (c *cloudServer) report(id string) (proto.CloudStatus, error) {
 			return out, err
 		}
 		out.Full = len(ids) >= c.max
-	case proto.CloudOn:
-		device, err := sync.LoginDevice(filepath.Join(c.path(id), "sync"))
+	case proto.CloudOn, proto.CloudLocked:
+		out.Paused = out.State == proto.CloudLocked && c.marked(id, "locked")
+		f, err := readFolderKey(c.keyFile(id))
 		if err != nil {
 			return out, err
 		}
-		out.DeviceID = device
+		if f != nil {
+			out.DeviceID = f.Device
+		}
 	}
 	return out, nil
 }
@@ -477,24 +606,53 @@ func (c *cloudServer) turnOn(r *http.Request, token string) (proto.CloudStatus, 
 	if err != nil {
 		return none, err
 	}
-	id := cloudID(user)
-	a := c.account(id)
-	if !a.mu.TryLock() {
-		return none, &cloudError{http.StatusConflict, "busy", "It is still being changed. Try again in a moment."}
+	id, a, free, err := c.hold(user)
+	if err != nil {
+		return none, err
 	}
-	defer a.mu.Unlock()
-	switch now, err := c.report(id); {
-	case err != nil && now.State != proto.CloudOn:
+	defer free()
+	now, err := c.report(id)
+	switch {
+	case err != nil:
 		return none, err
 	case now.State == proto.CloudDeleting:
 		return none, &cloudError{http.StatusConflict, "busy", "The chats of before are still being removed. Try again in a few minutes."}
 	case now.Full:
 		return none, &cloudError{http.StatusServiceUnavailable, "full", "Atrium in the cloud is full right now. Try again later."}
 	}
-	a.halt()
-	dir := c.path(id)
+	cloudKey := crypt.CloudKey(in.DataKey)
+	f, err := readFolderKey(c.keyFile(id))
+	if err != nil {
+		return none, err
+	}
+	started := false
+	defer func() {
+		if !started && a.stop == nil {
+			a.forget() // nothing runs, so it is not on; a device can unlock it
+		}
+	}()
+	if now.State == proto.CloudOff || f == nil { // new, or of an older version: serve seals what is there
+		a.halt()
+		if err = c.newKey(id, a, in.DeviceID, cloudKey); err != nil {
+			return none, err
+		}
+	} else {
+		key := f.open(id, cloudKey, in.OldKey)
+		if key == nil {
+			return none, errOldKey
+		}
+		a.halt()
+		if err = (&folderKey{Device: in.DeviceID, Sealed: sealKey(id, cloudKey, key)}).write(c.keyFile(id)); err != nil {
+			return none, err
+		}
+		a.keep(key)
+	}
+	v, err := atrest.New(*a.key.Load())
+	if err != nil {
+		return none, err
+	}
 	login := &sync.Credentials{Server: c.server, User: in.User, UserID: user, DeviceID: in.DeviceID, DeviceName: sync.CloudName, Token: token, DataKey: in.DataKey}
-	old, err := signInFolder(dir, login)
+	old, err := signInFolder(c.path(id), login, v)
 	if err != nil {
 		return none, err
 	}
@@ -502,28 +660,151 @@ func (c *cloudServer) turnOn(r *http.Request, token string) (proto.CloudStatus, 
 		sync.EndSession(r.Context(), old)
 	}
 	c.unmark(id, "stopped")
+	c.unmark(id, "locked")
 	c.start(id, a)
+	started = true
 	c.log.Info().Str("account", id).Msg("Turned on")
 	return c.report(id)
 }
 
-func signInFolder(dir string, login *sync.Credentials) (*sync.WebLogin, error) {
+// hold is for changing the cloud of an account. free must be called after it.
+func (c *cloudServer) hold(user string) (id string, a *cloudAccount, free func(), err error) {
+	id = cloudID(user)
+	a = c.account(id)
+	if !a.mu.TryLock() {
+		return "", nil, nil, &cloudError{http.StatusConflict, "busy", "It is still being changed. Try again in a moment."}
+	}
+	return id, a, a.mu.Unlock, nil
+}
+
+// unlock starts it with the key that a device of the person gives back.
+func (c *cloudServer) unlock(r *http.Request, token string) (proto.CloudStatus, error) {
+	var in proto.CloudUnlockRequest
+	none := proto.CloudStatus{}
+	if json.NewDecoder(r.Body).Decode(&in) != nil || len(in.Key) != atrest.KeySize {
+		return none, badCloudRequest()
+	}
+	user, err := sync.CheckLogin(r.Context(), c.server, token, nil)
+	if err != nil {
+		return none, err
+	}
+	id, a, free, err := c.hold(user)
+	if err != nil {
+		return none, err
+	}
+	defer free()
+	now, err := c.report(id)
+	if err != nil || now.State != proto.CloudLocked {
+		return now, err // nothing to unlock
+	}
+	if now.Paused && !in.Asked {
+		return none, &cloudError{http.StatusConflict, "locked", "Atrium in the cloud was locked. Unlock it in Settings, Account and sync."}
+	}
+	f, err := readFolderKey(c.keyFile(id))
+	if err != nil {
+		return none, err
+	}
+	if f == nil {
+		return none, errors.New("a folder without a key")
+	}
+	key := f.open(id, in.Key)
+	if key == nil {
+		return none, errOldKey
+	}
+	a.halt()
+	a.keep(key)
+	c.unmark(id, "locked")
+	c.start(id, a)
+	c.log.Info().Str("account", id).Msg("Unlocked")
+	return c.report(id)
+}
+
+// lock stops it and forgets the key. What is stored stays, and nobody can read it here.
+func (c *cloudServer) lock(r *http.Request, token string) (proto.CloudStatus, error) {
+	var in proto.CloudLockRequest
+	none := proto.CloudStatus{}
+	if json.NewDecoder(r.Body).Decode(&in) != nil || in.Proof == nil {
+		return none, badCloudRequest()
+	}
+	user, err := sync.CheckProof(r.Context(), c.server, token, in.Proof)
+	if err != nil {
+		return none, err
+	}
+	id, a, free, err := c.hold(user)
+	if err != nil {
+		return none, err
+	}
+	defer free()
+	if s := c.state(id); s == proto.CloudOn || s == proto.CloudLocked {
+		if !isSealed(c.path(id)) { // without the key that could not go on
+			return none, &cloudError{http.StatusConflict, "busy", "Atrium in the cloud is still encrypting what it had. Try again in a few minutes."}
+		}
+		if err = c.mark(id, "locked"); err != nil {
+			return none, err
+		}
+		a.halt()
+		a.forget()
+		c.log.Info().Str("account", id).Msg("Locked")
+	}
+	return c.report(id)
+}
+
+// replaceKey seals the key of the folder again, after the person replaced the key of the account.
+func (c *cloudServer) replaceKey(r *http.Request, token string) (proto.CloudStatus, error) {
+	var in proto.CloudKeyRequest
+	none := proto.CloudStatus{}
+	if json.NewDecoder(r.Body).Decode(&in) != nil || len(in.Old) != atrest.KeySize || len(in.New) != atrest.KeySize {
+		return none, badCloudRequest()
+	}
+	user, err := sync.CheckLogin(r.Context(), c.server, token, nil)
+	if err != nil {
+		return none, err
+	}
+	id, _, free, err := c.hold(user)
+	if err != nil {
+		return none, err
+	}
+	defer free()
+	f, err := readFolderKey(c.keyFile(id))
+	if err != nil {
+		return none, err
+	}
+	if f != nil && f.open(id, in.New) == nil {
+		key := f.open(id, in.Old)
+		if key == nil {
+			return none, errOldKey
+		}
+		f.Sealed = sealKey(id, in.New, key)
+		if err = f.write(c.keyFile(id)); err != nil {
+			return none, err
+		}
+	}
+	return c.report(id)
+}
+
+func signInFolder(dir string, login *sync.Credentials, v *atrest.Vault) (*sync.WebLogin, error) {
 	if err := os.MkdirAll(filepath.Join(dir, "sync"), 0o700); err != nil {
 		return nil, err
 	}
 	if err := os.WriteFile(filepath.Join(dir, ownerFile), []byte(login.UserID+" "+login.Server+"\n"), 0o600); err != nil {
 		return nil, err
 	}
-	return sync.SaveLogin(filepath.Join(dir, "sync"), login)
+	return sync.SaveLogin(filepath.Join(dir, "sync"), login, v)
 }
 
 func (c *cloudServer) turnOff(r *http.Request, token string) (proto.CloudStatus, error) {
 	var in proto.CloudOffRequest
 	none := proto.CloudStatus{}
-	if json.NewDecoder(r.Body).Decode(&in) != nil || len(in.DataKey) != 32 {
+	if json.NewDecoder(r.Body).Decode(&in) != nil || in.Proof == nil && len(in.DataKey) != 32 {
 		return none, badCloudRequest()
 	}
-	user, err := sync.CheckLogin(r.Context(), c.server, token, in.DataKey)
+	var user string
+	var err error
+	if in.Proof != nil {
+		user, err = sync.CheckProof(r.Context(), c.server, token, in.Proof)
+	} else { // an app from before the proof
+		user, err = sync.CheckLogin(r.Context(), c.server, token, in.DataKey)
+	}
 	if err != nil {
 		return none, err
 	}
@@ -532,7 +813,18 @@ func (c *cloudServer) turnOff(r *http.Request, token string) (proto.CloudStatus,
 	if a.mu.TryLock() {
 		defer a.mu.Unlock()
 		if c.state(id) != proto.CloudOff && !c.marked(id, "erase") {
+			had := a.key.Load()
+			if had == nil { // so that it can sign out of the networks
+				if f, err := readFolderKey(c.keyFile(id)); err == nil && f != nil {
+					if key := f.open(id, in.Key); key != nil {
+						a.keep(key)
+					}
+				}
+			}
 			if err = c.mark(id, "erase"); err != nil {
+				if had == nil {
+					a.forget()
+				}
 				return none, err
 			}
 			c.erase(id, a)

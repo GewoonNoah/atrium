@@ -40,7 +40,8 @@ type file struct {
 // Vault seals and opens with one key, which it gets when it is first needed: a keychain may ask the
 // person to unlock it.
 type Vault struct {
-	path string // "" for a key that is only in memory
+	path  string // "" for a key that is only in memory
+	files Files  // nil: the keychain has the key
 
 	mu   sync.Mutex
 	aead cipher.AEAD
@@ -52,6 +53,20 @@ type Vault struct {
 
 // New returns the vault of a data folder.
 func New(dir string) *Vault { return &Vault{path: filepath.Join(dir, FileName)} }
+
+// Files reads and writes files that are encrypted on the disk.
+type Files interface {
+	ReadFile(path string) ([]byte, error)
+	WriteFile(path string, data []byte) error
+}
+
+// In returns the vault of a data folder that is encrypted itself, such as in the cloud. The key is in
+// a file there, and no keychain is asked.
+func In(dir string, files Files) *Vault {
+	v := New(dir)
+	v.files = files
+	return v
+}
 
 // InMemory returns a vault whose key is gone when the program ends, for the demo and tests.
 func InMemory() *Vault { return &Vault{} }
@@ -117,7 +132,11 @@ func (v *Vault) load() ([]byte, error) {
 	if v.path == "" {
 		return random(chacha20poly1305.KeySize)
 	}
-	raw, err := os.ReadFile(v.path)
+	read := os.ReadFile
+	if v.files != nil {
+		read = v.files.ReadFile
+	}
+	raw, err := read(v.path)
 	if errors.Is(err, os.ErrNotExist) {
 		return v.create()
 	}
@@ -127,6 +146,12 @@ func (v *Vault) load() ([]byte, error) {
 	var f file
 	if err = json.Unmarshal(raw, &f); err != nil || f.ID == "" {
 		return nil, errors.New(FileName + " is damaged")
+	}
+	if v.files != nil {
+		if len(f.Key) != chacha20poly1305.KeySize {
+			return nil, errors.New(FileName + " has no key")
+		}
+		return f.Key, nil
 	}
 	if len(f.Key) == chacha20poly1305.KeySize {
 		// From a backup, or from a time without a keychain. The file keeps it when that is still so.
@@ -161,6 +186,13 @@ func (v *Vault) create() ([]byte, error) {
 
 // store puts the key in the keychain, or in the file when there is no keychain.
 func (v *Vault) store(id string, key []byte) error {
+	if v.files != nil {
+		raw, err := json.Marshal(file{ID: id, Key: key})
+		if err != nil {
+			return err
+		}
+		return v.files.WriteFile(v.path, raw)
+	}
 	f := file{ID: id}
 	_, err := keychain(func() (struct{}, error) {
 		return struct{}{}, keyring.Set(service, id, base64.StdEncoding.EncodeToString(key))

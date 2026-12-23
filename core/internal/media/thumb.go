@@ -72,13 +72,9 @@ func ThumbWidth(w int) int {
 // width that fits w, creating it when needed. ErrNoThumb (or another error)
 // tells the caller to serve the original.
 func (s *Store) Thumb(id string, w int) (path, contentType string, err error) {
-	src, err := s.Path(id)
-	if err != nil {
-		return "", "", err
-	}
 	w = ThumbWidth(w)
 	// The format decides the file extension; peek at it before touching the cache.
-	f, err := os.Open(src) // #nosec G304 -- validated content id
+	f, err := s.Open(id)
 	if err != nil {
 		return "", "", err
 	}
@@ -94,7 +90,8 @@ func (s *Store) Thumb(id string, w int) (path, contentType string, err error) {
 	if format == "png" {
 		ext, contentType = ".png", "image/png"
 	}
-	dst := filepath.Join(s.dir, "thumbs", id[:2], fmt.Sprintf("%s-%d-%d%s", id, w, thumbLook, ext))
+	name := s.v.Name(id)
+	dst := filepath.Join(s.dir, s.thumbs(), name[:2], fmt.Sprintf("%s-%d-%d%s", name, w, thumbLook, ext))
 	if _, err = os.Stat(dst); err == nil {
 		return dst, contentType, nil
 	}
@@ -109,7 +106,7 @@ func (s *Store) Thumb(id string, w int) (path, contentType string, err error) {
 	thumbFlight[dst] = fl
 	thumbMu.Unlock()
 	thumbSem <- struct{}{}
-	fl.path, fl.err = s.makeThumb(src, dst, format, w)
+	fl.path, fl.err = s.makeThumb(id, dst, format, w)
 	<-thumbSem
 	thumbMu.Lock()
 	delete(thumbFlight, dst)
@@ -121,8 +118,18 @@ func (s *Store) Thumb(id string, w int) (path, contentType string, err error) {
 	return fl.path, contentType, fl.err
 }
 
-func (s *Store) makeThumb(src, dst, format string, w int) (string, error) {
-	data, err := os.ReadFile(src) // #nosec G304 -- validated content id
+// OpenThumb is Thumb, open for reading.
+func (s *Store) OpenThumb(id string, w int) (*File, string, error) {
+	p, contentType, err := s.Thumb(id, w)
+	if err != nil {
+		return nil, "", err
+	}
+	f, err := s.openFile(p)
+	return f, contentType, err
+}
+
+func (s *Store) makeThumb(id, dst, format string, w int) (string, error) {
+	data, err := s.Read(id)
 	if err != nil {
 		return "", err
 	}
@@ -165,10 +172,12 @@ func (s *Store) makeThumb(src, dst, format string, w int) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	_, err = tmp.Write(buf.Bytes())
-	if cerr := tmp.Close(); err == nil {
-		err = cerr
+	sealed, err := s.v.NewWriter(tmp)
+	if err == nil {
+		_, err = sealed.Write(buf.Bytes())
+		err = errors.Join(err, sealed.Close())
 	}
+	err = errors.Join(err, tmp.Close())
 	if err == nil {
 		err = os.Rename(tmp.Name(), dst)
 	}
@@ -228,7 +237,8 @@ func tiffOrientation(t []byte) int {
 
 // removeThumbs deletes the thumbnails of one media object.
 func (s *Store) removeThumbs(id string) {
-	matches, _ := filepath.Glob(filepath.Join(s.dir, "thumbs", id[:2], id+"-*"))
+	name := s.v.Name(id)
+	matches, _ := filepath.Glob(filepath.Join(s.dir, s.thumbs(), name[:2], name+"-*"))
 	for _, m := range matches {
 		_ = os.Remove(m)
 	}
@@ -243,7 +253,7 @@ func (s *Store) pruneThumbs() {
 	}
 	var all []entry
 	var total int64
-	_ = filepath.WalkDir(filepath.Join(s.dir, "thumbs"), func(p string, d os.DirEntry, err error) error {
+	_ = filepath.WalkDir(filepath.Join(s.dir, s.thumbs()), func(p string, d os.DirEntry, err error) error {
 		if err != nil || d.IsDir() || !strings.Contains(d.Name(), "-") {
 			return nil
 		}

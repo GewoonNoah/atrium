@@ -12,6 +12,7 @@ export interface WebSession {
 
 const KEY = 'atrium.web.session'
 const HOST = 'atrium.web.computer'
+const ASK = 'atrium.web.choose'
 const NOTICE = 'atrium.web.notice'
 const STASH = 'atrium.web.stash'
 
@@ -63,8 +64,17 @@ export const chosenComputer = (): string | null =>
 export function chooseComputer(id: string | null): void {
   localStorage.removeItem(HOST)
   sessionStorage.removeItem(HOST)
+  sessionStorage.removeItem(ASK)
   if (id) (localStorage.getItem(KEY) ? localStorage : sessionStorage).setItem(HOST, id)
 }
+
+/** The person wants to choose, so nothing is chosen for them until they did. */
+export function askForComputer(): void {
+  chooseComputer(null)
+  sessionStorage.setItem(ASK, '1')
+}
+
+export const mustAsk = (): boolean => sessionStorage.getItem(ASK) !== null
 
 /**
  * The app keeps its settings and drafts in localStorage. For somebody who did not ask to stay

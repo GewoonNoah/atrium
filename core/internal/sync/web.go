@@ -72,7 +72,7 @@ func (e *Engine) SetWebState(state string, clients int) {
 	}
 }
 
-// Follow is the always-on Atrium whose chats the app on this computer shows, instead of the
+// Follow is the other Atrium, always-on or a computer, whose chats the app on this computer shows, instead of the
 // ones that are connected here.
 type Follow struct {
 	ID   string `json:"id"`

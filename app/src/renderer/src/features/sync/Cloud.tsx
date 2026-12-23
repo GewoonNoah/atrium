@@ -21,37 +21,46 @@ export function CloudTerms() {
         network can see it as a new device.
       </li>
       <li>
-        <b>
-          Your messages and network sign-ins are kept on that server and are not end-to-end
-          encrypted there.
-        </b>{' '}
-        Whoever runs it can read them, and what your account syncs, including mail passwords if you
-        sync those.
+        <b>What is stored there is encrypted, and only your devices can open it.</b> Whoever gets
+        hold of the disk or a backup cannot read it.
       </li>
       <li>
-        You can turn it off at any time. Everything in the cloud is then removed. Backups of the
-        server can keep it for some days longer.
+        While it runs, the server has the key in its memory, because it needs that to talk to your
+        networks. Whoever takes over the running server could read along, and could also read what
+        your account syncs.
+      </li>
+      <li>
+        After the server starts again, no messages come in until Atrium is open on one of your
+        devices. That gives the key back by itself.
+      </li>
+      <li>
+        You decide. You can lock it, or turn it off and remove everything, at any time. Backups of
+        the server can keep the encrypted copy for some days longer.
       </li>
     </ul>
   )
 }
 
 /**
- * Turns Atrium in the cloud on and off, in the app and in the browser. Not shown when the sync
+ * Turns Atrium in the cloud on and off, and locks it, in the app and in the browser. Not shown when the sync
  * server does not offer it.
  */
 export function CloudSettings({
   load,
   change,
+  lock,
 }: {
   load: () => Promise<SyncCloud>
   change: (on: boolean) => Promise<SyncCloud>
+  lock: (locked: boolean) => Promise<SyncCloud>
 }) {
   const [cloud, setCloud] = useState<SyncCloud | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
-  const [asking, setAsking] = useState<'on' | 'off' | null>(null)
+  const [asking, setAsking] = useState<Question | null>(null)
+  const unlocking = useSubmit()
   const loader = useRef(load)
-  const deleting = cloud?.state === 'deleting'
+  // Both change without this window.
+  const waiting = cloud?.state === 'deleting' || (cloud?.state === 'locked' && !cloud.paused)
   useEffect(() => {
     let alive = true
     const look = (): void => {
@@ -65,16 +74,19 @@ export function CloudSettings({
       )
     }
     look()
-    const t = deleting ? setInterval(look, LOOK_AGAIN) : undefined
+    const t = waiting ? setInterval(look, LOOK_AGAIN) : undefined
     return () => {
       alive = false
       clearInterval(t)
     }
-  }, [deleting])
+  }, [waiting])
   // Without an answer there is nothing to say, unless it was there a moment ago.
   if (!cloud?.available) return null
   const hint = {
     on: 'Your chats work while your computers are off. Move your accounts there below, or connect them there: choose it under “Which chats this app shows”, or open Atrium in the browser.',
+    locked: cloud.paused
+      ? 'You locked it. Your chats are still there, encrypted. No messages come in until you unlock it.'
+      : 'The server started again and waits for the key. An open Atrium gives it by itself within a few minutes.',
     off: cloud.full
       ? 'It is full right now. Try again later.'
       : 'Keep your chats working when your computers are off. Your networks are then connected on a server.',
@@ -95,21 +107,38 @@ export function CloudSettings({
             {cloud.state === 'stopped' ? 'Turn on again…' : 'Turn on…'}
           </button>
         )}
-        {(cloud.state === 'on' || cloud.state === 'stopped') && (
+        {cloud.state === 'locked' && (
+          <button
+            className="btn primary"
+            type="button"
+            disabled={unlocking.busy}
+            onClick={() => void unlocking.run(async () => setCloud(await lock(false)))}
+          >
+            {unlocking.busy ? 'Unlocking…' : 'Unlock'}
+          </button>
+        )}
+        {cloud.state === 'on' && (
+          <button className="btn" type="button" onClick={() => setAsking('lock')}>
+            Lock…
+          </button>
+        )}
+        {(cloud.state === 'on' || cloud.state === 'locked' || cloud.state === 'stopped') && (
           <button className="btn" type="button" onClick={() => setAsking('off')}>
             Turn off…
           </button>
         )}
       </Row>
-      {problem && (
+      {(problem ?? unlocking.error) && (
         <p className="sproblem" role="alert">
-          <CircleAlert size={14} aria-hidden="true" /> {problem}
+          <CircleAlert size={14} aria-hidden="true" /> {problem ?? unlocking.error}
         </p>
       )}
       {asking && (
         <CloudDialog
-          on={asking === 'on'}
-          change={async (on) => setCloud(await change(on))}
+          question={asking}
+          yes={async () =>
+            setCloud(await (asking === 'lock' ? lock(true) : change(asking === 'on')))
+          }
           onClose={() => setAsking(null)}
         />
       )}
@@ -117,29 +146,42 @@ export function CloudSettings({
   )
 }
 
+type Question = 'on' | 'off' | 'lock'
+
+const QUESTIONS: Record<Question, { title: string; sub?: string; yes: string }> = {
+  on: { title: 'Turn on Atrium in the cloud?', yes: 'Turn on' },
+  off: {
+    title: 'Turn off Atrium in the cloud?',
+    sub: 'It signs out of the networks that are connected there and removes those chats from the server, for all your computers and browsers. What is on the networks themselves and on this computer stays.',
+    yes: 'Turn off and remove',
+  },
+  lock: {
+    title: 'Lock Atrium in the cloud?',
+    sub: 'The server forgets the key. Your chats stay there, encrypted, but no device can show them, no messages come in and nothing you planned is sent until you unlock it.',
+    yes: 'Lock',
+  },
+}
+
 function CloudDialog({
-  on,
-  change,
+  question,
+  yes,
   onClose,
 }: {
-  on: boolean
-  change: (on: boolean) => Promise<void>
+  question: Question
+  yes: () => Promise<void>
   onClose: () => void
 }) {
   const { busy, error, run } = useSubmit()
+  const q = QUESTIONS[question]
   return (
     <Modal
       label="Atrium in the cloud"
-      title={on ? 'Turn on Atrium in the cloud?' : 'Turn off Atrium in the cloud?'}
-      sub={
-        on
-          ? undefined
-          : 'It signs out of the networks that are connected there and removes those chats from the server, for all your computers and browsers. What is on the networks themselves and on this computer stays.'
-      }
+      title={q.title}
+      sub={q.sub}
       onClose={onClose}
       onSubmit={() =>
         void run(async () => {
-          await change(on)
+          await yes()
           onClose()
         })
       }
@@ -150,13 +192,17 @@ function CloudDialog({
           <button className="btn" type="button" onClick={onClose}>
             Cancel
           </button>
-          <button className={on ? 'btn primary' : 'btn danger'} type="submit" disabled={busy}>
-            {on ? 'Turn on' : 'Turn off and remove'}
+          <button
+            className={question === 'off' ? 'btn danger' : 'btn primary'}
+            type="submit"
+            disabled={busy}
+          >
+            {q.yes}
           </button>
         </>
       }
     >
-      {on && <CloudTerms />}
+      {question === 'on' && <CloudTerms />}
     </Modal>
   )
 }

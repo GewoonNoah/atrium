@@ -9,6 +9,7 @@ package move
 
 import (
 	"archive/tar"
+	"bytes"
 	"compress/gzip"
 	"context"
 	"errors"
@@ -17,6 +18,11 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
+
+	"github.com/IAMichan/atrium/core/internal/atrest"
+	"github.com/IAMichan/atrium/core/internal/bridges"
+	"github.com/IAMichan/atrium/core/internal/store"
 )
 
 const (
@@ -70,8 +76,41 @@ func packFile(out *tar.Writer, path string) error {
 
 var errDamaged = errors.New("the copy arrived damaged")
 
+// maxKeys is how large a file with the keys of a network can be.
+const maxKeys = 1 << 20
+
+// create makes a file of a bundle. With a vault it is sealed under the name it gets here.
+func create(v *atrest.Vault, path string) (io.WriteCloser, error) {
+	name := filepath.Base(path)
+	if network, isDB := strings.CutSuffix(name, ".db"); v != nil && isDB {
+		if name == dataFile {
+			return v.CreateDB(store.MovingDBName, path)
+		}
+		return v.CreateDB(bridges.VaultDB(network), path)
+	}
+	if v != nil {
+		return &smallFile{v: v, path: path}, nil
+	}
+	return os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600) // #nosec G304 -- the name was checked
+}
+
+type smallFile struct {
+	bytes.Buffer
+	v    *atrest.Vault
+	path string
+}
+
+func (f *smallFile) Write(p []byte) (int, error) {
+	if f.Len()+len(p) > maxKeys {
+		return 0, errDamaged
+	}
+	return f.Buffer.Write(p)
+}
+
+func (f *smallFile) Close() error { return f.v.WriteFile(f.path, f.Bytes()) }
+
 // unpack writes a bundle into dir. room is asked before every file.
-func unpack(r io.Reader, dir string, room func(size int64) error) error {
+func unpack(r io.Reader, dir string, v *atrest.Vault, room func(size int64) error) error {
 	zipped, err := gzip.NewReader(r)
 	if err != nil {
 		return errDamaged
@@ -91,7 +130,7 @@ func unpack(r io.Reader, dir string, room func(size int64) error) error {
 		if err = room(h.Size); err != nil {
 			return err
 		}
-		f, err := os.OpenFile(filepath.Join(dir, h.Name), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600) // #nosec G304 -- the name was checked
+		f, err := create(v, filepath.Join(dir, h.Name))
 		if err != nil {
 			return err
 		}

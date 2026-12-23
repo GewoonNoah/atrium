@@ -9,37 +9,48 @@ set it up.
 
 ## Read this first
 
-- **Whoever runs the service can read your messages.** They are stored there, together with the
-  sign-ins of your networks, and are not end-to-end encrypted there. The service also gets the key of
-  your account, so it can read what your account syncs, including the passwords of mailboxes if you
-  turned that on. Without the cloud, nobody but you can.
+- **What is stored there is encrypted, and only your devices can open it.** Messages, files and the
+  sign-ins of your networks are sealed with a key that is not on the disk. Whoever finds the disk or
+  a backup has nothing to read.
+- **While it runs, the server has that key in its memory.** The networks need it: it has to open your
+  messages to receive and send them. Whoever takes over the running server, or changes its
+  program, could read along, and could read what your account syncs, including the passwords of
+  mailboxes if you turned that on. It is not end-to-end encrypted in that sense. Without the
+  cloud, nobody but you can read anything.
+- **After the server starts again, one of your devices has to open Atrium.** Until then no messages
+  come in and nothing you planned is sent. An open app or browser page gives the key back by itself,
+  within a few minutes.
 - The networks see a new device that connects from a data centre. Some trust that less and may ask
   you to confirm it, or sign you out. The [risks per network](faq.md) are the same as in the app.
 - Signal and Snapchat are not available there. Mail stays on your computers.
 
-If you do not want this, run an [always-on Atrium](always-on.md) on a server of your own, or keep
-[your computer on](web.md).
+If you do not want this, let your devices [show the chats of a computer that is
+on](web.md#on-your-other-computers), which nobody else can read, or run an [always-on Atrium](always-on.md) on a
+server of your own.
 
 ## Using it
 
 - **In the app**: Settings, Account and sync, **Atrium in the cloud**. Then choose it under **Which
   chats this app shows** and connect your networks.
-- **On a new computer**: sign in with the same account. When your accounts are in the cloud, the app
-  shows those chats by itself. It does not when networks are connected on that computer, when you chose
-  This computer before, or when you have more than one always-on Atrium: choose it then under **Which
-  chats this app shows**.
+- **On another device**: sign in to the same account. When your accounts are in the cloud, the app shows
+  those chats by itself, and so does the browser. The app does not when networks are connected on that
+  computer, when you chose This computer before, or when you have more than one always-on Atrium: choose
+  it then under **Which chats this app shows**.
 - **In the browser**: sign in. When none of your computers can be reached, the page offers it. It is
   also in Settings, Account and sync.
 
 Networks with a sign-in page of their own, such as Instagram and Slack, need a window that only the
 app can open: connect those from the app, or move them there.
 
+**Locking it** makes the server forget the key. Your chats stay there, sealed, and nothing comes in
+or goes out until you press **Unlock** on one of your devices. No device unlocks it by itself then.
+
 **Turning it off** signs out of the networks there and removes everything from the server. When you
 sign it out under **Your computers**, or replace the key of your account, it stops and keeps the
 chats for 30 days, so you can turn it on again. After that they are removed. Your computers follow by
 themselves: they show the cloud again when you turned it on again, and their own chats when you turned
-it off. Deleting your account
-turns it off as well. Backups of the server can keep it for some days longer.
+it off. Deleting your account turns it off as well. Backups of the server can keep the sealed copy for
+some days longer.
 
 ### Moving the accounts of a computer
 
@@ -76,15 +87,15 @@ docker build -f deploy/cloud/Dockerfile -t atrium-cloud .
 See `deploy/cloud/compose.example.yml`. Then set `ATRIUM_SYNC_CLOUD` on the sync server to the address
 of the service. That is what makes the choice show up in the app and the browser.
 
-| Variable of the service | |
-| --- | --- |
-| `ATRIUM_CLOUD_SYNC` | Address of the sync server. Only its accounts are accepted. Required. |
-| `ATRIUM_CLOUD_MAX` | Most accounts (default 25). When it is full, nobody new can turn it on. |
-| `ATRIUM_DATA` | The data folder. |
-| `ATRIUM_CREDENTIALS_KEY` | Seals the Atrium sign-ins on the disk, see below. 32 random bytes in base64, such as from `openssl rand -base64 32`. |
+| Variable of the service                    |                                                                                            |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------ |
+| `ATRIUM_CLOUD_SYNC`                        | Address of the sync server. Only its accounts are accepted. Required.                      |
+| `ATRIUM_CLOUD_MAX`                         | Most accounts (default 25). When it is full, nobody new can turn it on.                    |
+| `ATRIUM_DATA`                              | The data folder.                                                                           |
+| `ATRIUM_CREDENTIALS_KEY` | Only when an older version of the service had it: it opens the sign-ins that were sealed with it. Remove it when every account has started once. |
 | `ATRIUM_MAX_FILE_MB`, `ATRIUM_MIN_FREE_MB` | Largest file that is kept, and the free space below which nothing is downloaded by itself. |
-| `GOMEMLIMIT` | Memory aimed for by each account and by the service itself, such as `200MiB`. |
-| `PORT` | Default 8080. |
+| `GOMEMLIMIT`                               | Memory aimed for by each account and by the service itself, such as `200MiB`.              |
+| `PORT`                                     | Default 8080.                                                                              |
 
 - Run exactly one instance, on a disk that stays, with room for the media of everybody.
 - Every account is a process of its own. Measure the memory with a few real accounts before you raise
@@ -92,30 +103,43 @@ of the service. That is what makes the choice show up in the app and the browser
 - There is no limit per account to the disk it uses.
 - You keep messages of the people who use it, and of the people they talk to. Sort out what privacy
   law asks of you before you offer it to others.
-- A backup has everything in it that the server has, and keeps it after somebody turned it off.
-
-### The key for the sign-ins
-
-For every account the service keeps a session and the data key of that account. Without
-`ATRIUM_CREDENTIALS_KEY` they are plain files that only the user of the service can read. With it they
-are sealed, so a copy of the disk or a backup does not open the accounts. The messages and the sign-ins of
-the networks are **not** sealed with it: keep using an encrypted disk.
-
-- Keep the key with the secrets of your server, not next to the data and not in the backup of it.
-- Sign-ins that are there already are sealed the next time the service starts.
-- Without the right key the accounts do not start, and nothing is removed. If the key is lost, everybody has
-  to turn the cloud on again. There is no way yet to replace the key.
+- A backup has everything in it that the server has, sealed, and keeps it after somebody turned it
+  off. Backups from before the version that seals still have it as it was: remove those.
+- After every restart the accounts wait for one of their devices. Restart it when people are awake.
+- At its first start this version seals the folders of an older one. That needs free space for a
+  second copy of the largest database, and the account starts when it is done. When it is interrupted
+  it goes on at the next start. A folder that nobody is signed in to cannot be sealed: the log says
+  so, and it is removed 30 days after it stopped.
+- When the service stops while an account is being turned off, or removes one that was signed out for 30
+  days, it has no key to sign out of the networks. The device then stays in the list of the network
+  until the person removes it there.
+- Switch off swap and core dumps on the machine: those can write the memory, with the keys, to a disk.
 
 ## How it is protected
 
-- The service takes three requests: how it is, on and off. The chats never go through it, and neither
-  do accounts that move there; they use the sealed connection of [web.md](web.md#how-it-works).
+- Every account has a random key for its folder. It is in the memory of the service, and the process
+  of the account gets it through a pipe. On the disk it is only sealed, with a key that is made from
+  the data key of the account (`<id>.key`). To unlock, a device sends that derived key and never the
+  data key itself: it opens what the cloud keeps and nothing else of the account.
+- The databases are encrypted with AES-256 in XTS mode, other files with
+  XChaCha20-Poly1305. The names of files say nothing. What can still be seen on the disk: how many
+  files there are, how large, and when they changed. A changed file is noticed, a changed page of a
+  database is not always.
+- While a file is fetched from a network or sent to one, it is on the disk as it is, in `media/tmp`.
+  It is removed right after, and what a crash left behind at the next start.
+- The service takes a few requests: how it is, on, off, lock, unlock, and a new key. The chats
+  never go through it, and neither do accounts that move there; they use the sealed connection of [web.md](web.md#how-it-works).
 - Every request is checked with the sync server. On and off also need the data key of the account, so
-  a stolen session alone is not enough. A session for the cloud takes a proof of that key as well.
+  a stolen session alone is not enough. Only turning it on sends that key. Turning it off sends a
+  signed proof, which the service has checked by the sync server. A session for the cloud takes such
+  a proof as well.
+- Update the service before the apps: an older service does not know the proof or the lock, so newer
+  apps cannot turn it off there. The new service still takes what older apps send.
 - Every account has a process, a folder and a database of its own. They run as the same system user, so
   this keeps mistakes apart, not somebody who takes over the server.
 - Only the page of the sync server may call it from a browser.
 
-The code: `core/cmd/atriumd/cloud.go` (service), `core/internal/sync/cloud.go` (app),
+The code: `core/cmd/atriumd/cloud.go` and `sealed.go` (service), `core/internal/atrest` (what is stored),
+`core/internal/sync/cloud.go` (app),
 `core/internal/move` (moving accounts, both sides) and
 `app/src/renderer/src/web/account.ts` (browser).

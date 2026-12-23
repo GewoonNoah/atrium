@@ -127,6 +127,19 @@ func UnwrapKey(wrapKey, blob []byte, user string) ([]byte, error) {
 	return open(wrapKey, blob, []byte("wrap|"+NormalizeUser(user)))
 }
 
+// CloudKey opens the key of the Atrium in the cloud of an account, and nothing else: whoever has it
+// cannot read what the account syncs, and cannot make the data key of it.
+func CloudKey(dataKey []byte) []byte { return derive(dataKey, "cloud-vault") }
+
+// SealLocal seals what a device keeps on its own disk, bound to the name of the key.
+func SealLocal(key []byte, name string, plain []byte) []byte {
+	return seal(key, plain, []byte("local|"+name))
+}
+
+func OpenLocal(key []byte, name string, sealed []byte) ([]byte, error) {
+	return open(key, sealed, []byte("local|"+name))
+}
+
 // KeyCheck is a known value sealed with the data key. A device that has the
 // wrong key sees at once that it does, instead of showing unreadable data.
 func KeyCheck(dataKey []byte) []byte {

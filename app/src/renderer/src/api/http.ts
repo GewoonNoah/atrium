@@ -458,7 +458,9 @@ export function createHttpClient(
     syncCloud: () => get<SyncCloud>('/v1/sync/cloud'),
     /** Off signs its networks out and removes the chats there. */
     syncSetCloud: (on: boolean) => put<SyncCloud>('/v1/sync/cloud', { on }),
-    /** The always-on Atriums that can be reached now. */
+    /** Locked, it keeps the chats but cannot read them, and nothing comes in. */
+    syncLockCloud: (locked: boolean) => put<SyncCloud>('/v1/sync/cloud', { locked }),
+    /** The other computers and always-on Atriums whose chats can be shown now. */
     syncSources: () => get<SyncSource[]>('/v1/sync/sources'),
     /** Where the chats come from; an empty id is this computer. Every window starts again. */
     syncSetSource: (id: string) => put<SyncStatus>('/v1/sync/source', { id }),

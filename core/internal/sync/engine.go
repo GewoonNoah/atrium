@@ -19,6 +19,7 @@ import (
 
 	"github.com/rs/zerolog"
 
+	"github.com/IAMichan/atrium/core/internal/atrest"
 	"github.com/IAMichan/atrium/core/internal/events"
 	"github.com/IAMichan/atrium/core/internal/mail"
 	"github.com/IAMichan/atrium/core/internal/store"
@@ -54,8 +55,9 @@ type Options struct {
 	Store      *store.Store
 	Mail       *mail.Service // nil: mailboxes do not sync
 	Hub        *events.Hub
-	Dir        string // where credentials and sync state live
-	DeviceName string // suggested name for this computer
+	Dir        string        // where credentials and sync state live
+	Vault      *atrest.Vault // seals the folder of an Atrium in the cloud; nil elsewhere
+	DeviceName string        // suggested name for this computer
 	Platform   string
 	Now        func() time.Time
 	// Debounce is how long local changes settle before they are sent.
@@ -73,6 +75,7 @@ type Engine struct {
 
 	mu      gosync.Mutex // one cycle or account change at a time
 	creds   *Credentials
+	keep    *keeper
 	srv     *server
 	recs    map[string]*rec
 	domains []domain
@@ -132,7 +135,7 @@ func New(o Options) (*Engine, error) {
 	if o.PollWait == 0 {
 		o.PollWait = 25
 	}
-	st, err := openState(o.Dir)
+	st, err := openState(o.Dir, o.Vault)
 	if err != nil {
 		return nil, err
 	}
@@ -146,7 +149,8 @@ func New(o Options) (*Engine, error) {
 			e.foreign[r.Key] = true
 		}
 	}
-	if e.creds, err = loadCreds(o.Dir); errors.Is(err, ErrLocked) {
+	e.keep = &keeper{dir: o.Dir, vault: o.Vault}
+	if e.creds, err = e.keep.load(); errors.Is(err, ErrLocked) {
 		e.locked.Store(true)
 	} else if err != nil {
 		_ = st.close()
@@ -781,7 +785,7 @@ type Status struct {
 	WebAccess  bool   `json:"web_access"`
 	WebState   string `json:"web_state,omitempty"`
 	WebClients int    `json:"web_clients,omitempty"`
-	// Follow is the always-on Atrium that the app here shows; nil for the chats of this computer.
+	// Follow is the other Atrium that the app here shows; nil for the chats of this computer.
 	Follow  *Follow  `json:"follow,omitempty"`
 	Warning *Warning `json:"warning,omitempty"`
 }
@@ -816,7 +820,7 @@ func (e *Engine) setState(state, msg string) {
 func (e *Engine) setEpoch(ep int64) {
 	if e.creds != nil && ep > e.creds.Epoch {
 		e.creds.Epoch = ep
-		_ = saveCreds(e.Dir, e.creds)
+		_ = e.keep.save(e.creds)
 	}
 }
 

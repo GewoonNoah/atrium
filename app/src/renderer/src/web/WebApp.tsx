@@ -12,11 +12,12 @@ import type { SyncCloud } from '@/api/types'
 import { useStore } from '@/store'
 import {
   authInfo,
-  cloudStatus,
   computers,
   isSignedOut,
+  keepCloud,
   setCloud,
   SignIn,
+  unlockCloud,
   type AuthInfo,
   type Computer,
 } from './account'
@@ -28,6 +29,7 @@ import {
   chooseComputer,
   chosenComputer,
   loadSession,
+  mustAsk,
   saveSession,
   takeNotice,
   type WebSession,
@@ -176,6 +178,7 @@ function PasswordForm({ signIn, onBack }: { signIn: SignIn; onBack?: () => void 
 }
 
 const LOOK_AGAIN = 4000
+const CLOUD_AGAIN = 15_000
 
 /** Nothing to connect to: offers the cloud where the server has it, or says how to go on with a computer. */
 function NoComputer({
@@ -192,14 +195,43 @@ function NoComputer({
   const submit = useSubmit()
   useEffect(() => {
     let alive = true
-    cloudStatus(session).then(
-      (c) => alive && setCloudState(c),
-      () => undefined, // the page works without it
-    )
+    const look = (): void =>
+      void keepCloud(session).then(
+        (c) => alive && setCloudState(c),
+        () => undefined, // the page works without it
+      )
+    look()
+    const timer = setInterval(look, CLOUD_AGAIN)
     return () => {
       alive = false
+      clearInterval(timer)
     }
   }, [session])
+
+  if (cloud?.available && cloud.state === 'locked')
+    return (
+      <AuthCard
+        title="Atrium in the cloud is locked"
+        sub={
+          cloud.paused
+            ? 'You locked it. Your chats are still there, encrypted. No messages come in until you unlock it.'
+            : 'The server started again, and gets the key from this browser.'
+        }
+      >
+        {submit.error && <Problem text={submit.error} />}
+        <button
+          className="btn primary"
+          type="button"
+          disabled={submit.busy}
+          onClick={() =>
+            void submit.run(async () => setCloudState(await unlockCloud(session, true)))
+          }
+        >
+          {submit.busy ? 'Unlocking…' : 'Unlock'}
+        </button>
+        {signOut}
+      </AuthCard>
+    )
 
   if (cloud?.available && cloud.state === 'on')
     return (
@@ -251,7 +283,7 @@ function NoComputer({
       <ol className="web-steps">
         <li>Turn the computer on and open Atrium.</li>
         <li>Go to Settings, Account and sync.</li>
-        <li>Turn on “Open this computer in the browser”.</li>
+        <li>Turn on “Open this computer elsewhere”.</li>
       </ol>
       {error && <Problem text={error} />}
       <p className="auth-switch" role="status">
@@ -274,7 +306,13 @@ function Computers({ session, onReady }: { session: WebSession; onReady: () => v
     busy.current = true
     setJoining(true)
     try {
-      const tunnel = new Tunnel(session, id, sessionEnded)
+      // It may be the cloud, which waits for its key after it started again.
+      const tunnel = new Tunnel(
+        session,
+        id,
+        sessionEnded,
+        () => void keepCloud(session).catch(() => undefined),
+      )
       await tunnel.connect()
       chooseComputer(id)
       await serveMedia(tunnel)
@@ -295,13 +333,20 @@ function Computers({ session, onReady }: { session: WebSession; onReady: () => v
   useEffect(() => {
     let alive = true
     let timer: ReturnType<typeof setTimeout>
+    const cloud = keepCloud(session).catch(() => null)
     const look = async (): Promise<void> => {
       try {
         const found = await computers(session)
         if (!alive) return
         setList(found)
         const chosen = chosenComputer()
-        const pick = found.find((c) => c.id === chosen) ?? (found.length === 1 ? found[0] : null)
+        let pick = found.find((c) => c.id === chosen) ?? (found.length === 1 ? found[0] : null)
+        // The same chats on every device: those of the cloud, unless the person chose another.
+        if (!pick && found.length > 1 && !chosen && !mustAsk()) {
+          const id = (await cloud)?.device_id
+          pick = found.find((c) => c.id === id) ?? null
+          if (!alive) return
+        }
         if (found.length === 0) setError(null)
         if (pick) await joinRef.current(pick.id)
       } catch (e) {

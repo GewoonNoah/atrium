@@ -53,7 +53,7 @@ func page(t *testing.T) string {
 // desk is a computer that is signed in to the account of user.
 func desk(t *testing.T, url, user string) *sync.Engine {
 	t.Helper()
-	st, hub, err := openStore(context.Background(), t.TempDir())
+	st, hub, err := openStore(context.Background(), t.TempDir(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

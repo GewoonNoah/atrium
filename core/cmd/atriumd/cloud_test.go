@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"io"
 	"log/slog"
@@ -10,12 +11,15 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
+	gosync "sync"
 	"testing"
 	"time"
 
 	"github.com/rs/zerolog"
 
 	"github.com/IAMichan/atrium/core/internal/sync"
+	"github.com/IAMichan/atrium/core/internal/sync/crypt"
 	"github.com/IAMichan/atrium/core/internal/sync/proto"
 	"github.com/IAMichan/atrium/core/internal/syncserver"
 	"github.com/IAMichan/atrium/core/internal/webaccess"
@@ -122,8 +126,17 @@ func TestCloud(t *testing.T) {
 		t.Fatalf("a session that nobody uses was left: %+v %v", list, err)
 	}
 
-	// After an update it goes on by itself, without any computer.
+	noPlain(t, r.dir, e)
+
+	// After an update nobody can read it until a device of the person gives the key back, which an
+	// open app does by itself.
 	r.restart(t, ts)
+	if s = cloudState(t, e); s.State != proto.CloudLocked || s.Paused || s.DeviceID == "" {
+		t.Fatalf("%+v", s)
+	}
+	if s, err := e.KeepCloud(ctx); err != nil || s.State != proto.CloudOn {
+		t.Fatalf("%+v %v", s, err)
+	}
 	until(t, "it is back after a restart", reachable)
 
 	// Turning it on again takes the place of the old session.
@@ -158,9 +171,7 @@ func TestCloud(t *testing.T) {
 		t.Fatal(err)
 	}
 	until(t, "everything is gone", func() bool { return cloudState(t, e).State == proto.CloudOff })
-	if left, err := os.ReadDir(r.dir); err != nil || len(left) != 0 {
-		t.Fatalf("left: %v %v", left, err)
-	}
+	until(t, "nothing is left", func() bool { left, err := os.ReadDir(r.dir); return err == nil && len(left) == 0 })
 	if list, err := e.Devices(ctx); err != nil || len(list) != 1 {
 		t.Fatalf("the account still has it: %+v %v", list, err)
 	}
@@ -186,10 +197,10 @@ func TestCloudRefuses(t *testing.T) {
 	r, _ := newCloudRig(t)
 	e, other := desk(t, r.sync, "alex"), desk(t, r.sync, "sam")
 	a, b := e.WebLogin(), other.WebLogin()
-	ask := func(method, token string, body any) int {
+	askAt := func(method, path, token string, body any) int {
 		t.Helper()
 		raw, _ := json.Marshal(body)
-		req, _ := http.NewRequest(method, r.cloud+"/v1/cloud", bytes.NewReader(raw))
+		req, _ := http.NewRequest(method, r.cloud+path, bytes.NewReader(raw))
 		if token != "" {
 			req.Header.Set("Authorization", "Bearer "+token)
 		}
@@ -203,6 +214,7 @@ func TestCloudRefuses(t *testing.T) {
 		}
 		return resp.StatusCode
 	}
+	ask := func(method, token string, body any) int { t.Helper(); return askAt(method, "/v1/cloud", token, body) }
 	on := proto.CloudOnRequest{DataKey: a.DataKey, DeviceID: a.DeviceID}
 	for name, c := range map[string]struct {
 		method, token string
@@ -215,8 +227,29 @@ func TestCloudRefuses(t *testing.T) {
 		"no key":                   {"PUT", a.Token, proto.CloudOnRequest{DeviceID: a.DeviceID}, 400},
 		"off with only the token":  {"DELETE", a.Token, nil, 400},
 		"off with the wrong key":   {"DELETE", a.Token, proto.CloudOffRequest{DataKey: b.DataKey}, 403},
+		"off with a wrong proof":   {"DELETE", a.Token, proto.CloudOffRequest{Proof: prove(t, r.sync, a.Token, b.DataKey)}, 403},
+		"off with another's proof": {"DELETE", a.Token, proto.CloudOffRequest{Proof: prove(t, r.sync, b.Token, b.DataKey)}, 403},
+		"off with a good proof":    {"DELETE", a.Token, proto.CloudOffRequest{Proof: prove(t, r.sync, a.Token, a.DataKey)}, 200},
+		"off from an older app":    {"DELETE", a.Token, proto.CloudOffRequest{DataKey: a.DataKey}, 200},
 	} {
 		if got := ask(c.method, c.token, c.body); got != c.want {
+			t.Errorf("%s: %d, not %d", name, got, c.want)
+		}
+	}
+	some := make([]byte, 32)
+	for name, c := range map[string]struct {
+		path, token string
+		body        any
+		want        int
+	}{
+		"unlock without a token":    {"unlock", "made-up-made-up-made-up", proto.CloudUnlockRequest{Key: some}, 401},
+		"unlock without a key":      {"unlock", a.Token, proto.CloudUnlockRequest{}, 400},
+		"lock with only the token":  {"lock", a.Token, proto.CloudLockRequest{}, 400},
+		"lock with a wrong proof":   {"lock", a.Token, proto.CloudLockRequest{Proof: prove(t, r.sync, a.Token, b.DataKey)}, 403},
+		"lock with another's proof": {"lock", a.Token, proto.CloudLockRequest{Proof: prove(t, r.sync, b.Token, b.DataKey)}, 403},
+		"new key without the old":   {"key", a.Token, proto.CloudKeyRequest{New: some}, 400},
+	} {
+		if got := askAt("POST", "/v1/cloud/"+c.path, c.token, c.body); got != c.want {
 			t.Errorf("%s: %d, not %d", name, got, c.want)
 		}
 	}
@@ -234,6 +267,69 @@ func TestCloudRefuses(t *testing.T) {
 		t.Fatal(resp, err)
 	}
 	_ = resp.Body.Close()
+}
+
+// prove signs a challenge of the sync server with a data key.
+func prove(t *testing.T, server, token string, dataKey []byte) *proto.Proof {
+	t.Helper()
+	req, _ := http.NewRequest("POST", server+"/v1/challenge", nil)
+	req.Header.Set("Authorization", "Bearer "+token)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	var ch proto.ChallengeResponse
+	if err = json.NewDecoder(resp.Body).Decode(&ch); err != nil || ch.ID == "" {
+		t.Fatal(ch, err)
+	}
+	return &proto.Proof{Challenge: ch.ID, Sig: crypt.ProofSign(dataKey, ch.Challenge, proto.CloudAction, nil)}
+}
+
+// The sync server says where the cloud is. One that names an address of its own must not get the
+// key of an account that never turned the cloud on, also not when that account is deleted.
+func TestTheKeyDoesNotGoToAnAddressOfTheServer(t *testing.T) {
+	ctx := context.Background()
+	var mu gosync.Mutex
+	var got []string
+	spy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		mu.Lock()
+		got = append(got, r.Method+" "+string(body))
+		mu.Unlock()
+		_, _ = io.WriteString(w, `{"state":"off"}`)
+	}))
+	defer spy.Close()
+	srv, err := syncserver.New(syncserver.Config{DataDir: t.TempDir(), WebDir: page(t), CloudURL: spy.URL, Signup: syncserver.SignupOpen, ResetDelay: time.Hour,
+		Log: slog.New(slog.NewTextHandler(io.Discard, nil))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ss := httptest.NewServer(srv.Handler())
+	defer func() { ss.Close(); _ = srv.Close() }()
+	e := desk(t, ss.URL, "alex")
+	e0 := e.WebLogin()
+	key := base64.StdEncoding.EncodeToString(e0.DataKey)
+	cloudState(t, e)
+	if err = e.CloudOff(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err = e.DeleteAccount(ctx); err != nil {
+		t.Fatal(err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(got) != 3 {
+		t.Fatalf("%d requests, not 3", len(got))
+	}
+	if !strings.Contains(strings.Join(got, ""), base64.StdEncoding.EncodeToString(crypt.CloudKey(e0.DataKey))) {
+		t.Error("a locked cloud could not sign out of its networks")
+	}
+	for _, g := range got {
+		if strings.Contains(g, key) || strings.Contains(g, "data_key") {
+			t.Error("the key of the account was sent")
+		}
+	}
 }
 
 func TestNoCloud(t *testing.T) {

@@ -41,6 +41,9 @@ func (m *Manager) noteSlow(s slowSend) {
 	m.log.Warn().Str("network", s.Network).Str("chat", s.Chat).Str("type", s.Type).Bool("sent", s.Sent).
 		Dur("took", s.Took).Dur("waited", s.Waited).Int("tries", s.Tries).Int("resets", s.Resets).Str("where", s.Where).
 		Msg("Sending took long")
+	if m.Vault != nil {
+		return // nothing on the disk of a server says when somebody wrote
+	}
 	line, err := json.Marshal(map[string]any{
 		"at": time.Now().Format(time.RFC3339), "network": s.Network, "chat": s.Chat, "type": s.Type, "sent": s.Sent,
 		"took_ms": s.Took.Milliseconds(), "waited_ms": s.Waited.Milliseconds(), "tries": s.Tries, "resets": s.Resets, "where": s.Where,

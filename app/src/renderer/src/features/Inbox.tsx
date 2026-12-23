@@ -72,13 +72,13 @@ import {
 } from '@/lib/quick'
 import { isTouch } from '@/lib/screen'
 import { formatRelative, formatWake } from '@/lib/time'
-import { isWebVersion } from '@/lib/web'
 import { createTouchSwipe, touchGesture } from '@/lib/touchSwipe'
 import { useStore } from '@/store'
 import { NetworkStrip } from './NetworkStrip'
 import { chatActionLook, hasOwnWindow, runChatAction } from './chatActions'
 import { LabelIcon } from './labelIcon'
 import { ChatMenu, ContextMenu } from './RowMenu'
+import { useOtherComputer } from './sync/elsewhere'
 
 const TABS: { id: InboxTab; label: string }[] = [
   { id: 'all', label: 'All' },
@@ -963,6 +963,7 @@ function Marks({ c, reminded }: { c: Conversation; reminded: boolean }) {
 }
 
 function Health() {
+  const elsewhere = useOtherComputer()
   const accounts = useStore((s) => s.accounts)
   const networks = useStore((s) => s.networks)
   const streamOpen = useStore((s) => s.streamOpen)
@@ -986,7 +987,7 @@ function Health() {
           <span className="status-dot syncing" />{' '}
           {hosted
             ? 'Your always-on Atrium cannot be reached. Trying again…'
-            : isWebVersion
+            : elsewhere
               ? 'Your computer cannot be reached. Trying again…'
               : 'Reconnecting…'}
         </span>

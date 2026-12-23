@@ -8,8 +8,6 @@ services:
     environment:
       ATRIUM_CLOUD_SYNC: https://sync.example.org
       ATRIUM_CLOUD_MAX: "25"
-      # Seals the Atrium sign-ins on the disk. Keep it with your secrets, never in this file.
-      ATRIUM_CREDENTIALS_KEY: ${ATRIUM_CREDENTIALS_KEY:?see docs/cloud.md}
       # Nothing is downloaded by itself when the disk has less room than this.
       ATRIUM_MIN_FREE_MB: "2048"
     # Exactly one instance: every account is one database and one set of network sessions.
@@ -26,8 +24,12 @@ services:
     ports:
       - 127.0.0.1:8090:8080
     volumes:
-      # Messages and network sign-ins of everybody who uses it, not encrypted: use an encrypted disk.
+      # Sealed with keys that are only in memory, except for files that are on their way (docs/cloud.md).
+      # An encrypted disk covers those too.
       - cloud-data:/data
+    # Keeps the keys out of core dumps. Switch off swap on the machine as well.
+    ulimits:
+      core: 0
     stop_grace_period: 30s
 
 volumes:

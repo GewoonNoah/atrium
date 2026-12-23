@@ -14,6 +14,7 @@ import (
 	"github.com/IAMichan/atrium/core/internal/model"
 	"github.com/IAMichan/atrium/core/internal/move"
 	"github.com/IAMichan/atrium/core/internal/store"
+	"github.com/IAMichan/atrium/core/internal/sync/proto"
 	"github.com/IAMichan/atrium/core/internal/webaccess"
 )
 
@@ -80,12 +81,21 @@ func TestMoveToTheCloud(t *testing.T) {
 	}
 
 	r.restart(t, ts) // and it is still there after an update of the service
+	if c, err := e.KeepCloud(ctx); err != nil || c.State != proto.CloudOn {
+		t.Fatalf("%+v %v", c, err)
+	}
 	until(t, "the cloud is back", find)
 	if list, err = send.Choices(ctx, h); err != nil || len(list) != 0 {
 		t.Fatalf("%+v %v", list, err)
 	}
 	r.stop()
-	there, err := store.Open(ctx, filepath.Join(r.dir, cloudID(e.WebLogin().UserID), "atrium.db"), nil)
+	noPlain(t, r.dir, e)
+	id := cloudID(e.WebLogin().UserID)
+	v := folderVault(t, r, id, e)
+	if raw, err := v.ReadFile(filepath.Join(r.dir, id, "sync", "credentials.json")); err != nil || len(raw) == 0 {
+		t.Fatal(err)
+	}
+	there, err := store.OpenSealed(ctx, filepath.Join(r.dir, id, "atrium.db"), nil, v)
 	if err != nil {
 		t.Fatal(err)
 	}

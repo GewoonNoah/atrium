@@ -8,6 +8,7 @@ import { Conversation } from './Conversation'
 import { Inbox } from './Inbox'
 import { OnComputerOnly } from './OnComputerOnly'
 import { Rail } from './Rail'
+import { useOtherComputer } from './sync/elsewhere'
 
 const Settings = later(() => import('./Settings').then((m) => m.Settings))
 const AddAccount = later(() => import('./AddAccount').then((m) => m.AddAccount))
@@ -38,8 +39,7 @@ export function Shell() {
   const view = useStore((s) => s.view)
   const status = useStore((s) => s.coreStatus)
   const agentLogin = useStore((s) => s.agentLogin?.id)
-  // In the browser, networks can be connected on an always-on Atrium only.
-  const elsewhere = useStore((s) => isWebVersion && !s.health?.always_on)
+  const elsewhere = useOtherComputer()
   const finding = useStore((s) => s.side?.type === 'find')
   const phone = usePhone()
   // On a phone the list waits behind the chat, so there is nothing to hide.
@@ -62,7 +62,8 @@ export function Shell() {
       )}
       <div className={classes.filter(Boolean).join(' ')}>
         <Rail />
-        {(elsewhere && view === 'add-account') || (isWebVersion && view === 'move-accounts') ? (
+        {(elsewhere && view === 'add-account') ||
+        ((elsewhere || isWebVersion) && view === 'move-accounts') ? (
           <OnComputerOnly />
         ) : view === 'add-account' ? (
           <AddAccount key={agentLogin} />

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -20,10 +21,11 @@ type elsewhere struct {
 	err    error
 	answer func(w http.ResponseWriter, r *http.Request)
 	paths  []string
+	list   []webaccess.Source
 }
 
 func (e *elsewhere) On() bool                                            { return e.on }
-func (e *elsewhere) Sources(context.Context) ([]webaccess.Source, error) { return nil, nil }
+func (e *elsewhere) Sources(context.Context) ([]webaccess.Source, error) { return e.list, nil }
 func (e *elsewhere) Reach(context.Context) error                         { return e.err }
 func (e *elsewhere) Listen(context.Context, uint64, func(webaccess.Event) error) error {
 	return e.err
@@ -121,6 +123,23 @@ func TestFollowedAnswersAreChecked(t *testing.T) {
 		if h.Get("Content-Type") != c.wantType || h.Get("Content-Disposition") != c.wantDisposition || !strings.Contains(h.Get("Content-Security-Policy"), "sandbox") {
 			t.Errorf("%s %s: %v", c.path, c.typ, h)
 		}
+	}
+}
+
+// A computer that is on can be followed as well, but accounts only move to an always-on Atrium.
+func TestFollowingAComputer(t *testing.T) {
+	list := []webaccess.Source{{ID: "pc", Name: "Desk"}, {ID: "srv", Name: "Cloud", AlwaysOn: true}}
+	s := &Server{Options: Options{Source: &elsewhere{list: list}}}
+	r := httptest.NewRequest("GET", "/v1/sync/sources", nil)
+	got, err := s.syncSources(nil, r)
+	if err != nil || !slices.Equal(got.([]webaccess.Source), list) {
+		t.Fatalf("%+v %v", got, err)
+	}
+	if _, err = s.moveHost(r, "pc"); err == nil {
+		t.Error("accounts can move to a computer")
+	}
+	if h, err := s.moveHost(r, "srv"); err != nil || h.ID != "srv" {
+		t.Errorf("%+v %v", h, err)
 	}
 }
 

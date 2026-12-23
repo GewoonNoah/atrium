@@ -206,6 +206,7 @@ export function SignedIn({ status, onRecoveryKey }: Props) {
       <CloudSettings
         load={() => getClient().syncCloud()}
         change={(on) => getClient().syncSetCloud(on)}
+        lock={(locked) => getClient().syncLockCloud(locked)}
       />
       <MoveAccounts />
       <WhereFrom status={status} />
@@ -280,8 +281,8 @@ export function SignedIn({ status, onRecoveryKey }: Props) {
 }
 
 /**
- * Chooses between the chats of this computer and those of an always-on Atrium. With the last one
- * every computer and browser shows the same accounts. Not shown to who has none.
+ * Chooses between the chats of this computer, those of another computer that is on, and those of an
+ * always-on Atrium. With one of the others every computer shows the same accounts.
  */
 function WhereFrom({ status }: { status: SyncStatus }) {
   const [found, setFound] = useState<SyncSource[]>([])
@@ -303,8 +304,8 @@ function WhereFrom({ status }: { status: SyncStatus }) {
       clearInterval(t)
     }
   }, [])
-  const list = follow && !found.some((s) => s.id === follow.id) ? [follow, ...found] : found
-  if (list.length === 0) return null
+  const list: SyncSource[] =
+    follow && !found.some((s) => s.id === follow.id) ? [follow, ...found] : found
   const use = (id: string): void => {
     setBusy(true)
     setError(null)
@@ -340,18 +341,30 @@ function WhereFrom({ status }: { status: SyncStatus }) {
       </div>
       {list.map((s) => (
         <div className="srow account" key={s.id}>
-          <Server size={20} aria-hidden="true" />
+          {s.always_on ? (
+            <Server size={20} aria-hidden="true" />
+          ) : (
+            <Laptop size={20} aria-hidden="true" />
+          )}
           <div className="srow-text">
             <b>{s.name}</b>
             <span>
-              {found.some((f) => f.id === s.id)
-                ? 'The same accounts and chats on all your computers and in the browser. Networks are connected and messages are kept on that server; whoever manages it can read them.'
-                : 'It cannot be reached right now.'}
+              {!found.some((f) => f.id === s.id)
+                ? 'It cannot be reached right now.'
+                : s.always_on
+                  ? 'The same accounts and chats on all your computers and in the browser. Networks are connected and messages are kept on that server; whoever manages it can read them.'
+                  : 'The same accounts and chats as on that computer, while it is on with Atrium running. End-to-end encrypted: the server only passes them on and cannot read them.'}
             </span>
           </div>
           {choice(s.id)}
         </div>
       ))}
+      {list.length === 0 && (
+        <Row
+          title="Show the chats of another computer"
+          hint="On that computer, turn on “Open this computer elsewhere” in Settings, Account and sync. It then shows up here while it is on."
+        />
+      )}
       {error && (
         <p className="sproblem" role="alert">
           <CircleAlert size={14} aria-hidden="true" /> {error}
@@ -361,7 +374,7 @@ function WhereFrom({ status }: { status: SyncStatus }) {
   )
 }
 
-/** Lets browsers that are signed in to the account use this computer. Off until asked for. */
+/** Lets browsers and other computers that are signed in to the account use this computer. Off until asked for. */
 function InTheBrowser({ status }: { status: SyncStatus }) {
   const [error, setError] = useState<string | null>(null)
   const clients = status.web_clients ?? 0
@@ -371,16 +384,16 @@ function InTheBrowser({ status }: { status: SyncStatus }) {
       : status.web_state !== 'online'
         ? 'Connecting…'
         : clients === 0
-          ? 'Ready. No browser is connected right now.'
+          ? 'Ready. Nothing is connected right now.'
           : clients === 1
-            ? '1 browser is connected right now.'
-            : `${clients} browsers are connected right now.`
+            ? '1 browser or computer is connected right now.'
+            : `${clients} browsers or computers are connected right now.`
   return (
-    <Group title="In the browser">
+    <Group title="In the browser and on your other computers">
       <Switch
         id="web-access"
-        title="Open this computer in the browser"
-        hint="Read and answer your chats in any browser, after signing in to this account. This computer has to be on, with Atrium running. The sync server passes everything on encrypted."
+        title="Open this computer elsewhere"
+        hint="Read and answer the chats of this computer in any browser and in Atrium on your other computers, after signing in to this account. This computer has to be on, with Atrium running. The sync server passes everything on encrypted."
         checked={status.web_access ?? false}
         onChange={(v) => {
           setError(null)
