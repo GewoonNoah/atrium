@@ -44,11 +44,15 @@ func (s *Server) schedule(w http.ResponseWriter, r *http.Request) (any, error) {
 	if err = checkSendAt(in.SendAt); err != nil {
 		return nil, err
 	}
-	if _, err = s.check(r, chat, in.outgoing, in.Text); err != nil {
+	out, err := s.check(r, chat, in.outgoing, in.Text)
+	if err != nil {
+		return nil, err
+	}
+	if err = checkText(chat, out.Text); err != nil {
 		return nil, err
 	}
 	m, err := s.Store.AddScheduled(r.Context(), model.Scheduled{
-		ID: in.ClientTxnID, ChatID: chat.ID, Text: in.Text, ReplyTo: in.ReplyTo,
+		ID: in.ClientTxnID, ChatID: chat.ID, Text: out.Text, ReplyTo: in.ReplyTo,
 		ThreadRoot: in.ThreadRoot, Mentions: in.Mentions,
 		SendAt: in.SendAt, CancelOnReply: in.CancelOnReply,
 	})

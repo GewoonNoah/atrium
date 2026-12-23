@@ -166,6 +166,7 @@ func scanEdits(rows *sql.Rows) ([]model.Edit, error) {
 		if err := rows.Scan(&e.Text, &e.ReplacedAt); err != nil {
 			return nil, err
 		}
+		e.Text, _ = model.CutAgentMark(e.Text)
 		out = append(out, e)
 	}
 	return out, rows.Err()

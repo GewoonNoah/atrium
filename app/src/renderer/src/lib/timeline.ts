@@ -15,6 +15,8 @@ export type TimelineItem =
     }
   | { type: 'unread'; id: string; count: number }
   | { type: 'notice'; id: string; message: Message }
+  /** Messages of AI agents that stand in one line. */
+  | { type: 'agents'; id: string; messages: Message[] }
   | {
       type: 'message'
       id: string
@@ -37,6 +39,9 @@ export interface TimelineOptions {
   firstUnreadId?: string
   unreadCount?: number
   hideDeleted?: boolean
+  /** Fold the messages of AI agents, except the ones in `openAgents`. */
+  hideAgents?: boolean
+  openAgents?: ReadonlySet<string>
 }
 
 /** Finds the oldest of the last `count` incoming messages. */
@@ -57,6 +62,7 @@ function sameGroup(prev: Message, next: Message): boolean {
     prev.chat_id === next.chat_id &&
     prev.sender.id === next.sender.id &&
     prev.sender.is_me === next.sender.is_me &&
+    !prev.agent === !next.agent &&
     next.timestamp - prev.timestamp < GROUP_GAP_MS
   )
 }
@@ -131,6 +137,14 @@ export function buildTimeline(messages: Message[], options: TimelineOptions): Ti
 
     if (message.kind === 'system' || message.kind === 'notice') {
       items.push({ type: 'notice', id: message.id, message })
+      prev = null
+      continue
+    }
+
+    if (options.hideAgents && message.agent && !options.openAgents?.has(message.id)) {
+      const above = items.at(-1)
+      if (above?.type === 'agents') above.messages.push(message)
+      else items.push({ type: 'agents', id: `agents:${message.id}`, messages: [message] })
       prev = null
       continue
     }

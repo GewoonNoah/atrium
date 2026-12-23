@@ -311,6 +311,13 @@ var mentionLink = regexp.MustCompile(`https://matrix\.to/#/([^"?]+)`)
 // rebuild makes the event of a stored message again, for one that failed before a restart. It
 // returns nil for what cannot be made from what is stored.
 func rebuild(msg *model.Message) *event.Event {
+	if msg.Agent {
+		marked := *msg
+		if marked.Text = model.MarkAgent(msg.Text); msg.HTML != "" {
+			marked.HTML = model.AgentMark + "<br>" + msg.HTML
+		}
+		msg = &marked
+	}
 	out := model.Outgoing{ThreadRoot: msg.ThreadRoot}
 	if msg.ReplyTo != nil {
 		out.ReplyTo = msg.ReplyTo.ID

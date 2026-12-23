@@ -269,6 +269,9 @@ func (s *Store) DeletedMessage(ctx context.Context, id string) (*model.Message, 
 		return nil, err
 	}
 	m.Text, m.HTML, m.Attachments, m.DeletedAt = k.Text, k.HTML, readAttachments(k.Attachments), at
+	if m.Text, m.Agent = model.CutAgentMark(m.Text); m.Agent {
+		m.HTML = model.CutAgentMarkHTML(m.HTML)
+	}
 	setExtra(m, k.Extra)
 	return m, nil
 }

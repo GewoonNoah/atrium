@@ -206,6 +206,25 @@ func (t *T3) Projects(ctx context.Context) ([]Project, error) {
 	return out, rows.Err()
 }
 
+// ThreadTitle is what a thread is called, or empty when there is no such thread that can be used.
+func (t *T3) ThreadTitle(ctx context.Context, thread string) (string, error) {
+	db, err := t.open()
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = db.Close() }()
+	var title string
+	err = db.QueryRowContext(ctx, `SELECT COALESCE(NULLIF(title, ''), 'Untitled') FROM orchestration_v2_projection_threads
+		WHERE thread_id = ? AND deleted_at IS NULL AND archived_at IS NULL`, thread).Scan(&title)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", errors.New("this version of T3 Code keeps its threads in another way")
+	}
+	return title, nil
+}
+
 // run starts the command with the text on its input, so no shell ever sees a word of it.
 func (t *T3) run(ctx context.Context, input string, out any, args ...string) error {
 	exe := t.find()

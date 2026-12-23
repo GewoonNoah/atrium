@@ -20,6 +20,7 @@ import { findMoments, type Moment } from '@/lib/moments'
 import { buildTimeline, findFirstUnreadId, holds, type TimelineItem } from '@/lib/timeline'
 import { useStore } from '@/store'
 import { MessageRow } from './MessageRow'
+import { AgentRun } from './thread-parts/Agents'
 import { HistoryStart } from './thread-parts/HistoryStart'
 import { Moments } from './thread-parts/Moments'
 
@@ -31,6 +32,8 @@ interface Props {
   messages: Message[]
   /** Several networks in one timeline: show where each stretch happened. */
   merged: boolean
+  /** The conversation that the choices for this chat are kept under. */
+  choiceKey: string
 }
 
 /** Per message of yours: the people in a group who have read up to it. */
@@ -71,12 +74,25 @@ function useSeenBy(conversation: Conversation, messages: Message[]): Map<string,
   }, [groupIds, messages, receipts])
 }
 
-export function Timeline({ conversation, messages, merged }: Props) {
+export function Timeline({ conversation, messages, merged, choiceKey }: Props) {
   const { key } = conversation
   const meta = useStore((s) => s.timelines[key])
   const openedUnread = useStore((s) => s.openedUnread)
   const highlightId = useStore((s) => s.highlightId)
   const hideDeleted = useStore((s) => s.prefs.hideDeleted)
+  // The one account of a lane has a key of its own; the choice belongs to the whole conversation.
+  const hideAgents = useStore((s) => !!s.prefs.chats[choiceKey]?.hideAgents)
+  /** Folded messages of agents that were opened here. */
+  const [openAgents, setOpenAgents] = useState<ReadonlySet<string>>(new Set())
+  // A message that someone jumps to, from search or a reply, has to be on the screen.
+  if (
+    hideAgents &&
+    highlightId &&
+    !openAgents.has(highlightId) &&
+    messages.some((m) => m.id === highlightId && m.agent)
+  ) {
+    setOpenAgents(new Set([...openAgents, highlightId]))
+  }
   const typingName = useStore((s) => {
     const id = conversation.chatIds.find((c) => s.typing[c])
     return id ? s.typing[id]?.senderName : undefined
@@ -101,11 +117,17 @@ export function Timeline({ conversation, messages, merged }: Props) {
         firstUnreadId: divider?.id,
         unreadCount: divider?.count,
         hideDeleted,
+        hideAgents,
+        openAgents,
       }),
     // Day labels only change at midnight, so `day` stands in for `now`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [messages, merged, conversation, divider, hideDeleted, day],
+    [messages, merged, conversation, divider, hideDeleted, hideAgents, openAgents, day],
   )
+
+  const openRun = useCallback((run: Message[]) => {
+    setOpenAgents((open) => new Set([...open, ...run.map((m) => m.id)]))
+  }, [])
 
   const last = messages.findLast((m) => !(hideDeleted && m.deleted))
   const statusId = last?.sender.is_me && !last.deleted ? last.id : undefined
@@ -414,6 +436,7 @@ export function Timeline({ conversation, messages, merged }: Props) {
                 item={item}
                 highlighted={holds(item, highlightId)}
                 dm={conversation.kind === 'dm'}
+                onOpenAgents={openRun}
                 showStatus={holds(item, statusId)}
                 readAt={holds(item, statusId) ? readAt : undefined}
                 seenBy={
@@ -465,12 +488,13 @@ interface ItemProps {
   item: TimelineItem
   highlighted: boolean
   dm: boolean
+  onOpenAgents: (run: Message[]) => void
   showStatus: boolean
   readAt?: number
   seenBy?: Receipt[]
 }
 
-function Item({ item, highlighted, dm, showStatus, readAt, seenBy }: ItemProps) {
+function Item({ item, highlighted, dm, onOpenAgents, showStatus, readAt, seenBy }: ItemProps) {
   switch (item.type) {
     case 'day':
       return <div className="separator">{item.label}</div>
@@ -490,6 +514,8 @@ function Item({ item, highlighted, dm, showStatus, readAt, seenBy }: ItemProps) 
       )
     case 'notice':
       return <div className="separator notice">{td(item.message.text)}</div>
+    case 'agents':
+      return <AgentRun messages={item.messages} onOpen={onOpenAgents} />
     case 'message':
       return (
         <MessageRow

@@ -46,7 +46,7 @@ func TestSettingAllowedIsClosedByDefault(t *testing.T) {
 		"pref:quickReactions": `["👍","❤️"]`,
 		"pref:rowActions":     `[]`,
 		"snippet:s1":          `{"name":"hi","text":"hello","pos":0}`,
-		"chatpref:c":          `{"incognito":true,"sound":"pop"}`,
+		"chatpref:c":          `{"incognito":true,"hideAgents":true,"sound":"pop"}`,
 		"draft:c":             `{"text":"hi","at":5}`,
 		"pref:theme\x00":      ``,
 	}

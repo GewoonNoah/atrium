@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/IAMichan/atrium/core/internal/media"
 	"github.com/IAMichan/atrium/core/internal/model"
 )
 
@@ -318,8 +319,11 @@ func (s *Service) around(ctx context.Context, chatID string, ids []string) []*mo
 }
 
 // copies puts the files of a message where an agent can read them, under their own name.
-func (s *Service) copies(m *model.Message) []string {
-	if s.o.Media == nil {
+func (s *Service) copies(m *model.Message) []string { return Copies(s.o.Media, m) }
+
+// Copies puts the files of a message in a folder of their own, and removes the ones of long ago.
+func Copies(md *media.Store, m *model.Message) []string {
+	if md == nil {
 		return nil
 	}
 	var out []string
@@ -327,7 +331,7 @@ func (s *Service) copies(m *model.Message) []string {
 		if a.ID == "" || a.State != "" {
 			continue
 		}
-		raw, err := s.o.Media.Read(a.ID)
+		raw, err := md.Read(a.ID)
 		if err != nil {
 			continue
 		}
@@ -335,7 +339,7 @@ func (s *Service) copies(m *model.Message) []string {
 		if os.MkdirAll(root, 0o700) != nil {
 			return out
 		}
-		s.sweep(root)
+		sweep(root)
 		dir, err := os.MkdirTemp(root, "files-")
 		if err != nil {
 			return out
@@ -348,7 +352,7 @@ func (s *Service) copies(m *model.Message) []string {
 	return out
 }
 
-func (s *Service) sweep(root string) {
+func sweep(root string) {
 	list, _ := os.ReadDir(root)
 	for _, e := range list {
 		if info, err := e.Info(); err == nil && strings.HasPrefix(e.Name(), "files-") && time.Since(info.ModTime()) > keepFiles {

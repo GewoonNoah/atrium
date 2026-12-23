@@ -120,6 +120,23 @@
   translate: -50% 0;
 }
 
+.agent-run {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  align-self: center;
+  margin: 6px auto;
+  padding: 4px 10px;
+  border-radius: var(--r-md);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+.agent-run:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
 .separator {
   display: flex;
   align-items: center;

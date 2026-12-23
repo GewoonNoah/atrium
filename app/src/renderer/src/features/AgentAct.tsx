@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { AgentAct, AgentRequest } from '@/api/types'
-import { actCopy, nameList } from '@/lib/agentAct'
+import { TRIGGER_WARNING, actCopy, nameList } from '@/lib/agentAct'
 import { networkInfo } from '@/lib/networks'
 import { formatSpan } from '@/lib/time'
 import { useStore } from '@/store'
@@ -89,14 +89,23 @@ function ActDetails({ act }: { act: AgentAct }) {
     <>
       {act.from && <Part label="From" text={act.from} />}
       {act.was && <Part label={wasLabel ?? 'Message'} text={act.was} quiet />}
+      {act.as_agent && <Part label="Shown as" text="🤖 Agent" />}
+      {act.kind === 'trigger' && act.name && <Part label="T3 Code" text={act.name} />}
       {act.file && <Part label="File" text={act.file} />}
       {act.kind === 'location' && act.name && <Part label="Place" text={act.name} />}
       {act.text && !inTitle && (
         <Part
-          label={act.kind === 'edit' || (act.kind === 'reschedule' && act.was) ? 'New' : null}
+          label={
+            act.kind === 'trigger'
+              ? 'Task'
+              : act.kind === 'edit' || (act.kind === 'reschedule' && act.was)
+                ? 'New'
+                : null
+          }
           text={act.text}
         />
       )}
+      {act.kind === 'trigger' && <p className="dlg-note">{TRIGGER_WARNING}</p>}
       {act.at ? <Part label="When" text={describeWhen(act.at, Date.now())} /> : null}
       {act.kind === 'create_group' && act.people && (
         <Part label="People" text={nameList(act.people)} />

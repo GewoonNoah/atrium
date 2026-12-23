@@ -99,7 +99,7 @@ func settingAllowed(key string, v json.RawMessage) bool {
 		}
 		for k, raw := range m {
 			switch k {
-			case "incognito":
+			case "incognito", "hideAgents":
 				var b bool
 				if json.Unmarshal(raw, &b) != nil {
 					return false

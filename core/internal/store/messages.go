@@ -48,12 +48,16 @@ func scanMessage(sc interface{ Scan(...any) error }) (*model.Message, error) {
 	}
 	m.Sender.AvatarURL = model.MediaURL(avatar)
 	m.Deleted = deleted == 1
+	if m.Text, m.Agent = model.CutAgentMark(m.Text); m.Agent {
+		m.HTML = model.CutAgentMarkHTML(m.HTML)
+	}
 	m.ChatTitle = chatTitle
 	m.Attachments = readAttachments(att)
 	if replyID != "" {
 		if replyMe == 1 {
 			replySender = "You"
 		}
+		replyText, _ = model.CutAgentMark(replyText)
 		m.ReplyTo = &model.ReplyRef{ID: replyID, SenderName: replySender, Text: truncate(replyText, 200)}
 	}
 	if !m.Deleted {

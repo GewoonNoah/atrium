@@ -471,6 +471,9 @@ type Message struct {
 	Previews []LinkPreview `json:"previews,omitempty"`
 	// Forwarded is set when the network says the message was forwarded.
 	Forwarded *Forwarded `json:"forwarded,omitempty"`
+	// Agent is set when an AI agent wrote the message as itself, see AgentMark. Text and HTML are
+	// without the mark then.
+	Agent bool `json:"agent,omitempty"`
 	// Contacts are the cards of a shared contact message.
 	Contacts []ContactCard `json:"contacts,omitempty"`
 	// ThreadRoot is the first message of the thread this one belongs to.

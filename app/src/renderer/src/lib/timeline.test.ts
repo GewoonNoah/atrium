@@ -253,3 +253,45 @@ describe('findFirstUnreadId', () => {
     expect(findFirstUnreadId([], 3)).toBeUndefined()
   })
 })
+
+describe('buildTimeline: messages of agents', () => {
+  const list = [
+    message('1', { timestamp: at(15, 9, 0) }),
+    message('2', { timestamp: at(15, 9, 1), agent: true }),
+    message('3', { timestamp: at(15, 9, 2), agent: true }),
+    message('4', { timestamp: at(15, 9, 3) }),
+    message('5', { timestamp: at(15, 9, 4), agent: true }),
+  ]
+
+  it('shows them as messages when they are not hidden, apart from what the person wrote', () => {
+    const items = buildTimeline(list, options())
+    expect(shape(items)).toEqual(['day', 'm:1', 'm:2', 'm:3', 'm:4', 'm:5'])
+    const first = items.map((i) => (i.type === 'message' ? i.firstInGroup : null))
+    expect(first).toEqual([null, true, true, false, true, true])
+  })
+
+  it('folds each run into one line', () => {
+    const items = buildTimeline(list, options({ hideAgents: true }))
+    expect(shape(items)).toEqual(['day', 'm:1', 'agents', 'm:4', 'agents'])
+    expect(items[2]).toMatchObject({ messages: [{ id: '2' }, { id: '3' }] })
+  })
+
+  it('shows the ones that were opened', () => {
+    const items = buildTimeline(
+      list,
+      options({ hideAgents: true, openAgents: new Set(['2', '3']) }),
+    )
+    expect(shape(items)).toEqual(['day', 'm:1', 'm:2', 'm:3', 'm:4', 'agents'])
+  })
+
+  it('does not fold over a new day', () => {
+    const items = buildTimeline(
+      [
+        message('1', { timestamp: at(14, 9), agent: true }),
+        message('2', { timestamp: at(15, 9), agent: true }),
+      ],
+      options({ hideAgents: true }),
+    )
+    expect(shape(items)).toEqual(['day', 'agents', 'day', 'agents'])
+  })
+})

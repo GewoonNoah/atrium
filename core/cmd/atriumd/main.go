@@ -38,6 +38,7 @@ import (
 	"github.com/IAMichan/atrium/core/internal/schedule"
 	"github.com/IAMichan/atrium/core/internal/store"
 	"github.com/IAMichan/atrium/core/internal/sync"
+	"github.com/IAMichan/atrium/core/internal/triggers"
 	"github.com/IAMichan/atrium/core/internal/vault"
 	"github.com/IAMichan/atrium/core/internal/version"
 	"github.com/IAMichan/atrium/core/internal/webaccess"
@@ -255,8 +256,17 @@ func run(o options) error {
 	if err != nil {
 		return fmt.Errorf("open the hands-free settings: %w", err)
 	}
+	started := triggers.Options{Log: log, Store: st, Media: md, Hub: hub, File: filepath.Join(o.dataDir, "agent", "triggers.json"),
+		Allowed: func() bool { return agents.Enabled() && agents.Level().Includes(agent.LevelRead) }}
+	if t3 := coder(o.demo); t3 != nil {
+		started.Coder = t3.(*handsfree.T3)
+	}
+	starts, err := triggers.New(started)
+	if err != nil {
+		return fmt.Errorf("open the triggers for agents: %w", err)
+	}
 	srv, err := api.New(api.Options{
-		Log: log, Store: st, Media: md, Vault: keys, Hub: hub, Backend: backend, Scheduler: sched, Sync: syncer, Agent: agents, Mail: mails, Handsfree: voice, Token: token, Demo: o.demo, DataDir: o.dataDir,
+		Log: log, Store: st, Media: md, Vault: keys, Hub: hub, Backend: backend, Scheduler: sched, Sync: syncer, Agent: agents, Mail: mails, Handsfree: voice, Triggers: starts, Token: token, Demo: o.demo, DataDir: o.dataDir,
 		WebHost:        bridges.WebHost,
 		Source:         source,
 		Move:           moveOut,
@@ -285,6 +295,7 @@ func run(o options) error {
 	}
 	handler := srv.Handler()
 	voice.Start(ctx)
+	starts.Start(ctx)
 	hs := &http.Server{
 		Handler:           handler,
 		ReadHeaderTimeout: 10 * time.Second,

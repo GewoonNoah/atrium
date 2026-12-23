@@ -165,3 +165,13 @@ func TestDeletedMessageIsEncryptedOnDisk(t *testing.T) {
 		t.Error("the text is not kept")
 	}
 }
+
+func TestDeletedMessageOfAnAgent(t *testing.T) {
+	s, ctx := open(t), context.Background()
+	bob := dm(t, s, "whatsapp", "bob", "Bob")
+	add(t, s, NewMessage{ID: "1", ChatID: bob.ID, SenderID: "bob", Text: model.MarkAgent("The report")})
+	must[*model.Message](t)(s.MarkMessageDeleted(ctx, "1"))
+	if was := must[*model.Message](t)(s.DeletedMessage(ctx, "1")); was.Text != "The report" || !was.Agent {
+		t.Errorf("the mark is in the text: %+v", was)
+	}
+}

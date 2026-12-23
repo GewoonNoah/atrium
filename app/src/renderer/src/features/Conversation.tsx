@@ -3,6 +3,8 @@ import {
   Archive,
   ArchiveRestore,
   ArrowLeft,
+  Bot,
+  BotOff,
   EyeOff,
   MoreHorizontal,
   PanelLeft,
@@ -198,9 +200,20 @@ function Thread({ conversation, lane, onLane, children }: ThreadProps) {
 
   return (
     <main className="thread" aria-label={conversation.title}>
-      <Header conversation={conversation} lane={lane} onLane={onLane} />
+      <Header
+        conversation={conversation}
+        lane={lane}
+        onLane={onLane}
+        agents={messages.some((m) => m.agent)}
+      />
       <Notices accountId={target?.account_id} />
-      <Timeline key={lane ?? 'all'} conversation={shown} messages={messages} merged={!lane} />
+      <Timeline
+        key={lane ?? 'all'}
+        conversation={shown}
+        messages={messages}
+        merged={!lane}
+        choiceKey={conversation.key}
+      />
       {target && (
         <Composer
           conversation={conversation}
@@ -295,6 +308,8 @@ interface HeaderProps {
   conversation: Convo
   lane: string | null
   onLane: (chatId: string | null) => void
+  /** AI agents wrote in this chat. */
+  agents: boolean
 }
 
 function Tip({ text, children }: { text: string; children: React.ReactNode }) {
@@ -310,19 +325,21 @@ function keyHint(id: HotkeyId, custom: Record<string, string>): string {
   return combo ? ` (${combo})` : ''
 }
 
-function Header({ conversation, lane, onLane }: HeaderProps) {
+function Header({ conversation, lane, onLane, agents }: HeaderProps) {
   const panelOpen = useStore((s) => s.panelOpen)
   const side = useStore((s) => s.side)
   const solo = useStore((s) => s.soloKey !== null)
   const wide = useStore((s) => s.inboxHidden && s.soloKey === null)
   const hotkeys = useStore((s) => s.prefs.hotkeys)
   const incognito = useStore((s) => !privacyOf(s.prefs, conversation.key).receipts)
+  const noAgents = useStore((s) => !!s.prefs.chats[conversation.key]?.hideAgents)
   const subtitle = useSubtitle(conversation)
   const photo = useStore((s) =>
     photoOf(conversation, lane, s.contacts[conversation.contactId ?? '']),
   )
   const phone = usePhone()
-  const { archive, unarchive, setPanelOpen, setSide, toggleIncognito } = useStore.getState()
+  const { archive, unarchive, setPanelOpen, setSide, setChatPref, toggleIncognito } =
+    useStore.getState()
   const title = conversation.title || 'Unnamed chat'
   const details = panelOpen && !side
   const toggleDetails = (): void => setPanelOpen(!details)
@@ -397,6 +414,20 @@ function Header({ conversation, lane, onLane }: HeaderProps) {
               onClick={() => toggleIncognito(conversation.key)}
             >
               <EyeOff size={18} />
+            </button>
+          </Tip>
+        )}
+        {(agents || noAgents) && (
+          <Tip text={noAgents ? 'Show agent messages' : 'Hide agent messages'}>
+            <button
+              className="icon-btn"
+              aria-label="Show agent messages"
+              aria-pressed={!noAgents}
+              onClick={() =>
+                setChatPref(conversation.key, { hideAgents: noAgents ? undefined : true })
+              }
+            >
+              {noAgents ? <BotOff size={18} /> : <Bot size={18} />}
             </button>
           </Tip>
         )}

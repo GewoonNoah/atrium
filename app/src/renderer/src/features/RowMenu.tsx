@@ -4,6 +4,7 @@ import {
   Archive,
   ArchiveRestore,
   BellOff,
+  Bot,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -247,6 +248,11 @@ export function ChatMenu({
             onClick={done(() => s.openDialog({ type: 't3', key: c.key }))}
           />
         )}
+        <Item
+          icon={Bot}
+          label="Agent messages…"
+          onClick={done(() => s.openDialog({ type: 'agents', key: c.key }))}
+        />
         <Item icon={Download} label="Export chat" more onClick={() => setView('export')} />
         {dm && !blocked && can(c, 'report') && (
           <Item

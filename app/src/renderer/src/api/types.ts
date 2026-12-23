@@ -388,6 +388,8 @@ export interface Message {
   location?: GeoLocation
   previews?: LinkPreview[]
   forwarded?: { from?: string }
+  /** An AI agent wrote it as itself. The line that says so on other apps is not in the text. */
+  agent?: boolean
   contacts?: ContactCard[]
   thread_root?: string
   thread_count?: number
@@ -548,6 +550,27 @@ export interface AgentAct {
   at?: number
   seconds?: number
   report?: boolean
+  /** It goes out with the mark of an agent. */
+  as_agent?: boolean
+}
+
+/** What happens when someone else's AI agent writes in a chat (`agent.trigger`). */
+export interface AgentTrigger {
+  chat_id: string
+  chat: string
+  network: NetworkID
+  /** The thread of T3 Code that gets the messages, or the project where one is started. */
+  thread?: string
+  project?: string
+  /** The name of that thread or project. */
+  target: string
+  /** Empty is the careful task of the core. */
+  task?: string
+  paused?: boolean
+  problem?: string
+  created_at: number
+  last_at?: number
+  count?: number
 }
 
 export type VoiceLanguage = 'nl' | 'en'

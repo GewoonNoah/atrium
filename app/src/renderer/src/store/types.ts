@@ -93,6 +93,7 @@ export type DialogState =
   | { type: 'reschedule'; id: string }
   | { type: 'forward'; message: Message; more?: Message[] }
   | { type: 't3'; key: string; message?: Message }
+  | { type: 'agents'; key: string }
   | { type: 'remind'; message: Message }
   | { type: 'edits'; message: Message }
   | { type: 'deleted'; message: Message }

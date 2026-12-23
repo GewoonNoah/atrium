@@ -26,6 +26,7 @@ import (
 	"github.com/IAMichan/atrium/core/internal/move"
 	"github.com/IAMichan/atrium/core/internal/store"
 	"github.com/IAMichan/atrium/core/internal/sync"
+	"github.com/IAMichan/atrium/core/internal/triggers"
 	"github.com/IAMichan/atrium/core/internal/vault"
 	"github.com/IAMichan/atrium/core/internal/version"
 	"github.com/IAMichan/atrium/core/internal/webhost"
@@ -118,6 +119,8 @@ type Options struct {
 	Agent *agent.Access
 	// Handsfree is the voice control; nil when not available.
 	Handsfree *handsfree.Service
+	// Triggers start agents on this computer for messages of other agents; nil when not available.
+	Triggers *triggers.Service
 	// Mail is the part for mailboxes; nil when not available.
 	Mail           *mail.Service
 	Token          string
@@ -278,6 +281,7 @@ func (s *Server) routes() *http.ServeMux {
 	s.agentRoutes(route)
 	s.importRoutes(route)
 	s.handsfreeRoutes(mux, route)
+	s.triggerRoutes(route)
 	s.mailRoutes(mux, route)
 	mux.HandleFunc("GET /v1/media/{id}", s.serveMedia)
 	mux.HandleFunc("GET /v1/stream", s.stream)

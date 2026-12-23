@@ -111,6 +111,8 @@ type Act struct {
 	// Seconds is a time for disappearing messages; 0 turns them off.
 	Seconds int64 `json:"seconds,omitempty"`
 	Report  bool  `json:"report,omitempty"`
+	// AsAgent says that the message gets the mark of an agent.
+	AsAgent bool `json:"as_agent,omitempty"`
 }
 
 // MoveAccount is one account to connect. Label says whose it is, for the person.

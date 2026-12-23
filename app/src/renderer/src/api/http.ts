@@ -7,6 +7,7 @@ import type {
   AgentAccess,
   AgentLevel,
   AgentRequest,
+  AgentTrigger,
   Chat,
   ChatFilter,
   ChatPatch,
@@ -226,6 +227,13 @@ export function createHttpClient(
     removeVoiceJob: (id: string) => del(`/v1/handsfree/jobs/${enc(id)}`),
     checkHandsfreeAddress: () => post<void>('/v1/handsfree/check'),
     testHandsfreePush: () => post<void>('/v1/handsfree/push'),
+
+    agentTriggers: () => get<{ triggers: AgentTrigger[] }>('/v1/triggers'),
+    saveAgentTrigger: (
+      chatId: string,
+      body: { thread?: string; project?: string; task?: string },
+    ) => put<AgentTrigger>(`/v1/chats/${enc(chatId)}/trigger`, body),
+    removeAgentTrigger: (chatId: string) => del(`/v1/chats/${enc(chatId)}/trigger`),
 
     agentAccess: () => get<AgentAccess>('/v1/agent-access'),
     setAgentAccess: (change: { enabled?: boolean; level?: AgentLevel; mail?: MailLevel }) =>

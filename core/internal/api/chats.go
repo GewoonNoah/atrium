@@ -305,7 +305,10 @@ func (s *Server) sendMessage(w http.ResponseWriter, r *http.Request) (any, error
 	if in.MediaID != "" {
 		return s.sendStored(r, chat, in.MediaID, in.Sticker, out)
 	}
-	if err = checkText(chat, in.Text); err != nil {
+	if strings.TrimSpace(in.Text) == "" {
+		return nil, badRequest("The message is empty")
+	}
+	if err = checkText(chat, out.Text); err != nil {
 		return nil, err
 	}
 	return s.Backend.SendText(r.Context(), chat, out)
@@ -436,6 +439,12 @@ func (s *Server) editMessage(w http.ResponseWriter, r *http.Request) (any, error
 	}
 	if !msg.Sender.IsMe || msg.Deleted || !chat.Capabilities.Edit {
 		return nil, badRequest("This message cannot be edited")
+	}
+	if strings.TrimSpace(in.Text) == "" {
+		return nil, badRequest("The message is empty")
+	}
+	if msg.Agent {
+		in.Text = model.MarkAgent(in.Text)
 	}
 	if err = checkText(chat, in.Text); err != nil {
 		return nil, err
