@@ -47,8 +47,8 @@ What an agent reads goes to the company behind its model, unless the model runs 
 | | Tools |
 | --- | --- |
 | Accounts | `get_status` `list_accounts` `list_networks` `add_account` `move_accounts` `remove_account` `check_request` `rename_account` `reconnect_account` `list_spaces` `set_space` |
-| Reading | `list_chats` `get_chat` `unread_messages` `read_messages` `get_message` `search` `load_history` `list_members` `list_read_receipts` `list_saved_messages` `list_contacts` `find_people` `download_file` `view_image` `fetch_file` `export_chat` `refresh_stories` |
-| Messages | `send_message` `send_file` `send_poll` `vote` `refresh_poll` `send_location` `forward_message` `edit_message` `delete_message` `react` `schedule_message` `list_scheduled` `update_scheduled` `cancel_scheduled` `send_scheduled_now` `start_chat` `save_draft` `list_drafts` |
+| Reading | `list_chats` `get_chat` `unread_messages` `read_messages` `get_message` `search` `get_writing_style` `load_history` `list_members` `list_read_receipts` `list_saved_messages` `list_contacts` `find_people` `download_file` `view_image` `fetch_file` `export_chat` `refresh_stories` |
+| Messages | `send_message` `send_file` `send_poll` `vote` `refresh_poll` `send_location` `forward_message` `edit_message` `delete_message` `react` `schedule_message` `list_scheduled` `update_scheduled` `cancel_scheduled` `send_scheduled_now` `start_chat` `save_draft` `list_drafts` `save_writing_style` |
 | Organize | `update_chats` `mark_read` `mark_unread` `list_labels` `save_label` `delete_label` `set_chat_labels` `list_reminders` `save_reminder` `delete_reminder` `save_message` `rename_contact` `merge_contacts` `split_contact` `list_merge_suggestions` `dismiss_merge_suggestion` |
 | Groups | `create_group` `rename_group` `set_group_photo` `add_member` `remove_member` `leave_group` `set_disappearing` `accept_request` `block_person` `delete_chat` |
 | Agents | `wait_for_message` `list_triggers` `save_trigger` `delete_trigger` |
@@ -58,6 +58,20 @@ What an agent reads goes to the company behind its model, unless the model runs 
 An agent only sees the tools of the level you chose. When you change the level, it gets the new list at once if it supports that; otherwise start it again.
 
 Reading never marks a chat as read. `mark_read` tells nobody, unless the agent asks for it with `tell_sender`. Not every network can do everything: `get_chat` says what is possible in a chat.
+
+## Writing the way you do
+
+When an agent chooses the words, it should read as if you typed them. `get_writing_style` tells it how you write in a chat: language, length, capitals and full stops, emoji, shorthand, how many messages in a row, and real examples. People write differently to a friend than to a client, so it is per chat. All chats with one person count together. With fewer than 20 messages of yours in a chat, the agent also gets how you write in general.
+
+- Atrium counts this on your computer, without an AI service. The agent does the writing.
+- What an agent sent for you, marked messages and forwarded messages do not count, so an agent does not learn from itself.
+- Examples leave out links, mail addresses and long numbers. The general ones have no words of other people.
+- You can add a description of your own, for example "informal, never kind regards". It goes before what was counted.
+- An agent can write that description for you with `save_writing_style`. With **Ask me first** you see the text before it is kept.
+
+See it yourself in the menu of a chat, More, **Your writing style…**, or for all chats in Settings, Writing.
+
+Try: "Look at how I write to Sanne and tell her I will be late."
 
 ## Agents of other people
 

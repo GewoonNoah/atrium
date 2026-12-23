@@ -303,6 +303,12 @@ const INDEX: SettingEntry[] = [
     words: 'inbox trackpad archive gesture',
   },
   {
+    id: 'writing-style',
+    section: 'writing',
+    title: 'Your writing style',
+    words: 'tone voice ai agent analyse how i write',
+  },
+  {
     id: 'snippets',
     section: 'writing',
     title: 'Snippets',

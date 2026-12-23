@@ -21,6 +21,15 @@ export function actCopy(act: AgentAct): ActCopy {
   switch (act.kind) {
     case 'send':
       return { title: `Send this to ${chat}?`, button: 'Send' }
+    case 'style':
+      return {
+        title: act.text
+          ? act.chat
+            ? `Keep this about how you write in ${chat}?`
+            : 'Keep this about how you write?'
+          : 'Remove what is kept about how you write?',
+        button: act.text ? 'Keep' : 'Remove',
+      }
     case 'trigger':
       return {
         title: `Start an agent when an agent writes in ${chat}?`,

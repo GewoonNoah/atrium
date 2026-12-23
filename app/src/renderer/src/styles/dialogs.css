@@ -798,3 +798,37 @@ li.chip button {
   color: var(--muted);
   font-size: var(--fs-sm);
 }
+
+/* Your writing style */
+.style-facts {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+}
+
+.style-facts > div {
+  display: flex;
+  gap: var(--space-3);
+}
+
+.style-facts dt {
+  flex: 0 0 40%;
+  color: var(--muted);
+}
+
+.style-facts dd {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.style-examples summary {
+  color: var(--soft);
+  cursor: pointer;
+}
+
+.style-examples .dlg-quote {
+  margin-top: var(--space-2);
+  overflow-wrap: anywhere;
+}

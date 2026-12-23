@@ -59,6 +59,7 @@ var agentCalls = []agentCall{
 	{"POST /v1/statuses/refresh", agent.LevelRead, ""},
 	{"GET /v1/media/{id}", agent.LevelRead, ""},
 	{"GET /v1/search", agent.LevelRead, ""},
+	{"GET /v1/style", agent.LevelRead, ""},
 	{"GET /v1/bookmarks", agent.LevelRead, ""},
 	{"GET /v1/contacts", agent.LevelRead, ""},
 	{"GET /v1/contacts/{id}", agent.LevelRead, ""},
@@ -92,6 +93,7 @@ var agentCalls = []agentCall{
 	{"DELETE /v1/scheduled/{id}", agent.LevelAsk, ""},
 	{"DELETE /v1/chats/{id}/trigger", agent.LevelAsk, ""},
 	{"PUT /v1/chats/{id}/trigger", agent.LevelAsk, alwaysAsk},
+	{"PUT /v1/style", agent.LevelAsk, "style"},
 	{"PUT /v1/accounts/{id}/spaces/{space}", agent.LevelAsk, ""},
 	{"POST /v1/storage/clean", agent.LevelAsk, ""},
 	{"POST /v1/sync/now", agent.LevelAsk, ""},
@@ -334,6 +336,7 @@ func (s *Server) describe(r *http.Request, call agentCall, body []byte) (agent.A
 		Block    bool     `json:"block"`
 		Report   bool     `json:"report"`
 		Seconds  int64    `json:"seconds"`
+		Note     string   `json:"note"`
 	}
 	if len(body) > 0 && call.notice != "group_photo" {
 		if err := json.Unmarshal(body, &in); err != nil {
@@ -411,6 +414,17 @@ func (s *Server) describe(r *http.Request, call agentCall, body []byte) (agent.A
 			return act, err
 		}
 		act.Name, act.Text = t.Target, cmp.Or(t.Task, triggers.DefaultTask)
+	case "style":
+		note := styleNote{Note: in.Note}
+		if err := note.check(); err != nil {
+			return act, err
+		}
+		act.Text = note.Note
+		if in.ChatID != "" {
+			if _, err = inChat(in.ChatID); err != nil {
+				return act, err
+			}
+		}
 	case "send":
 		act.Text = text()
 		if in.MediaID != "" {

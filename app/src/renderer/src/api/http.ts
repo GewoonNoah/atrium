@@ -59,6 +59,7 @@ import type {
   SyncSource,
   SyncStatus,
   YearStats,
+  WritingStyle,
 } from './types'
 
 type Query = Record<string, string | number | undefined>
@@ -232,6 +233,10 @@ export function createHttpClient(
     removeVoiceJob: (id: string) => del(`/v1/handsfree/jobs/${enc(id)}`),
     checkHandsfreeAddress: () => post<void>('/v1/handsfree/check'),
     testHandsfreePush: () => post<void>('/v1/handsfree/push'),
+
+    writingStyle: (chatId?: string) => get<WritingStyle>('/v1/style', { chat_id: chatId }),
+    saveWritingStyle: (note: string, chatId = '') =>
+      put<unknown>('/v1/style', { chat_id: chatId, note }),
 
     agentTriggers: () => get<{ triggers: AgentTrigger[] }>('/v1/triggers'),
     saveAgentTrigger: (

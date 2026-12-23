@@ -106,6 +106,8 @@ export type DialogState =
   | { type: 'forward'; message: Message; more?: Message[] }
   | { type: 't3'; key: string; message?: Message }
   | { type: 'agents'; key: string }
+  /** Without a key: in all chats. */
+  | { type: 'style'; key?: string }
   | { type: 'remind'; message: Message }
   | { type: 'edits'; message: Message }
   | { type: 'deleted'; message: Message }

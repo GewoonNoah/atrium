@@ -75,6 +75,21 @@ export function WritingSettings() {
           />
         </Row>
       </Group>
+      <Group>
+        <Row
+          id="writing-style"
+          title="Your writing style"
+          hint="How you write, so that an AI agent can write the way you do. In the menu of a chat, More, you see it for that chat."
+        >
+          <button
+            type="button"
+            className="btn"
+            onClick={() => useStore.getState().openDialog({ type: 'style' })}
+          >
+            Show
+          </button>
+        </Row>
+      </Group>
       <Snippets />
       <LabelSettings />
       <Group title="GIFs">

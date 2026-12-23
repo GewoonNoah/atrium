@@ -558,6 +558,34 @@ export interface AgentAct {
   as_agent?: boolean
 }
 
+export interface StyleCount {
+  text: string
+  count: number
+}
+
+/** How the person writes. The shares are percentages of their messages. */
+export interface WritingStyle {
+  style: {
+    messages: number
+    languages: StyleCount[]
+    words: number
+    long: number
+    per_turn: number
+    capital: number
+    period: number
+    question: number
+    exclamation: number
+    emoji_share: number
+    emoji: StyleCount[]
+    openings: StyleCount[]
+    often: StyleCount[]
+    shorthand: StyleCount[]
+    examples: { before?: string; sent: string[] }[]
+  }
+  /** What the person says about it themselves. */
+  note: string
+}
+
 /** What happens when someone else's AI agent writes in a chat (`agent.trigger`). */
 export interface AgentTrigger {
   chat_id: string

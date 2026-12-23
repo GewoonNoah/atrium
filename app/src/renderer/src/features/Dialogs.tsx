@@ -16,6 +16,7 @@ import { BookmarksDialog, EditsDialog, RemindersDialog } from './dialogs/ListDia
 import { MessageInfoDialog } from './dialogs/MessageInfo'
 import { ShortcutsDialog } from './dialogs/ShortcutsDialog'
 import { SpacesDialog } from './dialogs/SpacesDialog'
+import { StyleDialog } from './dialogs/StyleDialog'
 import { T3Dialog } from './dialogs/T3Dialog'
 import { RemindDialog, RescheduleDialog, ScheduleDialog, SnoozeDialog } from './dialogs/TimeDialogs'
 
@@ -46,6 +47,8 @@ export function Dialogs() {
       return <BroadcastDialog />
     case 't3':
       return <T3Dialog chatKey={dialog.key} message={dialog.message} />
+    case 'style':
+      return <StyleDialog chatKey={dialog.key} />
     case 'agents':
       return <AgentsDialog chatKey={dialog.key} />
     case 'forward':

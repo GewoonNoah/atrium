@@ -18,6 +18,7 @@ import {
   MailOpen,
   MoreHorizontal,
   Pencil,
+  PenLine,
   Pin,
   PinOff,
   ShieldAlert,
@@ -256,6 +257,11 @@ export function ChatMenu({
           icon={Bot}
           label="Agent messages…"
           onClick={done(() => s.openDialog({ type: 'agents', key: c.key }))}
+        />
+        <Item
+          icon={PenLine}
+          label="Your writing style…"
+          onClick={done(() => s.openDialog({ type: 'style', key: c.key }))}
         />
         <Item icon={Download} label="Export chat" more onClick={() => setView('export')} />
         {dm && !blocked && can(c, 'report') && (
