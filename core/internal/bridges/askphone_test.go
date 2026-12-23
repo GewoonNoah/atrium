@@ -3,6 +3,7 @@ package bridges
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -160,6 +161,47 @@ func TestAPhoneThatStaysSilent(t *testing.T) {
 	if _, now := attachmentOf(t, m, id); now.State != model.MediaOnDemand {
 		t.Errorf("got %+v", now)
 	}
+}
+
+// sleepingPhone counts what it is asked and never answers.
+type sleepingPhone struct {
+	fakePhone
+	questions atomic.Int32
+}
+
+func (p *sleepingPhone) AddEventHandler(whatsmeow.EventHandler) uint32 { return 1 }
+func (p *sleepingPhone) RemoveEventHandler(uint32) bool                { return true }
+func (p *sleepingPhone) SendPeerMessage(context.Context, *waE2E.Message) (r whatsmeow.SendResponse, err error) {
+	p.questions.Add(1)
+	return r, nil
+}
+
+// Files that wait for a phone that is asleep do not hold up files that are on the servers.
+func TestASleepingPhoneHoldsUpNothing(t *testing.T) {
+	old := askWait
+	askWait = time.Minute
+	t.Cleanup(func() { askWait = old })
+	m, _, client, wait := startLater(t)
+	nb, _ := m.net("signal")
+	p := &sleepingPhone{}
+	nb.phone = p
+	ctx := context.Background()
+	for i := range laterAtOnce + 2 {
+		name := fmt.Sprintf("line %d", i)
+		client.notice(fmt.Sprintf("%s%02d", waID, i), name)
+		msg := onlyMessage(t, m.store, name, func(m *model.Message) bool { return m.Text == name })
+		a := model.Attachment{Kind: "image", State: model.MediaQueued, RetryRef: askPrefix + msg.ID}
+		if _, err := m.store.FillNotice(ctx, msg.ID, "media", "", "", []model.Attachment{a}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	nb.mx.later.kick("")
+	eventually(t, "all questions", func() (int32, bool) {
+		n := p.questions.Load()
+		return n, n == laterAtOnce+2
+	})
+	client.file("cat", 1000, "A cat")
+	wait("A cat", "")
 }
 
 func TestAViewOncePhotoStaysOnThePhone(t *testing.T) {
