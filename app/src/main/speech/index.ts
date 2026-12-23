@@ -32,10 +32,15 @@ const nativeRuntime = (): string => {
 
 const FILES = Object.values(MODEL_FILES)
 /**
- * The process that knows the model goes after this long without work, and its memory with it. Longer
- * than hands-free listens at once, so it stays while that waits for its name: loading takes seconds.
+ * The process that knows the model goes after this long without work, and its memory with it: more
+ * than everything else in Atrium together. Voice messages that wait come right after each other.
  */
-const IDLE_MS = 90_000
+const IDLE_MS = 15_000
+/**
+ * After someone talked, or is about to. Longer than hands-free listens at once, so it stays while
+ * that waits for its name: loading takes seconds.
+ */
+const TALK_MS = 90_000
 const MAX_SECONDS = 30 * 60
 /** Stays free on the disk, next to the model. */
 const SPARE_BYTES = 1024 ** 3
@@ -48,6 +53,8 @@ export class Speech {
   /** Off after a crash: WebAssembly is slower, but works everywhere. */
   private native = true
   private idle: NodeJS.Timeout | null = null
+  /** Until when somebody may go on talking. */
+  private talkUntil = 0
   /** One part at a time: two would be no faster together. */
   private last: Promise<unknown> = Promise.resolve()
   private readonly found: Promise<void>
@@ -211,7 +218,7 @@ export class Speech {
 
   /**
    * `heard` gets the text up to now, each time there is more of it. No samples at all only gets the
-   * model ready, for someone who is about to talk.
+   * model ready, for someone who is about to talk. `latin` is for what was just said to hands-free.
    */
   async transcribe(
     samples: unknown,
@@ -245,6 +252,7 @@ export class Speech {
       throw new Error('Download the speech model in Settings first.')
     }
     if (this.idle) clearTimeout(this.idle)
+    const talking = latin || samples.length === 0
     const { native } = this
     try {
       return await this.ask(samples, latin).catch((error: unknown) => {
@@ -252,7 +260,9 @@ export class Speech {
         return this.ask(samples, latin)
       })
     } finally {
-      this.idle = setTimeout(() => this.stop(), IDLE_MS)
+      if (talking) this.talkUntil = Date.now() + TALK_MS
+      // A voice message in between does not take the model away from someone who is talking.
+      this.idle = setTimeout(() => this.stop(), Math.max(IDLE_MS, this.talkUntil - Date.now()))
     }
   }
 

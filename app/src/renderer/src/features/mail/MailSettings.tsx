@@ -55,7 +55,7 @@ export function MailSettings() {
           <Row
             id="mail-awake"
             title="Web mailboxes that stay awake"
-            hint="These open at once. Every page takes a few hundred MB of memory; the others load again when you open them. Automatic looks at how much memory this computer has."
+            hint="These open at once. Every page takes a few hundred MB of memory; the others load again when you open them. Automatic looks at how much memory this computer has, and how much of it is free."
           >
             <Segmented
               label="Web mailboxes that stay awake"

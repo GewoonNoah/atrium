@@ -118,6 +118,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- Atrium gives back the memory of the speech model (up to 2 GB) 15 seconds after the last voice message became text, instead of after a minute and a half. While you talk to hands-free it stays ready, as before.
+- When your computer runs short of memory, Atrium lets web mailboxes that you do not use sleep sooner, but never one in which you are writing. A number that you chose yourself in Settings, Accounts stays that number.
 - All of WhatsApp comes in much faster: Atrium asks your phone for up to eight chats at once instead of two, hardly waits in between, and slows down by itself when your phone gets slow or does not answer. Not yet measured with a real account.
 - More room for messages: the message field is one line until you write more, the header is lower, and the line “Reading privately” above the field is gone. The eye in the header shows it, and turns it off.
 - Settings have fewer pages with clearer names: quick actions and shortcuts are one page, labels are with writing, and AI, speech and AI agents are together in AI and speech. What few people change is folded, and the search opens it for you.

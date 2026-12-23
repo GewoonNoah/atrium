@@ -1,4 +1,4 @@
-import { totalmem } from 'node:os'
+import { freemem, totalmem } from 'node:os'
 import { BrowserWindow, WebContentsView, net } from 'electron'
 import type {
   MailWebBounds,
@@ -33,7 +33,7 @@ import {
   parseMailBounds,
   parseMailSettings,
 } from './util/mailWebArgs'
-import { pagesFor, pagesToEnd } from './util/mailWebPool'
+import { pagesFor, pagesNow, pagesToEnd } from './util/mailWebPool'
 import {
   inboxTabs,
   parseRow,
@@ -166,6 +166,8 @@ export class MailWeb {
   /** The message with which the page of a mailbox opens. */
   private readonly startAt = new Map<string, string>()
   private checkTimer: NodeJS.Timeout | null = null
+  /** Atrium chooses how many pages stay. */
+  private choose = true
   private started = false
   private checking = false
   private readonly watched = new WeakSet<BrowserWindow>()
@@ -177,6 +179,7 @@ export class MailWeb {
     const asked = parseMailSettings(rawSettings)
     if (!boxes || !asked) throw new Error('Invalid mailboxes')
     const settings = { ...asked, awake: asked.awake || pagesFor(totalmem()) }
+    this.choose = asked.awake === 0
 
     const before = this.boxes
     this.boxes = new Map(boxes.map((box) => [box.id, box]))
@@ -632,7 +635,20 @@ export class MailWeb {
   /** Whether one more page can be awake without ending another. */
   private hasRoom(id: string): boolean {
     const opening = [...this.opening].filter((other) => other !== id).length
-    return this.awake.size + opening < this.settings.awake
+    return this.awake.size + opening < this.limit()
+  }
+
+  /** How many pages may be awake now. A number that somebody chose stays that number. */
+  private limit(): number {
+    const { awake } = this.settings
+    // What macOS calls free leaves out most of what a program can get.
+    if (!this.choose || process.platform === 'darwin') return awake
+    return pagesNow(awake, this.awake.size, { total: totalmem(), free: freemem() })
+  }
+
+  /** Being written in, or read by a job: not one to end for a little memory. */
+  private inUse(page: Awake): boolean {
+    return page.composing || page.windows.size > 0 || page.reading
   }
 
   /** Opens the page of a mailbox that a person looks at, or `ahead` of that while there is room. */
@@ -784,9 +800,11 @@ export class MailWeb {
       id: page.box.id,
       lastUsed: page.lastUsed,
       visible: page.box.id === this.visible?.id,
-      busy: page.composing || page.windows.size > 0,
+      busy: this.inUse(page),
     }))
-    for (const id of pagesToEnd(pages, this.settings.awake, room)) this.sleep(id)
+    const needed = pages.filter((page) => page.visible || page.busy).length + room
+    const limit = Math.max(this.limit(), Math.min(this.settings.awake, needed))
+    for (const id of pagesToEnd(pages, limit, room)) this.sleep(id)
   }
 
   private sleep(id: string, status: MailWebState['status'] = 'asleep'): void {
@@ -857,6 +875,10 @@ export class MailWeb {
     }
     const loading = this.state(box.id).status === 'loading'
     const visible = this.visible?.id === box.id
+    if (!visible) {
+      this.makeRoom()
+      if (!here()) return
+    }
     this.look(page, loading ? LOOK_MS.loading : visible ? LOOK_MS.visible : LOOK_MS.hidden)
   }
 
