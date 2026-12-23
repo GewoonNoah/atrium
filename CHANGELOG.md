@@ -131,6 +131,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Try again works for every message that was not sent, also photos, voice messages, polls and places, and after a restart. Messages that were still on their way when Atrium closed no longer say “Sending…” for ever.
 - A message the network refuses says so at once. It kept saying “Sending…” until you opened Atrium again.
 - When sending takes more than 3 seconds, Atrium notes how long it took and what it waited for in a small file on your computer, without text, names or numbers ([docs/privacy.md](docs/privacy.md)).
+- A person on WhatsApp no longer shows twice with the same number under Accounts. WhatsApp knows them by number and by a hidden ID; Atrium now shows that as one account.
+- A person you only write with on your second account of a network is now part of their merged conversation, so all their networks are in the header. Someone you write with from two accounts of one network still has two conversations.
+- Picking one account in the header of a merged conversation shows the photo the person has there.
 - A chat you open from the command bar (Ctrl or Cmd+K, then Enter) has the cursor in the message field, so you can write at once.
 - The buttons on a message go away once you have reacted with an emoji. They come back when you point at the message again.
 - Messages go out at once. A message no longer waits until the network has heard that you were typing, or that you read the chat, which took a round trip to Signal or Telegram first. Photos show the moment you press Enter, and several photos, or a photo and the text after it, arrive in the order you sent them.

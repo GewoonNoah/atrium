@@ -1,5 +1,5 @@
 import type { Chat, Message } from '@/api/types'
-import { contactGroup, laterAccounts } from '@/lib/accounts'
+import { apartChats, contactGroup } from '@/lib/accounts'
 import {
   buildConversations,
   conversationKey,
@@ -14,23 +14,32 @@ export function allConversations(state: AppState, now: number): Conversation[] {
 }
 
 let direct:
-  | { chats: AppState['chats']; later: ReadonlySet<string>; byContact: Map<string, Chat[]> }
+  | {
+      chats: AppState['chats']
+      accounts: AppState['accounts']
+      apart: ReadonlySet<string>
+      byContact: Map<string, Chat[]>
+    }
   | undefined
 
 /** Direct chats per contact group (see contactGroup), made once for each version of the chat list. */
-function directChats(chats: AppState['chats'], later: ReadonlySet<string>): Map<string, Chat[]> {
-  if (direct?.chats === chats && direct.later === later) return direct.byContact
+function directChats({ chats, accounts }: Pick<AppState, 'chats' | 'accounts'>): {
+  apart: ReadonlySet<string>
+  byContact: Map<string, Chat[]>
+} {
+  if (direct?.chats === chats && direct.accounts === accounts) return direct
+  const apart = apartChats(Object.values(chats), accounts)
   const byContact = new Map<string, Chat[]>()
   for (const id in chats) {
     const chat = chats[id] as Chat
-    const group = contactGroup(chat, later)
+    const group = contactGroup(chat, apart)
     if (!group) continue
     const list = byContact.get(group)
     if (list) list.push(chat)
     else byContact.set(group, [chat])
   }
-  direct = { chats, later, byContact }
-  return byContact
+  direct = { chats, accounts, apart, byContact }
+  return direct
 }
 
 /** The same object as in the inbox list, and the same one again until something in it changes. */
@@ -39,14 +48,15 @@ export function conversationByKey(
   key: string,
   now: number,
 ): Conversation | null {
+  const { apart, byContact } = directChats(state)
   const single = state.chats[key.slice(5)]
   const members = key.startsWith('c:')
-    ? (directChats(state.chats, laterAccounts(state.accounts)).get(key.slice(2)) ?? [])
+    ? (byContact.get(key.slice(2)) ?? [])
     : single
       ? [single]
       : []
   if (members.length === 0) return null
-  return buildConversations(members, state.contacts, now, state.accounts)[0] ?? null
+  return buildConversations(members, state.contacts, now, state.accounts, apart)[0] ?? null
 }
 
 export function inboxFilter(
@@ -76,7 +86,7 @@ export function visibleConversations(state: AppState, now: number): Conversation
 export function conversationKeyOfChat(state: AppState, chatId: string): string | null {
   const chat = state.chats[chatId]
   if (!chat) return null
-  return conversationKey(chat, laterAccounts(state.accounts))
+  return conversationKey(chat, directChats(state).apart)
 }
 
 /** Messages of several chats merged into one oldest-first timeline. */

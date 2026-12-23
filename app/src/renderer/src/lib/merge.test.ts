@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import type { Account, Chat } from '@/api/types'
 import { chat, contact, label } from '@/testing/fixtures'
-import { accountMark, laterAccounts, viaName } from './accounts'
+import { accountMark, apartChats, viaName } from './accounts'
 import {
   buildConversations,
   conversationKey,
   defaultChatId,
   filterConversations,
+  photoOf,
   type InboxFilter,
   type InboxTab,
 } from './merge'
@@ -406,11 +407,31 @@ describe('several accounts on one network', () => {
     ])
   })
 
+  it('merges a person who is only on the second account of a network', () => {
+    const [c, ...rest] = buildConversations([home, tg], contacts, NOW, accounts)
+    expect(rest).toEqual([])
+    expect(c).toMatchObject({ key: 'c:p1', chatIds: ['home', 'tg'] })
+    // A chat on the first account takes the place in the merged conversation.
+    expect(buildConversations([work, home, tg], contacts, NOW, accounts).map((x) => x.key)).toEqual(
+      ['c:p1', 'c:p1@a2'],
+    )
+  })
+
+  it('shows the photo of the picked account, and none when it has none there', () => {
+    const wa = { ...work, avatar_url: '/wa' }
+    const p1 = { ...contacts.p1, avatar_url: '/person' }
+    const [c] = buildConversations([wa, tg], { p1 }, NOW, accounts)
+    if (!c) throw new Error('no conversation')
+    expect(photoOf(c, null, p1)).toBe('/person')
+    expect(photoOf(c, 'work', p1)).toBe('/wa')
+    expect(photoOf(c, 'tg', p1)).toBeUndefined()
+  })
+
   it('gives each chat the key of the conversation it is in', () => {
-    const later = laterAccounts(accounts)
-    expect(conversationKey(work, later)).toBe('c:p1')
-    expect(conversationKey(home, later)).toBe('c:p1@a2')
-    expect(conversationKey(tg, later)).toBe('c:p1')
+    const apart = apartChats([work, home, tg], accounts)
+    expect(conversationKey(work, apart)).toBe('c:p1')
+    expect(conversationKey(home, apart)).toBe('c:p1@a2')
+    expect(conversationKey(tg, apart)).toBe('c:p1')
   })
 
   it('filters on one account', () => {

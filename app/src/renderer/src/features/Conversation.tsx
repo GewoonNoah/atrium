@@ -24,7 +24,7 @@ import { useOnline } from '@/hooks/useOnline'
 import { accountLevel, accountStatusText } from '@/lib/health'
 import { keysOf, showCombo, type HotkeyId } from '@/lib/hotkeys'
 import { formatShortcut } from '@/lib/keys'
-import { defaultChatId, type Conversation as Convo } from '@/lib/merge'
+import { defaultChatId, photoOf, type Conversation as Convo } from '@/lib/merge'
 import { joinNames, networkInfo } from '@/lib/networks'
 import { privacyOf } from '@/lib/prefs'
 import { useStore } from '@/store'
@@ -52,6 +52,9 @@ export function Conversation() {
   const phone = usePhone()
   const noAccounts = useStore((s) => s.loaded && Object.keys(s.accounts).length === 0)
   const key = conversation?.key
+  /** The one account that is picked in the header, for the conversation it was picked in. */
+  const [picked, setPicked] = useState<{ key: string; chatId: string } | null>(null)
+  if (picked && picked.key !== key) setPicked(null)
 
   // In a narrow window a panel is a sheet that hides the chat, so it never opens on its own:
   // not at start and not when another chat opens. The saved choice for wide windows stays.
@@ -63,10 +66,16 @@ export function Conversation() {
   }, [narrow, key])
 
   if (!conversation) return noAccounts ? <FirstRun /> : <NothingOpen />
+  const lane =
+    picked?.key === conversation.key && conversation.chatIds.includes(picked.chatId)
+      ? picked.chatId
+      : null
   const panel = side ? (
     <SidePanelHost side={side} conversation={conversation} />
   ) : (
-    panelOpen && <ContactPanel key={`panel:${conversation.key}`} conversation={conversation} />
+    panelOpen && (
+      <ContactPanel key={`panel:${conversation.key}`} conversation={conversation} lane={lane} />
+    )
   )
   // Find stays next to the messages (the inbox steps aside); everything else becomes a sheet. On a
   // phone nothing fits next to them.
@@ -77,7 +86,12 @@ export function Conversation() {
   }
   return (
     <>
-      <Thread key={conversation.key} conversation={conversation}>
+      <Thread
+        key={conversation.key}
+        conversation={conversation}
+        lane={lane}
+        onLane={(chatId) => setPicked(chatId ? { key: conversation.key, chatId } : null)}
+      >
         {sheet && (
           <Sheet label={side ? 'Panel' : 'Details'} onClose={closeSheet}>
             {phone && !side && (
@@ -135,39 +149,42 @@ function NothingOpen() {
   )
 }
 
-function Thread({ conversation, children }: { conversation: Convo; children?: ReactNode }) {
+interface ThreadProps {
+  conversation: Convo
   /** Chat shown on its own, or null for the merged timeline. */
-  const [lane, setLane] = useState<string | null>(null)
+  lane: string | null
+  onLane: (chatId: string | null) => void
+  children?: ReactNode
+}
+
+function Thread({ conversation, lane, onLane, children }: ThreadProps) {
   const [pickedChatId, setPickedChatId] = useState<string | null>(null)
-  const activeLane = lane && conversation.chatIds.includes(lane) ? lane : null
   // Only the lists of these chats: a message elsewhere leaves the timeline alone.
   const lists = useStore(
-    useShallow((s) =>
-      (activeLane ? [activeLane] : conversation.chatIds).map((id) => s.messages[id]),
-    ),
+    useShallow((s) => (lane ? [lane] : conversation.chatIds).map((id) => s.messages[id])),
   )
   const messages = useMemo(() => mergeTimeline(lists), [lists])
   const lastIncoming = messages.findLast((m) => !m.sender.is_me)?.chat_id
   const picked = pickedChatId && conversation.chatIds.includes(pickedChatId) ? pickedChatId : null
-  const targetId = activeLane ?? picked ?? defaultChatId(conversation, lastIncoming)
+  const targetId = lane ?? picked ?? defaultChatId(conversation, lastIncoming)
   const target = conversation.chats.find((c) => c.id === targetId) ?? conversation.chats[0]
 
   return (
     <main className="thread" aria-label={conversation.title}>
-      <Header conversation={conversation} lane={activeLane} onLane={setLane} />
+      <Header conversation={conversation} lane={lane} onLane={onLane} />
       <Notices accountId={target?.account_id} />
       <Timeline
-        key={activeLane ?? 'all'}
+        key={lane ?? 'all'}
         conversation={conversation}
         messages={messages}
-        merged={!activeLane}
+        merged={!lane}
       />
       {target && (
         <Composer
           conversation={conversation}
           chat={target}
           messages={messages}
-          canSwitch={!activeLane}
+          canSwitch={!lane}
           onSwitch={setPickedChatId}
         />
       )}
@@ -279,6 +296,9 @@ function Header({ conversation, lane, onLane }: HeaderProps) {
   const hotkeys = useStore((s) => s.prefs.hotkeys)
   const incognito = useStore((s) => !privacyOf(s.prefs, conversation.key).receipts)
   const subtitle = useSubtitle(conversation)
+  const photo = useStore((s) =>
+    photoOf(conversation, lane, s.contacts[conversation.contactId ?? '']),
+  )
   const phone = usePhone()
   const { archive, unarchive, setPanelOpen, setSide, toggleIncognito, openDialog } =
     useStore.getState()
@@ -317,7 +337,7 @@ function Header({ conversation, lane, onLane }: HeaderProps) {
         <Avatar
           name={title}
           seed={conversation.contactId ?? conversation.key}
-          url={conversation.avatarUrl}
+          url={photo}
           size={36}
         />
         <span className="chat-title">

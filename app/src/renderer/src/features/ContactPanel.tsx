@@ -32,7 +32,7 @@ import { Avatar } from '@/components/Avatar'
 import { NetworkBadge, useNetwork } from '@/components/NetworkBadge'
 import { Popover } from '@/components/Popover'
 import { labelsOf } from '@/lib/labels'
-import type { Conversation } from '@/lib/merge'
+import { photoOf, type Conversation } from '@/lib/merge'
 import { privacyOf } from '@/lib/prefs'
 import { playSound, SOUNDS, type SoundId } from '@/lib/sound'
 import { useStore } from '@/store'
@@ -56,7 +56,14 @@ const MAX_MEDIA = 9
 const MEMBERS_SHOWN = 30
 const MEMBERS_SEARCH_FROM = 8
 
-export function ContactPanel({ conversation }: { conversation: Conversation }) {
+export function ContactPanel({
+  conversation,
+  lane,
+}: {
+  conversation: Conversation
+  /** The chat that is picked in the header, or null for all of them. */
+  lane: string | null
+}) {
   const contact = useStore((s) =>
     conversation.contactId ? s.contacts[conversation.contactId] : undefined,
   )
@@ -77,7 +84,7 @@ export function ContactPanel({ conversation }: { conversation: Conversation }) {
           <Avatar
             name={title}
             seed={conversation.contactId ?? conversation.key}
-            url={conversation.avatarUrl}
+            url={photoOf(conversation, lane, contact)}
             size={128}
             zoom
           />

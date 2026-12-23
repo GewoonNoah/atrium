@@ -7,7 +7,7 @@ import type {
   MessagePreview,
   NetworkID,
 } from '@/api/types'
-import { contactGroup, laterAccounts } from './accounts'
+import { apartChats, contactGroup } from './accounts'
 import { isMuted, isSnoozed } from './chats'
 import { isLabelQuiet } from './labels'
 import type { Draft } from './prefs'
@@ -72,9 +72,9 @@ export interface InboxFilter {
 
 const NONE: ReadonlySet<string> = new Set()
 
-/** See laterAccounts: a direct chat of a later account of a network is a conversation of its own. */
-export function conversationKey(chat: Chat, later: ReadonlySet<string> = NONE): string {
-  const group = contactGroup(chat, later)
+/** `apart` holds the direct chats that are a conversation of their own (see apartChats). */
+export function conversationKey(chat: Chat, apart: ReadonlySet<string> = NONE): string {
+  const group = contactGroup(chat, apart)
   return group ? `c:${group}` : `chat:${chat.id}`
 }
 
@@ -123,7 +123,6 @@ function build(
 interface Built {
   members: Chat[]
   contact: Contact | undefined
-  later: ReadonlySet<string>
   /** Mutes and snoozes end by themselves: the result holds from `from` until just before `until`. */
   from: number
   until: number
@@ -138,17 +137,17 @@ const builtFor = new WeakMap<Chat, Built>()
  * rebuilds one conversation instead of thousands, and only the row it belongs to renders again.
  */
 function buildCached(
+  key: string,
   members: Chat[],
   contact: Contact | undefined,
   now: number,
-  later: ReadonlySet<string>,
 ): Conversation {
   const first = members[0] as Chat
   const known = builtFor.get(first)
   if (
     known &&
     known.contact === contact &&
-    known.later === later &&
+    known.conversation.key === key &&
     now >= known.from &&
     now < known.until &&
     known.members.length === members.length &&
@@ -164,27 +163,28 @@ function buildCached(
       else from = Math.max(from, at)
     }
   }
-  const conversation = build(conversationKey(first, later), members, contact, now)
-  builtFor.set(first, { members, contact, later, from, until, conversation })
+  const conversation = build(key, members, contact, now)
+  builtFor.set(first, { members, contact, from, until, conversation })
   return conversation
 }
 
 /**
  * Groups DMs of the same contact into one conversation; everything else stands alone. With
- * several accounts on one network, only the first one merges (see laterAccounts).
+ * several accounts on one network some stay apart (see apartChats). Who passes only a part of the
+ * chats gives `apart` along, because it follows from all of them.
  */
 export function buildConversations(
-  chats: Iterable<Chat>,
+  chats: readonly Chat[],
   contacts: Record<string, Contact>,
   now: number,
   accounts?: Record<string, Account>,
+  apart: ReadonlySet<string> = apartChats(chats, accounts),
 ): Conversation[] {
-  const later = laterAccounts(accounts)
   const groups: Chat[][] = []
   const byContact = new Map<string, Chat[]>()
   for (const chat of chats) {
     if (isStatusChat(chat)) continue
-    const key = contactGroup(chat, later)
+    const key = contactGroup(chat, apart)
     const list = key ? byContact.get(key) : undefined
     if (list) {
       list.push(chat)
@@ -195,8 +195,9 @@ export function buildConversations(
     groups.push(group)
   }
   const conversations = groups.map((members) => {
-    const contactId = members[0]?.contact_id
-    return buildCached(members, contactId ? contacts[contactId] : undefined, now, later)
+    const first = members[0] as Chat
+    const contact = first.contact_id ? contacts[first.contact_id] : undefined
+    return buildCached(conversationKey(first, apart), members, contact, now)
   })
   return conversations.sort(
     (a, b) => Number(b.pinned) - Number(a.pinned) || b.lastActivityAt - a.lastActivityAt,
@@ -253,6 +254,19 @@ export function filterConversations(
         return true
     }
   })
+}
+
+/** The photo to show: of the person, or with one chat picked the one they have on that account. */
+export function photoOf(
+  conversation: Conversation,
+  chatId: string | null,
+  contact?: Contact,
+): string | undefined {
+  const chat = conversation.chats.find((c) => c.id === chatId)
+  if (!chat) return conversation.avatarUrl
+  const there = contact?.identities.filter((i) => i.network === chat.network) ?? []
+  // Without a photo there it stays empty: one of another account would be misleading.
+  return chat.avatar_url ?? (there.length === 1 ? there[0]?.avatar_url : undefined)
 }
 
 /** Chat that new messages should go to by default: the network of the latest incoming message. */

@@ -1,6 +1,7 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"database/sql"
@@ -112,7 +113,7 @@ func (s *Store) loadIdentities(ctx context.Context, contactIDs []string) (map[st
 		return out, nil
 	}
 	q := `SELECT contact_id, network, remote_id, account_id, name, handle, avatar FROM identities WHERE is_self = 0 AND contact_id IN (` +
-		placeholders(len(contactIDs)) + `) ORDER BY network, name`
+		placeholders(len(contactIDs)) + `) ORDER BY network, name, account_id = '', remote_id`
 	rows, err := s.r.QueryContext(ctx, q, anySlice(contactIDs)...)
 	if err != nil {
 		return nil, err
@@ -125,9 +126,36 @@ func (s *Store) loadIdentities(ctx context.Context, contactIDs []string) (map[st
 			return nil, err
 		}
 		i.AvatarURL = model.MediaURL(avatar)
+		if twin := sameNumber(out[cid], i); twin != nil {
+			if twin.AccountID == "" && i.AccountID != "" {
+				*twin, i = i, *twin
+			}
+			twin.Name = cmp.Or(twin.Name, i.Name)
+			twin.AvatarURL = cmp.Or(twin.AvatarURL, i.AvatarURL)
+			continue
+		}
 		out[cid] = append(out[cid], i)
 	}
 	return out, rows.Err()
+}
+
+// isPhoneHandle reports whether a handle is a full phone number, which belongs to one account.
+func isPhoneHandle(handle string) bool {
+	return strings.HasPrefix(handle, "+") && normalizePhone(handle) != ""
+}
+
+// sameNumber finds the identity that is the same account under another ID. WhatsApp knows a
+// person by phone number and by a hidden ID ("lid-..."), and both show the same number.
+func sameNumber(known []model.Identity, i model.Identity) *model.Identity {
+	if !isPhoneHandle(i.Handle) {
+		return nil
+	}
+	for k := range known {
+		if known[k].Network == i.Network && normalizePhone(known[k].Handle) == normalizePhone(i.Handle) {
+			return &known[k]
+		}
+	}
+	return nil
 }
 
 func (s *Store) GetContact(ctx context.Context, id string) (*model.Contact, error) {
@@ -219,13 +247,22 @@ func (s *Store) MergeContacts(ctx context.Context, ids []string) (*model.Contact
 	return s.afterContactChange(ctx, target)
 }
 
-// UnmergeIdentity splits one identity off into a contact of its own.
+// UnmergeIdentity splits one identity off into a contact of its own, together with the other IDs
+// of the same account (see sameNumber).
 func (s *Store) UnmergeIdentity(ctx context.Context, contactID, network, remoteID string) (*model.Contact, *model.Contact, error) {
-	var n int
-	if err := s.r.QueryRowContext(ctx, `SELECT count(*) FROM identities WHERE contact_id = ? AND is_self = 0`, contactID).Scan(&n); err != nil {
+	var handle string
+	err := s.r.QueryRowContext(ctx, `SELECT handle FROM identities WHERE contact_id = ? AND network = ? AND remote_id = ?`,
+		contactID, network, remoteID).Scan(&handle)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil, ErrNotFound
+	} else if err != nil {
 		return nil, nil, err
 	}
-	if n < 2 {
+	idents, err := s.loadIdentities(ctx, []string{contactID})
+	if err != nil {
+		return nil, nil, err
+	}
+	if len(idents[contactID]) < 2 {
 		return nil, nil, errors.New("contact has only one identity")
 	}
 	newID := newContactID(network, remoteID)
@@ -235,8 +272,8 @@ func (s *Store) UnmergeIdentity(ctx context.Context, contactID, network, remoteI
 	if _, err := s.w.ExecContext(ctx, `INSERT OR IGNORE INTO contacts (id) VALUES (?)`, newID); err != nil {
 		return nil, nil, err
 	}
-	res, err := s.w.ExecContext(ctx, `UPDATE identities SET contact_id = ? WHERE contact_id = ? AND network = ? AND remote_id = ?`,
-		newID, contactID, network, remoteID)
+	res, err := s.w.ExecContext(ctx, `UPDATE identities SET contact_id = ? WHERE contact_id = ? AND network = ? AND (remote_id = ? OR (? AND handle = ?))`,
+		newID, contactID, network, remoteID, isPhoneHandle(handle), handle)
 	if err != nil {
 		return nil, nil, err
 	}
