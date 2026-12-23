@@ -4,3 +4,4 @@ out-*
 release
 dist
 package-lock.json
+electron.vite.config.mts.*

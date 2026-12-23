@@ -5,7 +5,17 @@ import prettier from 'eslint-config-prettier'
 import globals from 'globals'
 
 export default tseslint.config(
-  { ignores: ['node_modules', 'out', 'out-*', 'dist', 'release'] },
+  {
+    ignores: [
+      'node_modules',
+      'out',
+      'out-*',
+      'dist',
+      'release',
+      // electron-vite writes this for a moment during a build, which CI runs next to the lint.
+      'electron.vite.config.mts.*',
+    ],
+  },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {

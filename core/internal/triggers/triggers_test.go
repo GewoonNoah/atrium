@@ -106,9 +106,10 @@ func (w *world) trigger() Trigger { return w.s.List()[0] }
 
 func TestOnlyAgentsOfOthersStartWork(t *testing.T) {
 	w := newWorld(t)
+	w.n = -1000 // a second ago
 	w.writes(model.MarkAgent("from before"), false)
 	w.set(Trigger{Thread: "mine", Task: "Look it up"})
-	w.n += 10
+	w.n = 10
 	w.writes("just me, Michan", false)
 	w.writes(model.MarkAgent("my own agent"), true)
 	w.expect(0)
