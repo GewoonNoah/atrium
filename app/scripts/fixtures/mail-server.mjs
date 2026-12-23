@@ -15,6 +15,14 @@ const signIn = (host, next) => `<!doctype html><title>Sign in</title>
 <input type="email" name="loginfmt"><input type="password" name="passwd">
 <input type="hidden" name="next" value="${next.replace(/"/g, '&quot;')}"><button>Next</button></form>`
 
+/** Microsoft asks which account, also when the only one is still signed in. */
+const choose = (host, next, name) => `<!doctype html><title>Pick an account</title>
+<form method="post" action="https://${host}/fixture/sign-in">
+<input type="hidden" name="loginfmt" value="${name}@example.com">
+<input type="hidden" name="next" value="${next.replace(/"/g, '&quot;')}">
+<div role="button" tabindex="0" data-test-id="${name}@example.com" onclick="this.closest('form').submit()">${name}@example.com Signed in</div>
+<div role="button" tabindex="0" id="otherTile">Use another account</div></form>`
+
 function mailbox(name, count) {
   const inbox = Array.from({ length: count }, (_, i) => ({
     key: name.startsWith('g')
@@ -38,6 +46,15 @@ function mailbox(name, count) {
     archive: [],
     trash: [],
     junk: [],
+    // Folders inside others, for a page with the whole tree.
+    nested: {
+      Customers: [],
+      'Halden Group': old('AAQkADgroup'),
+      Halden: inbox.slice(0, 3).map((m, i) => ({
+        ...{ ...m, key: `AAQkADhalden${String(i).padStart(12, '0')}`, unread: false },
+        ...{ subject: `Order ${i}`, body: `Text of order ${i}` },
+      })),
+    },
   }
 }
 
@@ -79,6 +96,7 @@ export async function startMailServer(options = {}) {
           subject: mail.subject,
           snippet: mail.body.slice(0, 40),
           body: mail.body,
+          pictures: mail.pictures,
           answers: mail.answers,
         },
         unread: false,
@@ -89,6 +107,7 @@ export async function startMailServer(options = {}) {
   }
 
   let blocked = false
+  const expired = new Set()
   const server = createServer(tls, async (request, response) => {
     if (blocked) return request.socket.destroy()
     const host = request.headers.host ?? ''
@@ -106,6 +125,7 @@ export async function startMailServer(options = {}) {
       const form = new URLSearchParams(text)
       const who = (form.get('loginfmt') ?? '').split('@')[0]
       const next = new URL(form.get('next') ?? '/', `https://${host}`)
+      expired.delete(who)
       return reply(302, 'text/plain', '', {
         // No end date on the first: like "stay signed in" that is off.
         'Set-Cookie': `who=${who}; Path=/; Secure; Max-Age=86400`,
@@ -123,14 +143,18 @@ export async function startMailServer(options = {}) {
     // The sign-in of the provider is on another host than the mail, like the real ones.
     if (host === 'login.microsoftonline.com' || host === 'accounts.google.com') {
       const next = url.searchParams.get('continue') ?? 'https://outlook.office.com/mail/'
-      return reply(200, 'text/html', signIn(new URL(next).host, next))
+      const who = url.searchParams.get('who')
+      const html = who ? choose(new URL(next).host, next, who) : signIn(new URL(next).host, next)
+      return reply(200, 'text/html', html)
     }
     if (host.startsWith('outlook.') || host === 'mail.google.com') {
-      if (!name) {
+      if (!name || expired.has(name)) {
         const login =
           host === 'mail.google.com' ? 'accounts.google.com' : 'login.microsoftonline.com'
         const next = encodeURIComponent(url.href)
-        return reply(302, 'text/plain', '', { Location: `https://${login}/?continue=${next}` })
+        return reply(302, 'text/plain', '', {
+          Location: `https://${login}/?continue=${next}${name ? `&who=${name}` : ''}`,
+        })
       }
       if (url.pathname === '/fixture/state') {
         return reply(200, 'application/json', JSON.stringify(user(name)))
@@ -153,6 +177,8 @@ export async function startMailServer(options = {}) {
     user,
     sends,
     hosts,
+    /** The sign-in is still there, but the provider asks which account it is. */
+    expire: (who) => expired.add(who),
     /** As if the connection is gone. */
     block: (on) => (blocked = on),
     stop: () => {

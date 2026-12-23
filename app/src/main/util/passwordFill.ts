@@ -175,6 +175,25 @@ export const USE_CODE_SCRIPT = `(() => {
   return !!el
 })()`
 
+/** The pages of Microsoft that can ask which account, and never a page that only looks like them. */
+export const asksAccount = (url: string): boolean =>
+  /^https:\/\/login\.(microsoftonline|microsoft|live)\.com(\/|$)/i.test(url)
+
+/**
+ * Runs in the page where Microsoft asks which account: presses the one with this address, or with
+ * `other` the button for one that is not in the list. Says whether it did.
+ */
+export const pickScript = (address: string, other = false): string => `(() => {
+  ${VISIBLE}
+  const wanted = ${JSON.stringify(address.trim().toLowerCase())}
+  const tiles = [...document.querySelectorAll('[role="button"][data-test-id]')]
+    .filter((el) => el.dataset.testId.trim().toLowerCase() === wanted && visible(el))
+  const el = tiles.length === 1 ? tiles[0] : ${String(other)} ? document.querySelector('#otherTile') : null
+  if (!el || !wanted) return false
+  el.click()
+  return true
+})()`
+
 export const FIELD_SCRIPT = `(() => {
   ${VISIBLE}
   ${USE_CODE}
@@ -184,6 +203,7 @@ export const FIELD_SCRIPT = `(() => {
   const name = find('input[name="loginfmt"], input[type="email"], input[name="identifier"], input[autocomplete="username"], input[name="username"], input[name="login"]')
   // "Stay signed in?" of Microsoft: a page without a field, where the button is the answer.
   if (!password && !code && !name && find('#KmsiCheckboxField, #KmsiDescription')) return 'stay'
+  if (!password && !code && !name && find('#otherTile')) return 'account'
   // Microsoft waits for its app on a phone: the way to the list, and in the list the one with a code.
   if (!password && !code && !name) {
     if (method()) return 'methods'

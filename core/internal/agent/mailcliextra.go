@@ -874,13 +874,13 @@ func (c *mailCLI) signature(ctx context.Context, args []string) error {
 		}
 		return c.done(c.call(ctx, "set_mail_signature", map[string]any{"mailbox_id": b.ID, "text": text}, nil))
 	}
-	var res struct{ Signature struct{ Text string } }
+	var res struct{ Signature struct{ Text, Full string } }
 	if err = c.call(ctx, "list_mail_templates", map[string]any{"mailbox_id": b.ID}, &res); err != nil {
 		return err
 	}
 	if c.json {
 		return c.dump(map[string]string{"text": res.Signature.Text})
 	}
-	_, err = fmt.Fprintln(c.out, plain(res.Signature.Text))
+	_, err = fmt.Fprintln(c.out, plain(res.Signature.Full))
 	return err
 }

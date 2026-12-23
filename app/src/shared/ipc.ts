@@ -149,6 +149,8 @@ export interface MailWebBox {
   url: string
   /** The mailbox whose sign-in this one uses: its own id, or that of another for a shared mailbox. */
   session: string
+  /** The address that signs in; for a shared mailbox that of the person. */
+  account?: string
 }
 
 /** A login in 1Password that fits the page of a mailbox. */
@@ -172,23 +174,39 @@ export interface MailWebBounds {
   height: number
 }
 
-/** Something to do in the page of a web mailbox, from the core ("mail.job"). */
 /** The folders that a job can look in, whatever the page calls them. */
 export type MailWebPlace = 'inbox' | 'sent' | 'drafts' | 'archive' | 'junk' | 'trash'
 
+/** Something to do in the page of a web mailbox, from the core ("mail.job"). */
 export interface MailWebJob {
   id: string
   mailbox_id: string
-  action: 'list' | 'search' | 'read' | 'send' | 'draft' | 'archive' | 'trash' | 'unread' | 'seen'
+  action:
+    | 'list'
+    | 'search'
+    | 'folders'
+    | 'read'
+    | 'send'
+    | 'draft'
+    | 'archive'
+    | 'trash'
+    | 'unread'
+    | 'seen'
   text?: string
   key?: string
   limit?: number
   /** Where to list or search. Without it: the inbox, and a search goes through all folders. */
   folder?: MailWebPlace
+  /** Any other folder, by the key of it or only its name. */
+  path?: string
   /** Where the message of `key` was seen, to find it again when it is not in the inbox. */
-  near?: { text?: string; folder?: MailWebPlace; subject?: string }
+  near?: { text?: string; folder?: MailWebPlace; path?: string; subject?: string }
   /** For a draft that answers the message of `key`: to everybody, not only to the sender. */
   reply_all?: boolean
+  /** Goes under a new mail or an answer when the page puts no signature there by itself. */
+  signature?: string
+  /** A logo or photo in it. The line `[image: name]` of the signature says where it goes. */
+  picture?: { name: string; type: string; width: number; data: string }
   mail?: {
     to: { name?: string; email: string }[]
     cc: { name?: string; email: string }[]
@@ -206,14 +224,21 @@ export interface MailWebDoubt {
 
 /** A folder as the page of a web mailbox shows it. */
 export interface MailWebFolder {
-  /** What to give back to open it. */
+  /** What to give back to open it: in Outlook its name after those of the folders it is in. */
   key: string
   name: string
   unread: number
   /** 0 for the folders at the top, 1 for one inside, and so on. */
   depth: number
   selected: boolean
+  /** How many mails are in it, when the page says so. */
+  total?: number
+  /** Only for a folder with folders inside: whether the page shows those. */
+  open?: boolean
 }
+
+/** What to do with a folder: show its mail, or show or hide the folders inside. */
+export type MailWebFolderChange = 'open' | 'expand' | 'collapse'
 
 export interface MailWebState {
   id: string
@@ -348,7 +373,7 @@ export interface AtriumBridge {
   mailWebHide(): void
   mailWebAction(id: string, action: 'reload' | 'home' | 'back'): void
   /** Opens a folder in the page of a mailbox, as soon as that is ready. False when it cannot. */
-  mailWebFolder(id: string, key: string): Promise<boolean>
+  mailWebFolder(id: string, key: string, change?: MailWebFolderChange): Promise<boolean>
   /** The logins in 1Password that fit the page of a mailbox. Rejects with a readable reason. */
   mailWebLogins(id: string, address: string): Promise<SignInChoices>
   /** Signs in on the page with one of them, through the 1Password app. */

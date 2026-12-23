@@ -21,6 +21,7 @@ Settings, AI and speech. What you may do with mail is set there too.
 
   atriumd mail boxes                          the mailboxes, with unread counts
   atriumd mail list [mailbox]                 newest mail; --unread --starred --folder sent -n 50 --all
+                                              --folder also takes the name of any folder
   atriumd mail search [mailbox] <words>       --folder archive; --server also asks the mail servers
         filters: from:noor to:me subject:offer after:2026-01-31 before:2026-03-01 has:file
   atriumd mail read <id>                      the text of one mail
@@ -302,7 +303,12 @@ func (c *mailCLI) list(ctx context.Context, search bool, args []string) error {
 	if err != nil {
 		return err
 	}
-	in := map[string]any{"unread_only": *unread, "starred_only": *starred, "search_server": *server, "folder": *folder, "limit": *limit}
+	in := map[string]any{"unread_only": *unread, "starred_only": *starred, "search_server": *server, "limit": *limit}
+	if slices.Contains([]string{"", "inbox", "sent", "drafts", "archive", "junk", "trash"}, *folder) {
+		in["folder"] = *folder
+	} else {
+		in["folder_id"] = *folder
+	}
 	if len(words) > 0 && (!search || len(words) > 1) {
 		b, err := c.box(ctx, words[0])
 		if err == nil {

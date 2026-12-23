@@ -179,6 +179,43 @@
   color: var(--muted);
 }
 
+.box-fold {
+  position: relative;
+}
+
+.box-fold-toggle {
+  position: absolute;
+  z-index: 1;
+  top: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 22px;
+  border-radius: var(--r-sm);
+  color: var(--muted);
+}
+
+.box-fold-toggle:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.box-fold-toggle svg {
+  transition: rotate var(--dur-fast) var(--ease);
+}
+
+.box-fold-toggle svg.open {
+  rotate: 90deg;
+}
+
+.box-find {
+  width: calc(100% - 32px);
+  margin: 4px 10px 4px 22px;
+  padding: 4px 8px;
+  font-size: var(--fs-sm);
+}
+
 .box-unfinished {
   margin-top: 14px;
 }
@@ -1342,6 +1379,24 @@ button.mail-file:hover:not(:disabled) {
 .mail-sign label span {
   color: var(--muted);
   font-size: var(--fs-sm);
+}
+
+.mail-sign-picture {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.mail-sign-picture img {
+  max-width: 100%;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: #fff;
+}
+
+.mail-sign-picture .input {
+  width: auto;
 }
 
 .mail-sign:hover,

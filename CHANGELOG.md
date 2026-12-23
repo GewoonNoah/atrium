@@ -8,9 +8,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- Signatures with a logo or photo, one for each mailbox, in Mail, Signatures and templates. Drafts and mail that an AI agent writes get it too, also in Outlook on the web, where many mailboxes have no signature of their own.
+- Folders inside folders in Outlook on the web: an arrow shows what is in a folder, a field finds one by its name, and AI agents and `atriumd mail list --folder` can open each of them.
 - Messages of AI agents are marked. When an agent writes as itself, the message starts with "🤖 Agent" on every network, so people see it on their phone too, and Atrium shows a small label. One button folds the agent messages of a chat into a line, without notifications, so you can read what people said. Not yet tested with a real account.
 - Agents of different people can work together in a normal chat: an agent can wait for the answer, and you can let the agent messages of a chat go to a thread or project in T3 Code (Agent messages… in the menu of a chat). It stops by itself when two agents keep answering each other.
-
 - Atrium on a phone is made for a thumb: the pages have names in the bar along the bottom, all networks are in a row above the chats, menus and dialogs come up from the bottom, and the message field takes one line. Swipe a chat to archive it or mark it as read, and a message to answer it. In the browser you can put Atrium on your home screen and open it like an app ([docs/web.md](docs/web.md#on-a-phone)).
 - Notifications on your phone, or in any browser, while Atrium is not open there: Settings, Notifications, in Atrium in the browser. With Atrium in the cloud or on a server your computers can be off. The text is sealed, so Google or Apple cannot read it. On an iPhone, put Atrium on the home screen first. Not yet tested on real phones.
 - Rules for chats (Settings, Rules): label, archive, mute, or always or never notify, by sender, chat, text, network or kind of chat. While you write one you see which of your last messages it would have hit. Everything a rule changed is in a list, with undo. Nothing is ever sent or deleted, and nobody else notices.
@@ -150,6 +151,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- A web mailbox of Microsoft no longer says "Sign in again" while you are still signed in: Atrium answers the question which account it is, also when signing in with 1Password.
+- The letters of a mailbox come from its address, one of the person and one of the domain, so mailboxes of the same person differ.
+- Pressing a folder in Outlook on the web opens that folder, and never another one whose name starts the same.
+- After you or an agent removed a mail in Outlook on the web, reading the next one no longer gives the text of the removed one, and a draft that is open can be removed.
+- When the 1Password app is closed or locked, Atrium says that, and not that a setting is off.
 - Moving your accounts to another Atrium could damage the sign-in of a network that was still finishing something. Atrium now waits until it is done.
 - Searching in the first moments after an update no longer fails with "database schema has changed".
 - On Linux, Atrium could take 20 seconds to open after a restart of the computer, and then closed a Chrome tab or another program built on Chrome. It took that program for an Atrium that was still running. It now opens right away and leaves other programs alone.

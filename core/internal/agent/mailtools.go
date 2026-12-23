@@ -220,7 +220,7 @@ var mailTools = []tool{
 		object(nil, props{
 			"mailbox_id":    typed("string", mailboxHelp+" Leave it out for all mailboxes."),
 			"folder":        choice("Which folder. Default: the inbox, or everywhere when searching. Also for a web mailbox, where a search in the inbox goes through all folders.", "inbox", "sent", "drafts", "archive", "junk", "trash"),
-			"folder_id":     typed("string", "One folder from list_mail_folders, instead of folder. Not for a web mailbox."),
+			"folder_id":     typed("string", "One folder, instead of folder: its id from list_mail_folders, or its name, such as the name of a customer. Give mailbox_id too. With query it searches in that folder."),
 			"query":         typed("string", "Words to search for in subject, sender and text; all of them have to be there. A few distinctive words work best. \"Double quotes\" keep words together."),
 			"search_server": typed("boolean", "Let the mail servers and web mailboxes search too, also in files. Takes seconds. Use it when the normal search finds too little, or when the answer has to be complete."),
 			"from":          typed("string", "Only mail from this person: a part of the name or address, or me for the user."),
@@ -277,7 +277,7 @@ var mailTools = []tool{
 			return c.call(ctx, "GET", "/mail/messages/"+url.PathEscape(in.ID), nil)
 		}),
 	mailTool("list_mail_folders", "List mail folders",
-		"The folders of a Gmail or IMAP mailbox.",
+		"All folders of a mailbox, also those inside other folders. In a web mailbox the id is the path, such as \"Inbox > Customers > Halden\", and reading them can take half a minute: when you know the name, give that as folder_id to list_mail right away.",
 		object([]string{"mailbox_id"}, props{"mailbox_id": typed("string", mailboxHelp)}), hints(true, false),
 		func(ctx context.Context, c *client, in mailInput) (any, error) {
 			if in.MailboxID == "" {
@@ -296,7 +296,7 @@ var mailTools = []tool{
 			return c.call(ctx, "POST", "/mail/change", map[string]any{"ids": in.IDs, "change": in.Change, "folder_id": in.FolderID})
 		}),
 	mailTool("draft_mail", "Save a draft",
-		"Puts a mail with the drafts of a mailbox, for the user to check and send. Works in every mailbox. Prefer this over send_mail unless the user asked to send. To answer a mail give reply_to_id and the text, without to, cc, bcc and subject: those are filled in. The result says in \"to\" who it is for; tell the user. The signature of the user, and below an answer the old mail, are added by themselves: write only the new text. To change a draft give draft_id with what should be different; it gets a new id.",
+		"Puts a mail with the drafts of a mailbox, for the user to check and send. Works in every mailbox. Prefer this over send_mail unless the user asked to send. To answer a mail give reply_to_id and the text, without to, cc, bcc and subject: those are filled in. The result says in \"to\" who it is for; tell the user. The signature of the user, and below an answer the old mail, are added by themselves: write only the new text, and no closing such as \"Kind regards\". \"signature\" in the result says whether there is one; when it is none, tell the user. \"[image: name]\" in a text is the logo of the signature: leave it. To change a draft give draft_id with what should be different; it gets a new id.",
 		object([]string{"mailbox_id"}, with(writeProps, props{
 			"reply_to_id": typed("string", "The id of the message this answers, from list_mail."),
 			"reply_all":   typed("boolean", "With reply_to_id: answer everybody in that mail, not only the sender."),
@@ -312,7 +312,7 @@ var mailTools = []tool{
 			}{in.outgoing(), in.All, in.DraftID, in.Quote})
 		}),
 	mailTool("send_mail", "Send a mail",
-		"Sends a mail. Only when the user asked for it. When the user has to agree first, this returns a request with status \"waiting\": tell them to look in Atrium and follow it with check_request. Files cannot be attached.",
+		"Sends a mail. Only when the user asked for it. When the user has to agree first, this returns a request with status \"waiting\": tell them to look in Atrium and follow it with check_request. Files cannot be attached. The signature of the user is added by itself.",
 		object([]string{"mailbox_id", "to", "subject", "text"}, with(writeProps, props{"remind_days": remindProp})), hints(false, true),
 		func(ctx context.Context, c *client, in mailInput) (any, error) {
 			return c.call(ctx, "POST", "/mail/send", in.outgoing())

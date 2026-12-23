@@ -1,7 +1,8 @@
-import { Plus, Trash2 } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { ImagePlus, Plus, Trash2 } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
 import { getClient } from '@/api/session'
-import type { Mailbox, MailTemplate } from '@/api/mail'
+import type { Mailbox, MailPicture, MailSignature, MailTemplate } from '@/api/mail'
+import { PICTURE_WIDTHS, readPicture } from '@/lib/signaturePicture'
 import { useStore } from '@/store'
 import { useAction } from '../../dialogs/kit'
 import { BoxMark } from '../BoxMark'
@@ -16,11 +17,9 @@ export default function Texts() {
     <Page title="Signatures and templates" sub="Text that you do not want to type again.">
       <Section title="Signatures">
         <ul className="mail-lines">
-          {boxes
-            .filter((b) => b.kind === 'imap')
-            .map((b) => (
-              <Signature key={b.id} box={b} />
-            ))}
+          {boxes.map((b) => (
+            <Signature key={b.id} box={b} />
+          ))}
         </ul>
       </Section>
       <Section
@@ -76,22 +75,51 @@ function Template({ t }: { t: MailTemplate }) {
 }
 
 function Signature({ box }: { box: Mailbox }) {
-  const saved = useStore((s) => s.mail.signatures[box.id])
-  const [text, setText] = useState(saved ?? '')
+  const [saved, setSaved] = useState<MailSignature | null>(null)
+  const [text, setText] = useState('')
+  const [picture, setPicture] = useState<MailPicture | null>(null)
+  const picker = useRef<HTMLInputElement>(null)
   const { busy, error, run } = useAction()
+  const take = (now: MailSignature): void => {
+    setSaved(now)
+    setText(now.text)
+    setPicture(now.picture ?? null)
+  }
   useEffect(() => {
-    void useStore.getState().mailSignature(box.id)
+    let live = true
+    getClient()
+      .mail.signature(box.id)
+      .then(
+        (now) => live && take(now),
+        () => undefined,
+      )
+    return () => {
+      live = false
+    }
   }, [box.id])
-  useEffect(() => setText(saved ?? ''), [saved])
+  const samePicture =
+    picture?.data === saved?.picture?.data && picture?.width === saved?.picture?.width
   const save = (): void =>
     void run(async () => {
-      const { text: now } = await getClient().mail.setSignature(box.id, text.trimEnd())
+      const now = await getClient().mail.setSignature(box.id, {
+        text: text.trimEnd(),
+        ...(samePicture ? {} : { picture }),
+      })
+      take(now)
       useStore.setState((s) => ({
-        mail: { ...s.mail, signatures: { ...s.mail.signatures, [box.id]: now } },
+        mail: {
+          ...s.mail,
+          signatures: { ...s.mail.signatures, [box.id]: now.full ?? now.text },
+        },
       }))
       useStore.getState().showToast('Signature saved')
     })
-  const changed = saved !== undefined && text.trimEnd() !== saved
+  const choose = (file?: File): void =>
+    void run(async () => {
+      if (file) setPicture(await readPicture(file))
+    })
+  const changed = saved !== null && (text.trimEnd() !== saved.text || !samePicture)
+  const widths = [...new Set([...PICTURE_WIDTHS, picture?.width ?? 400])].sort((a, b) => a - b)
   return (
     <li className="mail-line mail-sign">
       <BoxMark box={box} size={34} />
@@ -103,11 +131,62 @@ function Signature({ box }: { box: Mailbox }) {
           id={`sign-${box.id}`}
           className="input dlg-textarea"
           rows={Math.min(8, Math.max(2, text.split('\n').length))}
-          disabled={saved === undefined}
+          disabled={saved === null}
           placeholder="No signature"
           value={text}
           onChange={(e) => setText(e.target.value)}
         />
+        <div className="mail-sign-picture">
+          {picture && (
+            <img
+              src={`data:${picture.type};base64,${picture.data}`}
+              alt={picture.name}
+              width={picture.width}
+            />
+          )}
+          <button
+            className="btn"
+            disabled={saved === null || busy}
+            onClick={() => picker.current?.click()}
+          >
+            <ImagePlus size={15} aria-hidden="true" />
+            {picture ? 'Another picture…' : 'Add a logo or photo…'}
+          </button>
+          {picture && (
+            <>
+              <select
+                className="input"
+                aria-label="Width of the picture"
+                value={picture.width}
+                onChange={(e) => setPicture({ ...picture, width: Number(e.target.value) })}
+              >
+                {widths.map((w) => (
+                  <option key={w} value={w}>
+                    {`${w} pixels wide`}
+                  </option>
+                ))}
+              </select>
+              <button className="btn" onClick={() => setPicture(null)}>
+                Remove picture
+              </button>
+            </>
+          )}
+          <input
+            ref={picker}
+            type="file"
+            accept="image/*"
+            hidden
+            onChange={(e) => {
+              choose(e.target.files?.[0])
+              e.target.value = ''
+            }}
+          />
+        </div>
+        {box.kind === 'web' && (
+          <p className="mail-page-note">
+            For drafts that an AI agent writes here, when the web mail adds no signature itself.
+          </p>
+        )}
         {error && (
           <p className="warn" role="alert">
             {error}

@@ -53,12 +53,24 @@ function press(el) {
   el.dispatchEvent(new MouseEvent('click', at))
 }
 
-function key(el, name, code, ctrl) {
+function sendKey(el, name, code, ctrl) {
   const init = { key: name, code: ctrl ? 'Key' + name.toUpperCase() : name, keyCode: code, which: code, ctrlKey: !!ctrl, bubbles: true, cancelable: true, composed: true }
   el.dispatchEvent(new KeyboardEvent('keydown', init))
   if (!ctrl) el.dispatchEvent(new KeyboardEvent('keypress', init))
   el.dispatchEvent(new KeyboardEvent('keyup', init))
 }
+
+// Folders
+
+const treeRows = () => all('[role=treeitem]').slice(0, 1200)
+/** What a row says by itself, without the rows inside it. */
+function ownText(el) {
+  if (!el.querySelector('[role=group],[role=treeitem]')) return clean(el.textContent).slice(0, 200)
+  const copy = el.cloneNode(true)
+  all('[role=group],[role=treeitem]', copy).forEach((e) => e.remove())
+  return clean(copy.textContent).slice(0, 200)
+}
+const rowTitle = (el) => attr(el, 'title') || attr(el.querySelector('[title]'), 'title')
 
 function setValue(el, value) {
   const proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement : HTMLInputElement
@@ -86,6 +98,58 @@ function bodyEditor() {
     list.find((el) => attr(el, 'aria-multiline') === 'true' && !Object.values(FIELD).some((re) => re.test(attr(el, 'aria-label')))) ||
     list.filter((el) => el.clientHeight > 100).sort((a, b) => size(b) - size(a))[0]
   )
+}
+/** The text above the old mail in an answer. null when nothing says where that starts. */
+function ownPart(body) {
+  const old = body.querySelector('#appendonsend,#divRplyFwdMsg,[id*=reference-message],.gmail_quote,blockquote,hr')
+  if (!old) return null
+  const range = document.createRange()
+  range.setStart(body, 0)
+  range.setEndBefore(old)
+  return range.toString()
+}
+/** Where a text is at the start of the body, whatever its line breaks became. Collapsed: not there. */
+function rangeOf(body, text) {
+  const wanted = text.replace(/\s+/g, '')
+  const range = document.createRange()
+  range.selectNodeContents(body)
+  range.collapse(true)
+  const walk = document.createTreeWalker(body, NodeFilter.SHOW_TEXT)
+  let seen = ''
+  while (wanted && walk.nextNode()) {
+    const data = walk.currentNode.data
+    for (let i = 0; i < data.length; i += 1) {
+      if (/\s/.test(data[i])) continue
+      seen += data[i]
+      if (!wanted.startsWith(seen)) return range
+      if (seen === wanted) {
+        range.setEnd(walk.currentNode, i + 1)
+        return range
+      }
+    }
+  }
+  return range
+}
+/** Where a line is, the last time that it is there. null when it is not. */
+function lastRange(body, text) {
+  const walk = document.createTreeWalker(body, NodeFilter.SHOW_TEXT)
+  let range = null
+  while (walk.nextNode()) {
+    const at = walk.currentNode.data.lastIndexOf(text)
+    if (at < 0) continue
+    range = document.createRange()
+    range.setStart(walk.currentNode, at)
+    range.setEnd(walk.currentNode, at + text.length)
+  }
+  return range
+}
+function typeAt(body, range, text) {
+  body.focus()
+  const selection = getSelection()
+  selection.removeAllRanges()
+  selection.addRange(range)
+  if (!range.collapsed) document.execCommand('delete')
+  return document.execCommand('insertText', false, text)
 }
 function subjectField() {
   const inputs = all('input').filter((el) => shown(el) && ['', 'text'].includes(attr(el, 'type')) && !el.closest('[role=search]'))
@@ -208,21 +272,18 @@ function listBox(kind) {
 
 return {
   facts(kind) {
-    const own = (el) => {
-      const copy = el.cloneNode(true)
-      all('[role=group],[role=treeitem]', copy).forEach((e) => e.remove())
-      return clean(copy.textContent).slice(0, 200)
-    }
     const inbox = kind === 'gmail' && all('a[href*="#inbox"]').find(shown)
     const folders = kind === 'gmail'
       ? (inbox ? [{ name: 'inbox', title: inbox.title, label: attr(inbox, 'aria-label'), text: clean(inbox.parentElement.parentElement.textContent).slice(0, 200), icon: '', selected: false }] : [])
-      : all('[role=treeitem]').slice(0, 80).map((el) => ({
+      : treeRows().map((el) => ({
           name: attr(el, 'data-folder-name'),
-          title: attr(el, 'title') || attr(el.querySelector('[title]'), 'title'),
+          title: rowTitle(el),
           label: attr(el, 'aria-label'),
-          text: own(el),
+          text: ownText(el),
           icon: attr(el.querySelector('[data-icon-name]'), 'data-icon-name'),
           selected: attr(el, 'aria-selected') === 'true',
+          level: Number(attr(el, 'aria-level')) || undefined,
+          expanded: attr(el, 'aria-expanded') ? attr(el, 'aria-expanded') === 'true' : undefined,
           depth: (() => {
             let d = 0
             for (let p = el.parentElement; p; p = p.parentElement) if (attr(p, 'role') === 'group') d++
@@ -256,18 +317,28 @@ return {
     const el = listBox(kind)
     return !el || el.scrollTop < 5
   },
-  /** One of the parts of the inbox, by the name it has in facts. */
-  openFolder(key) {
+  /** A row of the tree, by its place and all that it says: a name alone also fits its neighbour. */
+  pressFolder(key, how) {
     const [index, ...rest] = String(key).split('|')
-    const name = rest.join('|')
-    const items = all('[role=treeitem]').slice(0, 80)
-    const text = (el) => [attr(el, 'title') || attr(el.querySelector('[title]'), 'title'), attr(el, 'aria-label'), el.textContent].map(clean).join(' ')
-    let el = items[Number(index)]
-    if (!el || !text(el).includes(name)) el = items.find((e) => text(e).includes(name))
-    if (!el) return false
-    press(el)
+    const wanted = clean(rest.join('|'))
+    const says = (el) => !!el && [rowTitle(el), attr(el, 'aria-label'), ownText(el)].some((text) => clean(text) === wanted)
+    const items = treeRows()
+    const el = says(items[Number(index)]) ? items[Number(index)] : items.find(says)
+    if (!wanted || !el) return false
+    if (how === 'open') {
+      press(el)
+      return true
+    }
+    if (attr(el, 'aria-expanded') === String(how === 'expand')) return true
+    const arrow = el.querySelector('button,[role=button]')
+    if (arrow && arrow.closest('[role=treeitem]') === el) arrow.click()
+    else {
+      el.focus()
+      sendKey(el, how === 'expand' ? 'ArrowRight' : 'ArrowLeft', how === 'expand' ? 39 : 37)
+    }
     return true
   },
+  /** One of the parts of the inbox, by the name it has in facts. */
   pressTab(name) {
     const tab = all('[role=tab]').find((el) => shown(el) && clean(el.innerText).slice(0, 60) === name)
     if (!tab) return false
@@ -358,7 +429,7 @@ return {
     waitedBefore = new Set(waitingTexts().map((t) => t.text))
     press(field)
     setValue(field, text)
-    key(field, 'Enter', 13)
+    sendKey(field, 'Enter', 13)
     return true
   },
   compose() {
@@ -372,6 +443,8 @@ return {
       subject: subject ? subject.value : null,
       body: body ? body.innerText.slice(0, 1100000) : '',
       emails: emailsIn(document.body, body),
+      own: body ? ownPart(body) : null,
+      signed: !!body && !!body.querySelector('[id^=Signature],[id*=_Signature],.gmail_signature'),
     }
   },
   setSubject(text) {
@@ -386,30 +459,48 @@ return {
   setBody(text) {
     const body = bodyEditor()
     if (!body) return false
-    const wanted = text.replace(/\s+/g, '')
-    const range = document.createRange()
-    range.selectNodeContents(body)
-    range.collapse(true)
-    const walk = document.createTreeWalker(body, NodeFilter.SHOW_TEXT)
-    let seen = ''
-    scan: while (wanted && walk.nextNode()) {
-      const data = walk.currentNode.data
-      for (let i = 0; i < data.length; i += 1) {
-        if (/\s/.test(data[i])) continue
-        seen += data[i]
-        if (!wanted.startsWith(seen)) break scan
-        if (seen === wanted) {
-          range.setEnd(walk.currentNode, i + 1)
-          break scan
-        }
-      }
-    }
-    body.focus()
-    const selection = getSelection()
-    selection.removeAllRanges()
-    selection.addRange(range)
-    if (!range.collapsed) document.execCommand('delete')
-    return document.execCommand('insertText', false, text)
+    return typeAt(body, rangeOf(body, text), text)
+  },
+  /** Puts more right below a text that is there already. */
+  addBelow(text, more) {
+    const body = bodyEditor()
+    if (!body) return false
+    const range = rangeOf(body, text)
+    if (range.collapsed && text.trim()) return false
+    range.collapse(false)
+    return typeAt(body, range, more)
+  },
+  /**
+   * Puts a picture in the place of a line of text, the way a person pastes one: the page then sends
+   * it along with the mail. False while the text is not there.
+   */
+  addPicture(text, name, src) {
+    const body = bodyEditor()
+    const range = body && lastRange(body, text)
+    if (!range) return false
+    const [head, data] = src.split(',')
+    const type = head.slice(5).split(';')[0]
+    const file = new File([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], name + '.' + type.split('/')[1], { type })
+    const items = new DataTransfer()
+    items.items.add(file)
+    all('img', body).forEach((el) => known.add(el))
+    typeAt(body, range, '')
+    body.dispatchEvent(new ClipboardEvent('paste', { clipboardData: items, bubbles: true, cancelable: true, composed: true }))
+    return true
+  },
+  /** The picture that was put there last. A page that does not show loads it later. */
+  sizePicture(width, name) {
+    const body = bodyEditor()
+    const picture = body && all('img', body).find((el) => !known.has(el))
+    if (!picture) return false
+    picture.setAttribute('width', width)
+    picture.removeAttribute('height')
+    picture.style.width = width + 'px'
+    picture.style.height = 'auto'
+    picture.style.maxWidth = '100%'
+    picture.alt = name
+    body.dispatchEvent(new InputEvent('input', { bubbles: true }))
+    return true
   },
   addPeople(kind, text) {
     let field = recipientInput(kind)
@@ -423,7 +514,7 @@ return {
       getSelection().collapseToEnd()
     }
     document.execCommand('insertText', false, text)
-    key(field, 'Enter', 13)
+    sendKey(field, 'Enter', 13)
     return true
   },
   /** Presses Send once. The caller has checked the mail and never calls this twice. */
@@ -437,7 +528,7 @@ return {
   },
   save() {
     const body = bodyEditor()
-    if (body) key(body, 's', 83, true)
+    if (body) sendKey(body, 's', 83, true)
     return !!body
   },
   notices() {
@@ -461,7 +552,7 @@ export type MailCall =
   | 'says'
   | 'atTop'
   | 'pressTab'
-  | 'openFolder'
+  | 'pressFolder'
   | 'remember'
   | 'renewed'
   | 'replaced'
@@ -476,6 +567,9 @@ export type MailCall =
   | 'compose'
   | 'setSubject'
   | 'setBody'
+  | 'addBelow'
+  | 'addPicture'
+  | 'sizePicture'
   | 'addPeople'
   | 'send'
   | 'save'

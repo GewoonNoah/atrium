@@ -167,6 +167,11 @@ func (s *Service) compose(ctx context.Context, out Outgoing, draft bool) (*compo
 			return nil, err
 		}
 	}
+	signature, err := s.Signature(ctx, c.box.ID)
+	if err != nil {
+		return nil, err
+	}
+	out.picture = signature.Picture
 	from := Address{Email: c.box.Email}
 	if c.box.Name != c.box.Email {
 		from.Name = c.box.Name
@@ -390,14 +395,11 @@ func (s *Service) ReplaceDraft(ctx context.Context, id string, out Outgoing) (sa
 // Finish gives the text of a mail as a person would send it from here: with the signature of the
 // mailbox, and below that the mail that it answers. What is there already is not added again.
 func (s *Service) Finish(ctx context.Context, out Outgoing, quote bool) (string, error) {
-	text := strings.TrimRight(out.Text, " \n")
 	signature, err := s.Signature(ctx, out.MailboxID)
 	if err != nil {
 		return "", err
 	}
-	if signature = strings.TrimSpace(signature); signature != "" && !strings.Contains(oneLine(text), oneLine(signature)) {
-		text += "\n\n" + signature
-	}
+	text := signature.Under(out.Text)
 	if out.ReplyTo == "" || !quote {
 		return text, nil
 	}

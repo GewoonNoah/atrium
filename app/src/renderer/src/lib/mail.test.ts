@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { MailBody, MailMessage } from '@/api/mail'
 import { contact } from '@/testing/fixtures'
 import {
+  boxLetters,
   addPeople,
   emailsIn,
   formatAddress,
@@ -177,5 +178,15 @@ describe('suggestions', () => {
     expect(matchPeople(list, 'pi', [])).toEqual([{ name: 'Piet', email: 'piet@x.nl' }])
     expect(matchPeople(list, 'example', [jan]).map((p) => p.email)).toEqual(['noor@example.com'])
     expect(matchPeople(list, ' ', [])).toEqual([])
+  })
+})
+
+describe('boxLetters', () => {
+  it('tells addresses of one person apart', () => {
+    const letters = (name: string): string => boxLetters({ name })
+    expect(letters('alex@studio.example')).toBe('AS')
+    expect(letters('alex@home.co.uk')).toBe('AH')
+    expect(letters('alex@student.college.example')).toBe('AC')
+    expect(letters('Studio | Office')).toBe('SO')
   })
 })

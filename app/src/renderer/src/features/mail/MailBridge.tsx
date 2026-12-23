@@ -14,12 +14,14 @@ export function MailBridge(): null {
     JSON.stringify(
       s.mail.boxes
         .filter((b) => b.kind === 'web')
-        .map<MailWebBox>((b) => ({
+        .map<MailWebBox>((b, _, web) => ({
           id: b.id,
           name: b.name,
           provider: b.provider as MailWebBox['provider'],
           url: b.url ?? '',
           session: b.session_of || b.id,
+          // A shared mailbox opens with the sign-in of another one.
+          account: (web.find((other) => other.id === b.session_of) ?? b).email,
         })),
     ),
   )

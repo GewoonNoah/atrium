@@ -164,7 +164,7 @@ func TestWhatAnAgentMayDoWithMailExtras(t *testing.T) {
 
 	// Sending later asks, with the time, and sends what was shown.
 	var ask agent.Request
-	if text, failed := c.mail("schedule_mail", plan, &ask); failed || ask.Status != "waiting" || ask.Action != "mail_send" || ask.SendAt < time.Now().UnixMilli() || ask.Mail.Text != "Hello" {
+	if text, failed := c.mail("schedule_mail", plan, &ask); failed || ask.Status != "waiting" || ask.Action != "mail_send" || ask.SendAt < time.Now().UnixMilli() || ask.Mail.Text != "Hello\n\nAlex" {
 		t.Fatalf("planning: %q", text)
 	}
 	if len(outbox()) != 0 {

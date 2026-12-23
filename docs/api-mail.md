@@ -252,15 +252,19 @@ When a SOCKS proxy is set, the proxy looks up the name of the server. A name tha
 
 | Route | Body | Answer |
 | --- | --- | --- |
-| `GET /v1/mail/mailboxes/{id}/signature` | | `{text}`, empty for none |
-| `PUT /v1/mail/mailboxes/{id}/signature` | `{text}` | `{text}` |
+| `GET /v1/mail/mailboxes/{id}/signature` | | `{text, full, picture?}`, empty for none |
+| `PUT /v1/mail/mailboxes/{id}/signature` | `{text?, picture?}` | the same |
 | `GET /v1/mail/templates` | | A list of `{id, name, subject, text}` |
 | `POST /v1/mail/templates` | `{name, subject, text}` | The template |
 | `PUT /v1/mail/templates/{id}` | the same | The template |
 | `DELETE /v1/mail/templates/{id}` | | |
 | `POST /v1/mail/templates/{id}/fill` | `{mailbox_id?, to?, lang?}` | `{subject, text, missing?}` |
 
-The core does not add a signature by itself: put it in the text of the mail. The fields are `{first name}`, `{last name}`, `{name}`, `{email}`, `{date}`, `{day}`, `{time}`, `{my name}` and `{my email}`, also as `{voornaam}`, `{achternaam}`, `{naam}`, `{datum}`, `{dag}`, `{tijd}` and `{mijn naam}`. `lang` is `nl` or `en`. A field that nothing is known for stays in the text and is in `missing`.
+`picture` is `{name, type, width, data}`: a PNG, JPEG or GIF of at most 700 kB in base64, and the width in pixels as it is shown. Left out it stays, `null` takes it away. `full` is the text with the line `[image: name]` where the picture goes. A mail with that line is sent with the picture in it, and without the line it goes without.
+
+The core does not add a signature by itself: put `full` in the text of the mail. Only the routes for agents add it. They answer with the name of the picture alone and refuse to change it.
+
+The fields are `{first name}`, `{last name}`, `{name}`, `{email}`, `{date}`, `{day}`, `{time}`, `{my name}` and `{my email}`, also as `{voornaam}`, `{achternaam}`, `{naam}`, `{datum}`, `{dag}`, `{tijd}` and `{mijn naam}`. `lang` is `nl` or `en`. A field that nothing is known for stays in the text and is in `missing`.
 
 ## Events
 

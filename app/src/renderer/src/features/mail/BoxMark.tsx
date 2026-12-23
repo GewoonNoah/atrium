@@ -1,8 +1,7 @@
 import type { CSSProperties } from 'react'
 import type { Mailbox } from '@/api/mail'
 import type { MailWebState } from '@shared/ipc'
-import { initials } from '@/lib/colors'
-import { boxColor } from '@/lib/mail'
+import { boxColor, boxLetters } from '@/lib/mail'
 
 /** The letters of a mailbox on a tint of its colour, readable in light and dark. */
 export function BoxMark({ box, size = 24 }: { box: Mailbox; size?: number }) {
@@ -19,7 +18,7 @@ export function BoxMark({ box, size = 24 }: { box: Mailbox; size?: number }) {
       }
       aria-hidden="true"
     >
-      {initials(box.name) ?? '@'}
+      {boxLetters(box)}
     </span>
   )
 }

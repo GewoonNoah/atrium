@@ -5,7 +5,13 @@
  * The page speaks the language of the person, so names are lists of words in several languages and
  * there is always another way to tell when none of them fits.
  */
-import type { MailWebBox, MailWebFolder, MailWebJob, MailWebState } from '../../shared/ipc'
+import type {
+  MailWebBox,
+  MailWebFolder,
+  MailWebFolderChange,
+  MailWebJob,
+  MailWebState,
+} from '../../shared/ipc'
 import { parseMailDate } from './mailWebDate'
 import { onProvider } from './mailWebUrls'
 
@@ -16,8 +22,12 @@ export interface FolderFact {
   text: string
   icon: string
   selected: boolean
-  /** How deep it is in the tree of folders. */
+  /** How deep it is in the tree of folders, by the groups around it. */
   depth?: number
+  /** The same as the page says it, 1 for a mailbox or the favourites. Then all rows are in one list. */
+  level?: number
+  /** Only for a row with rows inside: whether those are there. */
+  expanded?: boolean
 }
 
 export interface PageFacts {
@@ -83,6 +93,10 @@ export interface ComposeFacts {
   body: string
   /** Every email address on the page outside the text of the mail. */
   emails: string[]
+  /** The text above the mail that this answers; null when the page does not show where that starts. */
+  own?: string | null
+  /** The page has marked something as the signature. */
+  signed?: boolean
 }
 
 export interface Notices {
@@ -121,6 +135,7 @@ export const COMMANDS = {
   seen: '^(mark as read|markeren als gelezen|als gelezen markeren|als gelesen markieren|marquer comme lu|marcar como leído|read ?/ ?unread|gelezen ?/ ?ongelezen|gelesen ?/ ?ungelesen)$',
   unread:
     '^(mark as unread|markeren als ongelezen|als ongelezen markeren|als ungelesen markieren|marquer comme non lu|marcar como no leído|read ?/ ?unread|gelezen ?/ ?ongelezen|gelesen ?/ ?ungelesen)$',
+  pane: '^(show navigation pane|navigatiedeelvenster weergeven|navigationsbereich anzeigen|afficher le volet de navigation|mostrar (el )?panel de navegación)$',
   send: '^(send|verzenden|versturen|senden|envoyer|enviar|invia)$',
   reply: '^(reply|beantwoorden|antwoorden|antworten|répondre|responder|rispondi)$',
   replyAll:
@@ -169,16 +184,17 @@ export function countIn(folder: FolderFact): number {
   return beside ? toNumber(beside[0]) : 0
 }
 
+const namesInbox = (value: string): boolean => {
+  const text = tidy(value).toLowerCase()
+  return INBOX.some((name) => text === name || text.startsWith(`${name} `))
+}
+
 function inboxOf(folders: FolderFact[], url: string): FolderFact | undefined {
-  const named = (value: string): boolean => {
-    const text = tidy(value).toLowerCase()
-    return INBOX.some((name) => text === name || text.startsWith(`${name} `))
-  }
   const path = decodeURIComponent(url.replace(/%(?![0-9a-f]{2})/gi, '%25')).toLowerCase()
   const atInbox = /\/mail\/(\d+\/)?([^/]+@[^/]+\/)?(inbox(\/|$)|\?|$)/.test(path)
   return (
-    folders.find((f) => named(f.name)) ??
-    folders.find((f) => named(f.title) || named(f.label)) ??
+    folders.find((f) => namesInbox(f.name)) ??
+    folders.find((f) => namesInbox(f.title) || namesInbox(f.label)) ??
     folders.find((f) => /^(mail)?inbox$/i.test(f.icon)) ??
     // A language that is not in the list: the page opens in the inbox.
     (atInbox ? folders.find((f) => f.selected) : undefined)
@@ -211,10 +227,14 @@ export function tabsOf(facts: PageFacts): { all: string; selected: string } {
   return { all: names(facts.tabs), selected: names(facts.tabs.filter((tab) => tab.selected)) }
 }
 
+/** A row in the tree for the script in the page: where it is, and all it says, so never another. */
+const rowKey = (facts: PageFacts, f: FolderFact): string =>
+  `${facts.folders.indexOf(f)}|${f.title || f.label || f.text}`
+
 /** What opens the inbox in the tree of the page. */
 export function inboxKey(facts: PageFacts): string | null {
   const inbox = inboxOf(facts.folders, facts.url)
-  return inbox ? `${facts.folders.indexOf(inbox)}|${tidy(inbox.title || inbox.label)}` : null
+  return inbox ? rowKey(facts, inbox) : null
 }
 
 /** Whether the list in the page is the inbox, and not another folder or what a search found. */
@@ -226,7 +246,15 @@ export function showsInbox(box: Pick<MailWebBox, 'provider'>, facts: PageFacts):
     return at <= 0 && /^(#inbox)?$/.test(hashOf(facts.url))
   }
   const inbox = inboxOf(facts.folders, facts.url)
-  return !!inbox && facts.folders.some((f) => f.selected) && inbox.selected
+  if (inbox?.selected) return true
+  // It can be there twice, in the favourites and in the tree, and only one of them is selected.
+  const selected = facts.folders.find((f) => f.selected)
+  return (
+    !!inbox &&
+    !!selected &&
+    (selected.level ?? 2) === 2 &&
+    namesInbox(selected.name || selected.title)
+  )
 }
 
 const hashOf = (url: string): string => (url.includes('#') ? url.slice(url.indexOf('#')) : '')
@@ -291,6 +319,103 @@ const GMAIL_FOLDERS: [string, string][] = [
   ['#trash', 'Trash'],
 ]
 
+/** Between the names of a folder and of what it is in. Names have slashes of their own. */
+const INSIDE = ' > '
+const MAX_FOLDERS = 1000
+
+/** A folder with its row in the tree. */
+interface Placed {
+  folder: MailWebFolder
+  row: FolderFact
+}
+
+/** "Clients - 3,308 items (0 unread)" is 3308. */
+function totalIn(f: FolderFact): number | undefined {
+  const found = /[-–]\s*(\d[\d.,'\s]*)\s*\p{L}/u.exec(tidy(f.title).slice(nameOfFolder(f).length))
+  return found?.[1] ? toNumber(found[1]) : undefined
+}
+
+/** Rows below each other as folders, each with the names of what it is in. */
+function place(rows: FolderFact[], depthOf: (f: FolderFact) => number, above: string[]): Placed[] {
+  const isFolder = (f: FolderFact): boolean => {
+    const name = nameOfFolder(f)
+    return !!name && !NOT_FOLDERS.test(name) && name.length <= 120
+  }
+  const top = Math.min(...rows.filter(isFolder).map(depthOf))
+  const inside: { depth: number; name: string }[] = []
+  const out: Placed[] = []
+  for (const row of rows) {
+    if (!isFolder(row)) continue
+    const name = nameOfFolder(row)
+    const depth = depthOf(row)
+    while (inside.length > 0 && inside.at(-1)!.depth >= depth) inside.pop()
+    const total = totalIn(row)
+    out.push({
+      row,
+      folder: {
+        key: [...above, ...inside.map((f) => f.name), name].join(INSIDE),
+        name,
+        unread: countIn(row),
+        depth: Math.min(depth - top, 6) + above.length,
+        selected: row.selected,
+        ...(total === undefined ? {} : { total }),
+        ...(row.expanded === undefined ? {} : { open: row.expanded }),
+      },
+    })
+    inside.push({ depth, name })
+  }
+  return out
+}
+
+interface Root {
+  row: FolderFact
+  rows: FolderFact[]
+  favourites: boolean
+}
+
+/** The favourites and the mailboxes that the tree starts with, each with what is in it. */
+function rootsOf(facts: PageFacts): Root[] {
+  const roots: Root[] = []
+  for (const row of facts.folders) {
+    if (row.level === 1) {
+      const favourites = NOT_FOLDERS.test(nameOfFolder(row))
+      roots.push({ row, rows: [], favourites })
+    } else roots.at(-1)?.rows.push(row)
+  }
+  // Without anything to open it is a button, such as "Go to groups".
+  return roots.filter((root) => root.row.expanded !== undefined || root.rows.length > 0)
+}
+
+function placed(facts: PageFacts): Placed[] {
+  const once = (list: Placed[]): Placed[] => [
+    ...new Map(list.map((p) => [p.folder.key.toLowerCase(), p])).values(),
+  ]
+  const roots = rootsOf(facts)
+  if (roots.length === 0) {
+    // The groups around a row say how deep it is. A folder can be there twice, in the favourites
+    // and in the tree: the tree is the later one.
+    const list = once(place(facts.folders, (f) => f.level ?? f.depth ?? 0, []))
+    return list.sort((a, b) => facts.folders.indexOf(a.row) - facts.folders.indexOf(b.row))
+  }
+  const level = (f: FolderFact): number => f.level ?? 2
+  const favourites = roots.filter((r) => r.favourites).flatMap((r) => place(r.rows, level, []))
+  const [own, ...others] = roots.filter((r) => !r.favourites)
+  // The favourites are all there is to see while the mailbox itself is closed.
+  if (!own?.rows.length) return once(favourites)
+  const list = place(own.rows, level, [])
+  // Another mailbox in the same page, such as an online archive: a folder with all of it inside.
+  for (const { row, rows } of others) {
+    list.push(...place([row], level, []), ...place(rows, level, [nameOfFolder(row)]))
+  }
+  const seen = once(list)
+  const shown = favourites.find((f) => f.folder.selected)
+  if (shown && !seen.some((f) => f.folder.selected)) {
+    const same = seen.find((f) => f.folder.name === shown.folder.name)
+    if (same) same.folder.selected = true
+  }
+  return seen
+}
+
 /**
  * The folders of the page, in the order and depth it shows them. A page that sleeps keeps what was
  * known, so this is only for a page where the mail is.
@@ -307,25 +432,59 @@ export function foldersOf(box: Pick<MailWebBox, 'provider'>, facts: PageFacts): 
       selected: at === key,
     }))
   }
-  const found = new Map<string, MailWebFolder>()
-  facts.folders.forEach((f, index) => {
-    const name = nameOfFolder(f)
-    if (!name || NOT_FOLDERS.test(name) || name.length > 80) return
-    // A folder can be there twice, in the favourites and in the tree: the tree is the later one.
-    found.set(name.toLowerCase(), {
-      key: `${index}|${name}`,
-      name,
-      unread: countIn(f),
-      depth: f.depth ?? 0,
-      selected: f.selected,
-    })
-  })
-  const list = [...found.values()]
-  const top = Math.min(...list.map((f) => f.depth))
-  return list
-    .map((f) => ({ ...f, depth: Math.min(f.depth - top, 4) }))
-    .sort((a, b) => Number(a.key.split('|')[0]) - Number(b.key.split('|')[0]))
-    .slice(0, 60)
+  return placed(facts)
+    .slice(0, MAX_FOLDERS)
+    .map(({ folder }) => folder)
+}
+
+/** The mailbox itself, when the page has it closed so that none of its folders are there. */
+export function closedMailbox(facts: PageFacts): string | null {
+  const own = rootsOf(facts).find((root) => !root.favourites)
+  return own?.row.expanded === false ? rowKey(facts, own.row) : null
+}
+
+/** What to press now to get to a folder. */
+export type FolderStep = 'there' | { press: string; how: MailWebFolderChange } | null
+
+/**
+ * The next step to a folder: a folder that it is in has to show what is inside first. null when it is
+ * not there (yet).
+ */
+export function stepTo(facts: PageFacts, key: string, how: MailWebFolderChange): FolderStep {
+  const want = key.toLowerCase()
+  const all = placed(facts)
+  const hit = all.find((p) => p.folder.key.toLowerCase() === want)
+  if (hit) {
+    const there =
+      how === 'open'
+        ? hit.folder.selected
+        : (hit.folder.open ?? how === 'collapse') === (how === 'expand')
+    if (there || (how !== 'open' && hit.folder.open === undefined)) return 'there'
+    return { press: rowKey(facts, hit.row), how }
+  }
+  const above = all
+    .filter((p) => want.startsWith(p.folder.key.toLowerCase() + INSIDE))
+    .sort((a, b) => b.folder.key.length - a.folder.key.length)[0]
+  if (above?.folder.open !== false) return null
+  return { press: rowKey(facts, above.row), how: 'expand' }
+}
+
+/** The folders that somebody can mean: by the whole key, else by the name, else by the end of it. */
+export function foldersNamed(folders: MailWebFolder[], asked: string): MailWebFolder[] {
+  const bare = (text: string): string =>
+    tidy(text)
+      .toLowerCase()
+      .replace(/\s*>\s*/g, INSIDE)
+  const want = bare(asked)
+  for (const fits of [
+    (f: MailWebFolder) => bare(f.key) === want,
+    (f: MailWebFolder) => bare(f.name) === want,
+    (f: MailWebFolder) => bare(f.key).endsWith(INSIDE + want),
+  ]) {
+    const found = folders.filter(fits)
+    if (found.length > 0) return found
+  }
+  return []
 }
 
 const isDate = (leaf: Leaf): boolean =>
@@ -385,6 +544,41 @@ export function bodyHas(body: string, text: string): boolean {
   if (wanted.length === 0) return true
   return shown.some((_, at) => wanted.every((line, i) => shown[at + i] === line))
 }
+
+/**
+ * Whether there is a signature under the text. Below an answer is the old mail as well, so there it
+ * can only be told when the page shows where that starts.
+ */
+export function signatureIn(
+  page: ComposeFacts,
+  text: string,
+  answer: boolean,
+): 'page' | 'none' | 'unknown' {
+  if (page.signed) return 'page'
+  const bare = (value: string): string => value.replace(/[\s\u200b\ufeff]+/g, '')
+  const more = (value: string): boolean => bare(value).replace(bare(text), '') !== ''
+  if (!answer) return more(page.body) ? 'page' : 'none'
+  if (typeof page.own === 'string') return more(page.own) ? 'page' : 'none'
+  return more(page.body) ? 'unknown' : 'none'
+}
+
+/**
+ * What to put below a text to have the signature there. Whoever wrote the text may have written its
+ * first lines already, such as "Kind regards,".
+ */
+export function signatureAfter(text: string, signature: string): string {
+  const own = text.trimEnd()
+  const lines = signature.trim().split('\n')
+  for (let n = lines.length; n > 0; n -= 1) {
+    const start = lines.slice(0, n).join('\n').trim()
+    if (!start || (own !== start && !own.endsWith(`\n${start}`))) continue
+    return n === lines.length ? '' : `\n${lines.slice(n).join('\n')}`
+  }
+  return `\n\n${lines.join('\n')}`
+}
+
+/** What stands in a text for a picture. */
+export const pictureLine = (name: string): string => `[image: ${name}]`
 
 type Mail = NonNullable<MailWebJob['mail']>
 

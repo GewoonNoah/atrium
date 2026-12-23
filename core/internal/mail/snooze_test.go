@@ -131,7 +131,7 @@ func TestAnOlderDatabase(t *testing.T) {
 	}
 	// Back to how it was: the old indexes, and none of the new columns and tables.
 	rows, err := d.w.Query(`SELECT 'DROP INDEX ' || name FROM sqlite_schema WHERE type = 'index' AND tbl_name = 'messages' AND sql IS NOT NULL
-		UNION ALL SELECT 'DROP TABLE ' || name FROM sqlite_schema WHERE name IN ('outbox_files', 'outbox', 'snoozes', 'followups', 'rules', 'rule_log', 'rule_kept', 'unsubscribed', 'signatures', 'templates')`)
+		UNION ALL SELECT 'DROP TABLE ' || name FROM sqlite_schema WHERE name IN ('outbox_files', 'outbox', 'snoozes', 'followups', 'rules', 'rule_log', 'rule_kept', 'unsubscribed', 'signatures', 'signature_pictures', 'templates')`)
 	if err != nil {
 		t.Fatal(err)
 	}

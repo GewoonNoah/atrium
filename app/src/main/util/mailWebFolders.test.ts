@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import type { MailWebBox } from '../../shared/ipc'
-import { foldersOf, readFacts, type FolderFact, type PageFacts } from './mailWebRead'
+import {
+  foldersNamed,
+  foldersOf,
+  readFacts,
+  stepTo,
+  type FolderFact,
+  type PageFacts,
+} from './mailWebRead'
 
 const owa: MailWebBox = {
   id: 'a',
@@ -70,7 +77,7 @@ describe('foldersOf', () => {
       ['Sponsors', 0],
       ['2026', 1],
     ])
-    expect(list.map((f) => f.key)).toEqual(['3|Postvak IN', '4|Sponsors', '5|2026'])
+    expect(list.map((f) => f.key)).toEqual(['Postvak IN', 'Sponsors', 'Sponsors > 2026'])
   })
   it('has Gmail folders that open by their address', () => {
     const list = foldersOf(gmail, page([], 'https://mail.google.com/mail/u/0/#sent'))
@@ -80,5 +87,55 @@ describe('foldersOf', () => {
   it('comes with what is read from the page, only when the mail is there', () => {
     expect(readFacts(owa, page([folder('Postvak IN (3 ongelezen)')])).folders).toHaveLength(1)
     expect(readFacts(owa, { ...page([]), app: false }).folders).toBeUndefined()
+  })
+})
+
+/** The rows as Outlook has them: flat, with a level, below the favourites and the mailbox. */
+const at = (level: number, title: string, more: Partial<FolderFact> = {}): FolderFact =>
+  folder(title, { level, depth: 0, ...more })
+const tree = (inboxOpen: boolean): FolderFact[] => [
+  at(1, 'Favorieten', { expanded: true }),
+  at(2, 'Postvak IN - 5 items (1 ongelezen)', { selected: true }),
+  at(1, 'me@example.com', { expanded: true }),
+  at(2, 'Postvak IN - 5 items (1 ongelezen)', { expanded: inboxOpen }),
+  ...(inboxOpen
+    ? [
+        at(3, 'Klanten - 0 items (0 ongelezen)', { expanded: true }),
+        at(4, 'Molen - 3 items (0 ongelezen)'),
+        at(4, 'Molen Groep - 7 items (2 ongelezen)'),
+      ]
+    : []),
+  at(2, 'Archief - 1.035 items (0 ongelezen)'),
+  at(1, 'ga naar groepen'),
+]
+
+describe('the tree of Outlook', () => {
+  it('leaves out the favourites and the mailbox itself, and names a folder by its path', () => {
+    const list = foldersOf(owa, page(tree(true)))
+    expect(list.map((f) => [f.key, f.depth, f.open, f.total, f.selected])).toEqual([
+      ['Postvak IN', 0, true, 5, true],
+      ['Postvak IN > Klanten', 1, true, 0, false],
+      ['Postvak IN > Klanten > Molen', 2, undefined, 3, false],
+      ['Postvak IN > Klanten > Molen Groep', 2, undefined, 7, false],
+      ['Archief', 0, undefined, 1035, false],
+    ])
+  })
+  it('opens what a folder is in before the folder', () => {
+    const wanted = 'Postvak IN > Klanten > Molen'
+    expect(stepTo(page(tree(false)), wanted, 'open')).toMatchObject({
+      press: expect.stringMatching(/^3\|Postvak IN/) as string,
+      how: 'expand',
+    })
+    expect(stepTo(page(tree(true)), wanted, 'open')).toMatchObject({
+      press: expect.stringMatching(/^5\|Molen - 3/) as string,
+      how: 'open',
+    })
+    expect(stepTo(page(tree(true)), 'Postvak IN', 'expand')).toBe('there')
+  })
+  it('finds a folder by its whole name, never by a part of it', () => {
+    const list = foldersOf(owa, page(tree(true)))
+    expect(foldersNamed(list, 'molen').map((f) => f.key)).toEqual(['Postvak IN > Klanten > Molen'])
+    expect(foldersNamed(list, 'klanten > molen groep')).toHaveLength(1)
+    expect(foldersNamed(list, 'Bun')).toEqual([])
   })
 })

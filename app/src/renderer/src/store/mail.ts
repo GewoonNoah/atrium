@@ -1216,7 +1216,7 @@ export function createMailActions(set: SetState, get: Get): MailActions {
       const text = await getClient()
         .mail.signature(mailbox)
         .then(
-          (r) => r.text,
+          (r) => r.full ?? r.text,
           () => null,
         )
       if (text === null) return ''

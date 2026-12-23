@@ -4,15 +4,17 @@ import type {
   MailWebBounds,
   MailWebBox,
   MailWebDoubt,
+  MailWebFolderChange,
   MailWebJob,
   MailWebRecent,
   MailWebSettings,
   MailWebState,
   SignInChoices,
 } from '../shared/ipc'
+import { openTree, toFolder } from './mailWebFolders'
 import { MailJob, type JobPage } from './mailWebJobs'
 import { MailPage, wait } from './mailWebPage'
-import { signIn, type SignInResult } from './mailWebSignIn'
+import { pickAccount, signIn, type SignInResult } from './mailWebSignIn'
 import { OnePassword } from './onePassword'
 import { choicesFor, isRef, sameSite } from './util/passwordFill'
 import {
@@ -55,6 +57,11 @@ import {
 const LOOK_MS = { loading: 600, visible: 4000, hidden: 20_000 }
 /** Atrium starts a stuck sign-in again by itself at most once in this time. */
 const RESTART_MS = 30_000
+/** Choosing the account at the sign-in: not over and over when the page keeps asking. */
+const PICK_AGAIN_MS = 10_000
+const MAX_PICKS = 3
+/** A mailbox without a sign-in is looked at again after this long: it may only have been a hitch. */
+const SIGNED_OUT_AGAIN_MS = 20 * 60_000
 /** A page on its way to the mail passes a sign-in page; one that stays there wants a person. */
 const AWAY_MS = 4000
 /** A page that shows no mail after this long is shown as it is. */
@@ -109,6 +116,8 @@ interface Awake {
   reading: boolean
   /** How much work needs it to draw while it is out of sight. */
   drawing: number
+  /** Atrium made it show its folders. Once: after that it is up to the person. */
+  treeOpened: boolean
 }
 
 interface Helper extends JobPage {
@@ -235,12 +244,26 @@ export class MailWeb {
 
   private readonly passwords = new OnePassword()
   private signingIn = false
+  /** How often and when Atrium chose the account, by sign-in. */
+  private readonly picks = new Map<string, { times: number; at: number }>()
+  private readonly signedOutAt = new Map<string, number>()
 
-  /** The logins in 1Password that fit the page that is open now. */
+  /** Chooses the account of the mailbox when that is all that the sign-in asks. */
+  private async pick(box: MailWebBox, page: MailPage): Promise<boolean> {
+    const before = this.picks.get(box.session) ?? { times: 0, at: 0 }
+    if (this.signingIn || !box.account || before.times >= MAX_PICKS) return false
+    if (Date.now() - before.at < PICK_AGAIN_MS) return false
+    if (!(await pickAccount(page.contents, box.account))) return false
+    this.picks.set(box.session, { times: before.times + 1, at: Date.now() })
+    return true
+  }
+
   /** Opens a folder of a mailbox in its page, which may still have to open. */
-  async openFolder(id: unknown, key: unknown): Promise<boolean> {
+  async openFolder(id: unknown, key: unknown, change: unknown = 'open'): Promise<boolean> {
     const box = isMailId(id) ? this.boxes.get(id) : undefined
-    if (!box || typeof key !== 'string' || !key || key.length > 300) return false
+    if (!box || typeof key !== 'string' || !key || key.length > 1000) return false
+    const how = (['open', 'expand', 'collapse'] as MailWebFolderChange[]).find((c) => c === change)
+    if (!how) return false
     const until = Date.now() + 12_000
     let page = this.awake.get(box.id)
     while (!(page?.page.alive && this.state(box.id).status === 'ready') && Date.now() < until) {
@@ -255,11 +278,13 @@ export class MailWeb {
       const here = new URL(page.page.url)
       here.hash = key
       page.page.go(here.href)
-    } else if ((await page.page.call<boolean>('openFolder', key)) !== true) return false
+    } else if (!(await toFolder(page.page, key, how, Math.max(until, Date.now() + 4000))))
+      return false
     this.look(page, LOOK_MS.loading)
     return true
   }
 
+  /** The logins in 1Password that fit the page that is open now. */
   async logins(id: unknown, address: unknown): Promise<SignInChoices> {
     const { url } = this.openPage(id).page
     const mine = typeof address === 'string' ? address.slice(0, 320) : ''
@@ -318,6 +343,7 @@ export class MailWeb {
 
   /** Opens the mailbox from the start, which also starts a sign-in again. */
   private restart(page: Awake): void {
+    this.picks.delete(page.box.session)
     page.sentToSignIn = false
     page.page.go(page.box.url)
   }
@@ -520,6 +546,9 @@ export class MailWeb {
     if (!this.boxes.has(id)) return
     const old = this.state(id)
     const state = { ...old, ...next }
+    if (state.status === 'signed_out') {
+      if (old.status !== 'signed_out') this.signedOutAt.set(id, Date.now())
+    } else if (state.status !== 'loading') this.signedOutAt.delete(id)
     if (
       this.states.has(id) &&
       state.status === old.status &&
@@ -586,6 +615,7 @@ export class MailWeb {
       used: false,
       reading: false,
       drawing: 0,
+      treeOpened: false,
     }
     this.awake.set(box.id, page)
     guardUserPage(contents, box, page.windows, () => this.visible?.id === box.id)
@@ -734,6 +764,7 @@ export class MailWeb {
       const { status: read, unread, folders } = readFacts(box, facts)
       let status = read
       if (status !== 'elsewhere' || page.page.contents.isLoading()) page.awaySince = 0
+      else if (await this.pick(box, page.page)) page.awaySince = 0
       else page.awaySince ||= Date.now()
       if (status === 'elsewhere') {
         const address = signInUrl(box)
@@ -748,6 +779,10 @@ export class MailWeb {
       // No number in a page that is still opening says nothing about the one of before.
       this.set(box.id, status === 'loading' ? { status } : { status, unread, folders })
       if (status === 'ready') {
+        this.picks.delete(box.session)
+        if (!page.treeOpened && !folders?.some((f) => f.open !== undefined || f.selected)) {
+          page.treeOpened = await openTree(page.page, facts)
+        }
         this.signedIn(box)
         await this.readList(page, facts)
         if (!here() || page.timer) return
@@ -827,7 +862,10 @@ export class MailWeb {
     win.webContents.setAudioMuted(true)
     guardHelper(win.webContents)
     const page = new MailPage(win.webContents, box)
-    this.helper = { box, win, page, at: 'new', timer: null, pressedSend: false, restUntil: 0 }
+    this.helper = {
+      ...{ box, win, page, at: 'new', timer: null, pressedSend: false, restUntil: 0 },
+      pick: () => this.pick(box, page),
+    }
     return this.helper
   }
 
@@ -928,8 +966,13 @@ export class MailWeb {
   /** False when a job came in between. */
   private async check(id: string): Promise<boolean> {
     const box = this.boxes.get(id)
-    // Nobody can sign in here, so a mailbox that is signed out waits for a person.
-    if (!box || this.state(id).status === 'signed_out') return true
+    // Nobody can sign in here, so a mailbox that is signed out waits for a person. Now and then it is
+    // tried again: a slow connection can look the same.
+    if (!box) return true
+    if (this.state(id).status === 'signed_out') {
+      if (Date.now() - (this.signedOutAt.get(id) ?? 0) < SIGNED_OUT_AGAIN_MS) return true
+      this.signedOutAt.set(id, Date.now())
+    }
     if (this.awake.get(id)?.used) return true
     if (this.awake.has(id) || this.hasRoom(id)) {
       await this.wakeAhead(box)
@@ -953,6 +996,7 @@ export class MailWeb {
         if (!facts) return null
         const { status, unread, folders } = readFacts(box, facts)
         if (status !== 'elsewhere' || page.contents.isLoading()) away = 0
+        else if (await this.pick(box, page)) away = 0
         else away ||= Date.now()
         if (status === 'signed_out' || (away && Date.now() - away > AWAY_MS)) {
           return { status: 'signed_out' as const, unread: null }

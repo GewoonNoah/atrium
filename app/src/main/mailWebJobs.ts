@@ -1,17 +1,29 @@
-import type { MailWebBox, MailWebJob, MailWebPlace, MailWebRecent } from '../shared/ipc'
+import type {
+  MailWebBox,
+  MailWebFolder,
+  MailWebJob,
+  MailWebPlace,
+  MailWebRecent,
+} from '../shared/ipc'
+import { openAll, toFolder } from './mailWebFolders'
 import { wait, type MailPage } from './mailWebPage'
 import {
   COMMANDS,
   SAVED_WORDS,
   bodyHas,
+  foldersNamed,
+  foldersOf,
   inboxKey,
   inboxTabs,
   notAsAsked,
   parseRow,
+  pictureLine,
   readFacts,
   saysSaved,
   saysSent,
   showsInbox,
+  signatureAfter,
+  signatureIn,
   tidy,
   type ComposeFacts,
   type MailRow,
@@ -37,11 +49,22 @@ const EFFECT_MS = 8000
 const NOTICE_MS = 15_000
 /** Sending starts only with this much time left to see what comes of it. */
 const SEND_NEEDS_MS = 20_000
+/** A signature can come a moment after the mail opens. */
+const SIGN_MS = 2500
+const PICTURE_MS = 8000
+/** Opening all folders of a mailbox with hundreds of them. */
+const TREE_MS = 25_000
 /** Gmail has these on its buttons in every language. */
 const GMAIL_ACT = { archive: '7', trash: '10', seen: '1', unread: '2' } as const
 
 type Change = keyof typeof GMAIL_ACT
 type Mail = NonNullable<MailWebJob['mail']>
+type Signature = Pick<MailWebJob, 'signature' | 'picture'>
+/**
+ * Who put the signature under a mail. text: Atrium, but the page did not take the picture in it.
+ * unknown: the page does not show whether it did.
+ */
+type Signed = 'page' | 'atrium' | 'text' | 'none' | 'unknown'
 
 /** What Atrium did last in the page, so the next job knows where it is. */
 export interface JobPage {
@@ -49,6 +72,8 @@ export interface JobPage {
   at: 'new' | 'inbox' | 'browsing' | 'elsewhere'
   /** Set right before Send is pressed: from then on nobody may say that nothing was sent. */
   pressedSend: boolean
+  /** Chooses the account of the mailbox when the sign-in only asks for that. */
+  pick?: () => Promise<boolean>
   /** Somebody else needs the page now, so reading ends with what there is. */
   stopped?: () => boolean
 }
@@ -68,18 +93,22 @@ export class MailJob {
   run(job: MailWebJob): Promise<unknown> {
     switch (job.action) {
       case 'list':
-        return this.list(job.limit ?? 25, job.folder)
+        return this.list(job.limit ?? 25, job.folder, job.path)
+      case 'folders':
+        return this.folders()
       case 'search':
-        return this.search(job.text ?? '', job.limit ?? 25, job.folder)
+        return this.search(job.text ?? '', job.limit ?? 25, job.folder, job.path)
       case 'read':
         return this.read(job.key ?? '', job.near)
       case 'send':
       case 'draft':
         if (!job.mail) throw new Error('There is no mail to write.')
-        if (job.key) return this.reply(job.key, job.mail.text, !!job.reply_all, job.near)
-        return this.write(job.mail, job.action)
+        if (job.key) {
+          return this.reply(job.key, job.mail.text, !!job.reply_all, job.near, job)
+        }
+        return this.write(job.mail, job.action, job)
       default:
-        return this.change(job.key ?? '', job.action)
+        return this.change(job.key ?? '', job.action, job.near)
     }
   }
 
@@ -103,6 +132,7 @@ export class MailJob {
       if (status === 'ready' || status === 'signed_out') return status
       // Passing by a sign-in page is normal, staying there is not.
       if (status !== 'elsewhere' || this.page.contents.isLoading()) away = 0
+      else if (await this.state.pick?.()) away = 0
       else if ((away ||= Date.now()) < Date.now() - 5000) return 'signed_out'
       return null
     }, this.until)
@@ -150,7 +180,7 @@ export class MailJob {
     if (this.state.at === 'browsing' && this.page.kind === 'outlook') {
       const facts = await this.page.facts()
       const key = facts && inboxKey(facts)
-      if (key && (await this.page.call<boolean>('openFolder', key))) {
+      if (key && (await this.page.call<boolean>('pressFolder', key, 'open'))) {
         const there = await this.page.poll(async () => {
           const now = await this.page.facts()
           return !!now && showsInbox(this.box, now)
@@ -183,6 +213,58 @@ export class MailJob {
     const rows = await this.settledRows()
     const tabs = await this.tabs()
     return tabs && tabs.selected !== 'focused' ? this.openTab(tabs.focused) : rows
+  }
+
+  /** All folders, also those inside others. What was closed is closed again afterwards. */
+  private async folders(): Promise<{ folders: MailWebFolder[] }> {
+    await this.toInbox()
+    const { folders, opened } = await openAll(this.page, this.box, this.by(TREE_MS))
+    if (folders.length === 0) {
+      throw new Error(
+        `The page of ${this.box.name} did not show its folders. Try again in a moment.`,
+      )
+    }
+    for (const key of opened.reverse()) await toFolder(this.page, key, 'collapse', this.by(1500))
+    return { folders }
+  }
+
+  /** The folder that is meant, which may be inside one that is closed. */
+  private async folderNamed(asked: string): Promise<string> {
+    const facts = await this.page.facts()
+    const known = facts ? foldersOf(this.box, facts) : []
+    // A name can be there more than once, and then the others may still be hidden.
+    const exact = known.find((f) => f.key.toLowerCase() === asked.toLowerCase())
+    if (exact) return exact.key
+    const { folders } = await openAll(this.page, this.box, this.by(TREE_MS))
+    const found = foldersNamed(folders, asked)
+    if (found.length === 1) return found[0]!.key
+    if (found.length === 0) throw new Error(`There is no folder “${asked}” in ${this.box.name}.`)
+    const which = found.slice(0, 5).map((f) => f.key)
+    throw new Error(`${this.box.name} has several folders “${asked}”: ${which.join('; ')}.`)
+  }
+
+  /** Any folder of the mailbox, by its key or its name. */
+  private async openPath(asked: string): Promise<MailRow[]> {
+    await this.toInbox()
+    if (this.page.kind === 'gmail') {
+      throw new Error('In Gmail on the web only the standard folders can be opened from here.')
+    }
+    const key = await this.folderNamed(asked)
+    const selected = async (): Promise<boolean> => {
+      const facts = await this.page.facts()
+      return !!facts && foldersOf(this.box, facts).some((f) => f.key === key && f.selected)
+    }
+    if (await selected()) return this.settledRows()
+    await this.page.call('remember', this.page.kind)
+    this.state.at = 'browsing'
+    await toFolder(this.page, key, 'open', this.by(FIND_MS))
+    if (!(await this.page.poll(selected, this.by(FIND_MS)))) {
+      throw new Error(`The page of ${this.box.name} did not open that folder.`)
+    }
+    return this.settledRows(async () => {
+      const now = await this.rows()
+      return now?.length === 0 || !!(await this.page.call<boolean>('renewed', this.page.kind))
+    })
   }
 
   private async tabs(): Promise<ReturnType<typeof inboxTabs>> {
@@ -256,7 +338,12 @@ export class MailJob {
     return { messages: rows.slice(0, limit) }
   }
 
-  private async list(limit: number, folder?: MailWebPlace): Promise<{ messages: MailRow[] }> {
+  private async list(
+    limit: number,
+    folder?: MailWebPlace,
+    path?: string,
+  ): Promise<{ messages: MailRow[] }> {
+    if (path) return this.upTo(await this.openPath(path), limit)
     if (folder && folder !== 'inbox') return this.upTo(await this.openFolder(folder), limit)
     const parts = await this.recent(limit)
     const messages = parts.flatMap((part) => part.messages as MailRow[])
@@ -269,13 +356,14 @@ export class MailJob {
     text: string,
     limit: number,
     folder?: MailWebPlace,
+    path?: string,
   ): Promise<{ messages: MailRow[] }> {
-    return this.upTo(await this.find(text, folder), limit)
+    return this.upTo(await this.find(text, folder, path), limit)
   }
 
   /** The first results. A search goes through all folders, unless it has to stay in one. */
-  private async find(text: string, folder?: MailWebPlace): Promise<MailRow[]> {
-    if (this.page.kind === 'gmail') {
+  private async find(text: string, folder?: MailWebPlace, path?: string): Promise<MailRow[]> {
+    if (this.page.kind === 'gmail' && !path) {
       if (this.state.at === 'new') await this.toInbox()
       await this.page.call('remember', 'gmail')
       this.go(gmailSearchUrl(this.box, text, this.page.url, folder))
@@ -284,12 +372,13 @@ export class MailJob {
       return this.settledRows()
     }
     // Outlook searches in the folder that is open, and from the inbox in all of them.
-    if (folder && folder !== 'inbox') await this.openFolder(folder)
+    if (path) await this.openPath(path)
+    else if (folder && folder !== 'inbox') await this.openFolder(folder)
     else await this.toInbox()
     this.state.at = 'browsing'
     await this.startSearch(text)
     const rows = await this.results()
-    if (rows.length > 0 || folder) return rows
+    if (rows.length > 0 || folder || path) return rows
     const wider = await this.page.call<boolean>('button', COMMANDS.everywhere)
     return wider ? this.results() : rows
   }
@@ -357,7 +446,8 @@ export class MailJob {
       return all.find((row) => row.key === key) ?? null
     }
     let found: MailRow | null
-    if (near?.text) found = await look(await this.find(near.text, near.folder))
+    if (near?.text) found = await look(await this.find(near.text, near.folder, near.path))
+    else if (near?.path) found = await look(await this.openPath(near.path))
     else if (near?.folder && near.folder !== 'inbox') {
       found = await look(await this.openFolder(near.folder))
     } else {
@@ -375,12 +465,18 @@ export class MailJob {
 
   /** Opens a mail with a press on its row, and gives its text. */
   private async openRow(key: string): Promise<{ subject: string; text: string }> {
-    const open = await this.page.call<{ here: boolean }>('message', this.page.kind, key)
-    if (!open?.here) {
+    const open = await this.page.call<{ here: boolean; fresh: boolean }>(
+      'message',
+      this.page.kind,
+      key,
+    )
+    // After a mail went away the next one is selected, while the page can still show the old one.
+    const shows = !!open?.here && open.fresh
+    if (!shows) {
       await this.page.call('remember', this.page.kind)
       await this.page.call('open', this.page.kind, key)
     }
-    return this.message(key, !open?.here)
+    return this.message(key, !shows)
   }
 
   private async read(key: string, near?: MailWebJob['near']): Promise<unknown> {
@@ -431,9 +527,15 @@ export class MailJob {
     return message
   }
 
-  private async change(key: string, change: Change): Promise<{ done: true }> {
+  private async change(
+    key: string,
+    change: Change,
+    near?: MailWebJob['near'],
+  ): Promise<{ done: true }> {
     if (this.page.kind === 'gmail') return this.changeInGmail(key, change)
-    const row = await this.locate(key)
+    // A draft that is open does not go away: it opens or saves itself again. So close it first.
+    if ((await this.page.call<ComposeFacts>('compose'))?.open) this.state.at = 'new'
+    const row = await this.locate(key, near)
     if (!row) throw this.notFound()
     if (this.isSo(row, change)) return { done: true }
     const done = (): Promise<boolean> => this.did(key, change)
@@ -449,10 +551,7 @@ export class MailJob {
     if (!row) return null
     if (this.isSo(row, change)) return { done: true }
     // The buttons can come a moment after the pointer is on the row.
-    const pressed = await this.page.poll(
-      () => this.page.call<boolean>('command', this.page.kind, key, COMMANDS[change]),
-      this.by(1000),
-    )
+    const pressed = await this.page.poll(() => this.pressOn(key, change), this.by(1000))
     return pressed ? this.confirm(() => this.did(key, change)) : null
   }
 
@@ -479,6 +578,13 @@ export class MailJob {
     )
   }
 
+  /** What the page shows now is old once the mail is gone, so nobody reads it as the next one. */
+  private async pressOn(key: string, change: Change): Promise<boolean | null> {
+    const { kind } = this.page
+    if (change === 'archive' || change === 'trash') await this.page.call('remember', kind)
+    return this.page.call<boolean>('command', kind, key, COMMANDS[change])
+  }
+
   /** Presses the command once: a second press could hit the next message. */
   private async pressCommand(
     key: string,
@@ -487,13 +593,12 @@ export class MailJob {
   ): Promise<boolean> {
     const { kind } = this.page
     const pattern = COMMANDS[change]
-    if (await this.page.call<boolean>('command', kind, key, pattern)) return true
+    if (await this.pressOn(key, change)) return true
     await this.page.call('open', kind, key)
     const pressed = await this.page.poll(
       async () =>
         // Opening a mail may already have marked it as read.
-        (change === 'seen' && (await done())) ||
-        (await this.page.call<boolean>('command', kind, key, pattern)),
+        (change === 'seen' && (await done())) || (await this.pressOn(key, change)),
       this.by(3000),
     )
     if (pressed) return true
@@ -533,7 +638,53 @@ export class MailJob {
     return new Set(same.map((row) => row.key))
   }
 
-  private async write(mail: Mail, action: 'send' | 'draft'): Promise<{ done: true }> {
+  /**
+   * Makes sure there is a signature under the text: that of the page, and when it puts none there the
+   * one from Atrium. Not every mailbox has one in Outlook for new mail.
+   */
+  private async sign(
+    text: string,
+    { signature = '', picture }: Signature,
+    answer: boolean,
+  ): Promise<Signed> {
+    let signed: Signed = 'none'
+    await this.page.poll(async () => {
+      const page = await this.page.call<ComposeFacts>('compose')
+      if (page) signed = signatureIn(page, text, answer)
+      return signed !== 'none'
+    }, this.by(SIGN_MS))
+    if (signed !== 'none' || !signature) return signed
+    const more = signatureAfter(text, signature)
+    if (more) await this.page.call('addBelow', text, more)
+    const there = await this.page.poll(async () => {
+      const page = await this.page.call<ComposeFacts>('compose')
+      return !!page && bodyHas(page.body, `${text}\n${more}`)
+    }, this.by(5000))
+    if (!there) {
+      throw new Error(`The page of ${this.box.name} did not take the signature. Nothing was sent.`)
+    }
+    return !picture || (await this.addPicture(picture)) ? 'atrium' : 'text'
+  }
+
+  /** Puts the logo or photo in the signature. A mail without it is still a good mail. */
+  private async addPicture(picture: NonNullable<Signature['picture']>): Promise<boolean> {
+    const { name, type, width, data } = picture
+    const src = `data:${type};base64,${data}`
+    if (!(await this.page.call<boolean>('addPicture', pictureLine(name), name, src))) return false
+    const there = await this.page.poll(
+      () => this.page.call<boolean>('sizePicture', String(width), name),
+      this.by(PICTURE_MS),
+    )
+    // The page sends it to its server before the mail can be saved with it.
+    if (there) await wait(1500)
+    return !!there
+  }
+
+  private async write(
+    mail: Mail,
+    action: 'send' | 'draft',
+    signature: Signature,
+  ): Promise<{ done: true; signature: Signed }> {
     const folder = action === 'send' ? 'sent' : 'drafts'
     // What is there now, to know the new one by when the page itself says nothing.
     const before = await this.withSubject(folder, mail.subject)
@@ -541,10 +692,11 @@ export class MailJob {
     await this.leave()
     await this.ready()
     await this.fill(mail, action === 'draft')
+    const signed = await this.sign(mail.text, signature, false)
+    const done = { done: true, signature: signed } as const
 
     if (action === 'draft') {
-      if ((await this.save()) || (await this.appeared(folder, mail.subject, before)))
-        return { done: true }
+      if ((await this.save()) || (await this.appeared(folder, mail.subject, before))) return done
       throw new Error(`The page of ${this.box.name} did not show that the draft was saved.`)
     }
 
@@ -562,12 +714,12 @@ export class MailJob {
     const sent = await this.page
       .poll(() => this.sees(saysSent), this.by(NOTICE_MS))
       .catch(() => null)
-    if (sent) return { done: true }
+    if (sent) return done
     const page = await this.page.call<Notices>('notices')
     // An open mail means the page asks or refuses something: leave it, and do not say it went.
     if (page && !page.composing) {
       const seen = await this.appeared(folder, mail.subject, before).catch(() => false)
-      if (seen) return { done: true }
+      if (seen) return done
     }
     throw new Error(
       `${this.box.name} did not show that the mail was sent. Look in your sent mail before you try again.`,
@@ -583,8 +735,9 @@ export class MailJob {
     key: string,
     text: string,
     everybody: boolean,
-    near?: MailWebJob['near'],
-  ): Promise<{ done: true; to: string[] }> {
+    near: MailWebJob['near'],
+    signature: Signature,
+  ): Promise<{ done: true; to: string[]; signature: Signed }> {
     const { kind } = this.page
     if (kind === 'gmail') {
       await this.openByAddress(key)
@@ -618,12 +771,14 @@ export class MailJob {
     if (!filled) {
       throw new Error(`The page of ${this.box.name} did not take the text of the answer.`)
     }
+    const signed = await this.sign(text, signature, true)
     if (!(await this.save())) {
       throw new Error(
         `The page of ${this.box.name} did not show that the answer was saved. Look in the drafts.`,
       )
     }
-    return { done: true, to: [...new Set([...filled.to.emails, ...filled.cc.emails])] }
+    const to = [...new Set([...filled.to.emails, ...filled.cc.emails])]
+    return { done: true, to, signature: signed }
   }
 
   /** Saves the mail that is open. False when the page does not say that it did. */

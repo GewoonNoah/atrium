@@ -212,6 +212,7 @@
           subject: subject.value,
           body: body.innerText,
           lost: settings.sent === 'lost',
+          pictures: [...body.querySelectorAll('img')].map((i) => [i.alt, i.getAttribute('width')]),
           answers: answer?.key,
         })
         const form = el(
@@ -253,7 +254,21 @@
           status,
         )
         ;(answer?.pane ?? document.body).append(form)
-        body.innerHTML = '<div><br></div><div>Kind regards, Me</div>'
+        // Not every mailbox has a signature. Below an answer is the old mail.
+        body.innerHTML = settings.unsigned
+          ? '<div><br></div>'
+          : '<div><br></div><div>Kind regards, Me</div>'
+        if (answer && settings.unsigned)
+          body.insertAdjacentHTML('beforeend', '<div id="appendonsend"></div><hr><div>Old</div>')
+        // Like the real one: a picture that is pasted goes where the cursor is.
+        body.onpaste = (event) => {
+          const file = event.clipboardData.files[0]
+          if (!file) return
+          event.preventDefault()
+          const picture = el('img', { src: URL.createObjectURL(file) })
+          getSelection().getRangeAt(0).insertNode(picture)
+          changed()
+        }
         let timer
         const changed = () => {
           clearTimeout(timer)
@@ -398,16 +413,17 @@
           draw()
         }
         // From the inbox it searches in all folders, and from another one only in that.
+        const inFolder = (f) => state[STORE[f]] ?? state.nested[f]
         const visible = () => {
           if (searching) return []
           if (!query) {
             const parts = split && open === 'inbox'
-            return state[STORE[open]].filter((m) => !parts || !!m.other === (part === 1))
+            return inFolder(open).filter((m) => !parts || !!m.other === (part === 1))
           }
           const wide = everywhere || (open === 'inbox' && !settings.narrow)
-          const places = wide ? Object.values(STORE) : [STORE[open]]
+          const places = wide ? [...Object.keys(STORE), ...Object.keys(state.nested)] : [open]
           return places
-            .flatMap((place) => state[place])
+            .flatMap(inFolder)
             .filter((m) => (m.subject + m.body).toLowerCase().includes(query.toLowerCase()))
         }
         function row(m) {
@@ -509,8 +525,68 @@
             )
           end.style.top = all.length * 70 + 'px'
         }
+        // The whole tree as Outlook has it: flat rows with a level, below the favourites and the
+        // mailbox itself. What is in a closed folder is not in the page.
+        const opened = new Set()
+        function wholeTree() {
+          const row = (level, name, more = {}, expand) =>
+            el(
+              'div',
+              {
+                ...{ role: 'treeitem', 'aria-level': String(level), 'aria-selected': 'false' },
+                ...(expand === undefined ? {} : { 'aria-expanded': String(expand) }),
+                ...more,
+              },
+              ...(expand === undefined
+                ? []
+                : [
+                    el('button', {
+                      'aria-hidden': 'true',
+                      onclick: (event) => {
+                        event.stopPropagation()
+                        expand ? opened.delete(name) : opened.add(name)
+                        setTimeout(draw, 200)
+                      },
+                    }),
+                  ]),
+              el('span', {}, name),
+            )
+          const folder = (level, f, name, expand) =>
+            row(
+              level,
+              name,
+              {
+                'aria-selected': String(f === open && !query && level > 1),
+                title: `${name} - ${inFolder(f).length} ${w.items} (0 ${w.n})`,
+                onclick: () => {
+                  open = f
+                  query = search.value = ''
+                  list.replaceChildren()
+                  rows.clear()
+                  setTimeout(draw, 200)
+                },
+              },
+              expand,
+            )
+          const out = [row(1, 'Favorieten', {}, true), folder(2, 'sentitems', w.sent)]
+          out.push(row(1, `${settings.name}@example.com`, { id: 'primaryMailboxRoot_1' }, true))
+          out.push(folder(2, 'inbox', w.inbox, opened.has(w.inbox)))
+          if (opened.has(w.inbox)) {
+            out.push(folder(3, 'Customers', 'Customers', opened.has('Customers')))
+            if (opened.has('Customers'))
+              out.push(...['Halden Group', 'Halden'].map((f) => folder(4, f, f)))
+          }
+          for (const f of Object.keys(NAMES).slice(1)) out.push(folder(2, f, NAMES[f]))
+          tree.replaceChildren(...out)
+        }
         function draw() {
           const count = (m) => m.filter((x) => x.unread).length
+          if (settings.tree) wholeTree()
+          else drawTree(count)
+          drawRows()
+          drawPane()
+        }
+        function drawTree(count) {
           tree.replaceChildren(
             ...Object.keys(NAMES)
               .filter((f) => f !== settings.without)
@@ -549,9 +625,10 @@
                 )
               }),
           )
-          drawRows()
-          const m = Object.values(STORE)
-            .flatMap((place) => state[place])
+        }
+        function drawPane() {
+          const m = [...Object.keys(STORE), ...Object.keys(state.nested)]
+            .flatMap(inFolder)
             .find((x) => x.key === reading)
           if (m && pane.dataset.key !== m.key) {
             pane.dataset.key = m.key

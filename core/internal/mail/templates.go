@@ -2,8 +2,6 @@ package mail
 
 import (
 	"context"
-	"database/sql"
-	"errors"
 	"regexp"
 	"slices"
 	"strings"
@@ -15,39 +13,7 @@ import (
 const (
 	maxTemplates = 200
 	maxTemplate  = 50_000
-	maxSignature = 5000
 )
-
-// Signature gives the text under the mail of a mailbox; empty is none.
-func (s *Service) Signature(ctx context.Context, mailboxID string) (string, error) {
-	if _, err := s.db.mailbox(ctx, mailboxID); err != nil {
-		return "", err
-	}
-	var text string
-	err := s.db.r.QueryRowContext(ctx, `SELECT text FROM signatures WHERE mailbox_id = ?`, mailboxID).Scan(&text)
-	if errors.Is(err, sql.ErrNoRows) {
-		return "", nil
-	}
-	return text, err
-}
-
-// SetSignature stores it.
-func (s *Service) SetSignature(ctx context.Context, mailboxID, text string) error {
-	if _, err := s.db.mailbox(ctx, mailboxID); err != nil {
-		return err
-	}
-	text = clean(text)
-	if utf8.RuneCountInString(text) > maxSignature {
-		return invalid("Use a signature of at most %d characters", maxSignature)
-	}
-	var err error
-	if text == "" {
-		_, err = s.db.w.ExecContext(ctx, `DELETE FROM signatures WHERE mailbox_id = ?`, mailboxID)
-	} else {
-		_, err = s.db.w.ExecContext(ctx, `INSERT OR REPLACE INTO signatures (mailbox_id, text) VALUES (?, ?)`, mailboxID, text)
-	}
-	return err
-}
 
 // Template is a mail to use again. Fields such as {first name} are filled in when it is used.
 type Template struct {

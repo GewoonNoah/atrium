@@ -449,6 +449,22 @@ export interface MailPerson {
   messages: MailMessage[]
 }
 
+/** A logo or photo in a signature, as base64. */
+export interface MailPicture {
+  name: string
+  type: string
+  /** As it is shown, in pixels. */
+  width: number
+  data: string
+}
+
+export interface MailSignature {
+  text: string
+  picture?: MailPicture
+  /** The text with a line `[image: name]` for the picture. An older core does not send it. */
+  full?: string
+}
+
 export interface MailTemplate {
   id: string
   name: string
@@ -576,9 +592,10 @@ export function mailClient(http: Http) {
     files: (query: MailFileQuery) =>
       get<{ files: MailFile[]; more: boolean }>('/v1/mail/files', { ...query }),
 
-    signature: (mailbox: string) => get<{ text: string }>(box(mailbox, '/signature')),
-    setSignature: (mailbox: string, text: string) =>
-      put<{ text: string }>(box(mailbox, '/signature'), { text }),
+    signature: (mailbox: string) => get<MailSignature>(box(mailbox, '/signature')),
+    /** Without a picture the one that is there stays; null takes it away. */
+    setSignature: (mailbox: string, change: { text: string; picture?: MailPicture | null }) =>
+      put<MailSignature>(box(mailbox, '/signature'), change),
     templates: () => get<MailTemplate[]>('/v1/mail/templates'),
     saveTemplate: (t: Omit<MailTemplate, 'id'> & { id?: string }) =>
       t.id

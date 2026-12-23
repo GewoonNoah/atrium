@@ -8,6 +8,7 @@ import type {
   MailRole,
 } from '@/api/mail'
 import type { Contact } from '@/api/types'
+import { initials } from './colors'
 import { LABEL_COLORS } from './labels'
 
 export type MailFilter = 'all' | 'unread' | 'starred'
@@ -54,6 +55,21 @@ export function boxColor(box: Pick<Mailbox, 'id' | 'color'>): string {
   let h = 0
   for (const c of box.id) h = (h * 31 + c.charCodeAt(0)) | 0
   return LABEL_COLORS[Math.abs(h) % LABEL_COLORS.length] ?? '#64748B'
+}
+
+/**
+ * The letters of a mailbox. One that is only known by its address gets a letter of the person and
+ * one of the domain: addresses of the same person often start with the same letters.
+ */
+export function boxLetters(box: Pick<Mailbox, 'name'>): string {
+  const [local, domain] = box.name.trim().split('@')
+  if (!local || !domain || /\s/.test(box.name.trim())) return initials(box.name) ?? '@'
+  const labels = domain.split('.')
+  labels.pop()
+  // example.co.uk
+  if (labels.length > 1 && /^(co|com|org|net|ac|gov)$/i.test(labels.at(-1) ?? '')) labels.pop()
+  const first = (text = ''): string => /[\p{L}\p{N}]/u.exec(text)?.[0] ?? ''
+  return (first(local) + first(labels.at(-1))).toUpperCase() || '@'
 }
 
 const FOLDER_NAMES: Record<MailRole, string> = {

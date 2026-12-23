@@ -1,8 +1,10 @@
 import type { WebContents } from 'electron'
 import { wait } from './mailWebPage'
 import {
+  asksAccount,
   asksPasskey,
   FIELD_SCRIPT,
+  pickScript,
   REFUSED_SCRIPT,
   sameSite,
   SUBMIT_SCRIPT,
@@ -18,8 +20,8 @@ const MAX_STEPS = 8
 /** A code is valid for 30 seconds, and the steps before it take a while. */
 const CODE_MS = 15_000
 
-type Kind = 'name' | 'password' | 'code' | 'stay' | 'app' | 'methods'
-const KINDS: unknown[] = ['name', 'password', 'code', 'stay', 'app', 'methods']
+type Kind = 'account' | 'name' | 'password' | 'code' | 'stay' | 'app' | 'methods'
+const KINDS: unknown[] = ['account', 'name', 'password', 'code', 'stay', 'app', 'methods']
 
 async function ask(contents: WebContents, code: string): Promise<unknown> {
   if (contents.isDestroyed()) return null
@@ -33,6 +35,15 @@ async function ask(contents: WebContents, code: string): Promise<unknown> {
 async function probe(contents: WebContents): Promise<Kind | null> {
   const kind = await ask(contents, FIELD_SCRIPT)
   return KINDS.includes(kind) ? (kind as Kind) : null
+}
+
+/**
+ * Chooses the account of a mailbox where Microsoft asks which one. It asks that also when the only one
+ * is still signed in, and then this is all there is to do.
+ */
+export async function pickAccount(contents: WebContents, address: string): Promise<boolean> {
+  if (!address || contents.isDestroyed() || !asksAccount(contents.getURL())) return false
+  return (await ask(contents, pickScript(address))) === true
 }
 
 /** Goes on: the button of the page, and only when it has none the Enter key. */
@@ -68,7 +79,9 @@ export async function signIn(
   const started = Date.now()
   while (kind && steps < MAX_STEPS) {
     if (!secrets.urls.some((u) => sameSite(contents.getURL(), u))) return 'partly'
-    if (kind === 'app' || kind === 'methods') {
+    if (kind === 'account') {
+      if ((await ask(contents, pickScript(secrets.username, true))) !== true) return 'partly'
+    } else if (kind === 'app' || kind === 'methods') {
       // Without a code the app on the phone is the way.
       if (!secrets.code || (await ask(contents, USE_CODE_SCRIPT)) !== true) return 'partly'
     } else if (kind !== 'stay') {
@@ -85,7 +98,7 @@ export async function signIn(
       contents.insertText(value)
       await wait(150)
     }
-    if (kind !== 'app' && kind !== 'methods') await submit(contents)
+    if (kind !== 'account' && kind !== 'app' && kind !== 'methods') await submit(contents)
     steps += 1
     // Wait for the page to ask something else, or to open the mailbox.
     const until = Date.now() + STEP_TIMEOUT

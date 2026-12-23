@@ -69,6 +69,7 @@ const HOME = {
 }
 const box = (id, provider = 'outlook', more = {}) => ({
   ...{ id, name: `Box ${id}`, provider, url: HOME[provider], session: id },
+  account: `${id}@example.com`,
   ...more,
 })
 const BOUNDS = { x: 100, y: 50, width: 900, height: 600 }
@@ -536,6 +537,7 @@ const testLists = jobPart(
     nl: { lang: 'nl', menuOnly: true, tabs: true },
     de: { lang: 'de', hover: true, without: 'junkemail' },
     tight: { lang: 'nl', count: 12, narrow: true },
+    deep: { lang: 'nl', count: 12, tree: true, unsigned: true },
   },
   [box('nobody')],
   async ({ page, server, step }) => {
@@ -603,6 +605,13 @@ const testLists = jobPart(
         await page.refused(page.run(who, 'trash', { key: far }), /not in Box .* any more/)
       })
     }
+    await step('after a mail is gone, the next one has its own text', async () => {
+      const [first, next] = server.user('en').inbox
+      for (const m of [first, next]) {
+        same((await page.run('en', 'read', { key: m.key })).text, m.body, m.subject)
+        if (m === first) await page.run('en', 'trash', { key: m.key })
+      }
+    })
     await step('search gives only new results', async () => {
       const { messages } = await page.run('en', 'search', { text: 'mail 3', limit: 50 })
       same(messages.length, 11, 'results')
@@ -664,7 +673,8 @@ const testLists = jobPart(
         )
         const answer = mail(0, { to: [], subject: '' }).mail
         const job = { key, mail: answer, reply_all: all, near: { subject } }
-        same(await page.run(who, 'draft', job), { done: true, to }, 'answer')
+        const signature = 'unknown'
+        same(await page.run(who, 'draft', job), { done: true, to, signature }, 'answer')
         same([drafts[0].answers, drafts[0].subject], [key, `Re: ${subject}`], 'draft')
         asWritten(drafts[0].body)
         const saved = { key: drafts[0].key, near: { folder: 'drafts' } }
@@ -672,6 +682,58 @@ const testLists = jobPart(
         await page.refused(page.run(who, 'send', job), /cannot do this/)
       }
       same(server.sends.length, 0, 'sent')
+    })
+    await step('folders inside others: all of them, and only the one that is meant', async () => {
+      const { folders } = await page.run('deep', 'folders')
+      const inside = folders.filter((f) => f.depth > 0).map((f) => f.key)
+      const customers = 'Postvak IN > Customers'
+      same(
+        inside,
+        [customers, `${customers} > Halden Group`, `${customers} > Halden`],
+        'folders inside others',
+      )
+      const { halden } = { halden: server.user('deep').nested.Halden }
+      const { messages } = await page.run('deep', 'list', { path: 'halden' })
+      same(
+        messages.map((m) => m.key),
+        halden.map((m) => m.key),
+        'mail',
+      )
+      await page.run('deep', 'list', { limit: 1 })
+      const near = { path: `${customers} > Halden` }
+      const { text } = await page.run('deep', 'read', { key: halden[1].key, near })
+      same(text, 'Text of order 1', 'text')
+      const found = await page.run('deep', 'search', { text: 'order 2', path: 'Halden' })
+      same(found.messages.length, 1, 'found')
+      await page.refused(page.run('deep', 'list', { path: 'Hal' }), /There is no folder/)
+    })
+    await step('a draft gets the signature with its logo when the page has none', async () => {
+      const { inbox, drafts } = server.user('deep')
+      const data =
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
+      const signed = {
+        signature: 'Best wishes,\nAlex\n\n[image: Logo]',
+        picture: { name: 'Logo', type: 'image/png', width: 1, data },
+      }
+      for (const job of [
+        mail(21),
+        { key: inbox[4].key, mail: mail(0, { to: [], subject: '' }).mail },
+      ]) {
+        const { signature } = await page.run('deep', 'draft', { ...job, ...signed })
+        same(signature, 'atrium', 'signature')
+        await page.poll(async () => drafts[0].pictures?.length === 1 || drafts[0], 'the logo')
+        const { body, pictures } = drafts[0]
+        same(pictures, [['Logo', '1']], 'pictures')
+        assert(
+          /^Hello Jan,\s+Is 5 < 6\?\s+Yes & no\.\s+Best wishes,\s+Alex\s*(Old)?$/.test(body.trim()),
+          `odd text: ${JSON.stringify(body)}`,
+        )
+      }
+    })
+    await step('goes on by itself when the provider only asks which account', async () => {
+      server.expire('deep')
+      const { signature } = await page.run('deep', 'draft', mail(22))
+      same([signature, server.user('deep').drafts[0].subject], ['none', 'Plan & <b> 22'], 'draft')
     })
     await step('wrong jobs and a mailbox without a sign-in are refused', async () => {
       await page.refused(page.run('nobody', 'list'), /signed out of Box nobody/)
@@ -740,7 +802,7 @@ const testGmail = jobPart(
       )
       const answer = mail(0, { to: [], subject: '' }).mail
       const to = await page.run('gmail', 'draft', { key: archive[0].key, mail: answer })
-      same(to, { done: true, to: [archive[0].email] }, 'answer')
+      same([to.done, to.to], [true, [archive[0].email]], 'answer')
       same(drafts[0].answers, archive[0].key, 'the mail it answers')
       await page.run('gmail', 'draft', mail(11))
       assert(
@@ -980,7 +1042,8 @@ const testSend = jobPart(
       const answers = await page.evaluate(
         `Promise.all([window.atrium.mailWebRun(${job}), window.atrium.mailWebRun(${job})])`,
       )
-      same(answers, [{ done: true }, { done: true }], 'answers')
+      const done = { done: true, signature: 'page' }
+      same(answers, [done, done], 'answers')
       same(server.sends.length, 1, 'sent')
       const { to, cc, bcc, subject, body } = last()
       same(

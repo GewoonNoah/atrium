@@ -11,6 +11,7 @@ import (
 	"mime/quotedprintable"
 	"path"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -270,20 +271,16 @@ func build(from Address, out Outgoing, inReplyTo string, refs []string, files []
 	if err != nil {
 		return nil, err
 	}
-	for _, part := range [][2]string{{"text/plain", out.Text}, {"text/html", textHTML(out.Text)}} {
-		var ih gomail.InlineHeader
-		ih.SetContentType(part[0], map[string]string{"charset": "utf-8"})
-		ih.Set("Content-Transfer-Encoding", "quoted-printable")
-		pw, err := alt.CreatePart(ih)
-		if err != nil {
-			return nil, err
-		}
-		if _, err = io.WriteString(pw, strings.ReplaceAll(part[1], "\r\n", "\n")); err != nil {
-			return nil, err
-		}
-		if err = pw.Close(); err != nil {
-			return nil, err
-		}
+	if err = writeText(alt.CreatePart, "text/plain", out.Text); err != nil {
+		return nil, err
+	}
+	if hasLine(out.Text, out.picture) {
+		err = writeRelated(alt, out.Text, out.picture, domain)
+	} else {
+		err = writeText(alt.CreatePart, "text/html", textHTML(out.Text, nil, ""))
+	}
+	if err != nil {
+		return nil, err
 	}
 	if out.calendar != nil {
 		// Next to the text and not as a file: calendars only look there (RFC 6047).
@@ -335,11 +332,65 @@ func build(from Address, out Outgoing, inReplyTo string, refs []string, files []
 	return buf.Bytes(), nil
 }
 
+func writeText(create func(gomail.InlineHeader) (io.WriteCloser, error), kind, text string) error {
+	var h gomail.InlineHeader
+	h.SetContentType(kind, map[string]string{"charset": "utf-8"})
+	h.Set("Content-Transfer-Encoding", "quoted-printable")
+	w, err := create(h)
+	if err != nil {
+		return err
+	}
+	if _, err = io.WriteString(w, strings.ReplaceAll(text, "\r\n", "\n")); err != nil {
+		return err
+	}
+	return w.Close()
+}
+
+// hasLine says whether the line of a picture is in somebody's own words.
+func hasLine(text string, p *Picture) bool {
+	return p != nil && slices.Contains(strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n"), p.Line())
+}
+
+// writeRelated writes the HTML together with the picture in it. As a file next to the mail, some
+// programs would show it twice.
+func writeRelated(alt *gomail.InlineWriter, text string, p *Picture, domain string) error {
+	var h gomail.InlineHeader
+	h.SetContentType("multipart/related", map[string]string{"type": "text/html"})
+	part, err := alt.CreatePart(h)
+	if err != nil {
+		return err
+	}
+	related, ok := part.(*message.Writer)
+	if !ok {
+		return errors.New("the picture of the signature could not be added")
+	}
+	cid := newID("logo") + "@" + domain
+	if err = writeText(func(h gomail.InlineHeader) (io.WriteCloser, error) { return related.CreatePart(h.Header) }, "text/html", textHTML(text, p, cid)); err != nil {
+		return err
+	}
+	var ph message.Header
+	ph.SetContentType(p.Type, map[string]string{"name": p.Name})
+	ph.SetContentDisposition("inline", map[string]string{"filename": p.Name + "." + strings.TrimPrefix(p.Type, "image/")})
+	ph.Set("Content-Id", "<"+cid+">")
+	ph.Set("Content-Transfer-Encoding", "base64")
+	pw, err := related.CreatePart(ph)
+	if err != nil {
+		return err
+	}
+	if _, err = pw.Write(p.Data); err != nil {
+		return err
+	}
+	if err = pw.Close(); err != nil {
+		return err
+	}
+	return related.Close()
+}
+
 var link = regexp.MustCompile(`https?://[^\s<>"]+[^\s<>".,;:!?)\]]`)
 
 // textHTML is the text as simple HTML: paragraphs stay, web addresses become links and quoted
-// lines get a bar.
-func textHTML(text string) string {
+// lines get a bar. A picture comes in the place of the first line that stands for it.
+func textHTML(text string, picture *Picture, cid string) string {
 	var b strings.Builder
 	b.WriteString(`<div style="font-family:sans-serif;font-size:14px;line-height:1.5">`)
 	quoted := false
@@ -355,6 +406,11 @@ func textHTML(text string) string {
 		}
 		if isQuote {
 			line = strings.TrimPrefix(rest, " ")
+		}
+		if picture != nil && !isQuote && line == picture.Line() {
+			fmt.Fprintf(&b, `<img src="cid:%s" alt="%s" width="%d" style="width:%dpx;max-width:100%%;height:auto;border:0">`+"<br>\n", cid, html.EscapeString(picture.Name), picture.Width, picture.Width)
+			picture = nil
+			continue
 		}
 		at := 0
 		for _, m := range link.FindAllStringIndex(line, -1) {

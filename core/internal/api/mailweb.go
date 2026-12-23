@@ -40,7 +40,7 @@ func (s *Server) changeWeb(ctx context.Context, ids []string, action string) err
 	}
 	for _, id := range ids {
 		box, key, _ := mail.SplitWebID(id)
-		if _, err := s.webJob(ctx, mail.Job{MailboxID: box, Action: action, Key: key}); err != nil {
+		if _, err := s.webJob(ctx, mail.Job{MailboxID: box, Action: action, Key: key, Near: s.near(ctx, box, key)}); err != nil {
 			return err
 		}
 		if err := s.Mail.WebDone(context.WithoutCancel(ctx), box, key, action); err != nil {
@@ -107,12 +107,46 @@ func (s *Server) webRows(ctx context.Context, j mail.Job) (json.RawMessage, []ma
 		return nil, nil, err
 	}
 	for _, r := range found.Messages {
-		s.webPlaces.put(mail.WebID(j.MailboxID, r.Key), mail.Near{Text: j.Text, Folder: j.Folder, Subject: r.Subject})
+		s.webPlaces.put(mail.WebID(j.MailboxID, r.Key), mail.Near{Text: j.Text, Folder: j.Folder, Path: j.Path, Subject: r.Subject})
 	}
-	if j.Action == mail.JobSearch && j.Folder == "" {
+	if j.Action == mail.JobSearch && j.Folder == "" && j.Path == "" {
 		err = s.Mail.PutWeb(ctx, j.MailboxID, mail.WebPage{Tab: "found", Messages: found.Messages, Found: j.Text})
 	}
 	return raw, found.Messages, err
+}
+
+// signedJob puts the signature of the mailbox with a job that writes a mail.
+func (s *Server) signedJob(ctx context.Context, j mail.Job) (map[string]any, error) {
+	signature, err := s.Mail.Signature(ctx, j.MailboxID)
+	if err != nil {
+		return nil, err
+	}
+	j.Signature, j.Picture = signature.Full(), signature.Picture
+	return s.webJob(ctx, j)
+}
+
+// webFolders gives the folders of a web mailbox like those of another one. Their path is their id.
+func (s *Server) webFolders(ctx context.Context, mailboxID string) (any, error) {
+	raw, err := s.Mail.Jobs().Run(ctx, mail.Job{MailboxID: mailboxID, Action: mail.JobFolders})
+	if err != nil {
+		return nil, err
+	}
+	var in struct {
+		Folders []struct {
+			Key    string `json:"key"`
+			Name   string `json:"name"`
+			Unread int    `json:"unread"`
+			Total  int    `json:"total"`
+		} `json:"folders"`
+	}
+	if err = json.Unmarshal(raw, &in); err != nil {
+		return nil, err
+	}
+	out := make([]mail.Folder, 0, len(in.Folders))
+	for _, f := range in.Folders {
+		out = append(out, mail.Folder{ID: f.Key, MailboxID: mailboxID, Name: f.Name, Unread: f.Unread, Total: f.Total})
+	}
+	return out, nil
 }
 
 // askWeb does the same job in several web mailboxes, a few at a time.

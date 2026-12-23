@@ -1,8 +1,11 @@
 package api_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"image"
+	"image/png"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -275,6 +278,63 @@ func TestAWebMailboxThroughTheApp(t *testing.T) {
 	}
 }
 
+// The folders inside others can be listed and read, and a draft gets the signature of Atrium.
+func TestFoldersAndSignatureOfAWebMailbox(t *testing.T) {
+	ts, dir, hub := serveMail(t)
+	setAgent(t, ts, "full")
+	var box mail.Mailbox
+	call(t, ts, "POST", "/v1/mail/mailboxes", map[string]string{"provider": "outlook", "email": "a@org.example", "name": "Org"}, &box)
+	var logo bytes.Buffer
+	if err := png.Encode(&logo, image.NewGray(image.Rect(0, 0, 20, 10))); err != nil {
+		t.Fatal(err)
+	}
+	path := "/v1/mail/mailboxes/" + box.ID + "/signature"
+	call(t, ts, "PUT", path, map[string]any{"text": "Kind regards,", "picture": map[string]any{"name": "Our logo", "data": logo.Bytes()}}, nil)
+	_, _, ch, stop := hub.Subscribe(0)
+	defer stop()
+	jobs := make(chan mail.Job, 10)
+	go func() { // the app
+		for e := range ch {
+			j, ok := e.Data.(mail.Job)
+			if !ok {
+				continue
+			}
+			jobs <- j
+			data := map[string]any{"messages": []map[string]any{{"key": "k1", "from": "Ann", "subject": "Hi"}}}
+			switch j.Action {
+			case mail.JobFolders:
+				data = map[string]any{"folders": []map[string]any{{"key": "Inbox > Customers > Halden", "name": "Halden", "total": 3}}}
+			case mail.JobDraft:
+				data = map[string]any{"done": true, "signature": "atrium"}
+			}
+			call(t, ts, "POST", "/v1/mail/jobs/"+j.ID, map[string]any{"data": data}, nil)
+		}
+	}()
+	c := startMCP(t, dir)
+	if text, failed := c.mail("list_mail_folders", map[string]any{"mailbox_id": box.ID}, nil); failed || !strings.Contains(text, `Customers`) {
+		t.Errorf("folders: %s", text)
+	}
+	<-jobs
+	var page struct{ Messages []struct{ ID string } }
+	if text, failed := c.mail("list_mail", map[string]any{"mailbox_id": box.ID, "folder_id": "Halden"}, &page); failed || len(page.Messages) != 1 {
+		t.Fatalf("list: %s", text)
+	}
+	if j := <-jobs; j.Path != "Halden" || j.Folder != "" {
+		t.Errorf("list: %+v", j)
+	}
+	c.mail("read_mail", map[string]any{"id": page.Messages[0].ID}, nil)
+	if j := <-jobs; j.Near == nil || j.Near.Path != "Halden" {
+		t.Errorf("read: %+v", j.Near)
+	}
+	var saved struct{ Signature string }
+	if text, failed := c.mail("draft_mail", map[string]any{"mailbox_id": box.ID, "to": []string{"x@example.com"}, "subject": "Hi", "text": "Hello"}, &saved); failed || saved.Signature != "added" {
+		t.Errorf("draft: %s", text)
+	}
+	if j := <-jobs; j.Signature != "Kind regards,\n\n[image: Our logo]" || j.Picture == nil || j.Picture.Width != 20 || !bytes.Equal(j.Picture.Data, logo.Bytes()) {
+		t.Errorf("draft: %q %+v", j.Signature, j.Picture)
+	}
+}
+
 // An agent finds archived mail in every mailbox, opens it again and answers it.
 func TestAnAgentUsesAllMailOfWebMailboxes(t *testing.T) {
 	t.Parallel()
@@ -522,7 +582,7 @@ func TestAnAgentSearchesWithFiltersAndChangesItsDraft(t *testing.T) {
 	if text, failed := c.mail("draft_mail", map[string]any{"mailbox_id": "mdemo-work", "draft_id": first.ID, "text": "Friday is better."}, &second); failed || second.ID == "" || second.Subject != first.Subject || !slices.Equal(second.To, first.To) {
 		t.Fatalf("change: %s", text)
 	}
-	if got := read(second.ID).Text; strings.TrimSpace(got) != "Friday is better." {
+	if got := read(second.ID).Text; strings.TrimSpace(got) != "Friday is better.\n\nAlex\nStudio" {
 		t.Errorf("the change: %q", got)
 	}
 	var drafts mailPage

@@ -9,6 +9,7 @@ const PROVIDERS: readonly string[] = ['outlook', 'outlook-live', 'gmail-web', 'o
 const ACTIONS: readonly string[] = [
   'list',
   'search',
+  'folders',
   'read',
   'send',
   'draft',
@@ -36,7 +37,13 @@ function parseBox(value: unknown): MailWebBox | null {
   if (!isText(value.name, 200) || !isText(value.url, 2048)) return null
   if (!PROVIDERS.includes(value.provider as string)) return null
   const provider = value.provider as MailWebBox['provider']
-  const box = { id: value.id, name: value.name, provider, url: value.url, session: value.session }
+  const box: MailWebBox = {
+    ...{ id: value.id, name: value.name, provider, url: value.url, session: value.session },
+  }
+  if (value.account) {
+    if (!isText(value.account, 320)) return null
+    box.account = value.account
+  }
   return onProvider(box, box.url) ? box : null
 }
 
@@ -93,10 +100,22 @@ function parseMail(value: unknown): MailWebJob['mail'] | null {
   return { to, cc, bcc, subject: value.subject, text: value.text }
 }
 
+/** Only what every mail program shows, as base64: it becomes a file in the page. */
+function parsePicture(value: unknown): MailWebJob['picture'] | null {
+  if (!isObject(value) || !isText(value.name, 60) || !value.name) return null
+  if (!/^image\/(png|jpeg|gif)$/.test(String(value.type))) return null
+  const { width } = value
+  if (!Number.isInteger(width) || (width as number) < 1 || (width as number) > 800) return null
+  if (!isText(value.data, 1_000_000) || !/^[A-Za-z0-9+/]+={0,2}$/.test(value.data)) return null
+  return {
+    ...{ name: value.name, type: value.type as string, width: width as number, data: value.data },
+  }
+}
+
 function parseNear(value: unknown): MailWebJob['near'] | null {
   if (!isObject(value)) return null
   const near: NonNullable<MailWebJob['near']> = {}
-  for (const name of ['text', 'subject'] as const) {
+  for (const name of ['text', 'subject', 'path'] as const) {
     if (!value[name]) continue
     if (!isText(value[name], 500)) return null
     near[name] = value[name].trim()
@@ -120,7 +139,17 @@ export function parseJob(value: unknown): MailWebJob | null {
     if (!near) return null
     job.near = near
   }
+  if (action === 'folders') return job
   if (action === 'send' || action === 'draft') {
+    if (value.signature) {
+      if (!isText(value.signature, 5000)) return null
+      job.signature = value.signature.trim()
+      if (value.picture) {
+        const picture = parsePicture(value.picture)
+        if (!picture) return null
+        job.picture = picture
+      }
+    }
     const mail = parseMail(value.mail)
     if (!mail) return null
     const people = mail.to.length + mail.cc.length + mail.bcc.length
@@ -140,6 +169,10 @@ export function parseJob(value: unknown): MailWebJob | null {
     if (value.folder) {
       if (!isPlace(value.folder)) return null
       job.folder = value.folder
+    }
+    if (value.path) {
+      if (!isText(value.path, 500)) return null
+      job.path = value.path.trim()
     }
     if (action === 'list') return job
     if (!isText(value.text, 500) || !value.text.trim()) return null

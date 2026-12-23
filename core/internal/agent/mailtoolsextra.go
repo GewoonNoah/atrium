@@ -316,7 +316,7 @@ var mailToolsExtra = []tool{
 			return c.call(ctx, "POST", "/mail/rules/undo", map[string]any{"log": in.Log, "rule_id": in.RuleID})
 		}),
 	extraTool("list_mail_templates", "List templates and signatures",
-		"The templates, and with mailbox_id the signature of that mailbox. A draft gets the signature by itself. Mail that you send or schedule does not: put it under the text when the user has one.",
+		"The templates, and with mailbox_id the signature of that mailbox. Mail that you write, send or schedule gets the signature by itself. A picture in it, such as a logo, is a line \"[image: name]\" in the text.",
 		object(nil, props{"mailbox_id": typed("string", mailboxHelp)}), hints(true, false),
 		func(ctx context.Context, c *client, in extraInput) (any, error) {
 			list, err := c.call(ctx, "GET", "/mail/templates", nil)
@@ -372,7 +372,7 @@ var mailToolsExtra = []tool{
 			return c.call(ctx, "POST", "/mail/templates", t)
 		}),
 	extraTool("set_mail_signature", "Set a signature",
-		"Sets the text under new mail of a mailbox. Empty is none. Only when the user asked for it.",
+		"Sets the text of the signature of a mailbox. Empty is none. A picture in it stays; only the user can choose one, in Atrium under Mail, Signatures and templates. Only when the user asked for it.",
 		object([]string{"mailbox_id", "text"}, props{"mailbox_id": typed("string", mailboxHelp), "text": typed("string", "Plain text.")}), hints(false, true),
 		func(ctx context.Context, c *client, in extraInput) (any, error) {
 			id, err := needID("mailbox_id", in.MailboxID)

@@ -13,6 +13,7 @@ const SET_UP =
   'Turn on “Integrate with the 1Password CLI” in 1Password, Settings, Developer, and try again.'
 const MISSING =
   'The command line tool of 1Password (op) is not installed. Install it from 1password.com/downloads/command-line, then turn on “Integrate with the 1Password CLI” in 1Password, Settings, Developer.'
+const CLOSED = 'Open the 1Password app and unlock it, then try again.'
 const WAITED = 'Allow Atrium in the 1Password app, then try again.'
 
 const NAMES = process.platform === 'win32' ? ['op.exe'] : ['op']
@@ -54,8 +55,8 @@ export async function findOp(): Promise<string | null> {
 export function friendly(stderr: string, killed: boolean): string {
   const said = stderr.toLowerCase()
   if (killed || /timed out|timeout|dismissed|denied|cancel/.test(said)) return WAITED
-  if (/not signed in|no accounts|sign in|integrat|authoriz|locked|desktop app/.test(said))
-    return SET_UP
+  if (/connecting to desktop app|cannot connect to|locked/.test(said)) return CLOSED
+  if (/not signed in|no accounts|sign in|integrat|authoriz|desktop app/.test(said)) return SET_UP
   const line = stderr
     .split('\n')
     .map((l) => l.replace(/^\[[A-Z]+\]\s*\d{4}\/\d\d\/\d\d \d\d:\d\d:\d\d\s*/, '').trim())

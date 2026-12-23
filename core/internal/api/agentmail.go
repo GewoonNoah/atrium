@@ -78,7 +78,11 @@ func (s *Server) agentMailRoutes(route func(string, handlerFunc)) {
 	route("POST /v1/agent/mail/requests", s.agentMailAsk)
 
 	route("GET /v1/agent/mail/mailboxes/{id}/folders", needs(reading, func(_ http.ResponseWriter, r *http.Request) (any, error) {
-		return s.Mail.Folders(r.Context(), r.PathValue("id"))
+		id := r.PathValue("id")
+		if box, err := s.Mail.Mailbox(r.Context(), id); err == nil && box.Kind == mail.KindWeb {
+			return s.webFolders(r.Context(), id)
+		}
+		return s.Mail.Folders(r.Context(), id)
 	}))
 	route("GET /v1/agent/mail/messages", needs(reading, s.agentListMail))
 	route("GET /v1/agent/mail/messages/{id}", needs(reading, s.agentReadMail))
@@ -125,11 +129,11 @@ func (s *Server) agentListMail(_ http.ResponseWriter, r *http.Request) (any, err
 			web = append(web, m)
 			continue
 		}
-		if q.FolderID != "" {
-			return nil, badRequest("A web mailbox has no folder_id. Use folder, or search: that goes through all folders")
-		}
 		j := inWeb(q)
 		j.MailboxID = m.ID
+		if q.FolderID != "" {
+			j.Folder, j.Path = "", q.FolderID
+		}
 		raw, _, err := s.webRows(ctx, j)
 		if err != nil {
 			return nil, err
@@ -143,6 +147,11 @@ func (s *Server) agentListMail(_ http.ResponseWriter, r *http.Request) (any, err
 	if q.MailboxID != "" {
 		if _, err = s.Mail.Mailbox(ctx, q.MailboxID); err != nil {
 			return nil, err
+		}
+		if q.FolderID != "" {
+			if q.FolderID, err = s.folderNamed(ctx, q.MailboxID, q.FolderID); err != nil {
+				return nil, err
+			}
 		}
 	}
 	if q.MailboxID != "" || q.FolderID != "" || q.Starred || q.Before > 0 {
@@ -371,11 +380,12 @@ func (s *Server) agentDraft(w http.ResponseWriter, r *http.Request) (any, error)
 		return nil, err
 	}
 	if box.Kind == mail.KindWeb {
-		// The page adds the signature that the person has there.
-		if _, err = s.webJob(ctx, mail.Job{MailboxID: box.ID, Action: mail.JobDraft, Mail: &out}); err != nil {
+		// The page adds the signature that the person has there, and the app that of Atrium otherwise.
+		done, err := s.signedJob(ctx, mail.Job{MailboxID: box.ID, Action: mail.JobDraft, Mail: &out})
+		if err != nil {
 			return nil, err
 		}
-		return draftSaved(out, ""), nil
+		return withSignature(draftSaved(out, ""), done["signature"]), nil
 	}
 	// A draft has to be ready to send, so it gets what a person sees when they write one here.
 	if out.Text, err = s.Mail.Finish(ctx, out, in.Quote == nil || *in.Quote); err != nil {
@@ -385,7 +395,56 @@ func (s *Server) agentDraft(w http.ResponseWriter, r *http.Request) (any, error)
 	if err != nil {
 		return nil, err
 	}
-	return draftSaved(out, id), nil
+	signature, err := s.Mail.Signature(ctx, out.MailboxID)
+	if err != nil {
+		return nil, err
+	}
+	by := "none"
+	if signature.Full() != "" {
+		by = "atrium"
+	}
+	return withSignature(draftSaved(out, id), by), nil
+}
+
+// withSignature tells whether there is a signature under a draft, because nobody sees that from here.
+func withSignature(done map[string]any, by any) map[string]any {
+	switch by {
+	case "page", "atrium":
+		done["signature"] = "added"
+	case "text":
+		done["signature"] = "added"
+		done["note"] = "The page did not take the picture of the signature. Tell the user to add it before they send this mail"
+	case "none":
+		done["signature"] = "none"
+		done["note"] = "This mailbox has no signature. Tell the user: they can make one, also with a logo, in Atrium under Mail, Signatures and templates"
+	default:
+		done["signature"] = "unknown"
+	}
+	return done
+}
+
+// folderNamed finds a folder of a mailbox by its id, and else by its name.
+func (s *Server) folderNamed(ctx context.Context, mailboxID, asked string) (string, error) {
+	list, err := s.Mail.Folders(ctx, mailboxID)
+	if err != nil {
+		return "", err
+	}
+	var named []string
+	for _, f := range list {
+		if f.ID == asked {
+			return asked, nil
+		}
+		if strings.EqualFold(f.Name, strings.TrimSpace(asked)) {
+			named = append(named, f.ID)
+		}
+	}
+	switch len(named) {
+	case 0:
+		return "", badRequest("There is no such folder in this mailbox. Look in list_mail_folders")
+	case 1:
+		return named[0], nil
+	}
+	return "", badRequest("There are several folders with that name. Give the id from list_mail_folders")
 }
 
 func draftSaved(out mail.Outgoing, id string) map[string]any {
@@ -411,6 +470,18 @@ func (s *Server) changeDraft(ctx context.Context, out mail.Outgoing, id string) 
 	if len(out.Files) > 0 || out.Forward != "" {
 		return nil, badRequest("An agent cannot attach files. The draft keeps the ones that it has")
 	}
+	if strings.TrimSpace(out.Text) != "" {
+		// The new text comes in the place of all of the old one, also of the signature that was there.
+		old, err := s.Mail.Get(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		signature, err := s.Mail.Signature(ctx, old.MailboxID)
+		if err != nil {
+			return nil, err
+		}
+		out.Text = signature.Under(out.Text)
+	}
 	saved, newID, err := s.Mail.ReplaceDraft(ctx, id, out)
 	if err != nil {
 		return nil, err
@@ -434,11 +505,11 @@ func (s *Server) draftWebAnswer(ctx context.Context, out mail.Outgoing, boxID, k
 	if err != nil {
 		return nil, err
 	}
-	done, err := s.webJob(ctx, mail.Job{MailboxID: boxID, Action: mail.JobDraft, Key: key, Near: s.near(ctx, boxID, key), ReplyAll: all, Mail: &out})
+	done, err := s.signedJob(ctx, mail.Job{MailboxID: boxID, Action: mail.JobDraft, Key: key, Near: s.near(ctx, boxID, key), ReplyAll: all, Mail: &out})
 	if err != nil {
 		return nil, err
 	}
-	return map[string]any{"status": "draft saved", "to": done["to"]}, nil
+	return withSignature(map[string]any{"status": "draft saved", "to": done["to"]}, done["signature"]), nil
 }
 
 // addressAnswer fills in who gets an answer and what it is about, like a mail program does.
@@ -514,6 +585,9 @@ func (s *Server) agentSend(w http.ResponseWriter, r *http.Request) (any, error) 
 	if err != nil {
 		return nil, err
 	}
+	if out, err = s.signed(r.Context(), out, box); err != nil {
+		return nil, err
+	}
 	if s.Agent.MailLevel() == agent.MailFull {
 		if !s.mailSent.take(time.Now()) {
 			return nil, tooMuchMail()
@@ -530,9 +604,20 @@ func (s *Server) agentSend(w http.ResponseWriter, r *http.Request) (any, error) 
 	return ask, err
 }
 
+// signed puts the signature under a mail of an agent, before the person is asked about it. The page of
+// a web mailbox does that by itself.
+func (s *Server) signed(ctx context.Context, out mail.Outgoing, box mail.Mailbox) (mail.Outgoing, error) {
+	if box.Kind == mail.KindWeb {
+		return out, nil
+	}
+	text, err := s.Mail.Finish(ctx, out, false)
+	out.Text = text
+	return out, err
+}
+
 func (s *Server) sendMail(ctx context.Context, out mail.Outgoing, box mail.Mailbox) error {
 	if box.Kind == mail.KindWeb {
-		_, err := s.webJob(ctx, mail.Job{MailboxID: box.ID, Action: mail.JobSend, Mail: &out})
+		_, err := s.signedJob(ctx, mail.Job{MailboxID: box.ID, Action: mail.JobSend, Mail: &out})
 		return err
 	}
 	return s.Mail.Send(ctx, out)

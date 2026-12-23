@@ -229,8 +229,9 @@ type Outgoing struct {
 	// RemindDays asks for a reminder when nobody answers in so many days. 0 is none.
 	RemindDays int `json:"remind_days,omitempty"`
 
-	thread   *thread // what it answers, for a mail from the outbox
-	calendar []byte  // the answer to an invitation, see invite.go
+	thread   *thread  // what it answers, for a mail from the outbox
+	calendar []byte   // the answer to an invitation, see invite.go
+	picture  *Picture // of the signature, when the text has its line
 }
 
 // OutputFile is a file to send, base64 in JSON.

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/IAMichan/atrium/core/internal/agent"
@@ -110,19 +111,46 @@ func (s *Server) mailConversation(_ http.ResponseWriter, r *http.Request) (any, 
 }
 
 func (s *Server) mailSignature(w http.ResponseWriter, r *http.Request) (any, error) {
+	ctx, id := r.Context(), r.PathValue("id")
+	forAgent := strings.HasPrefix(r.URL.Path, "/v1/agent/")
 	if r.Method == http.MethodPut {
 		var in struct {
-			Text string `json:"text"`
+			Text    *string         `json:"text"`
+			Picture json.RawMessage `json:"picture"` // left out it stays, null takes it away
 		}
-		if err := decode(w, r, &in); err != nil {
+		if err := decodeLarge(w, r, &in); err != nil {
 			return nil, err
 		}
-		if err := s.Mail.SetSignature(r.Context(), r.PathValue("id"), in.Text); err != nil {
-			return nil, err
+		if len(in.Picture) > 0 {
+			if forAgent {
+				// It could be talked into putting any picture on the computer under every mail.
+				return nil, badRequest("Only the user can choose the picture, in Atrium under Mail, Signatures and templates")
+			}
+			var p *mail.Picture
+			if err := json.Unmarshal(in.Picture, &p); err != nil {
+				return nil, badRequest("Invalid picture")
+			}
+			if err := s.Mail.SetSignaturePicture(ctx, id, p); err != nil {
+				return nil, err
+			}
+		}
+		if in.Text != nil {
+			if err := s.Mail.SetSignature(ctx, id, *in.Text); err != nil {
+				return nil, err
+			}
 		}
 	}
-	text, err := s.Mail.Signature(r.Context(), r.PathValue("id"))
-	return map[string]string{"text": text}, err
+	signature, err := s.Mail.Signature(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]any{"text": signature.Text, "full": signature.Full()}
+	if signature.Picture != nil && forAgent {
+		out["picture"] = signature.Picture.Name
+	} else if signature.Picture != nil {
+		out["picture"] = signature.Picture
+	}
+	return out, nil
 }
 
 func (s *Server) mailSaveTemplate(w http.ResponseWriter, r *http.Request) (any, error) {
@@ -371,6 +399,9 @@ func (s *Server) agentPlan(w http.ResponseWriter, r *http.Request) (any, error) 
 	}
 	out, box, err := s.checkAgentMail(r.Context(), in.Outgoing, false)
 	if err != nil {
+		return nil, err
+	}
+	if out, err = s.signed(r.Context(), out, box); err != nil {
 		return nil, err
 	}
 	if s.Agent.MailLevel() != agent.MailFull {

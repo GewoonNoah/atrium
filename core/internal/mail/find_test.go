@@ -137,8 +137,8 @@ func TestTemplates(t *testing.T) {
 	if err = s.SetSignature(t.Context(), m.ID, "Me\nCompany\n"); err != nil {
 		t.Fatal(err)
 	}
-	if text, err := s.Signature(t.Context(), m.ID); err != nil || text != "Me\nCompany" {
-		t.Errorf("%q %v", text, err)
+	if got, err := s.Signature(t.Context(), m.ID); err != nil || got.Text != "Me\nCompany" {
+		t.Errorf("%+v %v", got, err)
 	}
 	if err = s.RemoveTemplate(t.Context(), v.ID); err != nil {
 		t.Fatal(err)

@@ -13,6 +13,7 @@ import (
 const (
 	JobList    = "list"    // the messages in the list of the page
 	JobSearch  = "search"  // the same, after a search
+	JobFolders = "folders" // all folders, also those inside others
 	JobRead    = "read"    // the text of one message
 	JobSend    = "send"    // fill in a mail and send it
 	JobDraft   = "draft"   // fill in a mail and leave it with the drafts
@@ -37,8 +38,12 @@ type Job struct {
 	Limit     int       `json:"limit,omitempty"`  // how many messages
 	Folder    string    `json:"folder,omitempty"` // the role of the folder to look in; a search without it goes through all
 	Near      *Near     `json:"near,omitempty"`   // where the message of Key was seen
+	Path      string    `json:"path,omitempty"`   // a folder by its key or its name, instead of Folder
 	ReplyAll  bool      `json:"reply_all,omitempty"`
 	Mail      *Outgoing `json:"mail,omitempty"` // with a Key it answers that message, as a draft
+	// Signature goes under a mail when the page puts none there by itself.
+	Signature string   `json:"signature,omitempty"`
+	Picture   *Picture `json:"picture,omitempty"` // of the signature
 }
 
 // Near tells where a message was seen. A page has no address for a message outside the inbox, so to
@@ -46,6 +51,7 @@ type Job struct {
 type Near struct {
 	Text    string `json:"text,omitempty"` // the search that found it
 	Folder  string `json:"folder,omitempty"`
+	Path    string `json:"path,omitempty"`
 	Subject string `json:"subject,omitempty"`
 }
 
