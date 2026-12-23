@@ -81,6 +81,7 @@ func (m *Manager) isHeld(network string) bool {
 }
 
 func (nb *netBridge) stop() {
+	nb.unwatch() // before the bridge closes its database
 	nb.br.StopWithTimeout(5 * time.Second)
 	nb.cancel()
 	_ = nb.db.Close()

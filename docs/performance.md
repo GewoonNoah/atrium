@@ -167,6 +167,24 @@ compare the columns with each other and not with the tables above.
 - Tried and dropped, because nothing measurable came of it: lighter inbox rows and CSS `contain`
   (scrolling already follows the screen), and a profile-guided build of the core.
 
+## Round 5
+
+Memory at rest, on an account with 500,000 messages. Private memory of the core after the same
+requests, on a busy computer:
+
+| When | Before | After |
+| --- | --- | --- |
+| Right after the requests | 193 MB | 181 MB |
+| A minute later | 193 MB | 108 MB |
+
+- **Databases** (`internal/dbidle`): SQLite keeps every page it read. Every 30 seconds one timer looks
+  at all databases together and gives the pages back when hardly any were asked for. A scan of the
+  whole database right after that took as long as before, because the system still has the file.
+- 32 MB of what Windows calls private is a buffer of Go's crypto that is never touched. Every Go
+  program has it, also `atrium-agent`, and it takes no memory.
+- **Window**: the clock behind "5 min ago" stands still while the window is hidden, and a list in
+  which nothing changed stays the same object, so it is not drawn again.
+
 ## Searching mail
 
 Measured with `MAIL_FIND=100000 go test -run TestSearchSpeed -v ./internal/mail`, 100,000 mails in

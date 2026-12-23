@@ -27,6 +27,7 @@ import (
 	"maunium.net/go/mautrix/bridgev2/commands"
 	"maunium.net/go/mautrix/bridgev2/networkid"
 
+	"github.com/IAMichan/atrium/core/internal/dbidle"
 	"github.com/IAMichan/atrium/core/internal/media"
 	"github.com/IAMichan/atrium/core/internal/model"
 	"github.com/IAMichan/atrium/core/internal/networks"
@@ -85,6 +86,7 @@ type netBridge struct {
 	db      *dbutil.Database
 	phone   phone              // only set by tests, see phoneOf
 	cancel  context.CancelFunc // ends what goes on next to the bridge
+	unwatch func()             // see dbidle
 }
 
 // Manager owns all bridges and implements the API backend.
@@ -260,7 +262,7 @@ func (m *Manager) startNetwork(ctx context.Context, dir string, c Connector) err
 	if dl, ok := nc.(bridgev2.DirectMediableNetwork); ok && c.Later {
 		dl.SetUseDirectMedia()
 	}
-	nb := &netBridge{network: c.Network, conn: c, dir: dir, br: br, mx: mx, db: db, cancel: cancel}
+	nb := &netBridge{network: c.Network, conn: c, dir: dir, br: br, mx: mx, db: db, cancel: cancel, unwatch: dbidle.Watch(db.RawDB)}
 	nb.ready.Store(c.Setup == nil || c.Setup.Load(nc, dir))
 	m.mu.Lock()
 	m.nets[c.Network] = nb
@@ -269,6 +271,7 @@ func (m *Manager) startNetwork(ctx context.Context, dir string, c Connector) err
 		m.mu.Lock()
 		delete(m.nets, c.Network)
 		m.mu.Unlock()
+		nb.unwatch()
 		cancel()
 		_ = db.Close()
 		return err

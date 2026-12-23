@@ -19,6 +19,7 @@ import (
 	_ "modernc.org/sqlite" // pure-Go SQLite driver, registered as "sqlite"
 
 	"github.com/IAMichan/atrium/core/internal/backup"
+	"github.com/IAMichan/atrium/core/internal/dbidle"
 	"github.com/IAMichan/atrium/core/internal/events"
 	"github.com/IAMichan/atrium/core/internal/model"
 )
@@ -37,6 +38,7 @@ type Store struct {
 	tsIndex atomic.Bool
 	cancel  context.CancelFunc
 	bg      sync.WaitGroup
+	unwatch func() // see dbidle
 	// known chats, so a message does not cost a write just to make sure its
 	// chat exists. Emptied whenever a chat can disappear.
 	chats sync.Map
@@ -54,7 +56,8 @@ type Store struct {
 //   - wal_autocheckpoint: checkpoint (an fsync) every 8,000 pages instead of
 //     every 1,000, so a burst or backfill does not stall on it all the time;
 //     journal_size_limit gives the space back afterwards.
-//   - cache_size: pages stay in memory between queries (the default is 2 MB).
+//   - cache_size: pages stay in memory between queries (the default is 2 MB), until the
+//     connection has been quiet for a while (see dbidle).
 //   - mmap_size: readers map the file, which the OS shares between all of them.
 //   - temp_store=MEMORY: sorts and temp tables never touch the disk.
 //   - secure_delete: what is removed is overwritten, so a deleted message is not left in clear in
@@ -112,6 +115,7 @@ func Open(ctx context.Context, path string, hub *events.Hub) (*Store, error) {
 	_, _ = w.ExecContext(ctx, `UPDATE scheduled SET error = ? WHERE error = ?`, ScheduledInterrupted, ScheduledSending)
 	s.startBackground()
 	s.warmReaders(readers)
+	s.unwatch = dbidle.Watch(w, r)
 	return s, nil
 }
 
@@ -147,6 +151,9 @@ func CheckFile(ctx context.Context, path string) error {
 }
 
 func (s *Store) Close() error {
+	if s.unwatch != nil {
+		s.unwatch()
+	}
 	if s.cancel != nil {
 		s.cancel()
 	}

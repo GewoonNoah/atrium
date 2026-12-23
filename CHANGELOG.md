@@ -113,6 +113,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - “Sign in with 1Password” goes on when Microsoft waits for the Authenticator app on your phone: if the login in 1Password has a verification code, Atrium chooses that way and fills it in.
 - Web mailboxes are ready sooner after a start: Atrium loads them side by side instead of one after another. It keeps more of them open on a computer with more memory (Settings, Accounts: Automatic), and one that sleeps starts to load when you point at it.
 - Voice messages become text about three to four times as fast on your own computer, and the first words show at once while the rest is still being worked on. One you ask for goes before those that Atrium does by itself. Macs with Intel keep the slower way, but show the first words early too.
+- Atrium takes much less memory while nothing happens: its background program gives back what it does not need after half a minute, and a hidden window stops updating its times.
 - Clicking the name above a chat again closes the details, and the profile photo there is larger.
 - Sync between your computers is faster: a change is usually on the other one within half a second, instead of about two. It also asks the server half as often.
 - A notification from a group says who wrote the message, before the text.

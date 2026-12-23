@@ -10,6 +10,8 @@ import (
 	"strings"
 
 	_ "modernc.org/sqlite" // registered as "sqlite"
+
+	"github.com/IAMichan/atrium/core/internal/dbidle"
 )
 
 // Mail has a database of its own: everything of an IMAP mailbox can be fetched again, so it stays
@@ -81,7 +83,8 @@ END;
 `
 
 type db struct {
-	w, r *sql.DB
+	w, r    *sql.DB
+	unwatch func() // see dbidle
 }
 
 func openDB(ctx context.Context, path string) (*db, error) {
@@ -117,10 +120,13 @@ func openDB(ctx context.Context, path string) (*db, error) {
 	}
 	r.SetMaxOpenConns(3)
 	r.SetMaxIdleConns(3)
-	return &db{w: w, r: r}, nil
+	return &db{w: w, r: r, unwatch: dbidle.Watch(w, r)}, nil
 }
 
-func (d *db) close() error { return errors.Join(d.r.Close(), d.w.Close()) }
+func (d *db) close() error {
+	d.unwatch()
+	return errors.Join(d.r.Close(), d.w.Close())
+}
 
 func (d *db) tx(ctx context.Context, fn func(*sql.Tx) error) error {
 	tx, err := d.w.BeginTx(ctx, nil)
