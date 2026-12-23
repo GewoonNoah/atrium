@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"encoding/json"
+	"errors"
 
 	"github.com/IAMichan/atrium/core/internal/model"
 )
@@ -97,6 +98,67 @@ func (s *Store) UnclearNotices(ctx context.Context) map[string]string {
 		}
 	}
 	return out
+}
+
+// FileNotices gives the lines of a network that stand where a file should be, by message ID: the
+// ones that start with one of these texts. The search index finds them.
+func (s *Store) FileNotices(ctx context.Context, network string, starts ...string) map[string]string {
+	out := map[string]string{}
+	for _, start := range starts {
+		rows, err := s.r.QueryContext(ctx, `
+			SELECT id, text FROM messages
+			WHERE rowid IN (SELECT rowid FROM messages_fts WHERE messages_fts MATCH ?1)
+				AND kind = 'notice' AND deleted = 0 AND substr(text, 1, length(?2)) = ?2
+				AND (SELECT network FROM chats WHERE chats.id = messages.chat_id) = ?3`, `"`+start+`"`, start, network)
+		if err != nil {
+			continue
+		}
+		for rows.Next() {
+			var id, text string
+			if rows.Scan(&id, &text) == nil {
+				out[id] = text
+			}
+		}
+		rows.Close()
+	}
+	return out
+}
+
+const isFailed = `instr(attachments, '"state":"failed"') > 0`
+
+// RetryFailedMedia lets the files of a network that could not be fetched wait again until someone
+// looks at them, and says of how many messages.
+func (s *Store) RetryFailedMedia(ctx context.Context, network string) (int, error) {
+	// Looked up first, so writing does not wait for a search through every message.
+	rows, err := s.r.QueryContext(ctx, `
+		SELECT id FROM messages WHERE `+isFailed+` AND deleted = 0
+			AND (SELECT network FROM chats WHERE chats.id = messages.chat_id) = ?`, network)
+	if err != nil {
+		return 0, err
+	}
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err = rows.Scan(&id); err != nil {
+			break
+		}
+		ids = append(ids, id)
+	}
+	rows.Close()
+	if err = errors.Join(err, rows.Err()); err != nil {
+		return 0, err
+	}
+	for _, id := range ids {
+		if _, err = s.w.ExecContext(ctx, `
+			UPDATE messages SET attachments = replace(attachments, '"state":"failed"', '"state":"on_demand"')
+			WHERE id = ? AND `+isFailed, id); err != nil {
+			return 0, err
+		}
+		if _, err = s.emitMessage(ctx, id); err != nil {
+			return 0, err
+		}
+	}
+	return len(ids), nil
 }
 
 // isQueued finds messages with a file that still has to come in. The index messages_queued has the

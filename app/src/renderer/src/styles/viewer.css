@@ -1,4 +1,4 @@
-/* Photo and video viewer */
+/* Viewer for photos, videos, sounds and documents */
 .lightbox {
   position: fixed;
   inset: var(--titlebar) 0 0;
@@ -59,8 +59,97 @@
   overflow: hidden;
 }
 
+.lightbox-stage.picture {
+  touch-action: none;
+}
+
 .lightbox-stage.zoomed {
   cursor: grab;
+}
+
+.lightbox-stage.dragging {
+  cursor: grabbing;
+}
+
+.lightbox-stage img.coming {
+  opacity: 0;
+}
+
+/* The small version, stretched to where the photo will be. */
+.lightbox-stage .lightbox-preview {
+  position: absolute;
+  inset: 0 72px;
+  width: calc(100% - 144px);
+  height: 100%;
+  object-fit: contain;
+  filter: blur(6px);
+}
+
+.lightbox-stage.document {
+  padding-bottom: 12px;
+}
+
+.viewer-doc {
+  width: 100%;
+  max-width: 1100px;
+  height: 100%;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: var(--bg);
+}
+
+.viewer-text {
+  margin: 0;
+  padding: 24px 32px;
+  overflow: auto;
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: var(--fs-base);
+  white-space: pre-wrap;
+  user-select: text;
+}
+
+.viewer-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  max-width: 420px;
+  padding: 28px 32px;
+  border-radius: var(--r-md);
+  background: #1d2026;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.viewer-card p,
+.viewer-card > span {
+  margin: 0;
+  color: rgba(255, 255, 255, 0.75);
+}
+
+.viewer-card audio {
+  width: 340px;
+  max-width: 100%;
+}
+
+.viewer-card-icon {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.viewer-card-icon i,
+.thumb-icon i {
+  font-size: var(--fs-xs);
+  font-style: normal;
+  font-weight: 600;
+}
+
+.viewer-card-actions {
+  display: flex;
+  gap: 8px;
 }
 
 .lightbox-stage img,
@@ -90,10 +179,6 @@
 .lightbox-spin {
   position: absolute;
   margin: auto;
-}
-
-.lightbox-error {
-  color: rgba(255, 255, 255, 0.75);
 }
 
 .lightbox-zoom {
@@ -175,6 +260,7 @@
 }
 
 .thumb {
+  position: relative;
   flex-shrink: 0;
   width: 52px;
   height: 52px;
@@ -193,17 +279,26 @@
   box-shadow: 0 0 0 2px #fff;
 }
 
-.thumb img {
+.thumb img,
+.thumb video {
   display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
 }
 
-.thumb-video {
+.thumb-icon {
   display: flex;
+  flex-direction: column;
+  gap: 2px;
   align-items: center;
   justify-content: center;
   width: 100%;
   height: 100%;
+}
+
+.thumb-play {
+  position: absolute;
+  inset: 0;
+  margin: auto;
 }

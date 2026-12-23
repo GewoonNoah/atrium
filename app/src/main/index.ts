@@ -10,6 +10,7 @@ import { Mailto } from './mailto'
 import { MailWeb } from './mailWeb'
 import { installMenu } from './menu'
 import { proxyLogin } from './proxy'
+import { serveReader } from './inlineReader'
 import { APP_ORIGIN, registerAppScheme, serveApp } from './protocol'
 import { Secrets } from './secrets'
 import { hardenDefaultSession } from './security'
@@ -125,7 +126,7 @@ if (installerBusyNow()) {
     app.setAppUserModelId('chat.atrium.app')
     const origins = [APP_ORIGIN, ...(devOrigin ? [devOrigin] : [])]
     hardenDefaultSession(!!devOrigin, origins)
-    serveApp(join(__dirname, '../renderer'))
+    serveApp(join(__dirname, '../renderer'), serveReader)
     registerIpc({
       core,
       windows,

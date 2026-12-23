@@ -1,4 +1,4 @@
-import { Download, File as FileIcon, Link2, Play } from 'lucide-react'
+import { Download, File as FileIcon, Film, Image as ImageIcon, Link2, Play } from 'lucide-react'
 import { displayName } from '@/lib/files'
 import { useEffect, useMemo, useState } from 'react'
 import { VList } from 'virtua'
@@ -11,6 +11,7 @@ import type { Conversation } from '@/lib/merge'
 import { formatFileSize } from '@/lib/time'
 import { PanelShell } from './SidePanel'
 import { saveAttachments } from './thread-parts/save'
+import { stageOf } from './viewer/kind'
 
 type Tab = 'media' | 'links' | 'files'
 
@@ -19,6 +20,8 @@ const MAX_PAGES = 1000
 const month = new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric' })
 const day = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
 const COLUMNS = 3
+/** Not one that is still on the servers or on the phone. */
+const isHere = (item: MediaItem): boolean => !item.attachment.state
 
 interface LinkItem {
   url: string
@@ -194,10 +197,12 @@ export function FilesPanel({ conversation }: { conversation: Conversation }) {
   }, [tab, media, links, files])
 
   const saveAll = (): void => {
-    const list = (tab === 'files' ? files : media).map(({ attachment, message }) => ({
-      url: getClient().mediaUrl(attachment.url),
-      name: attachment.name || `${message.id}-${attachment.id}.${extension(attachment)}`,
-    }))
+    const list = (tab === 'files' ? files : media)
+      .filter(isHere)
+      .map(({ attachment, message }) => ({
+        url: getClient().mediaUrl(attachment.url),
+        name: attachment.name || `${message.id}-${attachment.id}.${extension(attachment)}`,
+      }))
     const { showToast } = useStore.getState()
     if (!window.atrium) return void saveAttachments(list)
     window.atrium.saveMedia(list).then(
@@ -211,7 +216,7 @@ export function FilesPanel({ conversation }: { conversation: Conversation }) {
     { id: 'links', label: 'Links', count: links.length },
     { id: 'files', label: 'Files', count: files.length },
   ]
-  const savable = tab === 'links' ? 0 : tab === 'files' ? files.length : media.length
+  const savable = tab === 'links' ? 0 : (tab === 'files' ? files : media).filter(isHere).length
   const noun = { media: 'photos or videos', links: 'links', files: 'files' }[tab]
 
   return (
@@ -255,7 +260,7 @@ export function FilesPanel({ conversation }: { conversation: Conversation }) {
         </div>
       ) : (
         <VList className="side-body scroll files-list" data={rows} itemSize={64}>
-          {(row) => <FileRow key={row.id} row={row} media={media} />}
+          {(row) => <FileRow key={row.id} row={row} media={media} files={files} />}
         </VList>
       )}
       {rows.length > 0 && (
@@ -271,7 +276,7 @@ export function FilesPanel({ conversation }: { conversation: Conversation }) {
   )
 }
 
-function FileRow({ row, media }: { row: Row; media: MediaItem[] }) {
+function FileRow({ row, media, files }: { row: Row; media: MediaItem[]; files: MediaItem[] }) {
   if (row.type === 'month') return <h3 className="section-label files-month">{row.label}</h3>
   if (row.type === 'grid') {
     return (
@@ -285,7 +290,15 @@ function FileRow({ row, media }: { row: Row; media: MediaItem[] }) {
               aria-label={`Open ${video ? 'video' : 'photo'} from ${day.format(item.message.timestamp)}`}
               onClick={() => useStore.getState().setLightbox({ items: media, index })}
             >
-              {video ? (
+              {a.state ? (
+                <span className="files-video">
+                  {video ? (
+                    <Film size={18} aria-hidden="true" />
+                  ) : (
+                    <ImageIcon size={18} aria-hidden="true" />
+                  )}
+                </span>
+              ) : video ? (
                 <span className="files-video">
                   <Play size={18} aria-hidden="true" />
                   {a.duration_ms ? <span>{clock(a.duration_ms)}</span> : null}
@@ -327,29 +340,37 @@ function FileRow({ row, media }: { row: Row; media: MediaItem[] }) {
     )
   }
   const { attachment: a, message } = row.item
+  const name = displayName(a.name) || 'File'
+  const open = (): void =>
+    !a.state && stageOf(a) === 'other'
+      ? void saveAttachments([a])
+      : useStore.getState().setLightbox({ items: files, index: files.indexOf(row.item) })
   return (
-    <a
-      className="files-item"
-      href={getClient().mediaUrl(a.url)}
-      download={displayName(a.name) || undefined}
-      onClick={(e) => {
-        if (window.atrium) return
-        e.preventDefault()
-        void saveAttachments([a])
-      }}
-    >
-      <FileIcon size={18} aria-hidden="true" />
-      <span className="files-text">
-        <span className="truncate">
-          <bdi>{displayName(a.name) || 'File'}</bdi>
+    <div className="files-item">
+      <button type="button" className="files-open" aria-label={`Open ${name}`} onClick={open}>
+        <FileIcon size={18} aria-hidden="true" />
+        <span className="files-text">
+          <span className="truncate">
+            <bdi>{name}</bdi>
+          </span>
+          <span className="truncate">
+            {a.size !== undefined && `${formatFileSize(a.size)} · `}
+            {day.format(message.timestamp)}
+          </span>
         </span>
-        <span className="truncate">
-          {a.size !== undefined && `${formatFileSize(a.size)} · `}
-          {day.format(message.timestamp)}
-        </span>
-      </span>
-      <Download size={15} aria-label="Download" />
-    </a>
+      </button>
+      {!a.state && (
+        <button
+          type="button"
+          className="icon-btn"
+          aria-label={`Save ${name}`}
+          title="Save"
+          onClick={() => void saveAttachments([a])}
+        >
+          <Download size={15} />
+        </button>
+      )}
+    </div>
   )
 }
 

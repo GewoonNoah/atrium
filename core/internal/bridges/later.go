@@ -84,12 +84,13 @@ type laterQueue struct {
 	wake chan struct{}
 
 	mu    sync.Mutex
-	first []string       // message IDs a person asked for
-	tries map[string]int // by address
+	first []string        // message IDs a person asked for
+	tries map[string]int  // by address
+	again map[string]bool // failed before, and a person asked once more
 }
 
 func newLaterQueue() *laterQueue {
-	return &laterQueue{wake: make(chan struct{}, 1), tries: map[string]int{}}
+	return &laterQueue{wake: make(chan struct{}, 1), tries: map[string]int{}, again: map[string]bool{}}
 }
 
 func (q *laterQueue) kick(messageID string) {
@@ -123,6 +124,20 @@ func (q *laterQueue) forget(ref string) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	delete(q.tries, ref)
+}
+
+func (q *laterQueue) askAgain(ref string) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	q.again[ref] = true
+}
+
+func (q *laterQueue) takeAgain(ref string) bool {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	again := q.again[ref]
+	delete(q.again, ref)
+	return again
 }
 
 // fetchLater runs for as long as the network does.
@@ -182,17 +197,33 @@ func (m *Manager) fetchWaiting(ctx context.Context, nb *netBridge, msgID string)
 		if a.State != model.MediaQueued {
 			continue
 		}
-		mediaID, ok := parseLater(a.RetryRef)
-		if !ok {
+		next, found := a, false
+		var got *store.MediaMeta
+		var err error
+		if isAsk(a.RetryRef) {
+			var file *model.Attachment
+			if file, err = m.askMessage(ctx, nb, msgID); err == nil {
+				next, found = *file, true
+				if next.State == model.MediaOnDemand && a.Size == 0 {
+					next.State = model.MediaQueued // it was asked for before its size was known
+				}
+			}
+		} else if mediaID, ok := parseLater(a.RetryRef); !ok {
 			continue
+		} else {
+			if nb.network == "whatsapp" && nb.mx.later.takeAgain(a.RetryRef) {
+				err = m.askFile(ctx, nb, msgID)
+			}
+			if err == nil {
+				got, err = m.downloadLater(ctx, nb, mediaID, a.Size)
+			}
 		}
-		got, err := m.downloadLater(ctx, nb, mediaID, a.Size)
 		if ctx.Err() != nil {
 			return 0
 		}
-		next := a
 		var refused *media.Refusal
 		switch {
+		case found: // the next round fetches it
 		case err == nil:
 			next.ID, next.State, next.RetryRef, next.Size = got.ID, "", "", got.Size
 			if got.Mime != "" {
@@ -203,8 +234,16 @@ func (m *Manager) fetchWaiting(ctx context.Context, nb *netBridge, msgID string)
 		case errors.Is(err, bridgev2.ErrNotLoggedIn):
 			wait = laterPauses[len(laterPauses)-1] // stays queued until the account is back
 			continue
+		case errors.Is(err, errPhoneSilent):
+			next.State = model.MediaFailed
+		case errors.Is(err, errNotAFile):
+			next.State = model.MediaGone
 		default:
-			if n := nb.mx.later.failed(a.RetryRef); !laterGone(err) && n <= len(laterPauses) {
+			if laterGone(err) {
+				next.State = model.MediaGone
+				break
+			}
+			if n := nb.mx.later.failed(a.RetryRef); n <= len(laterPauses) {
 				wait = max(wait, laterPauses[n-1])
 				continue
 			}
@@ -275,6 +314,9 @@ func (m *Manager) askLater(ctx context.Context, msg *model.Message, ref string) 
 		nb, err := m.net(msg.Network)
 		if err != nil {
 			return nil, err
+		}
+		if a.State == model.MediaFailed || a.State == model.MediaGone {
+			nb.mx.later.askAgain(ref)
 		}
 		a.State = model.MediaQueued
 		out, err := m.store.ReplaceAttachment(ctx, msg.ID, ref, a)

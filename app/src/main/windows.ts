@@ -1,5 +1,7 @@
 import { join } from 'node:path'
 import { app, BrowserWindow, nativeTheme, screen } from 'electron'
+import { READER_ORIGIN } from '../shared/csp'
+import { IPC } from '../shared/ipc'
 import { loadImage } from './assets'
 import { readJson, writeJsonSync } from './jsonFile'
 import { APP_ORIGIN } from './protocol'
@@ -69,6 +71,18 @@ function installReloadKeys(win: BrowserWindow): void {
     event.preventDefault()
     if (input.shift) win.webContents.reloadIgnoringCache()
     else win.webContents.reload()
+  })
+}
+
+/** Escape inside a document of the viewer never reaches the page itself, so it is passed on. */
+function installReaderKeys(win: BrowserWindow): void {
+  win.webContents.on('before-input-event', (event, input) => {
+    if (input.type !== 'keyDown' || input.key !== 'Escape') return
+    let frame = win.webContents.focusedFrame
+    while (frame && !frame.url.startsWith(`${READER_ORIGIN}/`)) frame = frame.parent
+    if (!frame) return
+    event.preventDefault()
+    win.webContents.send(IPC.leaveFile)
   })
 }
 
@@ -176,6 +190,8 @@ export class Windows {
         contextIsolation: true,
         nodeIntegration: false,
         sandbox: true,
+        // The PDF reader of Chromium, for documents in the viewer. There are no other plugins.
+        plugins: true,
         // Keeps the compiled code from the first start on, instead of after a few.
         v8CacheOptions: 'bypassHeatCheck',
       },
@@ -186,6 +202,7 @@ export class Windows {
     // macOS has these in its View menu.
     if (!isMac) installZoomKeys(win)
     installReloadKeys(win)
+    installReaderKeys(win)
     win.on('focus', () => win.flashFrame(false))
     win.on('session-end', () => this.options.onSessionEnd())
 

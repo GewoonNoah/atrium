@@ -19,6 +19,7 @@ import { setHandsfree } from './handsfree'
 import { openLoginWindow } from './loginWindow'
 import type { Mailto } from './mailto'
 import type { MailWeb } from './mailWeb'
+import { showFile } from './inlineReader'
 import { openFile } from './reader'
 import { openEvent } from './calendar'
 import { saveMedia } from './saveMedia'
@@ -211,6 +212,7 @@ export function registerIpc(deps: IpcDeps): void {
     saveMedia(files, readyConnection(core), senderWindow(event)),
   )
   handle(IPC.openFile, (_event, file: unknown) => openFile(file, readyConnection(core)))
+  handle(IPC.showFile, (_event, file: unknown) => showFile(file, readyConnection(core)))
   handle(IPC.openEvent, (_event, event: unknown) => openEvent(event))
   handle(IPC.t3Installed, () => t3Installed())
   handle(IPC.t3Threads, () => t3Threads())

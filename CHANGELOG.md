@@ -9,6 +9,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Added
 
 - Point at a reaction, or at the faces of who has read your message, and a card shows names, photos and times. The full list can be searched and stays fast in groups with thousands of people, and message info tells how many of the group have read it.
+- The viewer shows files too: PDF, Word, Excel, csv, text and sound open where photos do, with arrows to the next one, and you can still open a document in a window of its own. Photos can be turned, pinched and seen at their actual size, show a small version while they load, and one that is not here yet is fetched when you get to it.
 - Voice messages as text: download the speech model once in Settings, Extras, and new voice messages show what is said under the player. It happens on your own computer, in 25 European languages, and search finds the words. Older ones have a button. Without the model the button uses your AI service, as before, and that text is now kept too.
 - Microsoft 365 and Outlook.com mailboxes in Atrium itself: sign in once in your own browser, where your password manager and passkeys work, and read, search and send like with Gmail, also offline and on Linux. No password in Atrium, and shared mailboxes open with the account that has access. Organisations that do not allow it can still use the web page. Not yet tested with a real account ([docs/mail.md](docs/mail.md)).
 - Channels have a list of their own, with a button in the side bar, instead of standing between your chats. Atrium now gets all WhatsApp channels you follow with their last posts, not only those that post while it is open. They do not notify you, unless you put them among your chats in Settings, Notifications.
@@ -118,6 +119,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- "This file could not be fetched. Open it on your phone." for photos and files in older WhatsApp chats: Atrium now asks your phone for the message again and fetches the file when you look at it, also for lines that are already there. "Try again" really asks again, instead of repeating the first answer.
 - WhatsApp messages no longer hang on “Sending…” on a connection that is dead without anybody noticing, for example after a change of Wi-Fi. Atrium checks the connection when you open a chat and when a message gets no answer within 5 seconds, makes a new one if needed and sends the message again. WhatsApp shows it once.
 - The first WhatsApp message in a chat leaves faster: what WhatsApp has to be asked first is fetched when you open the chat.
 - A message you write while a network has no connection waits and goes out by itself, in order, instead of failing at once. It says “Waiting for a connection…”.

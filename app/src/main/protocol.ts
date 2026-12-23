@@ -39,10 +39,11 @@ export function resolveAsset(root: string, pathname: string): string | null {
   return file.startsWith(base.endsWith(sep) ? base : base + sep) ? file : null
 }
 
-/** Serves the built renderer from `root` on atrium://app. */
-export function serveApp(root: string): void {
+/** Serves the built renderer from `root` on atrium://app, and documents on atrium://reader. */
+export function serveApp(root: string, reader: (pathname: string) => Promise<Response>): void {
   protocol.handle('atrium', async (request) => {
     const url = new URL(request.url)
+    if (url.host === 'reader') return reader(url.pathname)
     const file = url.host === 'app' ? resolveAsset(root, url.pathname) : null
     if (!file) return new Response('Not found', { status: 404 })
     try {

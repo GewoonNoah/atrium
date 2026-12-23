@@ -1,13 +1,15 @@
 import {
+  AppWindow,
   ChevronLeft,
   ChevronRight,
   Copy,
   Download,
+  File as FileIcon,
   Forward,
+  Image as ImageIcon,
   MessageSquare,
-  Minus,
+  Music,
   Play,
-  Plus,
   X,
 } from 'lucide-react'
 import {
@@ -17,29 +19,30 @@ import {
   useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
-  type PointerEvent as ReactPointerEvent,
   type RefObject,
-  type WheelEvent as ReactWheelEvent,
 } from 'react'
 import { Avatar } from '@/components/Avatar'
-import { formatClock, formatDayLabel } from '@/lib/time'
+import { bridgeError } from '@/lib/ai'
+import { displayName, readerName } from '@/lib/files'
+import { formatClock, formatDayLabel, formatFileSize } from '@/lib/time'
 import { useStore } from '@/store'
-import type { MediaLightbox } from '@/store/types'
+import type { MediaItem, MediaLightbox } from '@/store/types'
 import { clamp } from './thread-parts/format'
 import { copyPicture, isPicture, saveAttachments, srcOf } from './thread-parts/save'
+import { DocumentStage, OtherStage } from './viewer/FileStage'
+import { ImageStage } from './viewer/ImageStage'
+import { stageOf } from './viewer/kind'
+import { PlayerStage } from './viewer/PlayerStage'
+import { WaitingStage, useFresh } from './viewer/WaitingStage'
 
-const MIN_ZOOM = 1
-const MAX_ZOOM = 6
-const SPEEDS = [1, 1.5, 2]
-const FOCUSABLE = 'button:not(:disabled), a[href], video[controls], [tabindex="0"]'
+const FOCUSABLE =
+  'button:not(:disabled), a[href], video[controls], audio[controls], iframe, [tabindex="0"]'
 const THUMB_WINDOW = 30
-
-interface View {
-  scale: number
-  x: number
-  y: number
-}
-const FIT: View = { scale: 1, x: 0, y: 0 }
+/** A video gives its own first picture this close to the current one; further away an icon does. */
+const THUMB_VIDEOS = 6
+/** The width of the photo in the chat, so it is cached and shows at once. */
+const PREVIEW_WIDTH = 420
+const THUMB_WIDTH = 64
 
 const close = (): void => useStore.getState().setLightbox(null)
 
@@ -130,16 +133,19 @@ function MediaViewer({ lightbox }: { lightbox: MediaLightbox }) {
   }
   const ref = useViewerFocus()
 
+  useEffect(() => window.atrium?.onLeaveFile?.(close), [])
+
   const { items } = lightbox
   const count = items.length
   const at = clamp(index, 0, Math.max(0, count - 1))
   const item = items[at]
+  const fresh = useFresh(item)
 
   // Neighbours load in the background so the arrows feel instant.
   useEffect(() => {
     for (const offset of [1, -1, 2]) {
       const near = items[at + offset]
-      if (near?.attachment.kind === 'image') new Image().src = srcOf(near.attachment)
+      if (near && stageOf(near.attachment) === 'image') new Image().src = srcOf(near.attachment)
     }
   }, [items, at])
 
@@ -148,10 +154,19 @@ function MediaViewer({ lightbox }: { lightbox: MediaLightbox }) {
     [count],
   )
 
+  // A button that is gone, such as Next on the last one, takes the focus and so the keys with it.
+  useEffect(() => {
+    if (document.activeElement === document.body) ref.current?.focus()
+  }, [at, fresh, ref])
+
   if (!item) return null
-  const { attachment, message } = item
-  const video = attachment.kind === 'video'
-  const name = attachment.name || (video ? 'Video' : 'Photo')
+  const { message } = item
+  const attachment = fresh ?? item.attachment
+  const stage = stageOf(attachment)
+  const file = attachment.kind === 'file'
+  const name =
+    displayName(attachment.name) ||
+    (file ? 'File' : attachment.kind === 'video' ? 'Video' : 'Photo')
   const sender = message.sender.is_me ? 'You' : message.sender.name
 
   const onKeyDown = (event: ReactKeyboardEvent): void => {
@@ -159,16 +174,40 @@ function MediaViewer({ lightbox }: { lightbox: MediaLightbox }) {
       trapTab(event, ref.current)
       return
     }
-    // Space and the arrows belong to the video controls while they have focus.
-    if ((event.target as HTMLElement).tagName === 'VIDEO' && event.key !== 'Escape') return
-    if (event.key === 'ArrowLeft') {
-      event.preventDefault()
-      go(-1)
-    } else if (event.key === 'ArrowRight') {
-      event.preventDefault()
-      go(1)
+    const mod = event.ctrlKey || event.metaKey
+    if (mod && !event.shiftKey && !event.altKey && here) {
+      if (event.key === 's') {
+        event.preventDefault()
+        save()
+      } else if (event.key === 'c' && picture && !window.getSelection()?.toString()) {
+        event.preventDefault()
+        void copyPicture(attachment)
+      }
+      return
     }
+    if (mod || event.altKey) return
+    // Space and the arrows belong to the player and to a text while they have focus.
+    if (/^(VIDEO|AUDIO|PRE)$/.test((event.target as HTMLElement).tagName)) return
+    const to = { ArrowLeft: at - 1, ArrowRight: at + 1, Home: 0, End: count - 1 }[event.key]
+    if (to === undefined) return
+    event.preventDefault()
+    setIndex(clamp(to, 0, count - 1))
   }
+
+  const here = !attachment.state
+  const key = `${message.id}:${attachment.id || 'waiting'}`
+  const picture = here && (isPicture(attachment) || stage === 'image')
+  const save = (): void => void saveAttachments([attachment])
+  const readable = stage === 'document' ? readerName(name, attachment.name, attachment.mime) : null
+  const openWindow = (): void =>
+    void window.atrium
+      ?.openFile({ url: srcOf(attachment), name: readable ?? attachment.name })
+      .then(close)
+      .catch((e: unknown) =>
+        useStore
+          .getState()
+          .showToast(bridgeError(e, 'Could not open this file'), { tone: 'error' }),
+      )
 
   const forward = (): void => {
     close()
@@ -197,14 +236,23 @@ function MediaViewer({ lightbox }: { lightbox: MediaLightbox }) {
           size={32}
         />
         <div className="lightbox-who">
-          <b className="truncate">{sender}</b>
+          <b className="truncate">
+            {file ? (
+              <>
+                <bdi>{name}</bdi> · {sender}
+              </>
+            ) : (
+              sender
+            )}
+          </b>
           <span className="truncate">
             {formatDayLabel(message.timestamp, Date.now())}, {formatClock(message.timestamp)}
+            {attachment.size ? ` · ${formatFileSize(attachment.size)}` : ''}
             {count > 1 && ` · ${at + 1} of ${count}`}
           </span>
         </div>
         <div className="lightbox-tools">
-          {isPicture(attachment) && (
+          {picture && (
             <button
               type="button"
               className="icon-btn"
@@ -215,16 +263,29 @@ function MediaViewer({ lightbox }: { lightbox: MediaLightbox }) {
               <Copy size={18} />
             </button>
           )}
-          <button
-            type="button"
-            className="icon-btn"
-            aria-label="Save"
-            title="Save"
-            onClick={() => void saveAttachments([attachment])}
-          >
-            <Download size={18} />
-          </button>
-          {message.status !== 'pending' && message.status !== 'failed' && (
+          {readable && window.atrium && (
+            <button
+              type="button"
+              className="icon-btn"
+              aria-label="Open in a window"
+              title="Open in a window"
+              onClick={openWindow}
+            >
+              <AppWindow size={18} />
+            </button>
+          )}
+          {here && (
+            <button
+              type="button"
+              className="icon-btn"
+              aria-label="Save"
+              title="Save"
+              onClick={save}
+            >
+              <Download size={18} />
+            </button>
+          )}
+          {here && message.status !== 'pending' && message.status !== 'failed' && (
             <button
               type="button"
               className="icon-btn"
@@ -256,10 +317,30 @@ function MediaViewer({ lightbox }: { lightbox: MediaLightbox }) {
         </div>
       </header>
 
-      {video ? (
-        <VideoStage key={attachment.id} src={srcOf(attachment)} name={name} />
+      {stage === 'waiting' ? (
+        <WaitingStage key={key} attachment={attachment} message={message} />
+      ) : stage === 'image' ? (
+        <ImageStage
+          key={key}
+          src={srcOf(attachment)}
+          preview={attachment.kind === 'image' ? srcOf(attachment, PREVIEW_WIDTH) : undefined}
+          name={name}
+          onBackdrop={close}
+          onSwipe={go}
+          onSave={save}
+        />
+      ) : stage === 'video' || stage === 'audio' ? (
+        <PlayerStage
+          key={key}
+          src={srcOf(attachment)}
+          name={name}
+          audio={stage === 'audio'}
+          onSave={save}
+        />
+      ) : stage === 'document' ? (
+        <DocumentStage key={key} attachment={attachment} onSave={save} />
       ) : (
-        <ImageStage key={attachment.id} src={srcOf(attachment)} name={name} onBackdrop={close} />
+        <OtherStage key={key} attachment={attachment} onSave={save} />
       )}
 
       {at > 0 && (
@@ -281,12 +362,17 @@ function MediaViewer({ lightbox }: { lightbox: MediaLightbox }) {
       {message.text && <p className="lightbox-caption">{message.text}</p>}
 
       {count > 1 && (
-        <div className="lightbox-thumbs" role="group" aria-label="All photos and videos">
+        <div
+          className="lightbox-thumbs"
+          role="group"
+          aria-label={file ? 'All files' : 'All photos and videos'}
+        >
           {items.map((it, i) =>
             Math.abs(i - at) > THUMB_WINDOW ? null : (
               <Thumb
-                key={`${it.message.id}:${it.attachment.id}`}
+                key={`${it.message.id}:${it.attachment.id || (it.attachment.retry_ref ?? i)}`}
                 item={it}
+                near={Math.abs(i - at) <= THUMB_VIDEOS}
                 current={i === at}
                 onPick={() => setIndex(i)}
               />
@@ -301,10 +387,12 @@ function MediaViewer({ lightbox }: { lightbox: MediaLightbox }) {
 function Thumb({
   item,
   current,
+  near,
   onPick,
 }: {
-  item: { attachment: { kind: string; url: string; name: string } }
+  item: MediaItem
   current: boolean
+  near: boolean
   onPick: () => void
 }) {
   const ref = useRef<HTMLButtonElement>(null)
@@ -312,183 +400,53 @@ function Thumb({
     if (current) ref.current?.scrollIntoView({ block: 'nearest', inline: 'center' })
   }, [current])
   const a = item.attachment
+  const [broken, setBroken] = useState(false)
+  const stage = stageOf(a)
+  const ext = /\.([a-z0-9]{1,4})$/i.exec(a.name)?.[1]?.toUpperCase()
+  const Icon =
+    a.kind === 'video'
+      ? Play
+      : a.kind === 'image'
+        ? ImageIcon
+        : stage === 'audio'
+          ? Music
+          : FileIcon
   return (
     <button
       ref={ref}
       type="button"
       className="thumb"
-      aria-label={a.name || 'Photo'}
+      aria-label={displayName(a.name) || (a.kind === 'file' ? 'File' : 'Photo')}
+      title={a.kind === 'file' ? displayName(a.name) : undefined}
       aria-current={current || undefined}
       onClick={onPick}
     >
-      {a.kind === 'video' ? (
-        <span className="thumb-video">
-          <Play size={14} fill="currentColor" aria-hidden="true" />
-        </span>
+      {stage === 'image' && !broken ? (
+        <img
+          src={srcOf(a, THUMB_WIDTH)}
+          alt=""
+          loading="lazy"
+          draggable={false}
+          onError={() => setBroken(true)}
+        />
+      ) : stage === 'video' && near && !broken ? (
+        <>
+          <video
+            src={`${srcOf(a)}#t=0.1`}
+            preload="metadata"
+            muted
+            playsInline
+            tabIndex={-1}
+            onError={() => setBroken(true)}
+          />
+          <Play className="thumb-play" size={14} fill="currentColor" aria-hidden="true" />
+        </>
       ) : (
-        <img src={srcOf(a)} alt="" loading="lazy" draggable={false} />
+        <span className="thumb-icon">
+          <Icon size={16} aria-hidden="true" />
+          {a.kind === 'file' && ext && <i>{ext}</i>}
+        </span>
       )}
     </button>
-  )
-}
-
-function ImageStage({
-  src,
-  name,
-  onBackdrop,
-}: {
-  src: string
-  name: string
-  onBackdrop: () => void
-}) {
-  const [view, setView] = useState<View>(FIT)
-  const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading')
-  const stage = useRef<HTMLDivElement>(null)
-  const drag = useRef<{ x: number; y: number; from: View; moved: boolean } | null>(null)
-
-  /** Zooms towards a point so what is under the cursor stays under it. */
-  const zoomTo = useCallback((next: number, point?: { x: number; y: number }) => {
-    setView((v) => {
-      const scale = clamp(next, MIN_ZOOM, MAX_ZOOM)
-      if (scale === MIN_ZOOM) return FIT
-      const box = stage.current?.getBoundingClientRect()
-      const cx = box ? box.left + box.width / 2 : 0
-      const cy = box ? box.top + box.height / 2 : 0
-      const px = point ? point.x - cx : 0
-      const py = point ? point.y - cy : 0
-      const ratio = scale / v.scale
-      return { scale, x: px - (px - v.x) * ratio, y: py - (py - v.y) * ratio }
-    })
-  }, [])
-
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent): void => {
-      if (event.ctrlKey || event.metaKey || event.altKey) return
-      if (event.key === '+' || event.key === '=') zoomTo(view.scale * 1.4)
-      else if (event.key === '-' || event.key === '_') zoomTo(view.scale / 1.4)
-      else if (event.key === '0') setView(FIT)
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [view.scale, zoomTo])
-
-  const onWheel = (event: ReactWheelEvent): void => {
-    zoomTo(view.scale * Math.exp(-event.deltaY * 0.0015), { x: event.clientX, y: event.clientY })
-  }
-  const onPointerDown = (event: ReactPointerEvent): void => {
-    if (view.scale === 1) return
-    event.currentTarget.setPointerCapture(event.pointerId)
-    drag.current = { x: event.clientX, y: event.clientY, from: view, moved: false }
-  }
-  const onPointerMove = (event: ReactPointerEvent): void => {
-    const d = drag.current
-    if (!d) return
-    const dx = event.clientX - d.x
-    const dy = event.clientY - d.y
-    if (Math.abs(dx) + Math.abs(dy) > 3) d.moved = true
-    setView({ ...d.from, x: d.from.x + dx, y: d.from.y + dy })
-  }
-  const onPointerUp = (): void => {
-    drag.current = null
-  }
-
-  return (
-    <div
-      ref={stage}
-      className={`lightbox-stage ${view.scale > 1 ? 'zoomed' : ''}`}
-      onWheel={onWheel}
-      onPointerDown={onPointerDown}
-      onPointerMove={onPointerMove}
-      onPointerUp={onPointerUp}
-      onClick={(e) => e.target === e.currentTarget && !drag.current && onBackdrop()}
-    >
-      {state === 'loading' && (
-        <span className="spinner lightbox-spin" role="status" aria-label="Loading" />
-      )}
-      {state === 'error' ? (
-        <p className="lightbox-error">This photo could not be loaded.</p>
-      ) : (
-        <img
-          src={src}
-          alt={name}
-          draggable={false}
-          style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})` }}
-          onLoad={() => setState('ready')}
-          onError={() => setState('error')}
-          onDoubleClick={(e) =>
-            view.scale > 1 ? setView(FIT) : zoomTo(2.5, { x: e.clientX, y: e.clientY })
-          }
-        />
-      )}
-      {state === 'ready' && (
-        <div className="lightbox-zoom">
-          <button
-            type="button"
-            aria-label="Zoom out"
-            disabled={view.scale <= MIN_ZOOM}
-            onClick={() => zoomTo(view.scale / 1.4)}
-          >
-            <Minus size={16} />
-          </button>
-          <button
-            type="button"
-            className="zoom-level"
-            aria-label="Fit to window"
-            disabled={view.scale === 1}
-            onClick={() => setView(FIT)}
-          >
-            {Math.round(view.scale * 100)}%
-          </button>
-          <button
-            type="button"
-            aria-label="Zoom in"
-            disabled={view.scale >= MAX_ZOOM}
-            onClick={() => zoomTo(view.scale * 1.4)}
-          >
-            <Plus size={16} />
-          </button>
-        </div>
-      )}
-    </div>
-  )
-}
-
-function VideoStage({ src, name }: { src: string; name: string }) {
-  const video = useRef<HTMLVideoElement>(null)
-  const [speed, setSpeed] = useState(0)
-  const [failed, setFailed] = useState(false)
-  const next = (): void => {
-    const i = (speed + 1) % SPEEDS.length
-    setSpeed(i)
-    if (video.current) video.current.playbackRate = SPEEDS[i] ?? 1
-  }
-  return (
-    <div className="lightbox-stage">
-      {failed ? (
-        <p className="lightbox-error">This video could not be played.</p>
-      ) : (
-        <video
-          ref={video}
-          src={src}
-          aria-label={name}
-          controls
-          autoPlay
-          playsInline
-          onError={() => setFailed(true)}
-        />
-      )}
-      {!failed && (
-        <div className="lightbox-zoom">
-          <button
-            type="button"
-            className="zoom-level"
-            aria-label={`Speed ${SPEEDS[speed]}x, change`}
-            onClick={next}
-          >
-            {SPEEDS[speed]}x
-          </button>
-        </div>
-      )}
-    </div>
   )
 }

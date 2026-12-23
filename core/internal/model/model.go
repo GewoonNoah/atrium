@@ -242,6 +242,8 @@ const (
 	MediaOnDemand = "on_demand"
 	// MediaFailed is a file that could not be fetched.
 	MediaFailed = "failed"
+	// MediaGone is a file that is not on the servers and not on the phone anymore.
+	MediaGone = "gone"
 )
 
 type Attachment struct {

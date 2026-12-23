@@ -463,6 +463,11 @@
     padding: 0;
   }
 
+  .lightbox-stage .lightbox-preview {
+    inset: 0;
+    width: 100%;
+  }
+
   .lightbox-nav.prev {
     left: 8px;
   }

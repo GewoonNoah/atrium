@@ -7,22 +7,21 @@ import {
   MapPin,
   Play,
 } from 'lucide-react'
-import { displayName, readerName } from '@/lib/files'
+import { displayName } from '@/lib/files'
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import type { Attachment, GeoLocation, LinkPreview, Message } from '@/api/types'
 import { getClient } from '@/api/session'
-import { bridgeError } from '@/lib/ai'
 import { mapUrl } from '@/lib/location'
 import { formatFileSize } from '@/lib/time'
 import { useStore } from '@/store'
+import { browse, isVisual, stageOf } from '../viewer/kind'
 import { formatDuration } from './format'
+import { LARGE, whyNotHere } from './missing'
 import { saveAttachments, srcOf } from './save'
 import { VoicePlayer } from './VoicePlayer'
 
 const MAX_W = 420
 const MAX_H = 440
-/** From this size the core waits for a click, see core/internal/bridges/later.go. */
-const LARGE = 25_000_000
 /** When to load a photo or video again that did not load, in ms. After that it takes a click. */
 const LOAD_AGAIN = [1000, 5000, 20_000]
 
@@ -45,21 +44,11 @@ function cellWidth(a: Attachment, cell: number): number {
   return Math.round(cell * Math.min(3, Math.max(1, ratio)))
 }
 
-/** Opens the viewer on one photo or video, with every other one in the chat to browse. */
+/** Opens the viewer, with everything of the same kind in the chat to browse. */
 export function openInViewer(message: Message, attachment: Attachment): void {
   const { messages, setLightbox } = useStore.getState()
-  const items = (messages[message.chat_id] ?? [message]).flatMap((m) =>
-    m.deleted
-      ? []
-      : m.attachments
-          .filter((a) => !a.state && isVisual(a))
-          .map((a) => ({ attachment: a, message: m })),
-  )
-  const index = items.findIndex((i) => i.attachment.id === attachment.id)
-  setLightbox(index < 0 ? { items: [{ attachment, message }], index: 0 } : { items, index })
+  setLightbox(browse(messages[message.chat_id] ?? [message], message, attachment))
 }
-
-export const isVisual = (a: Attachment): boolean => a.kind === 'image' || a.kind === 'video'
 
 function Tile({
   attachment: a,
@@ -187,23 +176,12 @@ export function Album({ messages }: { messages: Message[] }) {
   )
 }
 
-function FileCard({ attachment: a }: { attachment: Attachment }) {
+function FileCard({ attachment: a, message }: { attachment: Attachment; message: Message }) {
   const ext = (a.name.split('.').pop() ?? '').slice(0, 4).toUpperCase()
   const name = displayName(a.name) || 'File'
-  const readable = readerName(name, a.name, a.mime)
-  const reader = !!readable && !!window.atrium?.openFile
+  const reader = stageOf(a) !== 'other'
   const save = (): void => void saveAttachments([a])
-  const read = (): void =>
-    void window
-      .atrium!.openFile({
-        url: srcOf(a),
-        name: readable ?? a.name,
-      })
-      .catch((e: unknown) =>
-        useStore
-          .getState()
-          .showToast(bridgeError(e, 'Could not open this file'), { tone: 'error' }),
-      )
+  const read = (): void => openInViewer(message, a)
   return (
     <div className="file-row">
       <button
@@ -239,22 +217,6 @@ function FileCard({ attachment: a }: { attachment: Attachment }) {
   )
 }
 
-/** Why a file is not here, in words. Empty when the button says enough. */
-function whyNotHere(a: Attachment): string {
-  switch (a.state) {
-    case 'too_large':
-      return 'Not downloaded: the file is larger than Atrium keeps.'
-    case 'low_disk':
-      return 'Not downloaded: the disk is almost full. Free some space and try again.'
-    case 'failed':
-      return 'This file could not be fetched. Open it on your phone.'
-    case 'queued':
-      return 'Downloading…'
-    default:
-      return ''
-  }
-}
-
 const KIND_NAMES: Partial<Record<Attachment['kind'], string>> = {
   image: 'Photo',
   video: 'Video',
@@ -268,7 +230,7 @@ function NotDownloaded({ attachment: a, message }: { attachment: Attachment; mes
   const named = a.kind === 'file' || a.kind === 'audio'
   const label = (named && displayName(a.name)) || KIND_NAMES[a.kind] || 'File'
   const size = a.size ? formatFileSize(a.size) : ''
-  const why = whyNotHere(a)
+  const why = whyNotHere(a, message.network)
   const coming = a.state === 'queued'
   const fetchIt = (): void => {
     if (!a.retry_ref) return
@@ -281,7 +243,9 @@ function NotDownloaded({ attachment: a, message }: { attachment: Attachment; mes
   }
   // An old photo or sticker comes when someone looks at it, which is longer than scrolling past.
   const place = useRef<HTMLDivElement>(null)
-  const small = (isVisual(a) || a.kind === 'sticker') && !(a.size && a.size > LARGE)
+  // So does one the phone must be asked for: what it is only turns out then.
+  const unknown = !!a.retry_ref?.startsWith('ask-')
+  const small = (isVisual(a) || a.kind === 'sticker' || unknown) && !(a.size && a.size > LARGE)
   const waits = small && a.state === 'on_demand' && !error
   const latest = useRef(fetchIt)
   useEffect(() => {
@@ -382,7 +346,7 @@ export function AttachmentList({ message, open }: { message: Message; open: bool
         </div>
       ))}
       {files.map((a) => (
-        <FileCard key={a.id} attachment={a} />
+        <FileCard key={a.id} attachment={a} message={message} />
       ))}
     </>
   )

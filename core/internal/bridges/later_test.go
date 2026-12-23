@@ -120,7 +120,7 @@ func TestALargeFileWaitsForAClick(t *testing.T) {
 func TestAFileThatIsGoneCanBeAskedAgain(t *testing.T) {
 	m, net, client, wait := startLater(t)
 	client.file("gone", 10, "Too old")
-	msg := wait("Too old", model.MediaFailed)
+	msg := wait("Too old", model.MediaGone)
 	if n := net.asked.Load(); n != 1 {
 		t.Errorf("asked %d times for a file that is gone", n)
 	}

@@ -75,6 +75,7 @@ type netBridge struct {
 	br      *bridgev2.Bridge
 	mx      *localMX
 	db      *dbutil.Database
+	phone   phone // only set by tests, see phoneOf
 }
 
 // Manager owns all bridges and implements the API backend.

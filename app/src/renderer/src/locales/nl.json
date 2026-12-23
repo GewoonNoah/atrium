@@ -2936,5 +2936,16 @@
   "View photo of {0}": "Foto van {0} bekijken",
   "Photo of {0}": "Foto van {0}",
   "Chat with {0}": "Chatten met {0}",
-  "Send message": "Stuur bericht"
+  "Send message": "Stuur bericht",
+  "Your phone did not send this file. Check that it is online and try again.": "Je telefoon stuurde dit bestand niet. Controleer of die online is en probeer het opnieuw.",
+  "This file is no longer available.": "Dit bestand is niet meer beschikbaar.",
+  "Save this file to open it.": "Sla dit bestand op om het te openen.",
+  "Atrium cannot show this kind of file.": "Atrium kan dit soort bestand niet tonen.",
+  "This file is too large to show here.": "Dit bestand is te groot om hier te tonen.",
+  "Rotate": "Draaien",
+  "Rotate (R)": "Draaien (R)",
+  "Actual size": "Ware grootte",
+  "This sound could not be played.": "Dit geluid kon niet worden afgespeeld.",
+  "Open in a window": "Openen in een venster",
+  "All files": "Alle bestanden"
 }

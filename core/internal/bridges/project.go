@@ -86,6 +86,11 @@ func (mx *localMX) project(ctx context.Context, sender *intent, roomID id.RoomID
 				if clear := noticeText(n.Text); clear != n.Text {
 					n.Text, n.HTML = clear, ""
 				}
+				if mx.network == "whatsapp" {
+					if caption, a, ok := askable(msgID, mc.Body); ok {
+						n.Kind, n.Text, n.HTML, n.Attachments = "media", capText(caption), "", []model.Attachment{a}
+					}
+				}
 				if isViewOnceNotice(mc.Body) {
 					n.Kind, n.Text, n.HTML = model.KindViewOnce, model.ViewOnceText, ""
 				}

@@ -287,7 +287,7 @@ func TestSnapchatShowsFiles(t *testing.T) {
 	page.gone = true
 	page.mu.Unlock()
 	add(3, obj{"type": "video"})
-	attachment("a video that is gone", 5, func(a model.Attachment) bool { return a.State == model.MediaFailed })
+	attachment("a video that is gone", 5, func(a model.Attachment) bool { return a.State == model.MediaGone })
 }
 
 func TestSnapchatReacts(t *testing.T) {

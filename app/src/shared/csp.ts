@@ -1,4 +1,7 @@
 const LOCAL = 'http://127.0.0.1:*'
+/** Documents that the viewer shows in a frame, see main/inlineReader.ts. */
+export const READER_ORIGIN = 'atrium://reader'
+
 const LOCAL_WS = 'ws://127.0.0.1:*'
 
 /** Content security policy for the renderer. Dev relaxes script/style rules for Vite HMR. */
@@ -16,8 +19,8 @@ export function buildCsp(dev: boolean): string {
       LOCAL_WS,
       ...(dev ? ['ws://localhost:*', 'http://localhost:*'] : []),
     ],
-    // The HTML of a mail, from the core. Its own policy there allows no scripts.
-    'frame-src': [LOCAL],
+    // The HTML of a mail, from the core. Its own policy there allows no scripts. And documents.
+    'frame-src': [LOCAL, READER_ORIGIN],
     'object-src': ["'none'"],
     'base-uri': ["'none'"],
     'form-action': ["'none'"],

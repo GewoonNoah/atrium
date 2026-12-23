@@ -96,6 +96,7 @@ func (m *Manager) restoreMedia(ctx context.Context, nb *netBridge) {
 	if nb.network != "whatsapp" {
 		return
 	}
+	defer m.reviveNotices(ctx, nb)
 	defer func() {
 		// The lines that are left get the words they would have now.
 		for id, text := range m.store.UnclearNotices(ctx) {

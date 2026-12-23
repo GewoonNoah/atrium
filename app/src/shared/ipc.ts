@@ -300,6 +300,10 @@ export interface AtriumBridge {
   saveMedia(files: { url: string; name: string }[]): Promise<number | null>
   /** Shows a PDF, Word, Excel, csv or text file of a chat or a mail in a window of its own. */
   openFile(file: { url: string; name: string }): Promise<void>
+  /** Prepares the same kinds of file for a frame in the viewer and gives the address of that frame. */
+  showFile(file: { url: string; name: string }): Promise<string>
+  /** Escape was pressed while such a frame had the keys. */
+  onLeaveFile(listener: () => void): () => void
   /** Hands an appointment to the calendar app of the computer, which asks before it saves it. */
   openEvent(event: CalendarEvent): Promise<void>
   /** Whether T3 Code is on this computer. */
@@ -386,6 +390,8 @@ export const IPC = {
   downloadGif: 'atrium:download-gif',
   saveMedia: 'atrium:save-media',
   openFile: 'atrium:open-file',
+  showFile: 'atrium:show-file',
+  leaveFile: 'atrium:leave-file',
   openEvent: 'atrium:open-event',
   t3Installed: 'atrium:t3-installed',
   t3Threads: 'atrium:t3-threads',
