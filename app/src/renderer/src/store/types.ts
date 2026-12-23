@@ -172,6 +172,8 @@ export interface UiState {
   /** The open chat has the room of the inbox too, until the inbox is shown again. */
   inboxHidden: boolean
   paletteOpen: boolean
+  /** Closes the menu that lies over the bottom of a phone; null when there is none. */
+  sheet: (() => void) | null
   dialog: DialogState | null
   side: SidePanel | null
   /** Conversations that were open before and after this one. */

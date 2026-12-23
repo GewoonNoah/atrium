@@ -35,9 +35,18 @@ There are no notifications in the browser, and an account is made in the app, no
 ## On a phone
 
 It is the same interface as the desktop app, and both adapt to the width they get. On a phone, or
-in a narrow window, you see one thing at a time: the list, one chat, or a page. The networks are in
-a bar along the bottom. The Back button or gesture of the phone goes back a step inside Atrium. Hold
-a chat or message for its menu. Enter starts a new line there; the button sends.
+in a narrow window, you see one thing at a time: the list, one chat, or a page. The pages are
+in a bar along the bottom, and the networks and labels in a row above the chats. The Back button or
+gesture of the phone goes back a step inside Atrium. Enter starts a new line; the button sends.
+
+- Hold a chat or message for its menu. It comes up from the bottom; pull it down to close it.
+- Swipe a chat to the left to archive it and to the right to mark it as read. Settings, Quick
+  actions has other choices.
+- Swipe a message to the right to answer it.
+
+Put Atrium on your home screen to open it like an app, without the bars of the browser: **Share, Add
+to Home Screen** in Safari, or **Install app** in the menu of Chrome. **Stay signed in** is ticked
+there, because without it closing the app would sign you out.
 
 An [always-on Atrium](always-on.md) on a server of your own, or
 [Atrium in the cloud](cloud.md) where the sync server offers it, replaces the computer: then nothing

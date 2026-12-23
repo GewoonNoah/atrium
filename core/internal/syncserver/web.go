@@ -17,6 +17,7 @@ import (
 // webTypes are named here, because what the system knows about extensions differs per computer.
 var webTypes = map[string]string{
 	".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".woff2": "font/woff2", ".svg": "image/svg+xml",
+	".png": "image/png", ".webmanifest": "application/manifest+json",
 }
 
 func checkWebDir(dir string) error {

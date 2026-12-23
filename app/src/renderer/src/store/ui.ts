@@ -192,7 +192,8 @@ export function createUiActions(set: Set, get: Get): UiActions {
     /** Closes the topmost overlay. Returns false when nothing was open. */
     closeOverlays() {
       const s = get()
-      if (s.lightbox) set({ lightbox: null })
+      if (s.sheet) s.sheet()
+      else if (s.lightbox) set({ lightbox: null })
       else if (s.paletteOpen) set({ paletteOpen: false })
       else if (s.dialog) set({ dialog: null })
       else if (s.view === 'inbox' && s.selected.length > 0) set({ selected: NONE })

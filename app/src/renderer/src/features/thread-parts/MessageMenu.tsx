@@ -136,7 +136,7 @@ export function MessageMenu({
         onClick={run(action)}
       >
         {icon} <span className="truncate">{label}</span>
-        {keys && <span className="hint">{keys}</span>}
+        {keys && <span className="hint keys">{keys}</span>}
       </button>,
     )
   }

@@ -66,6 +66,10 @@ beforeEach(() => {
     selected: [],
     panelOpen: false,
     closeOverlays: () => {
+      if (store.state.sheet) {
+        ;(store.state.sheet as () => void)()
+        return true
+      }
       if (!store.state.dialog) return false
       set({ dialog: null })
       return true
@@ -103,6 +107,15 @@ describe('followBackButton', () => {
     await back()
     expect(store.state.activeKey).toBeNull()
     expect(history.at).toBe(1)
+  })
+
+  it('closes a menu from the bottom first, and the chat stays', async () => {
+    set({ activeKey: 'a' })
+    set({ sheet: () => set({ sheet: null }) })
+    await back()
+    expect(store.state).toMatchObject({ activeKey: 'a', sheet: null })
+    await back()
+    expect(store.state.activeKey).toBeNull()
   })
 
   it('leaves no dead step behind when the app closes the chat itself', async () => {

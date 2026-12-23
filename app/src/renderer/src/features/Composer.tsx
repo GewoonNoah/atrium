@@ -31,6 +31,7 @@ import type { Chat, Mention, Message } from '@/api/types'
 import { NetworkBadge, useNetwork } from '@/components/NetworkBadge'
 import { Popover } from '@/components/Popover'
 import { useFileDrop } from '@/hooks/useFileDrop'
+import { usePhone } from '@/hooks/useNarrow'
 import { loadEmoji, shortcodesFor, type EmojiData } from '@/lib/emoji'
 import { imageSize } from '@/lib/files'
 import { comboOf, keysOf, showCombo } from '@/lib/hotkeys'
@@ -699,13 +700,16 @@ function Writer({ conversation, chat, messages, canSwitch, onSwitch }: Props) {
     }
   }, [attachKey, voiceKey, caps.attachments, canRecord, editing])
 
+  const phone = usePhone()
   const quoted = editing ?? replyTo
   const who = conversation.kind === 'dm' ? firstName(conversation.title) : conversation.title
   const placeholder =
     files.length > 0
       ? 'Add a caption'
       : merged || via !== network.name
-        ? `Message ${who} via ${via}`
+        ? phone
+          ? `Message ${who}`
+          : `Message ${who} via ${via}`
         : `Message ${who}`
 
   return (
@@ -874,7 +878,7 @@ function Writer({ conversation, chat, messages, canSwitch, onSwitch }: Props) {
             <button
               ref={emojiButton}
               type="button"
-              className="tool-btn"
+              className="tool-btn emoji-btn"
               aria-label="Emoji, GIFs and stickers"
               title={emojiKeys ? `Emoji (${emojiKeys})` : 'Emoji'}
               aria-expanded={picker}

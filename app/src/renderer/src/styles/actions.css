@@ -93,6 +93,11 @@
   color: var(--muted);
 }
 
+/* The name of the action is for a finger, which has no tooltip to ask. */
+.swipe-hint > span {
+  display: none;
+}
+
 .swipe-hint.left {
   right: 20px;
 }

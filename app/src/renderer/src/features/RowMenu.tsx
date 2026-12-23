@@ -35,8 +35,10 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from 'react'
+import { BottomSheet } from '@/components/BottomSheet'
 import { T3Icon } from '@/components/T3Icon'
 import { useDismiss } from '@/hooks/useDismiss'
+import { usePhone } from '@/hooks/useNarrow'
 import { keysOf, showCombo, type HotkeyId } from '@/lib/hotkeys'
 import type { Conversation } from '@/lib/merge'
 import { privacyOf } from '@/lib/prefs'
@@ -315,7 +317,17 @@ interface ContextProps {
 }
 
 /** A menu at the pointer, kept inside the window. Arrow keys move, Escape gives focus back. */
-export function ContextMenu({ x, y, label, onClose, children }: ContextProps) {
+export function ContextMenu(props: ContextProps) {
+  if (usePhone())
+    return (
+      <BottomSheet label={props.label} onClose={props.onClose}>
+        {props.children}
+      </BottomSheet>
+    )
+  return <MenuAtMouse {...props} />
+}
+
+function MenuAtMouse({ x, y, label, onClose, children }: ContextProps) {
   const ref = useRef<HTMLDivElement>(null)
   const [at, setAt] = useState({ left: x, top: y })
   useDismiss(ref, true, onClose)

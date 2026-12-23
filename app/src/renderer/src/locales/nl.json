@@ -3013,5 +3013,9 @@
   "Copy sign-in codes by themselves": "Inlogcodes vanzelf kopiëren",
   "A code in a new direct message is ready to paste right away. It replaces what you had copied.": "Een code in een nieuw privébericht kun je meteen plakken. Die vervangt wat je had gekopieerd.",
   "Reacted to “{0}”": "Reageerde op “{0}”",
-  "Reacted to your message": "Reageerde op je bericht"
+  "Reacted to your message": "Reageerde op je bericht",
+  "Two fingers sideways over a message on a trackpad, or one finger to the right on a touch screen.": "Twee vingers opzij over een bericht op een trackpad, of één vinger naar rechts op een touchscreen.",
+  "Two fingers on a trackpad, one on a touch screen. With nothing chosen for left and right, a finger archives to the left and marks as read to the right.": "Twee vingers op een trackpad, één op een touchscreen. Kies je voor links en rechts niets, dan archiveert een vinger naar links en markeert een vinger naar rechts als gelezen.",
+  "Pages": "Pagina’s",
+  "Stop hands-free": "Handsfree stoppen"
 }

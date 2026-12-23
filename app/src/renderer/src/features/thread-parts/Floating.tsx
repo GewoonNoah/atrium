@@ -1,5 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import { BottomSheet } from '@/components/BottomSheet'
+import { usePhone } from '@/hooks/useNarrow'
 import { isTouch } from '@/lib/screen'
 import { clamp } from './format'
 
@@ -22,9 +24,20 @@ const FOCUSABLE = 'button:not(:disabled), input:not(:disabled)'
 
 /**
  * A menu or panel that floats above everything else, so a scrolling list never clips it.
- * It closes on an outside press, Escape or scrolling, and gives focus back.
+ * It closes on an outside press, Escape or scrolling, and gives focus back. On a phone it comes up
+ * from the bottom instead.
  */
-export function Floating({
+export function Floating(props: Props) {
+  if (usePhone())
+    return (
+      <BottomSheet label={props.label} className={props.className} onClose={props.onClose}>
+        {props.children}
+      </BottomSheet>
+    )
+  return <FloatingPanel {...props} />
+}
+
+function FloatingPanel({
   anchor,
   label,
   onClose,

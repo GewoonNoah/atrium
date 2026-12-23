@@ -167,7 +167,7 @@ export function ActionSettings() {
         <Switch
           id="swipe-reply"
           title="Swipe to answer"
-          hint="Two fingers sideways over a message on a trackpad."
+          hint="Two fingers sideways over a message on a trackpad, or one finger to the right on a touch screen."
           checked={prefs.swipeReply}
           onChange={(v) => setPref('swipeReply', v)}
         />
@@ -216,7 +216,7 @@ export function ActionSettings() {
         <Choice
           id="row-swipe-left"
           title="Swipe left"
-          hint="Two fingers on a trackpad."
+          hint="Two fingers on a trackpad, one on a touch screen. With nothing chosen for left and right, a finger archives to the left and marks as read to the right."
           value={chat(prefs.rowSwipeLeft)}
           options={chatGestures}
           names={CHAT_NAMES}
