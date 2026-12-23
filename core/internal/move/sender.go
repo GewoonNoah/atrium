@@ -130,6 +130,7 @@ type Sender struct {
 	stop  context.CancelFunc // of the move that goes on now
 	force bool               // take them back without an answer
 	busy  bool
+	left  *journal // what Prepare found, for Run
 	work  sync.WaitGroup
 }
 
@@ -152,14 +153,15 @@ func (s *Sender) Prepare(ctx context.Context) error {
 	for _, n := range j.Networks {
 		s.Nets.Hold(n)
 	}
-	s.busy = true
+	s.busy, s.left = true, j
 	s.st.State, s.st.Networks, s.st.To = Finishing, j.Networks, j.Host.Name
 	return nil
 }
 
 // Run goes on with what Prepare found, and sends the files that follow. It ends with the program.
 func (s *Sender) Run() {
-	if j, err := s.journal(s.ctx); err == nil && j != nil {
+	// Not from the database: a move that started since then is there too, and goes on by itself.
+	if j := s.left; j != nil {
 		s.work.Go(func() { s.settle(j) })
 	}
 	s.sendFiles()
@@ -506,7 +508,9 @@ func (s *Sender) settle(j *journal) {
 			}
 		}
 	}
-	s.finish(j)
+	if j.Phase == moved { // finish removes the sign-ins here
+		s.finish(j)
+	}
 }
 
 // giveUp goes on with the accounts here.
