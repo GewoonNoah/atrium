@@ -16,7 +16,10 @@ import (
 // WhatsApp keeps files on its servers for a few weeks. For an older one the connector first writes
 // a line in its place and asks the phone for the file; when that arrives, it "edits" the line into
 // the photo, video or document. applyEdit makes such an edit the message it should have been.
-func (mx *localMX) applyEdit(ctx context.Context, msgID string, evtType event.Type, nc *event.MessageEventContent, ts int64) error {
+//
+// quiet marks an edit that no person made, such as the HD version of a photo that comes after the
+// small one.
+func (mx *localMX) applyEdit(ctx context.Context, msgID string, evtType event.Type, nc *event.MessageEventContent, ts int64, quiet bool) error {
 	text, html := capText(nc.Body), safeHTML(nc)
 	kind := ""
 	switch {
@@ -39,6 +42,12 @@ func (mx *localMX) applyEdit(ctx context.Context, msgID string, evtType event.Ty
 			if err != nil || done {
 				return err
 			}
+			if err = mx.swapMedia(ctx, msgID, atts[0]); err != nil {
+				return err
+			}
+		}
+		if quiet && text == "" {
+			return nil // only the file is new: the caption stays, and nobody edited anything
 		}
 	} else if nc.MsgType == event.MsgNotice {
 		if clear := noticeText(text); clear != text {

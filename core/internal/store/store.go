@@ -202,6 +202,7 @@ var slowIndexes = []struct{ name, ddl string }{
 	{"messages_ts", `CREATE INDEX IF NOT EXISTS messages_ts ON messages(ts)`},
 	{"messages_txn", `CREATE INDEX IF NOT EXISTS messages_txn ON messages(chat_id, client_txn_id) WHERE client_txn_id <> ''`},
 	{"messages_queued", `CREATE INDEX IF NOT EXISTS messages_queued ON messages(ts) WHERE ` + isQueued},
+	{"messages_failed", `CREATE INDEX IF NOT EXISTS messages_failed ON messages(ts) WHERE ` + isFailed},
 	{"messages_pending", `CREATE INDEX IF NOT EXISTS messages_pending ON messages(ts) WHERE ` + isPending},
 }
 

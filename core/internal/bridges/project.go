@@ -60,7 +60,7 @@ func (mx *localMX) project(ctx context.Context, sender *intent, roomID id.RoomID
 			if nc == nil {
 				nc = mc
 			}
-			err = mx.applyEdit(ctx, MessageIDFromEvent(mc.RelatesTo.EventID), evtType, nc, ts)
+			err = mx.applyEdit(ctx, MessageIDFromEvent(mc.RelatesTo.EventID), evtType, nc, ts, content.Raw["com.beeper.dont_render_edited"] == true)
 			if err == store.ErrNotFound {
 				err = nil
 			}

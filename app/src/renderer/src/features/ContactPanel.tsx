@@ -12,7 +12,6 @@ import {
   Pencil,
   Pin,
   PinOff,
-  Play,
   Search,
   ShieldAlert,
   Tag,
@@ -26,6 +25,8 @@ import {
 } from 'lucide-react'
 import { displayName } from '@/lib/files'
 import { td } from '@/lib/i18n'
+import { MediaTile } from './MediaTile'
+import { isVisual } from './viewer/kind'
 import { useEffect, useMemo, useState } from 'react'
 import { getClient } from '@/api/session'
 import type { Chat, Contact, MergeSuggestion, Person } from '@/api/types'
@@ -625,9 +626,7 @@ function SharedMedia({ chatIds }: { chatIds: string[] }) {
       for (const message of messages[id] ?? []) {
         if (message.deleted || message.status === 'pending') continue
         for (const attachment of message.attachments) {
-          if (attachment.state) continue // not here yet
-          if (attachment.kind === 'image' || attachment.kind === 'video')
-            found.push({ attachment, message })
+          if (isVisual(attachment)) found.push({ attachment, message })
         }
       }
     }
@@ -645,26 +644,14 @@ function SharedMedia({ chatIds }: { chatIds: string[] }) {
       </div>
       {preview.length > 0 ? (
         <div className="media-grid">
-          {preview.map(({ attachment, message }, index) => (
-            <button
+          {preview.map((item, index) => (
+            <MediaTile
               // The same photo sent twice is one file, so its id alone is not unique.
-              key={`${message.id}:${index}`}
-              aria-label={`Open ${attachment.kind === 'video' ? 'video' : attachment.name || 'image'}`}
-              onClick={() => useStore.getState().setLightbox({ items: media, index })}
-            >
-              {attachment.kind === 'video' ? (
-                <span className="files-video">
-                  <Play size={16} aria-hidden="true" />
-                </span>
-              ) : (
-                <img
-                  src={getClient().mediaUrl(attachment.url, 160)}
-                  alt=""
-                  loading="lazy"
-                  draggable={false}
-                />
-              )}
-            </button>
+              key={`${item.message.id}:${index}`}
+              item={item}
+              label={`Open ${item.attachment.kind === 'video' ? 'video' : item.attachment.name || 'image'}`}
+              onOpen={() => useStore.getState().setLightbox({ items: media, index })}
+            />
           ))}
         </div>
       ) : (

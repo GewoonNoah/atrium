@@ -13,6 +13,8 @@ import (
 	"sync"
 	"time"
 
+	"go.mau.fi/mautrix-whatsapp/pkg/waid"
+	"go.mau.fi/whatsmeow/types"
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/bridgev2"
 	"maunium.net/go/mautrix/bridgev2/networkid"
@@ -48,6 +50,10 @@ const (
 // laterPauses is how long to wait after each try that did not work. The first is short: a message
 // can be here a moment before the connector has saved what it needs for the file.
 var laterPauses = []time.Duration{200 * time.Millisecond, time.Second, 3 * time.Second, 10 * time.Second, 10 * time.Second}
+
+// laterSure is how many times a network must say that a file is gone. The first time says little:
+// when a file takes the place of another, the connector may not have saved the new one yet.
+const laterSure = 3
 
 func laterURI(mediaID networkid.MediaID) id.ContentURIString {
 	return contentURI(laterPrefix + base64.RawURLEncoding.EncodeToString(mediaID))
@@ -95,10 +101,12 @@ type laterQueue struct {
 	first []string        // message IDs a person asked for
 	tries map[string]int  // by address
 	again map[string]bool // failed before, and a person asked once more
+
+	better chan struct{} // slots for the better version of a file that is here, see swapMedia
 }
 
 func newLaterQueue() *laterQueue {
-	return &laterQueue{wake: make(chan struct{}, 1), tries: map[string]int{}, again: map[string]bool{}}
+	return &laterQueue{wake: make(chan struct{}, 1), tries: map[string]int{}, again: map[string]bool{}, better: make(chan struct{}, laterAtOnce)}
 }
 
 func (q *laterQueue) kick(messageID string) {
@@ -131,6 +139,12 @@ func (q *laterQueue) failed(ref string) int {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	q.tries[ref]++
+	return q.tries[ref]
+}
+
+func (q *laterQueue) tried(ref string) int {
+	q.mu.Lock()
+	defer q.mu.Unlock()
 	return q.tries[ref]
 }
 
@@ -224,6 +238,102 @@ func (m *Manager) fetchLater(ctx context.Context, nb *netBridge) {
 	}
 }
 
+// retryFailed gives files that could not be fetched another chance once the account is back: without
+// internet every try fails. They come in when someone looks at them.
+func (mx *localMX) retryFailed() {
+	if _, err := mx.m.store.RetryFailedMedia(mx.m.ctx, mx.network); err != nil && mx.m.ctx.Err() == nil {
+		mx.log.Warn().Err(err).Msg("Could not look for files that failed")
+	}
+}
+
+// swapMedia puts another file in the place of the one in a message. WhatsApp sends a photo in HD
+// that way: first a small one, then the large one as an "edit". From then on the connector refuses
+// the address of the small one, so a message that kept it would never show its photo.
+func (mx *localMX) swapMedia(ctx context.Context, msgID string, next model.Attachment) error {
+	for range 2 { // once more when the file came in between reading and writing
+		msg, err := mx.m.store.GetMessage(ctx, msgID)
+		if err != nil {
+			return err
+		}
+		if len(msg.Attachments) != 1 || msg.Attachments[0].Kind != next.Kind {
+			return nil
+		}
+		old := msg.Attachments[0]
+		if old.State == "" && next.State != "" {
+			// Keep what is here until the other one is in.
+			if next.State == model.MediaQueued {
+				go mx.fetchBetter(msgID, old.ID, next)
+			}
+			return nil
+		}
+		if old.RetryRef == "" {
+			if old.ID == next.ID {
+				return nil
+			}
+			_, err = mx.m.store.SetAttachments(ctx, msgID, []model.Attachment{next})
+			return err
+		}
+		atts := []model.Attachment{next}
+		waitForEyes(atts, msg.Timestamp)
+		if _, err = mx.m.store.ReplaceAttachment(ctx, msgID, old.RetryRef, atts[0]); !errors.Is(err, store.ErrNotFound) {
+			mx.later.kick("")
+			return err
+		}
+	}
+	return nil
+}
+
+// fetchBetter gets the new version of a file that is here and then takes the old one's place.
+func (mx *localMX) fetchBetter(msgID, oldID string, next model.Attachment) {
+	ctx := mx.m.ctx
+	select {
+	case mx.later.better <- struct{}{}:
+		defer func() { <-mx.later.better }()
+	case <-ctx.Done():
+		return
+	}
+	mediaID, ok := parseLater(next.RetryRef)
+	if !ok {
+		return
+	}
+	nb := &netBridge{network: mx.network, br: mx.br, mx: mx}
+	for _, wait := range laterPauses { // the connector saves the new version after this edit
+		if !pause(ctx, wait) {
+			return
+		}
+		got, err := mx.m.downloadLater(ctx, nb, mediaID, next.Size)
+		if err != nil {
+			mx.log.Debug().Err(err).Msg("The better version of a file is not here yet")
+			continue
+		}
+		msg, err := mx.m.store.GetMessage(ctx, msgID)
+		if err != nil || got.ID == oldID || len(msg.Attachments) != 1 || msg.Attachments[0].ID != oldID {
+			return
+		}
+		next.ID, next.State, next.RetryRef, next.Size = got.ID, "", "", got.Size
+		next.Mime = firstNonEmpty(got.Mime, next.Mime)
+		if _, err = mx.m.store.SetAttachments(ctx, msgID, []model.Attachment{next}); err != nil {
+			mx.log.Warn().Err(err).Msg("Could not save the better version of a file")
+		}
+		return
+	}
+}
+
+// anyVersion is the address of a WhatsApp file without the part that says which version it is. An
+// earlier Atrium kept the address of the small photo after the HD one took its place; this finds
+// the one that is there now.
+func anyVersion(network string, mediaID networkid.MediaID) networkid.MediaID {
+	if network != "whatsapp" || len(mediaID) == 0 {
+		return mediaID
+	}
+	p, err := waid.ParseMediaID(mediaID)
+	if err != nil || p.Message == nil || len(p.Message.Version) == 0 {
+		return mediaID
+	}
+	info := &types.MessageInfo{MessageSource: types.MessageSource{Chat: p.Message.Chat, Sender: p.Message.Sender}, ID: p.Message.ID}
+	return waid.MakeMediaID(info, "", p.UserLogin, nil, p.PartID)
+}
+
 // laterNeeds says whether a message still has a file to fetch, and whether that likely takes an
 // answer of the phone.
 func (m *Manager) laterNeeds(ctx context.Context, network, msgID string) (waits, slow bool) {
@@ -268,6 +378,9 @@ func (m *Manager) fetchWaiting(ctx context.Context, nb *netBridge, msgID string)
 			if nb.network == "whatsapp" && nb.mx.later.takeAgain(a.RetryRef) {
 				err = m.askFile(ctx, nb, msgID)
 			}
+			if nb.mx.later.tried(a.RetryRef) >= laterSure-1 {
+				mediaID = anyVersion(nb.network, mediaID)
+			}
 			if err == nil {
 				got, err = m.downloadLater(ctx, nb, mediaID, a.Size)
 			}
@@ -293,13 +406,14 @@ func (m *Manager) fetchWaiting(ctx context.Context, nb *netBridge, msgID string)
 		case errors.Is(err, errNotAFile):
 			next.State = model.MediaGone
 		default:
-			if laterGone(err) {
-				next.State = model.MediaGone
-				break
-			}
-			if n := nb.mx.later.failed(a.RetryRef); n <= len(laterPauses) {
+			gone, n := laterGone(err), nb.mx.later.failed(a.RetryRef)
+			if n <= len(laterPauses) && (!gone || n < laterSure) {
 				wait = max(wait, laterPauses[n-1])
 				continue
+			}
+			if gone {
+				next.State = model.MediaGone
+				break
 			}
 			next.State = model.MediaFailed
 		}

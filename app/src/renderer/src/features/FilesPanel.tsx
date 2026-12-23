@@ -1,4 +1,4 @@
-import { Download, File as FileIcon, Film, Image as ImageIcon, Link2, Play } from 'lucide-react'
+import { Download, File as FileIcon, Link2 } from 'lucide-react'
 import { displayName } from '@/lib/files'
 import { useEffect, useMemo, useState } from 'react'
 import { VList } from 'virtua'
@@ -11,7 +11,9 @@ import type { Conversation } from '@/lib/merge'
 import { formatFileSize } from '@/lib/time'
 import { PanelShell } from './SidePanel'
 import { saveAttachments } from './thread-parts/save'
-import { stageOf } from './viewer/kind'
+import { isVisual, stageOf } from './viewer/kind'
+import { onMessageChange } from '@/lib/arrivals'
+import { MediaTile } from './MediaTile'
 
 type Tab = 'media' | 'links' | 'files'
 
@@ -81,6 +83,19 @@ function useHistory(conversation: Conversation) {
     }
   }, [idsKey])
 
+  // An old photo that comes in is in none of the open chats, so it is changed here.
+  useEffect(
+    () =>
+      onMessageChange((message) =>
+        setKept((prev) =>
+          prev.some((m) => m.id === message.id)
+            ? prev.map((m) => (m.id === message.id ? message : m))
+            : prev,
+        ),
+      ),
+    [],
+  )
+
   // Messages that arrive while the panel is open show up as well.
   const fresh = useStore((s) => s.messages)
   const messages = useMemo(() => {
@@ -136,9 +151,7 @@ export function FilesPanel({ conversation }: { conversation: Conversation }) {
     const links: LinkItem[] = []
     for (const message of messages) {
       for (const attachment of message.attachments) {
-        if (attachment.state) continue // not here yet
-        if (attachment.kind === 'image' || attachment.kind === 'video')
-          media.push({ attachment, message })
+        if (isVisual(attachment)) media.push({ attachment, message })
         else if (attachment.kind === 'file' || (attachment.kind === 'audio' && !attachment.voice))
           files.push({ attachment, message })
       }
@@ -168,7 +181,11 @@ export function FilesPanel({ conversation }: { conversation: Conversation }) {
       let cells: { item: MediaItem; index: number }[] = []
       const flush = (): void => {
         if (cells.length > 0)
-          rows.push({ type: 'grid', id: `grid:${cells[0]?.item.attachment.id}`, cells })
+          rows.push({
+            type: 'grid',
+            id: `grid:${cells[0]?.item.message.id}:${cells[0]?.index}`,
+            cells,
+          })
         cells = []
       }
       for (const { at, entry } of indexed) {
@@ -192,7 +209,13 @@ export function FilesPanel({ conversation }: { conversation: Conversation }) {
     }
     return monthRows(
       files.map((item) => ({ at: item.message.timestamp, entry: item })),
-      (item) => [{ type: 'file', id: `file:${item.attachment.id}`, item }],
+      (item) => [
+        {
+          type: 'file',
+          id: `file:${item.message.id}:${item.message.attachments.indexOf(item.attachment)}`,
+          item,
+        },
+      ],
     )
   }, [tab, media, links, files])
 
@@ -281,39 +304,14 @@ function FileRow({ row, media, files }: { row: Row; media: MediaItem[]; files: M
   if (row.type === 'grid') {
     return (
       <div className="files-grid">
-        {row.cells.map(({ item, index }) => {
-          const a = item.attachment
-          const video = a.kind === 'video'
-          return (
-            <button
-              key={`${item.message.id}:${index}`}
-              aria-label={`Open ${video ? 'video' : 'photo'} from ${day.format(item.message.timestamp)}`}
-              onClick={() => useStore.getState().setLightbox({ items: media, index })}
-            >
-              {a.state ? (
-                <span className="files-video">
-                  {video ? (
-                    <Film size={18} aria-hidden="true" />
-                  ) : (
-                    <ImageIcon size={18} aria-hidden="true" />
-                  )}
-                </span>
-              ) : video ? (
-                <span className="files-video">
-                  <Play size={18} aria-hidden="true" />
-                  {a.duration_ms ? <span>{clock(a.duration_ms)}</span> : null}
-                </span>
-              ) : (
-                <img
-                  src={getClient().mediaUrl(a.url, 160)}
-                  alt=""
-                  loading="lazy"
-                  draggable={false}
-                />
-              )}
-            </button>
-          )
-        })}
+        {row.cells.map(({ item, index }) => (
+          <MediaTile
+            key={`${item.message.id}:${index}`}
+            item={item}
+            label={`Open ${item.attachment.kind === 'video' ? 'video' : 'photo'} from ${day.format(item.message.timestamp)}`}
+            onOpen={() => useStore.getState().setLightbox({ items: media, index })}
+          />
+        ))}
       </div>
     )
   }
@@ -372,9 +370,4 @@ function FileRow({ row, media, files }: { row: Row; media: MediaItem[]; files: M
       )}
     </div>
   )
-}
-
-function clock(ms: number): string {
-  const total = Math.round(ms / 1000)
-  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`
 }

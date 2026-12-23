@@ -19,6 +19,7 @@ import type {
 } from '@/api/types'
 import { codeToCopy, shouldNotify } from '@/lib/chats'
 import { notificationText, reactionText } from '@/lib/notification'
+import { announceMessage } from '@/lib/arrivals'
 import { isQuiet } from '@/lib/prefs'
 import { loadLater } from '@/lib/later'
 import { playSound } from '@/lib/sound'
@@ -30,7 +31,7 @@ import { useHands } from '@/lib/handsfree'
 import { autoText } from '@/lib/voiceText'
 import { isWebVersion } from '@/lib/web'
 import type { Get, Set } from './slice'
-import type { Actions } from './types'
+import type { Actions, AppState } from './types'
 
 type ConnectionActions = Pick<Actions, 'connect' | 'retryCore' | 'loadAll' | 'handleEvent'>
 
@@ -63,6 +64,24 @@ const OLDER_PAGE = 500
 const FIRST_SCREEN = 100
 /** Enough to fill the inbox at once; the rest follows without holding up the window. */
 const FIRST_PAGES = 3
+
+/**
+ * A message from before what is loaded of its chat, such as an old photo that came in. Added on its
+ * own it would leave a gap: older messages load from the oldest one that is there.
+ */
+export function isBeyond(state: AppState, event: StreamEvent): boolean {
+  if (event.type !== 'message.upserted') return false
+  const message = event.data as Message
+  const list = state.messages[message.chat_id]
+  if (list?.some((m) => m.id === message.id)) return false
+  const key = conversationKeyOfChat(state, message.chat_id)
+  const line = key ? state.timelines[key] : undefined
+  const own = state.timelines[chatKey(message.chat_id)] // this account shown on its own
+  // All of it is there.
+  if ([line, own].some((t) => t?.status === 'ready' && !t.hasMore)) return false
+  const from = list?.[0]?.timestamp ?? state.chats[message.chat_id]?.last_message?.timestamp
+  return from !== undefined && message.timestamp < from
+}
 
 interface ChatSnapshot {
   chats: Chat[]
@@ -106,7 +125,12 @@ export function createConnectionActions(set: Set, get: Get): ConnectionActions {
     const batch = queue
     queue = []
     queuedIds = new Set()
-    set((s) => applyEvents(s, batch))
+    set((s) =>
+      applyEvents(
+        s,
+        batch.filter((e) => !isBeyond(s, e)),
+      ),
+    )
   }
 
   function enqueue(event: StreamEvent): void {
@@ -427,6 +451,7 @@ export function createConnectionActions(set: Set, get: Get): ConnectionActions {
           if (window.atrium) state.showToast('Code copied')
         }
       }
+      if (event.type === 'message.upserted') announceMessage(event.data as Message)
       if (event.type === 'message.upserted') autoText(event.data as Message)
       if (event.type === 'reaction.added') {
         const reaction = event.data as NewReaction

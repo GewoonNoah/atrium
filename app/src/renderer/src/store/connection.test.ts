@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AtriumClient } from '@/api/http'
 import { setClient } from '@/api/session'
-import type { Chat, ChatFilter } from '@/api/types'
+import type { Chat, ChatFilter, Message, StreamEvent } from '@/api/types'
 import { chat as fullChat, message } from '@/testing/fixtures'
+import type { AppState } from './types'
 
 // The store reads these while it is created, and these tests run without a browser.
 vi.stubGlobal('location', { search: '' })
@@ -10,6 +11,7 @@ vi.stubGlobal('window', globalThis)
 vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {}, removeItem: () => {} })
 vi.stubGlobal('document', { hasFocus: () => true })
 const { useStore } = await import('./index')
+const { isBeyond } = await import('./connection')
 
 const TOTAL = 3100
 const PAGE = 200
@@ -157,5 +159,49 @@ describe('handleEvent', () => {
     event('message.upserted', sms('s2'))
     event('message.upserted', sms('s2'))
     expect(copyText.mock.calls).toEqual([['4821']])
+  })
+})
+
+describe('isBeyond', () => {
+  const event = (id: string, timestamp: number): StreamEvent => ({
+    seq: 1,
+    type: 'message.upserted',
+    data: { id, chat_id: 'c1', timestamp } as Message,
+  })
+  const state = (hasMore: boolean): AppState =>
+    ({
+      ...initial,
+      chats: {
+        c1: { ...chat(1), contact_id: undefined, last_message: { timestamp: 900 } } as Chat,
+      },
+      messages: { c1: [{ id: 'm5', chat_id: 'c1', timestamp: 500 } as Message] },
+      timelines: { 'chat:c1': { status: 'ready', hasMore, loadingMore: false } },
+    }) as AppState
+
+  it('keeps an old photo that came in from leaving a gap in the chat', () => {
+    expect(isBeyond(state(true), event('m1', 100))).toBe(true)
+    expect(isBeyond(state(true), event('m5', 500))).toBe(false)
+    expect(isBeyond(state(true), event('m9', 900))).toBe(false)
+  })
+
+  it('takes everything when the whole chat is loaded', () => {
+    expect(isBeyond(state(false), event('m1', 100))).toBe(false)
+  })
+
+  it('takes everything for an account that is loaded whole on its own', () => {
+    const merged = state(false)
+    const c1 = { ...merged.chats.c1, kind: 'dm', contact_id: 'p1' } as Chat
+    const ready = { status: 'ready', loadingMore: false } as const
+    const timelines = { 'c:p1': { ...ready, hasMore: true } }
+    const part = { ...merged, chats: { c1 }, timelines }
+    expect(isBeyond(part, event('m1', 100))).toBe(true)
+    const whole = { ...timelines, 'chat:c1': { ...ready, hasMore: false } }
+    expect(isBeyond({ ...part, timelines: whole }, event('m1', 100))).toBe(false)
+  })
+
+  it('looks at the last message of a chat that is not open', () => {
+    const closed = { ...state(true), messages: {}, timelines: {} }
+    expect(isBeyond(closed, event('m1', 100))).toBe(true)
+    expect(isBeyond(closed, event('m9', 900))).toBe(false)
   })
 })
