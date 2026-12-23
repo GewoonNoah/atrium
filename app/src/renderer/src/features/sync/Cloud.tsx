@@ -22,7 +22,10 @@ export function CloudTerms() {
         Whoever runs it can read them, and what your account syncs, including mail passwords if you
         sync those.
       </li>
-      <li>You can turn it off at any time. Everything in the cloud is then removed.</li>
+      <li>
+        You can turn it off at any time. Everything in the cloud is then removed. Backups of the
+        server can keep it for some days longer.
+      </li>
     </ul>
   )
 }

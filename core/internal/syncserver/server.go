@@ -400,7 +400,7 @@ func sessionLimit(pattern string) int {
 
 // wakeDelay is how long a long poll waits after a wake-up before it reads, so a burst of
 // pushes is answered once instead of once per push.
-var wakeDelay = 200 * time.Millisecond
+var wakeDelay = 50 * time.Millisecond
 
 // Handler is the whole HTTP API.
 func (s *Server) Handler() http.Handler {

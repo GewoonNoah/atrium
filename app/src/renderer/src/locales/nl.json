@@ -256,7 +256,7 @@
   "Voice messages as text need a speech model first": "Voor spraakberichten als tekst is eerst een spraakmodel nodig",
   "Voice messages as text, AI and GIFs. Optional and off by default: nothing leaves your computer until you add a key.": "Spraakberichten als tekst, AI en gifjes. Optioneel en standaard uit: niets verlaat je computer tot je een sleutel toevoegt.",
   "Whoever runs it can read them, and what your account syncs, including mail passwords if you sync those.": "Wie de server beheert kan ze lezen, en ook wat je account synchroniseert, inclusief mailwachtwoorden als je die synchroniseert.",
-  "You can turn it off at any time. Everything in the cloud is then removed.": "Je kunt het altijd uitzetten. Alles in de cloud wordt dan verwijderd.",
+  "You can turn it off at any time. Everything in the cloud is then removed. Backups of the server can keep it for some days longer.": "Je kunt het altijd uitzetten. Alles in de cloud wordt dan verwijderd. In back-ups van de server kan het nog een paar dagen langer staan.",
   "You connect your networks once more, in the cloud. Each one sees it as a new device.": "Je koppelt je netwerken nog één keer, in de cloud. Elk netwerk ziet dat als een nieuw apparaat.",
   "You do this once for each mailbox.": "Dit doe je één keer per mailbox.",
   "back revert archive send": "terug herstellen archief versturen",

@@ -265,8 +265,11 @@ computer that made it.
 ## How often a computer asks
 
 Every change on one computer wakes the other computers of the account, which then
-read once or twice. The server pauses briefly after a wake-up (a fifth of a second),
-so a burst of writes is answered once. Reading is limited per computer (300 calls
+read once or twice. A change is sent a moment after you make it (0.15 seconds), so it is
+usually on the other computers within half a second. While changes keep coming, such as
+when a network loads its history, they are sent together, at least about every 8 seconds.
+The server pauses briefly after a wake-up (a twentieth of a second), so a burst of writes
+is answered once. Reading is limited per computer (300 calls
 a minute) and per account (3000 a minute, for a runaway program); ten computers
 that follow steady writing stay far below that. If a limit is hit anyway, Atrium
 waits a few seconds and tries again, without showing an error.

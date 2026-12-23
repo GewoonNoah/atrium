@@ -38,6 +38,16 @@ const (
 	StateNeedsKey   = "needs_key"   // records cannot be read with this device's key
 )
 
+// DefaultDebounce is how long local changes settle before they are sent.
+const DefaultDebounce = 150 * time.Millisecond
+
+// While changes keep coming, such as when a network loads its history, they are sent together: after
+// a pause of busyPause, and at least about every busyLimit.
+const (
+	busyPause = 1500 * time.Millisecond
+	busyLimit = 8 * time.Second
+)
+
 // Options configures an Engine.
 type Options struct {
 	Log        zerolog.Logger
@@ -96,6 +106,15 @@ type Engine struct {
 	warnMu     gosync.Mutex
 	backoff    time.Duration
 	polling    bool // long poll did not work: poll normally
+	news       atomic.Pointer[news]
+}
+
+// news is what a long poll brought, for the next round, so that it does not have to ask again.
+type news struct {
+	srv   *server // the sign-in it came with
+	since int64
+	tag   string
+	resp  proto.ChangesResponse
 }
 
 // New opens the sync state. It does not start anything.
@@ -104,7 +123,7 @@ func New(o Options) (*Engine, error) {
 		o.Now = time.Now
 	}
 	if o.Debounce == 0 {
-		o.Debounce = 1500 * time.Millisecond
+		o.Debounce = DefaultDebounce
 	}
 	if o.PollWait == 0 {
 		o.PollWait = 25
@@ -429,12 +448,18 @@ func (e *Engine) pull(ctx context.Context) error {
 	explained := false
 	e.stale = 0
 	readable, unreadable := 0, 0
+	told := e.news.Swap(nil)
 	for {
 		var resp proto.ChangesResponse
-		q := url.Values{"since": {strconv.FormatInt(rev, 10)}, "tag": {tag}, "after": {strconv.FormatInt(after, 10)}}
-		if err := e.srv.do(ctx, "GET", "/v1/changes?"+q.Encode(), nil, &resp); err != nil {
-			return err
+		if told != nil && told.srv == e.srv && told.since == rev && told.tag == tag {
+			resp = told.resp
+		} else {
+			q := url.Values{"since": {strconv.FormatInt(rev, 10)}, "tag": {tag}, "after": {strconv.FormatInt(after, 10)}}
+			if err := e.srv.do(ctx, "GET", "/v1/changes?"+q.Encode(), nil, &resp); err != nil {
+				return err
+			}
 		}
+		told = nil
 		if resp.Reset {
 			// The server does not know our place: a backup was restored, or too
 			// much time passed. Read everything again and send what the server lacks.
@@ -471,7 +496,9 @@ func (e *Engine) pull(ctx context.Context) error {
 		if err := e.st.saveRecs(touched); err != nil {
 			return err
 		}
-		if unreadable > 0 && readable == 0 {
+		// After the key was replaced the server has everybody read from the start. News on top of what
+		// this device could read says nothing about its key: that is a record that is broken.
+		if rev == 0 && unreadable > 0 && readable == 0 {
 			e.unreadable += unreadable
 			return errNeedsKey
 		}
@@ -653,6 +680,7 @@ func (e *Engine) push(ctx context.Context) error {
 				return err
 			}
 			var touched []*rec
+			var written int64
 			for _, res := range resp.Results {
 				r := byID[res.ID]
 				if r == nil {
@@ -660,6 +688,7 @@ func (e *Engine) push(ctx context.Context) error {
 				}
 				switch {
 				case res.OK:
+					written++
 					r.Base, r.Synced = res.Rev, sent[res.ID]
 					if m := r.wire().Max(); m.After(r.MaxSeen) {
 						r.MaxSeen = m
@@ -678,6 +707,12 @@ func (e *Engine) push(ctx context.Context) error {
 			}
 			if err := e.st.saveRecs(touched); err != nil {
 				return err
+			}
+			// Every record that is written is one step. When these are the only steps since we last
+			// read, there is nothing to read: what is new is ours.
+			if rev, _ := e.cursor(); written > 0 && resp.Rev == rev+written {
+				e.setCursor(resp.Rev, resp.Tag)
+				e.setHighRev(resp.Rev)
 			}
 		}
 		if !conflicted {
@@ -940,7 +975,8 @@ func (e *Engine) poller(ctx context.Context) {
 		q := url.Values{"since": {strconv.FormatInt(rev, 10)}, "tag": {tag}, "wait": {strconv.Itoa(wait)}}
 		var resp proto.ChangesResponse
 		started := time.Now()
-		err := e.srv.do(ctx, "GET", "/v1/changes?"+q.Encode(), nil, &resp)
+		srv := e.srv
+		err := srv.do(ctx, "GET", "/v1/changes?"+q.Encode(), nil, &resp)
 		switch {
 		case isCode(err, "rate_limited") || isCode(err, "busy"):
 			sleep(ctx, jitter(10*time.Second)) // slow down quietly; not a failure of the connection
@@ -955,8 +991,25 @@ func (e *Engine) poller(ctx context.Context) {
 			sleep(ctx, jitter(min(time.Duration(fails)*2*time.Second, time.Minute)))
 		case resp.Reset || len(resp.Records) > 0:
 			fails = 0
+			// A round that is busy may have written this itself.
+			e.mu.Lock()
+			now, _ := e.cursor()
+			e.mu.Unlock()
+			if !resp.Reset && now != rev && now >= resp.Rev {
+				continue
+			}
+			if !resp.Reset && !resp.More {
+				e.news.Store(&news{srv: srv, since: rev, tag: tag, resp: resp})
+			}
 			e.Kick()
-			sleep(ctx, 500*time.Millisecond)
+			for range 10 { // until the round has it, or half a second when that does not work out
+				if sleep(ctx, 50*time.Millisecond); ctx.Err() != nil {
+					break
+				}
+				if at, _ := e.cursor(); at != rev {
+					break
+				}
+			}
 		default:
 			fails = 0
 			if e.polling {
@@ -978,7 +1031,8 @@ func sleep(ctx context.Context, d time.Duration) {
 	}
 }
 
-// watch turns changes made on this device into a debounced round.
+// watch turns changes made on this device into a round: at once when it was quiet, and together
+// while they keep coming.
 func (e *Engine) watch(ctx context.Context) {
 	if e.Hub == nil {
 		return
@@ -991,10 +1045,12 @@ func (e *Engine) watch(ctx context.Context) {
 		return t == "mail.removed" || strings.HasPrefix(t, "label.") || strings.HasPrefix(t, "reminder.") || strings.HasPrefix(t, "scheduled.") ||
 			strings.HasPrefix(t, "contact.") || strings.HasPrefix(t, "account.") || t == "chat.updated" || t == "message.upserted" || t == "chat.removed"
 	}
+	var last time.Time // when it asked for a round
 	for ctx.Err() == nil {
 		_, _, ch, cancel := e.Hub.Subscribe(e.Hub.Seq())
 		var timer *time.Timer
 		var first time.Time
+		busy := false
 	loop:
 		for {
 			var fire <-chan time.Time
@@ -1014,12 +1070,17 @@ func (e *Engine) watch(ctx context.Context) {
 				}
 				if timer == nil {
 					first = time.Now()
-					timer = time.NewTimer(e.Debounce)
-				} else if time.Since(first) < 8*time.Second { // a flood of messages must not postpone it forever
-					timer.Reset(e.Debounce)
+					wait := e.Debounce
+					if busy = first.Sub(last) < busyPause; busy {
+						wait = max(wait, busyPause)
+					}
+					timer = time.NewTimer(wait)
+				} else if busy && time.Since(first) < busyLimit { // a flood of messages must not postpone it forever
+					timer.Reset(max(e.Debounce, busyPause))
 				}
 			case <-fire:
 				timer = nil
+				last = time.Now()
 				e.Kick()
 			}
 		}

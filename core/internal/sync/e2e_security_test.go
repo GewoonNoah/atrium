@@ -507,6 +507,28 @@ func TestAnUnreadableRecordNeverBlocksAReKey(t *testing.T) {
 	}
 }
 
+// One broken record that comes in alone is not a new key: the syncing goes on.
+func TestABrokenRecordAloneDoesNotAskForTheKey(t *testing.T) {
+	ctx := context.Background()
+	e := newServer(t, nil)
+	a := newDevice(t, "alpha", "bob")
+	signUp(t, e, a)
+	a.sync()
+	var pre proto.PreloginResponse
+	httpJSON(t, e.url+"/v1/prelogin", "", proto.PreloginRequest{User: "alex"}, &pre)
+	var login proto.LoginResponse
+	httpJSON(t, e.url+"/v1/login", "", proto.LoginRequest{User: "alex", AuthKey: crypt.FromPassword(pass1, pre.Salt, pre.KDF).Auth}, &login)
+	httpJSON(t, e.url+"/v1/push", login.Session.Token,
+		proto.PushRequest{Items: []proto.PushItem{{ID: "junk", Blob: []byte("this is not sealed with any key at all, but long enough to look like it")}}}, nil)
+	for range 2 {
+		a.patch("bob", store.ChatPatch{Pinned: ptr(!a.chat("bob").Pinned)})
+		a.sync()
+		if st := a.eng.Status(ctx); st.State != "up_to_date" || st.Unreadable != 1 {
+			t.Fatalf("%q, %d unreadable", st.State, st.Unreadable)
+		}
+	}
+}
+
 func httpJSON(t *testing.T, url, token string, in, out any) {
 	t.Helper()
 	b, _ := json.Marshal(in)

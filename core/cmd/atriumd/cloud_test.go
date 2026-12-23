@@ -70,10 +70,13 @@ func newCloudRig(t *testing.T) (*cloudRig, *httptest.Server) {
 
 func until(t *testing.T, what string, ok func() bool) {
 	t.Helper()
-	for end := time.Now().Add(40 * time.Second); !ok(); time.Sleep(100 * time.Millisecond) {
+	// Slower every time: on a busy computer a steady pace meets the limit of the sync server.
+	pause := 100 * time.Millisecond
+	for end := time.Now().Add(40 * time.Second); !ok(); pause = min(pause*3/2, 2*time.Second) {
 		if time.Now().After(end) {
 			t.Fatal("never happened: " + what)
 		}
+		time.Sleep(pause)
 	}
 }
 

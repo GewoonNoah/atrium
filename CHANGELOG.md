@@ -97,6 +97,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Changed
 
 - Clicking the name above a chat again closes the details, and the profile photo there is larger.
+- Sync between your computers is faster: a change is usually on the other one within half a second, instead of about two. It also asks the server half as often.
 - A notification from a group says who wrote the message, before the text.
 - The AppImage starts on Linux without libfuse2, such as on Arch, Omarchy and Fedora. It puts itself in the menu of your desktop once, and uses your keyring under Hyprland, Sway and other window managers too.
 - Signing in to a web mailbox with 1Password asks one 1Password account at a time and stops when it has the login, tells it when an account wants a passkey, and says sooner that a password was not accepted.

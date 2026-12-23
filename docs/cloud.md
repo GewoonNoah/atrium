@@ -33,7 +33,7 @@ app can open: connect those from the app. Chats and networks of a computer are n
 **Turning it off** signs out of the networks there and removes everything from the server. When you
 sign it out under **Your computers**, or replace the key of your account, it stops and keeps the
 chats for 30 days, so you can turn it on again. After that they are removed. Deleting your account
-turns it off as well.
+turns it off as well. Backups of the server can keep it for some days longer.
 
 ## Running it
 
