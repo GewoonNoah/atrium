@@ -316,7 +316,7 @@ var mailToolsExtra = []tool{
 			return c.call(ctx, "POST", "/mail/rules/undo", map[string]any{"log": in.Log, "rule_id": in.RuleID})
 		}),
 	extraTool("list_mail_templates", "List templates and signatures",
-		"The templates, and with mailbox_id the signature of that mailbox. Mail you write gets no signature by itself: put it under the text when the user has one.",
+		"The templates, and with mailbox_id the signature of that mailbox. A draft gets the signature by itself. Mail that you send or schedule does not: put it under the text when the user has one.",
 		object(nil, props{"mailbox_id": typed("string", mailboxHelp)}), hints(true, false),
 		func(ctx context.Context, c *client, in extraInput) (any, error) {
 			list, err := c.call(ctx, "GET", "/mail/templates", nil)

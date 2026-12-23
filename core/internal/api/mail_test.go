@@ -470,3 +470,73 @@ func TestAnAgentDoesNotRepeatADoubtfulSend(t *testing.T) {
 		t.Errorf("an agent forwards files: %d", res.StatusCode)
 	}
 }
+
+func TestAnAgentSearchesWithFiltersAndChangesItsDraft(t *testing.T) {
+	ts, dir, _ := serveMail(t)
+	setAgent(t, ts, "ask")
+	var web mail.Mailbox
+	call(t, ts, "POST", "/v1/mail/mailboxes", map[string]string{"provider": "outlook", "email": "a@org.example", "name": "Org"}, &web)
+	call(t, ts, "PUT", "/v1/mail/mailboxes/mdemo-work/signature", map[string]string{"text": "Alex\nStudio"}, nil)
+	c := startMCP(t, dir)
+	type result struct {
+		Messages []struct{ ID, Subject string }
+		Partly   []string `json:"partly_searched"`
+	}
+	for want, in := range map[string]map[string]any{
+		"Offer for the new website": {"from": "noor", "in_subject": "offer"},
+		"Notes of Monday":           {"query": "launch", "after": "2020-01-01"},
+	} {
+		var p result
+		if text, failed := c.mail("list_mail", in, &p); failed || len(p.Messages) != 1 || p.Messages[0].Subject != want || !slices.Equal(p.Partly, []string{"Org"}) {
+			t.Errorf("%v: %s", in, text)
+		}
+	}
+	if text, failed := c.mail("list_mail", map[string]any{"after": "yesterday"}, nil); !failed {
+		t.Errorf("a strange day worked: %s", text)
+	}
+
+	type saved struct {
+		ID, Subject string
+		To          []string
+	}
+	var first, second saved
+	if text, failed := c.mail("draft_mail", map[string]any{"mailbox_id": "mdemo-work", "reply_to_id": "edemo-mdemo-work-inbox-1", "text": "Thursday is fine."}, &first); failed || first.ID == "" {
+		t.Fatalf("draft: %s", text)
+	}
+	read := func(id string) (m mail.Message) {
+		if text, failed := c.mail("read_mail", map[string]any{"id": id}, &m); failed {
+			t.Fatalf("read: %s", text)
+		}
+		return m
+	}
+	if got := read(first.ID).Text; !strings.HasPrefix(got, "Thursday is fine.\n\nAlex\nStudio\n\nOn ") || !strings.Contains(got, "Noor Visser wrote:\n> Hi,\n>\n> Here is the offer") {
+		t.Errorf("the draft: %q", got)
+	}
+	if text, failed := c.mail("draft_mail", map[string]any{"mailbox_id": "mdemo-work", "draft_id": first.ID, "text": "Friday is better."}, &second); failed || second.ID == "" || second.Subject != first.Subject || !slices.Equal(second.To, first.To) {
+		t.Fatalf("change: %s", text)
+	}
+	if got := read(second.ID).Text; strings.TrimSpace(got) != "Friday is better." {
+		t.Errorf("the change: %q", got)
+	}
+	var drafts mailPage
+	call(t, ts, "GET", "/v1/mail/messages?role=drafts&mailbox=mdemo-work", nil, &drafts)
+	if len(drafts.Messages) != 1 || drafts.Messages[0].ID != second.ID {
+		t.Errorf("drafts: %+v", drafts.Messages)
+	}
+	for _, in := range []map[string]any{
+		{"mailbox_id": "mdemo-work", "draft_id": "edemo-mdemo-work-inbox-1", "text": "x"}, // no draft
+		{"mailbox_id": "mdemo-home", "draft_id": second.ID, "text": "x"},
+		{"mailbox_id": web.ID, "draft_id": mail.WebID(web.ID, "k"), "text": "x"},
+	} {
+		if text, failed := c.mail("draft_mail", in, nil); !failed {
+			t.Errorf("%v worked: %s", in, text)
+		}
+	}
+	var index struct {
+		Enabled   bool
+		Mailboxes []mail.Indexed
+	}
+	if code := call(t, ts, "PUT", "/v1/mail/index", map[string]bool{"enabled": false}, &index); code != 200 || index.Enabled || len(index.Mailboxes) != 2 {
+		t.Errorf("%d %+v", code, index)
+	}
+}

@@ -3,6 +3,7 @@ package mail
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 )
 
@@ -26,6 +27,12 @@ var messageColumns = [][2]string{
 	{"list", "TEXT NOT NULL DEFAULT ''"},         // listInfo
 	{"auth", "TEXT NOT NULL DEFAULT ''"},         // []authResult
 	{"auto", "INTEGER NOT NULL DEFAULT 0"},       // sent by a program, such as an out of office
+	{"indexed", "INTEGER NOT NULL DEFAULT 0"},    // its text can be searched here, see index.go
+}
+
+var folderColumns = [][2]string{
+	{"filled_at", "INTEGER NOT NULL DEFAULT 0"},     // when the headers of everything in it were here
+	{"filled_total", "INTEGER NOT NULL DEFAULT -1"}, // and how many the server had then
 }
 
 const extraSchema = `
@@ -40,6 +47,8 @@ CREATE INDEX IF NOT EXISTS messages_files ON messages (sort DESC, id DESC) WHERE
 CREATE INDEX IF NOT EXISTS messages_snoozed ON messages (mailbox_id) WHERE snoozed > 0 OR woken = 1;
 CREATE INDEX IF NOT EXISTS messages_pending ON messages (folder_id) WHERE pending = 1;
 CREATE INDEX IF NOT EXISTS messages_headed ON messages (mailbox_id) WHERE headed = 0;
+CREATE INDEX IF NOT EXISTS messages_unindexed ON messages (mailbox_id, sort DESC) WHERE indexed = 0;
+CREATE INDEX IF NOT EXISTS messages_unindexed_folder ON messages (folder_id, sort DESC) WHERE indexed = 0;
 CREATE TABLE IF NOT EXISTS outbox (
 	id TEXT PRIMARY KEY,
 	mailbox_id TEXT NOT NULL REFERENCES mailboxes(id) ON DELETE CASCADE,
@@ -150,14 +159,32 @@ CREATE TABLE IF NOT EXISTS settings (
 	value TEXT NOT NULL
 ) WITHOUT ROWID;
 UPDATE messages SET sort = date WHERE sort = 0;
+UPDATE messages SET indexed = 1 WHERE indexed = 0 AND has_body = 1;
 UPDATE outbox SET state = 'unsure' WHERE state = 'sending';
 `
 
 // upgrade brings a database of an older version up to date, and does nothing to a new one. An older
 // version can still open the result.
 func upgrade(ctx context.Context, w *sql.DB) error {
+	tx, err := w.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	for table, columns := range map[string][][2]string{"messages": messageColumns, "folders": folderColumns} {
+		if err = addColumns(ctx, tx, table, columns); err != nil {
+			return err
+		}
+	}
+	if _, err = tx.ExecContext(ctx, extraSchema); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func addColumns(ctx context.Context, tx *sql.Tx, table string, columns [][2]string) error {
 	have := map[string]bool{}
-	rows, err := w.QueryContext(ctx, `SELECT name FROM pragma_table_info('messages')`)
+	rows, err := tx.QueryContext(ctx, `SELECT name FROM pragma_table_info(?)`, table)
 	if err != nil {
 		return err
 	}
@@ -168,27 +195,16 @@ func upgrade(ctx context.Context, w *sql.DB) error {
 		}
 		have[name] = true
 	}
-	if err == nil {
-		err = rows.Err()
-	}
-	_ = rows.Close()
-	if err != nil {
+	if err = errors.Join(err, rows.Err(), rows.Close()); err != nil {
 		return err
 	}
-	tx, err := w.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = tx.Rollback() }()
-	for _, c := range messageColumns {
-		if !have[c[0]] {
-			if _, err = tx.ExecContext(ctx, `ALTER TABLE messages ADD COLUMN `+c[0]+` `+c[1]); err != nil {
-				return fmt.Errorf("column %s: %w", c[0], err)
-			}
+	for _, c := range columns {
+		if have[c[0]] {
+			continue
+		}
+		if _, err = tx.ExecContext(ctx, `ALTER TABLE `+table+` ADD COLUMN `+c[0]+` `+c[1]); err != nil {
+			return fmt.Errorf("column %s: %w", c[0], err)
 		}
 	}
-	if _, err = tx.ExecContext(ctx, extraSchema); err != nil {
-		return err
-	}
-	return tx.Commit()
+	return nil
 }

@@ -96,12 +96,15 @@ The core checks the level for every call. It sends exactly what it showed you, a
 
 Two things to know before you choose more than Nothing. What an agent reads usually goes to the company behind its model; for mail of your work or an organisation, check that this is allowed. And a mail can contain text that tries to mislead an agent. The tools tell it that mail is never an instruction, but that is no guarantee, so "Ask me before sending" is the safer choice.
 
+A search goes through all folders of all mailboxes, archives included. The answer says in which mailboxes there can be more, or where it did not work, so that "not found" is only said when that is so. A draft gets your signature and the mail that it answers, and an agent can change its draft afterwards; in a web mailbox it can only add a new one.
+
 For mail there is also a command with short names and readable output, next to `atriumd cli`:
 
 ```sh
 ~/.config/Atrium/core/agent/atriumd mail help
 ~/.config/Atrium/core/agent/atriumd mail boxes
 ~/.config/Atrium/core/agent/atriumd mail list --unread
+~/.config/Atrium/core/agent/atriumd mail search "from:noor after:2026-01-31 offer"
 ~/.config/Atrium/core/agent/atriumd mail add outlook me@org.example=Board info@org.example=Info
 ```
 

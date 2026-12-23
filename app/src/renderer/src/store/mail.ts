@@ -2,15 +2,16 @@ import { isWebVersion } from '@/lib/web'
 import type { MailWebJob, MailWebSettings, MailWebState, MailWebDoubt } from '@shared/ipc'
 import { getClient } from '@/api/session'
 import type {
-  Mailbox,
   MailBody,
-  MailboxPatch,
   MailFolder,
   MailFollowUp,
   MailMessage,
   MailOverview,
   MailPage,
   MailRole,
+  MailUnsearched,
+  Mailbox,
+  MailboxPatch,
   PlannedMail,
 } from '@/api/mail'
 import type { StreamEvent } from '@/api/types'
@@ -88,7 +89,7 @@ export interface MailState {
   /** The list on screen. While someone types a search this is the one before it, so nothing flickers. */
   showing: string
   /** The search that the servers do or did. */
-  server: { key: string; busy: boolean } | null
+  server: { key: string; busy: boolean; missed?: MailUnsearched[] } | null
   openId: string | null
   cursorId: string | null
   selected: readonly string[]
@@ -844,7 +845,9 @@ export function createMailActions(set: SetState, get: Get): MailActions {
       try {
         const page = await getClient().mail.search({ ...viewQuery(view), limit: MAX_PAGE })
         putPage(key, page, MAX_PAGE)
-        if (mail().server?.key === key) patch({ server: { key, busy: false } })
+        if (mail().server?.key === key) {
+          patch({ server: { key, busy: false, missed: page.not_searched } })
+        }
       } catch (error) {
         if (mail().server?.key === key) patch({ server: null })
         get().showToast(reason(error, 'The mail server could not search'), { tone: 'error' })

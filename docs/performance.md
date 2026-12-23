@@ -167,6 +167,13 @@ compare the columns with each other and not with the tables above.
 - Tried and dropped, because nothing measurable came of it: lighter inbox rows and CSS `contain`
   (scrolling already follows the screen), and a profile-guided build of the core.
 
+## Searching mail
+
+Measured with `MAIL_FIND=100000 go test -run TestSearchSpeed -v ./internal/mail`, 100,000 mails in
+one archive folder: a rare word 1 ms, a word that is in every mail 20 to 50 ms, with filters 6 to
+55 ms. With many matches the list is walked from the newest mail down, because sorting all of them
+took 250 ms.
+
 ## Web mailboxes
 
 Measured with `ATRIUM_ONLY=ahead node scripts/mail-web.mjs`, in which a page that imitates Outlook

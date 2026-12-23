@@ -59,6 +59,9 @@ type worker struct {
 	inboxNext imap.UID
 	plain     bool // the server sends body structures that cannot be read
 	synced    map[string]time.Time
+	since     time.Time // when this connection was made
+	fill      *fill     // see index.go
+	rest      time.Time // until when that waits, because it broke the connection
 }
 
 type job struct {
@@ -216,7 +219,8 @@ func (w *worker) session(ctx context.Context) error {
 	if err = step(func() error { return w.syncFolder(ctx, inbox, true) }); err != nil {
 		return err
 	}
-	lastFull := time.Now()
+	lastFull, lastLook := time.Now(), time.Now()
+	w.since, w.fill = time.Now(), nil
 	for {
 		// What the app waits for goes before what makes later things faster.
 		if ran, err := w.runJobs(ctx); err != nil {
@@ -256,10 +260,28 @@ func (w *worker) session(ctx context.Context) error {
 				return err
 			}
 		}
+		if !more {
+			if time.Since(lastLook) > inboxFirst && w.selected != inbox.path {
+				// The server says nothing about the inbox while another folder is open.
+				lastLook = time.Now()
+				if err = step(func() error { return w.syncFolder(ctx, inbox, false) }); err != nil {
+					return err
+				}
+			}
+			if err = step(func() error { more, err = w.fillIndex(ctx); return err }); err != nil {
+				// A server that has enough of it must not cost the person their mailbox.
+				w.rest = time.Now().Add(indexRest)
+				return err
+			}
+		}
 		if more {
 			continue
 		}
-		if err = w.idle(ctx, inbox, pollEvery-time.Since(lastFull)); err != nil {
+		wait := pollEvery - time.Since(lastFull)
+		if soon := indexAfter - time.Since(w.since); soon > 0 {
+			wait = min(wait, soon)
+		}
+		if err = w.idle(ctx, inbox, wait); err != nil {
 			return err
 		}
 	}
@@ -606,7 +628,11 @@ func (w *worker) syncFolder(ctx context.Context, f Folder, full bool) error {
 		}
 		f.uidValidity = data.UIDValidity
 	}
-	known, err := w.known(ctx, f.ID)
+	window := 0
+	if !full {
+		window = flagWindow
+	}
+	known, err := w.known(ctx, f.ID, window)
 	if err != nil {
 		return err
 	}
@@ -683,8 +709,12 @@ func hasFlag(list []imap.Flag, f imap.Flag) bool {
 	return slices.ContainsFunc(list, func(have imap.Flag) bool { return strings.EqualFold(string(have), string(f)) })
 }
 
-func (w *worker) known(ctx context.Context, folderID string) (map[imap.UID]flags, error) {
-	rows, err := w.s.db.r.QueryContext(ctx, `SELECT uid, unread, starred, answered FROM messages WHERE folder_id = ?`, folderID)
+// known gives what is stored of a folder: the newest so many, or everything with 0.
+func (w *worker) known(ctx context.Context, folderID string, newest int) (map[imap.UID]flags, error) {
+	if newest == 0 {
+		newest = -1
+	}
+	rows, err := w.s.db.r.QueryContext(ctx, `SELECT uid, unread, starred, answered FROM messages WHERE folder_id = ? ORDER BY uid DESC LIMIT ?`, folderID, newest)
 	if err != nil {
 		return nil, err
 	}
@@ -708,10 +738,14 @@ func (w *worker) syncFlags(ctx context.Context, f Folder, known map[imap.UID]fla
 		uids = append(uids, uid)
 	}
 	slices.Sort(uids)
-	if !full && len(uids) > flagWindow {
-		uids = uids[len(uids)-flagWindow:]
-	}
 	here := map[imap.UID]flags{}
+	if len(uids) > flagWindow && !empty {
+		// Four lists of numbers, however many messages there are.
+		if here, err = w.allFlags(); err != nil {
+			return false, err
+		}
+		empty = true
+	}
 	for batch := range slices.Chunk(uids, flagBatch) {
 		if empty {
 			break
@@ -754,6 +788,46 @@ func (w *worker) syncFlags(ctx context.Context, f Folder, known map[imap.UID]fla
 		return nil
 	})
 	return changed, err
+}
+
+// allFlags gives the flags of everything in the open folder.
+func (w *worker) allFlags() (map[imap.UID]flags, error) {
+	ask := func(c imap.SearchCriteria) ([]imap.UID, error) {
+		c.NotFlag = append(c.NotFlag, imap.FlagDeleted)
+		found, err := w.c.UIDSearch(&c, nil).Wait()
+		if err != nil {
+			return nil, err
+		}
+		return found.AllUIDs(), nil
+	}
+	all, err := ask(imap.SearchCriteria{})
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[imap.UID]flags, len(all))
+	for _, uid := range all {
+		out[uid] = flags{}
+	}
+	for _, q := range []struct {
+		which imap.SearchCriteria
+		set   func(*flags)
+	}{
+		{imap.SearchCriteria{NotFlag: []imap.Flag{imap.FlagSeen}}, func(f *flags) { f.unread = true }},
+		{imap.SearchCriteria{Flag: []imap.Flag{imap.FlagFlagged}}, func(f *flags) { f.starred = true }},
+		{imap.SearchCriteria{Flag: []imap.Flag{imap.FlagAnswered}}, func(f *flags) { f.answered = true }},
+	} {
+		uids, err := ask(q.which)
+		if err != nil {
+			return nil, err
+		}
+		for _, uid := range uids {
+			if f, ok := out[uid]; ok {
+				q.set(&f)
+				out[uid] = f
+			}
+		}
+	}
+	return out, nil
 }
 
 // count stores how many messages and unread messages a folder has on the server.
@@ -1102,7 +1176,7 @@ func (w *worker) older(ctx context.Context, f Folder) (int, error) {
 
 // fetchUIDs gets the newest of these messages that are not stored yet.
 func (w *worker) fetchUIDs(ctx context.Context, f Folder, uids []imap.UID, limit int) (int, error) {
-	known, err := w.known(ctx, f.ID)
+	known, err := w.known(ctx, f.ID, 0)
 	if err != nil {
 		return 0, err
 	}
@@ -1124,37 +1198,44 @@ func (w *worker) fetchUIDs(ctx context.Context, f Folder, uids []imap.UID, limit
 }
 
 // search lets the server look, also in mail that is not on this computer. What it finds is stored,
-// so the normal search has it from then on.
-func (w *worker) search(ctx context.Context, f Folder, text string, limit int) error {
+// and the ids are given back: the words can be in a file, where a search here does not look.
+func (w *worker) search(ctx context.Context, f Folder, search Search, limit int) ([]string, error) {
+	if f.ID == "" {
+		return nil, ErrOffline // it never connected
+	}
 	if _, ok := w.synced[f.ID]; !ok {
 		if err := w.syncFolder(ctx, f, true); err != nil {
-			return err
+			return nil, err
 		}
 	}
 	if _, err := w.open(f); err != nil {
-		return err
+		return nil, err
 	}
 	f, err := w.s.db.folder(ctx, f.ID)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	criteria := &imap.SearchCriteria{Text: strings.Fields(text)}
-	found, err := w.c.UIDSearch(criteria, nil).Wait()
+	found, err := w.c.UIDSearch(search.criteria(w.box.Email), nil).Wait()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	uids := found.AllUIDs()
 	slices.Sort(uids)
 	uids = uids[max(0, len(uids)-limit):]
 	if _, err = w.fetchUIDs(ctx, f, slices.Clone(uids), limit); err != nil {
-		return err
+		return nil, err
 	}
-	// The words can be in the text, and that is only searchable here once it is downloaded.
+	// The first lines of the newest ones show in the list.
+	var ids []string
 	var need []Message
 	size := int64(0)
-	for i := len(uids) - 1; i >= 0 && len(need) < 40 && size < 20<<20; i-- {
-		m, err := scanMessage(w.s.db.r.QueryRowContext(ctx, `SELECT `+messageCols+` FROM messages x WHERE x.folder_id = ? AND x.uid = ?`, f.ID, uint32(uids[i])))
-		if err != nil || m.hasBody || m.size > wholeMax {
+	for _, uid := range slices.Backward(uids) {
+		m, err := scanMessage(w.s.db.r.QueryRowContext(ctx, `SELECT `+messageCols+` FROM messages x WHERE x.folder_id = ? AND x.uid = ?`, f.ID, uint32(uid)))
+		if err != nil {
+			continue
+		}
+		ids = append(ids, m.ID)
+		if m.hasBody || m.Snippet != "" || m.size > wholeMax || len(need) >= 40 || size >= 20<<20 {
 			continue
 		}
 		need = append(need, m)
@@ -1163,7 +1244,7 @@ func (w *worker) search(ctx context.Context, f Folder, text string, limit int) e
 	if len(need) > 0 {
 		_, err = w.fetchBodies(ctx, f, need)
 	}
-	return err
+	return ids, err
 }
 
 func (w *worker) setFlags(ctx context.Context, f Folder, list []Message, flag imap.Flag, on bool) error {

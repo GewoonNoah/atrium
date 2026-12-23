@@ -161,24 +161,23 @@ func (s *Server) agentListMail(_ http.ResponseWriter, r *http.Request) (any, err
 	// Here is only the start of the inbox of a web mailbox, and IMAP mail of the last while.
 	inbox := q.Text == "" && (q.Role == "" || q.Role == mail.RoleInbox)
 	further := q.Text != "" && (r.URL.Query().Get("server") == "1" || len(page.Messages) == 0 && q.Before == 0)
-	var problems []webProblem
+	var problems []mail.Unsearched
 	var found []mail.Message
 	if further || !inbox && q.Text == "" && len(web) > 0 {
 		var wg sync.WaitGroup
+		var missed []mail.Unsearched
 		var ownErr error
-		if further && (len(list) > len(web) || len(web) == 0) {
-			wg.Go(func() { ownErr = s.Mail.SearchServer(ctx, q) })
-		}
 		limited, cancel := context.WithTimeout(ctx, webTogether)
 		defer cancel()
+		if further {
+			wg.Go(func() { missed, ownErr = s.Mail.SearchServers(limited, q) })
+		}
 		found, problems = s.askWeb(limited, web, inWeb(q))
 		wg.Wait()
 		if ownErr != nil {
-			if len(web) == 0 && r.URL.Query().Get("server") == "1" {
-				return nil, ownErr
-			}
-			problems = append(problems, webProblem{Name: "Gmail and IMAP mailboxes", Error: sentence(firstLine(ownErr))})
+			return nil, ownErr
 		}
+		problems = append(problems, missed...)
 		if further {
 			if page, err = s.Mail.List(ctx, q); err != nil {
 				return nil, err
@@ -189,6 +188,15 @@ func (s *Server) agentListMail(_ http.ResponseWriter, r *http.Request) (any, err
 	out := map[string]any{"messages": page.Messages, "more": page.More}
 	if len(problems) > 0 {
 		out["not_searched"] = problems // without this, an empty answer would look like there is nothing
+	}
+	if q.Text != "" && !further {
+		partly, err := s.partlySearched(ctx, q, web)
+		if err != nil {
+			return nil, err
+		}
+		if len(partly) > 0 {
+			out["partly_searched"] = partly
+		}
 	}
 	if !inbox || len(web) == 0 {
 		return out, nil
@@ -212,6 +220,24 @@ func (s *Server) agentListMail(_ http.ResponseWriter, r *http.Request) (any, err
 	}
 	if len(skipped) > 0 {
 		out["not_included"] = skipped // nobody opened these yet, so only their page knows
+	}
+	return out, nil
+}
+
+// partlySearched are the mailboxes that have more mail than a search on this computer goes through.
+func (s *Server) partlySearched(ctx context.Context, q mail.Query, web []mail.Mailbox) ([]string, error) {
+	var out []string
+	index, err := s.Mail.Index(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, i := range index {
+		if !i.Done && (q.MailboxID == "" || q.MailboxID == i.MailboxID) {
+			out = append(out, i.Name)
+		}
+	}
+	for _, b := range web {
+		out = append(out, b.Name)
 	}
 	return out, nil
 }
@@ -321,12 +347,17 @@ func (s *Server) agentChangeMail(w http.ResponseWriter, r *http.Request) (any, e
 func (s *Server) agentDraft(w http.ResponseWriter, r *http.Request) (any, error) {
 	var in struct {
 		mail.Outgoing
-		ReplyAll bool `json:"reply_all"`
+		ReplyAll bool   `json:"reply_all"`
+		DraftID  string `json:"draft_id"`
+		Quote    *bool  `json:"quote"`
 	}
 	if err := decode(w, r, &in); err != nil {
 		return nil, err
 	}
 	ctx, out := r.Context(), in.Outgoing
+	if in.DraftID != "" {
+		return s.changeDraft(ctx, out, in.DraftID)
+	}
 	if box, key, ok := mail.SplitWebID(out.ReplyTo); ok {
 		return s.draftWebAnswer(ctx, out, box, key, in.ReplyAll)
 	}
@@ -340,19 +371,51 @@ func (s *Server) agentDraft(w http.ResponseWriter, r *http.Request) (any, error)
 		return nil, err
 	}
 	if box.Kind == mail.KindWeb {
-		_, err = s.webJob(ctx, mail.Job{MailboxID: box.ID, Action: mail.JobDraft, Mail: &out})
-	} else {
-		err = s.Mail.SaveDraft(ctx, out)
+		// The page adds the signature that the person has there.
+		if _, err = s.webJob(ctx, mail.Job{MailboxID: box.ID, Action: mail.JobDraft, Mail: &out}); err != nil {
+			return nil, err
+		}
+		return draftSaved(out, ""), nil
 	}
-	return draftSaved(out), err
+	// A draft has to be ready to send, so it gets what a person sees when they write one here.
+	if out.Text, err = s.Mail.Finish(ctx, out, in.Quote == nil || *in.Quote); err != nil {
+		return nil, err
+	}
+	id, err := s.Mail.SaveDraft(ctx, out)
+	if err != nil {
+		return nil, err
+	}
+	return draftSaved(out, id), nil
 }
 
-func draftSaved(out mail.Outgoing) map[string]any {
+func draftSaved(out mail.Outgoing, id string) map[string]any {
 	to := []string{}
 	for _, a := range slices.Concat(out.To, out.Cc) {
 		to = append(to, a.Email)
 	}
-	return map[string]any{"status": "draft saved", "to": to}
+	done := map[string]any{"status": "draft saved", "to": to, "subject": out.Subject}
+	if id != "" {
+		done["id"] = id
+	}
+	return done
+}
+
+// changeDraft puts another version in the place of a draft. What is left out stays as it was.
+func (s *Server) changeDraft(ctx context.Context, out mail.Outgoing, id string) (any, error) {
+	if _, _, ok := mail.SplitWebID(id); ok {
+		return nil, badRequest("A draft in a web mailbox can only be changed in its own page. Save a new one, and tell the user that the old one is still there")
+	}
+	if out.ReplyTo != "" {
+		return nil, badRequest("Leave out reply_to_id: the draft keeps the mail that it answers")
+	}
+	if len(out.Files) > 0 || out.Forward != "" {
+		return nil, badRequest("An agent cannot attach files. The draft keeps the ones that it has")
+	}
+	saved, newID, err := s.Mail.ReplaceDraft(ctx, id, out)
+	if err != nil {
+		return nil, err
+	}
+	return draftSaved(saved, newID), nil
 }
 
 // draftWebAnswer answers a mail in the page of its mailbox, which fills in the people and the subject.

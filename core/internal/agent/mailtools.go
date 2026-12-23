@@ -41,6 +41,15 @@ type mailInput struct {
 	ReplyTo string   `json:"reply_to_id"`
 	All     bool     `json:"reply_all"`
 	Remind  int      `json:"remind_days"`
+	DraftID string   `json:"draft_id"`
+	Quote   *bool    `json:"quote"`
+
+	From    string `json:"from"`
+	SentTo  string `json:"sent_to"`
+	About   string `json:"in_subject"`
+	After   string `json:"after"`
+	Earlier string `json:"before_date"`
+	Files   bool   `json:"has_files"`
 
 	Name      *string    `json:"name"`
 	Color     *string    `json:"color"`
@@ -162,6 +171,32 @@ var writeProps = props{
 	"reply_to_id": typed("string", "The id of the message this answers. Not for a web mailbox: there an answer is a draft, see draft_mail."),
 }
 
+// search puts the filters in the words, in the way that a person types them.
+func (in mailInput) search() (string, error) {
+	out := []string{}
+	if q := strings.TrimSpace(in.Query); q != "" {
+		out = append(out, q)
+	}
+	for _, f := range [][2]string{{"from", in.From}, {"to", in.SentTo}, {"subject", in.About}} {
+		if v := strings.TrimSpace(strings.ReplaceAll(f[1], `"`, " ")); v != "" {
+			out = append(out, f[0]+`:"`+v+`"`)
+		}
+	}
+	for _, f := range [][2]string{{"after", in.After}, {"before", in.Earlier}} {
+		if f[1] == "" {
+			continue
+		}
+		if _, err := time.Parse(time.DateOnly, f[1]); err != nil {
+			return "", errors.New("a day looks like 2026-01-31")
+		}
+		out = append(out, f[0]+":"+f[1])
+	}
+	if in.Files {
+		out = append(out, "has:file")
+	}
+	return strings.Join(out, " "), nil
+}
+
 func (in mailInput) outgoing() mail.Outgoing {
 	people := func(list []string) []mail.Address {
 		out := make([]mail.Address, len(list))
@@ -181,13 +216,19 @@ var mailTools = []tool{
 			return c.call(ctx, "GET", "/mail/mailboxes", nil)
 		})),
 	mailTool("list_mail", "List or search mail",
-		"Mail, newest first. Without mailbox_id it covers all mailboxes together. With query it searches: first in what is known here, and when that gives nothing, or with search_server, in all mail of all mailboxes, archives included. \"not_searched\" names the mailboxes where that did not work: never say that something is not there when one is in it. With folder it lists that folder. Without both it is the inbox; of web mailboxes the start of it as it was at checked_at in \"web_mailboxes\", so give their mailbox_id for what is there now. The ones in \"not_included\" were never opened.",
+		"Mail, newest first. Without mailbox_id it covers all mailboxes together. With query, from, sent_to, in_subject, after, before_date or has_files it searches in every folder, archives included, except junk and trash. That takes milliseconds. \"partly_searched\" names the mailboxes that have more mail than was looked in: search again with search_server when what you need is not in the answer, or when the answer has to be complete. When nothing is found that happens by itself. \"not_searched\" names the mailboxes where it did not work: never say that something is not there when one is in either list. With folder it lists that folder. Without both it is the inbox; of web mailboxes the start of it as it was at checked_at in \"web_mailboxes\", so give their mailbox_id for what is there now. The ones in \"not_included\" were never opened.",
 		object(nil, props{
 			"mailbox_id":    typed("string", mailboxHelp+" Leave it out for all mailboxes."),
 			"folder":        choice("Which folder. Default: the inbox, or everywhere when searching. Also for a web mailbox, where a search in the inbox goes through all folders.", "inbox", "sent", "drafts", "archive", "junk", "trash"),
 			"folder_id":     typed("string", "One folder from list_mail_folders, instead of folder. Not for a web mailbox."),
-			"query":         typed("string", "Words to search for in subject, sender and text. A few distinctive words work best."),
-			"search_server": typed("boolean", "Search in all mail of every mailbox, also older and archived mail that is not known here. Slower; use it when the normal search finds too little, or when the answer has to be complete."),
+			"query":         typed("string", "Words to search for in subject, sender and text; all of them have to be there. A few distinctive words work best. \"Double quotes\" keep words together."),
+			"search_server": typed("boolean", "Let the mail servers and web mailboxes search too, also in files. Takes seconds. Use it when the normal search finds too little, or when the answer has to be complete."),
+			"from":          typed("string", "Only mail from this person: a part of the name or address, or me for the user."),
+			"sent_to":       typed("string", "Only mail to this person: a part of the name or address, or me for the user."),
+			"in_subject":    typed("string", "Words that are in the subject."),
+			"after":         typed("string", "From this day on, such as 2026-01-31."),
+			"before_date":   typed("string", "Before this day."),
+			"has_files":     typed("boolean", "Only mail with files."),
 			"unread_only":   typed("boolean", "Only unread mail."),
 			"starred_only":  typed("boolean", "Only mail with a star."),
 			"limit":         typed("integer", "At most 100, default 25."),
@@ -209,7 +250,11 @@ var mailTools = []tool{
 			set("mailbox", in.MailboxID)
 			set("role", in.Folder)
 			set("folder", in.FolderID)
-			set("q", in.Query)
+			text, err := in.search()
+			if err != nil {
+				return nil, err
+			}
+			set("q", text)
 			set("before_id", in.BeforeID)
 			flag("server", in.Server)
 			flag("unread", in.Unread)
@@ -251,16 +296,20 @@ var mailTools = []tool{
 			return c.call(ctx, "POST", "/mail/change", map[string]any{"ids": in.IDs, "change": in.Change, "folder_id": in.FolderID})
 		}),
 	mailTool("draft_mail", "Save a draft",
-		"Puts a mail with the drafts of a mailbox, for the user to check and send. Works in every mailbox. Prefer this over send_mail unless the user asked to send. To answer a mail give reply_to_id and the text, without to, cc, bcc and subject: those are filled in. The result says in \"to\" who it is for; tell the user.",
+		"Puts a mail with the drafts of a mailbox, for the user to check and send. Works in every mailbox. Prefer this over send_mail unless the user asked to send. To answer a mail give reply_to_id and the text, without to, cc, bcc and subject: those are filled in. The result says in \"to\" who it is for; tell the user. The signature of the user, and below an answer the old mail, are added by themselves: write only the new text. To change a draft give draft_id with what should be different; it gets a new id.",
 		object([]string{"mailbox_id"}, with(writeProps, props{
 			"reply_to_id": typed("string", "The id of the message this answers, from list_mail."),
 			"reply_all":   typed("boolean", "With reply_to_id: answer everybody in that mail, not only the sender."),
+			"draft_id":    typed("string", "Changes this draft: the id from an earlier draft_mail, or from list_mail with folder drafts. text replaces the whole text; what you leave out stays, also files. Not for a web mailbox."),
+			"quote":       typed("boolean", "Default true. false leaves the old mail out of an answer."),
 		})), hints(false, false),
 		func(ctx context.Context, c *client, in mailInput) (any, error) {
 			return c.call(ctx, "POST", "/mail/drafts", struct {
 				mail.Outgoing
-				ReplyAll bool `json:"reply_all"`
-			}{in.outgoing(), in.All})
+				ReplyAll bool   `json:"reply_all"`
+				DraftID  string `json:"draft_id,omitempty"`
+				Quote    *bool  `json:"quote,omitempty"`
+			}{in.outgoing(), in.All, in.DraftID, in.Quote})
 		}),
 	mailTool("send_mail", "Send a mail",
 		"Sends a mail. Only when the user asked for it. When the user has to agree first, this returns a request with status \"waiting\": tell them to look in Atrium and follow it with check_request. Files cannot be attached.",

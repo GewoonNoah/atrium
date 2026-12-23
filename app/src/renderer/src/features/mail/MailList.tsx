@@ -23,6 +23,7 @@ import { hasMod, isTypingTarget } from '@/lib/keys'
 import { folderName, personName, viewKey, type MailFilter } from '@/lib/mail'
 import { showMailKey } from '@/lib/mailKeys'
 import { formatRelative } from '@/lib/time'
+import { td } from '@/lib/i18n'
 import { useStore } from '@/store'
 import { BoxMark, BoxTag } from './BoxMark'
 import { CodeChip } from './CodeChip'
@@ -203,7 +204,7 @@ function Empty({ searching }: { searching: boolean }) {
     return !!list && !list.complete && !list.loadingMore
   })
   const [title, text] = searching
-    ? ['Nothing found', 'Older mail can still be on the server.']
+    ? ['Nothing found', 'Older mail can still be on the server. Try fewer words.']
     : filter === 'unread'
       ? ['Nothing unread', 'You are up to date.']
       : filter === 'starred'
@@ -274,6 +275,9 @@ function SearchField() {
         value={text}
         placeholder="Search mail"
         aria-label="Search mail"
+        title={
+          'You can also use from:noor, to:me, subject:offer, after:2026-01-31, before:2026-03-01, has:file and "exact words"'
+        }
         spellCheck={false}
         autoComplete="off"
         onChange={(e) => find(e.target.value)}
@@ -317,6 +321,7 @@ function ServerSearch() {
   const state = useStore((s) =>
     s.mail.server?.key === viewKey(s.mail.view) ? (s.mail.server.busy ? 'busy' : 'done') : null,
   )
+  const missed = useStore((s) => s.mail.server?.missed) ?? []
   return (
     <div className="mail-server" role="status">
       {state === 'busy' ? (
@@ -324,7 +329,13 @@ function ServerSearch() {
           <span className="spinner" aria-hidden="true" /> Searching on the server…
         </>
       ) : state === 'done' ? (
-        'Also searched on the server'
+        missed.length > 0 ? (
+          <span title={missed.map((m) => `${m.name}: ${td(m.error)}`).join('\n')}>
+            {`Not everything was searched: ${missed.map((m) => m.name).join(', ')}`}
+          </span>
+        ) : (
+          'Also searched on the server'
+        )
       ) : (
         <button className="link-btn" onClick={() => void useStore.getState().searchMailServers()}>
           Also search on the server

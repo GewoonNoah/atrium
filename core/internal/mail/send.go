@@ -2,8 +2,11 @@ package mail
 
 import (
 	"bytes"
+	"cmp"
 	"context"
+	"database/sql"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -295,18 +298,33 @@ func (s *Service) afterSend(ctx context.Context, c *composed) {
 	}
 }
 
-// SaveDraft puts a mail with the drafts, also on the server, so every program shows it.
-func (s *Service) SaveDraft(ctx context.Context, out Outgoing) error {
+// SaveDraft puts a mail with the drafts, also on the server, so every program shows it. It gives the
+// id of the draft, or nothing when the server did not show it.
+func (s *Service) SaveDraft(ctx context.Context, out Outgoing) (id string, err error) {
 	if strings.TrimSpace(out.Subject+out.Text) == "" && len(out.To)+len(out.Files) == 0 {
-		return invalid("There is nothing to keep yet")
+		return "", invalid("There is nothing to keep yet")
 	}
 	c, err := s.compose(ctx, out, true)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if s.demo {
-		return s.demoKeep(ctx, c, RoleDrafts)
+		err = s.demoKeep(ctx, c, RoleDrafts)
+	} else {
+		err = s.keepDraft(ctx, c)
 	}
+	if err != nil {
+		return "", err
+	}
+	err = s.db.r.QueryRowContext(ctx, `SELECT x.id FROM messages x JOIN folders f ON f.id = x.folder_id WHERE x.message_id = ? AND x.mailbox_id = ? AND f.role = ? ORDER BY x.n DESC LIMIT 1`,
+		c.messageID, c.box.ID, RoleDrafts).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = nil
+	}
+	return id, err
+}
+
+func (s *Service) keepDraft(ctx context.Context, c *composed) error {
 	w := s.worker(c.box.ID)
 	if w == nil {
 		return ErrOffline
@@ -325,3 +343,85 @@ func (s *Service) SaveDraft(ctx context.Context, out Outgoing) error {
 		return w.syncFolder(ctx, f, true)
 	})
 }
+
+// ReplaceDraft saves another version of a draft, and puts the old one in the trash once the new one
+// is there. What is empty in out stays as it was, and so do the files and the mail that it answers.
+func (s *Service) ReplaceDraft(ctx context.Context, id string, out Outgoing) (saved Outgoing, newID string, err error) {
+	old, err := s.Get(ctx, id)
+	if err != nil {
+		return out, "", err
+	}
+	f, err := s.db.folder(ctx, old.FolderID)
+	if err != nil {
+		return out, "", err
+	}
+	if f.Role != RoleDrafts {
+		return out, "", invalid("That is no draft")
+	}
+	if out.MailboxID != "" && out.MailboxID != old.MailboxID {
+		return out, "", invalid("That draft is in another mailbox")
+	}
+	out.MailboxID = old.MailboxID
+	if len(out.To)+len(out.Cc)+len(out.Bcc) == 0 {
+		out.To, out.Cc, out.Bcc = old.To, old.Cc, old.Bcc
+	}
+	out.Subject = cmp.Or(out.Subject, old.Subject)
+	if strings.TrimSpace(out.Text) == "" {
+		out.Text = old.Text
+	}
+	if old.HasFiles {
+		out.Forward = old.ID
+	}
+	if old.inReplyTo != "" {
+		out.thread = &thread{old.inReplyTo, old.references}
+	}
+	if out, err = s.Validate(ctx, out, true); err != nil {
+		return out, "", err
+	}
+	if newID, err = s.SaveDraft(ctx, out); err != nil {
+		return out, "", err
+	}
+	if err = s.Move(ctx, []string{old.ID}, RoleTrash, ""); err != nil {
+		return out, newID, fmt.Errorf("the new version is saved, but the old one is still with the drafts: %w", err)
+	}
+	return out, newID, nil
+}
+
+// Finish gives the text of a mail as a person would send it from here: with the signature of the
+// mailbox, and below that the mail that it answers. What is there already is not added again.
+func (s *Service) Finish(ctx context.Context, out Outgoing, quote bool) (string, error) {
+	text := strings.TrimRight(out.Text, " \n")
+	signature, err := s.Signature(ctx, out.MailboxID)
+	if err != nil {
+		return "", err
+	}
+	if signature = strings.TrimSpace(signature); signature != "" && !strings.Contains(oneLine(text), oneLine(signature)) {
+		text += "\n\n" + signature
+	}
+	if out.ReplyTo == "" || !quote {
+		return text, nil
+	}
+	m, err := s.Get(ctx, out.ReplyTo)
+	if err != nil {
+		return "", err
+	}
+	if strings.TrimSpace(m.Text) == "" || strings.Contains(text, "\n>") {
+		return text, nil
+	}
+	at := time.UnixMilli(m.Date)
+	var b strings.Builder
+	fmt.Fprintf(&b, "%s\n\nOn %s at %s, %s wrote:\n", text, at.Format("2 January 2006"), at.Format("15:04"), cmp.Or(m.From.Name, m.From.Email))
+	for line := range strings.SplitSeq(strings.TrimSpace(clip(m.Text, maxQuote)), "\n") {
+		switch {
+		case strings.HasPrefix(line, ">"):
+			b.WriteString(">" + line + "\n")
+		case line == "":
+			b.WriteString(">\n")
+		default:
+			b.WriteString("> " + line + "\n")
+		}
+	}
+	return b.String(), nil
+}
+
+const maxQuote = 50_000

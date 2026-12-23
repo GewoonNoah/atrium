@@ -119,6 +119,30 @@ export interface MailPage {
   more: boolean
 }
 
+/** A mailbox where a search did not work, and why. */
+export interface MailUnsearched {
+  mailbox_id?: string
+  name: string
+  error: string
+}
+
+export interface MailFound extends MailPage {
+  not_searched?: MailUnsearched[]
+}
+
+/** How far each Gmail, Microsoft or IMAP mailbox can be searched on this computer. */
+export interface MailIndex {
+  enabled: boolean
+  mailboxes: {
+    mailbox_id: string
+    name: string
+    done: boolean
+    messages: number
+    ready: number
+    total: number
+  }[]
+}
+
 export interface MailQuery {
   mailbox?: string
   folder?: string
@@ -484,7 +508,9 @@ export function mailClient(http: Http) {
     refresh: (query: MailQuery) => postQuery<void>('/v1/mail/refresh', { ...query }),
     older: (query: MailQuery) => postQuery<{ added: number }>('/v1/mail/older', { ...query }),
     /** Lets the servers search too, then gives the same as `list`. */
-    search: (query: MailQuery) => postQuery<MailPage>('/v1/mail/search', { ...query }),
+    search: (query: MailQuery) => postQuery<MailFound>('/v1/mail/search', { ...query }),
+    index: () => get<MailIndex>('/v1/mail/index'),
+    setIndex: (enabled: boolean) => put<MailIndex>('/v1/mail/index', { enabled }),
     get: (id: string) => get<MailBody>(message(id)),
     /** Loads a mail that is not on screen yet, so it does not count as opened. */
     peek: (id: string) => get<MailBody>(message(id), { peek: 1 }),

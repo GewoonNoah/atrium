@@ -1,12 +1,12 @@
 import { Pencil, Plus } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import type { Mailbox } from '@/api/mail'
+import type { Mailbox, MailIndex } from '@/api/mail'
 import { getClient } from '@/api/session'
 import { td } from '@/lib/i18n'
 import { CHECK_MINUTES } from '@/lib/mailPrefs'
 import { useStore } from '@/store'
 import { errorMessage } from '../dialogs/kit'
-import { Group, Problem, Row, Segmented } from '../settings-parts/kit'
+import { Group, Problem, Row, Segmented, Switch } from '../settings-parts/kit'
 import { BoxMark, boxProblem, boxStatus } from './BoxMark'
 import { confirmRemoveMailbox } from './EditMailbox'
 
@@ -41,7 +41,12 @@ export function MailSettings() {
           <Plus size={15} aria-hidden="true" /> Add mailbox
         </button>
       </div>
-      {boxes.some((b) => b.kind === 'imap') && <MailLinks />}
+      {boxes.some((b) => b.kind === 'imap') && (
+        <>
+          <SearchAll />
+          <MailLinks />
+        </>
+      )}
       {web && (
         <>
           <Row
@@ -75,6 +80,60 @@ export function MailSettings() {
         </>
       )}
     </Group>
+  )
+}
+
+const INDEX_LOOK_MS = 3000
+
+/** Whether the text of all mail comes to this computer, and how far that is. */
+function SearchAll() {
+  const [index, setIndex] = useState<MailIndex | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  useEffect(() => {
+    let gone = false
+    const look = (): void => {
+      getClient()
+        .mail.index()
+        .then((now) => {
+          if (!gone) setIndex(now)
+        })
+        .catch(() => undefined)
+    }
+    look()
+    const timer = setInterval(look, INDEX_LOOK_MS)
+    return () => {
+      gone = true
+      clearInterval(timer)
+    }
+  }, [])
+  if (!index) return null
+  const busy = index.enabled ? index.mailboxes.filter((m) => !m.done) : []
+  const ready = busy.reduce((n, m) => n + m.ready, 0)
+  const total = busy.reduce((n, m) => n + m.total, 0)
+  return (
+    <>
+      <Switch
+        id="mail-index"
+        title="Search all mail on this computer"
+        hint="Atrium keeps the text of all your mail here, also of the archive and other folders, so that a search is instant and works offline. Files stay on the server. Not for web mailboxes."
+        checked={index.enabled}
+        onChange={(enabled) => {
+          setError(null)
+          getClient()
+            .mail.setIndex(enabled)
+            .then(setIndex)
+            .catch((e: unknown) => setError(errorMessage(e, 'This could not be changed')))
+        }}
+      />
+      {busy.length > 0 && (
+        <div className="srow">
+          <div className="srow-text">
+            <span role="status">{`Getting your mail ready to search: ${ready} of ${total}`}</span>
+          </div>
+        </div>
+      )}
+      {error && <Problem text={error} />}
+    </>
   )
 }
 

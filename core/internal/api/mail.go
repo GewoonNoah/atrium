@@ -106,10 +106,33 @@ func (s *Server) mailRoutes(mux *http.ServeMux, route func(string, handlerFunc))
 		return map[string]int{"added": n}, err
 	})
 	route("POST /v1/mail/search", func(_ http.ResponseWriter, r *http.Request) (any, error) {
-		if err := s.searchEverywhere(r.Context(), mailQuery(r)); err != nil {
+		missed, err := s.searchEverywhere(r.Context(), mailQuery(r))
+		if err != nil {
 			return nil, err
 		}
-		return s.Mail.List(r.Context(), mailQuery(r))
+		page, err := s.Mail.List(r.Context(), mailQuery(r))
+		if err != nil {
+			return nil, err
+		}
+		return struct {
+			*mail.Page
+			NotSearched []mail.Unsearched `json:"not_searched,omitempty"`
+		}{page, missed}, nil
+	})
+	route("GET /v1/mail/index", func(_ http.ResponseWriter, r *http.Request) (any, error) {
+		return s.mailIndex(r.Context())
+	})
+	route("PUT /v1/mail/index", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		var in struct {
+			Enabled bool `json:"enabled"`
+		}
+		if err := decode(w, r, &in); err != nil {
+			return nil, err
+		}
+		if err := s.Mail.SetIndexing(r.Context(), in.Enabled); err != nil {
+			return nil, err
+		}
+		return s.mailIndex(r.Context())
 	})
 	route("GET /v1/mail/messages/{id}", s.getMail)
 	mux.HandleFunc("GET /v1/mail/messages/{id}/frame", s.mailFrame)
@@ -128,10 +151,20 @@ func (s *Server) mailRoutes(mux *http.ServeMux, route func(string, handlerFunc))
 		if err != nil {
 			return nil, err
 		}
-		return nil, s.Mail.SaveDraft(r.Context(), out)
+		_, err = s.Mail.SaveDraft(r.Context(), out)
+		return nil, err
 	})
 	route("POST /v1/mail/jobs/{id}", s.finishMailJob)
 	s.mailExtraRoutes(route)
+}
+
+func (s *Server) mailIndex(ctx context.Context) (any, error) {
+	on, err := s.Mail.Indexing(ctx)
+	if err != nil {
+		return nil, err
+	}
+	list, err := s.Mail.Index(ctx)
+	return map[string]any{"enabled": on, "mailboxes": list}, err
 }
 
 func (s *Server) addMailbox(w http.ResponseWriter, r *http.Request) (any, error) {

@@ -271,15 +271,12 @@ func (d *db) webList(ctx context.Context, q Query) ([]Message, error) {
 	if q.Text == "" || q.Role != "" {
 		add(`tab != ?`, tabFound)
 	}
-	var words []string
-	var likes []any
-	for word := range strings.FieldsSeq(q.Text) {
-		like := "%" + likeEscape.Replace(word) + "%"
-		words = append(words, `(subject LIKE ? ESCAPE '\' OR from_name LIKE ? ESCAPE '\' OR from_email LIKE ? ESCAPE '\' OR snippet LIKE ? ESCAPE '\')`)
-		likes = append(likes, like, like, like, like)
-	}
-	if len(words) > 0 {
-		add(`(found = ? OR `+strings.Join(words, " AND ")+`)`, append([]any{foundBy(q.Text)}, likes...)...)
+	if q.Text != "" {
+		if cond, values, known := ParseSearch(q.Text).webWhere(); known {
+			add(`(found = ? OR `+cond+`)`, append([]any{foundBy(q.Text)}, values...)...)
+		} else {
+			add(`found = ?`, foundBy(q.Text)) // only the page could tell
+		}
 	}
 	if q.Unread {
 		add(`unread = 1`)

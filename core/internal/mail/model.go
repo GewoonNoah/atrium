@@ -251,6 +251,8 @@ type Query struct {
 	Before    int64  // date of the last message of the page before
 	BeforeID  string // and its id; its place in the list counts then
 	Limit     int
+
+	found []string // what servers found for Text
 }
 
 // Page is a list of messages, newest first.

@@ -62,6 +62,7 @@ type Service struct {
 	looked  map[string]bool   // unsure mail that was looked for in the sent mail
 	stop    context.CancelFunc
 
+	found  foundMail
 	nudged chan struct{}
 	wg     sync.WaitGroup // what Close waits for
 	people knownPeople
@@ -88,7 +89,7 @@ func Open(ctx context.Context, o Options) (*Service, error) {
 		microsoft: microsoftNow,
 		busy:      map[string]bool{}, looked: map[string]bool{}, nudged: make(chan struct{}, 1),
 	}
-	s.jobs = newJobs(func(j Job) { o.Hub.Publish("mail.job", j) })
+	s.jobs = newJobs(func(j Job) { o.Hub.Publish("mail.job", s.forPage(j)) })
 	return s, nil
 }
 
@@ -662,6 +663,9 @@ func (s *Service) List(ctx context.Context, q Query) (*Page, error) {
 	if q.Limit <= 0 || q.Limit > 200 {
 		q.Limit = 50
 	}
+	if q.Text != "" {
+		q.found = s.found.get(q.Text)
+	}
 	page, err := s.db.list(ctx, q)
 	if err != nil {
 		return nil, err
@@ -771,34 +775,21 @@ func (s *Service) Older(ctx context.Context, q Query) (int, error) {
 	return total, err
 }
 
-// SearchServer lets the servers look for text and brings what they find to this computer.
+// SearchServer is SearchServers for who only wants to know whether it worked somewhere.
 func (s *Service) SearchServer(ctx context.Context, q Query) error {
-	if strings.TrimSpace(q.Text) == "" {
-		return invalid("Fill in what to search for")
-	}
-	if q.FolderID == "" && q.Role == "" {
-		// Everything of Gmail is in its archive. Elsewhere, the inbox and the archive.
-		var all []Folder
-		for _, role := range []string{RoleArchive, RoleInbox, RoleSent} {
-			q.Role = role
-			list, err := s.targets(ctx, q)
-			if err != nil {
-				return err
-			}
-			all = append(all, list...)
-		}
-		return s.each(ctx, all, func(ctx context.Context, w *worker, f Folder) error {
-			if w.box.Provider == ProviderGmail && f.Role != RoleArchive {
-				return nil
-			}
-			return w.search(ctx, f, q.Text, 100)
-		})
-	}
-	folders, err := s.targets(ctx, q)
-	if err != nil {
+	missed, err := s.SearchServers(ctx, q)
+	if err != nil || len(missed) == 0 {
 		return err
 	}
-	return s.each(ctx, folders, func(ctx context.Context, w *worker, f Folder) error { return w.search(ctx, f, q.Text, 100) })
+	folders, err := s.searchFolders(ctx, q)
+	if err != nil || len(missed) < len(folders) {
+		return err
+	}
+	var all []error
+	for _, m := range missed {
+		all = append(all, m.Err)
+	}
+	return errors.Join(all...)
 }
 
 // Get gives a message with its text, and downloads that when it is not here yet.

@@ -521,7 +521,7 @@ func TestSending(t *testing.T) {
 	eventually(t, "a copy with the sent mail", func() bool { return len(s.mustList(t, Query{Role: RoleSent})) == 1 })
 	eventually(t, "the mark that it was answered", func() bool { return s.mustList(t, Query{})[0].Answered })
 
-	if err = s.SaveDraft(t.Context(), Outgoing{MailboxID: m.ID, Bcc: []Address{{"", "secret@example.com"}}, Subject: "Later", Text: "Not yet"}); err != nil {
+	if _, err = s.SaveDraft(t.Context(), Outgoing{MailboxID: m.ID, Bcc: []Address{{"", "secret@example.com"}}, Subject: "Later", Text: "Not yet"}); err != nil {
 		t.Fatal(err)
 	}
 	if l := s.mustList(t, Query{Role: RoleDrafts}); len(l) != 1 || l[0].Subject != "Later" || len(l[0].Bcc) != 1 {

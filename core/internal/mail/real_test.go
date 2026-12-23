@@ -83,7 +83,7 @@ func TestARealServer(t *testing.T) {
 	if err = s.SearchServer(t.Context(), Query{Text: "text"}); err != nil {
 		t.Error(err)
 	}
-	if err = s.SaveDraft(t.Context(), Outgoing{MailboxID: m.ID, Subject: "Later", Text: "x"}); err != nil {
+	if _, err = s.SaveDraft(t.Context(), Outgoing{MailboxID: m.ID, Subject: "Later", Text: "x"}); err != nil {
 		t.Error(err)
 	}
 	no := false

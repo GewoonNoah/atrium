@@ -373,7 +373,7 @@ func (s *Service) CancelPlanned(ctx context.Context, id string, draft bool) erro
 		if out.Files, err = s.plannedData(ctx, id); err != nil {
 			return err
 		}
-		if err = s.SaveDraft(ctx, out); err != nil {
+		if _, err = s.SaveDraft(ctx, out); err != nil {
 			return err
 		}
 	}

@@ -326,12 +326,19 @@ func (d *db) list(ctx context.Context, q Query) (*Page, error) {
 	var where []string
 	var args []any
 	from.WriteString(` FROM messages x`)
-	if match := ftsQuery(q.Text); match != "" {
-		where = append(where, `x.n IN (SELECT rowid FROM messages_fts WHERE messages_fts MATCH ?)`)
-		args = append(args, match)
-	} else if strings.TrimSpace(q.Text) != "" {
+	search := ParseSearch(q.Text)
+	if search.empty() && strings.TrimSpace(q.Text) != "" {
 		return &Page{Messages: []Message{}}, nil
 	}
+	walk, err := d.dense(ctx, search.match())
+	if err != nil {
+		return nil, err
+	}
+	if walk {
+		from.WriteString(` INDEXED BY messages_sort`)
+	}
+	conds, values := search.where(q.found)
+	where, args = append(where, conds...), append(args, values...)
 	switch {
 	case q.FolderID != "":
 		where = append(where, `x.folder_id = ?`)
@@ -378,18 +385,6 @@ func (d *db) list(ctx context.Context, q Query) (*Page, error) {
 		page.Messages, page.More = page.Messages[:q.Limit], true
 	}
 	return page, nil
-}
-
-// ftsQuery makes every word a prefix, so a search works while typing. Quotes keep the words from
-// being read as search syntax.
-func ftsQuery(text string) string {
-	words := strings.FieldsFunc(text, func(r rune) bool {
-		return !(r == '_' || r >= '0' && r <= '9' || r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r > 127)
-	})
-	for i, w := range words {
-		words[i] = `"` + w + `"*`
-	}
-	return strings.Join(words, " ")
 }
 
 // putMessages adds messages or updates the flags of ones that are there. It gives the ids of the
@@ -461,7 +456,7 @@ func (d *db) putBodies(ctx context.Context, list []bodyOf) error {
 	return d.tx(ctx, func(tx *sql.Tx) error {
 		for _, b := range list {
 			var n int64
-			err := tx.QueryRowContext(ctx, `UPDATE messages SET snippet = ?, has_body = 1, refs = CASE headed WHEN 1 THEN refs ELSE ? END WHERE id = ? RETURNING n`, b.snippet, strings.Join(b.refs, " "), b.id).Scan(&n)
+			err := tx.QueryRowContext(ctx, `UPDATE messages SET snippet = ?, has_body = 1, indexed = 1, refs = CASE headed WHEN 1 THEN refs ELSE ? END WHERE id = ? RETURNING n`, b.snippet, strings.Join(b.refs, " "), b.id).Scan(&n)
 			if errors.Is(err, sql.ErrNoRows) {
 				continue // deleted in the meantime
 			}

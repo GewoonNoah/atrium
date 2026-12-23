@@ -94,6 +94,12 @@ const INDEX: SettingEntry[] = [
     words: 'mail outlook interval minutes unread check',
   },
   {
+    id: 'mail-index',
+    section: 'accounts',
+    title: 'Search all mail on this computer',
+    words: 'mail find archive offline index disk',
+  },
+  {
     id: 'mail-links',
     section: 'accounts',
     title: 'Open mail links in Atrium',

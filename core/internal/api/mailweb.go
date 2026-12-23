@@ -115,16 +115,8 @@ func (s *Server) webRows(ctx context.Context, j mail.Job) (json.RawMessage, []ma
 	return raw, found.Messages, err
 }
 
-// webProblem is a mailbox that could not be looked in, and why.
-type webProblem struct {
-	MailboxID string `json:"mailbox_id,omitempty"`
-	Name      string `json:"name"`
-	Error     string `json:"error"`
-	err       error
-}
-
 // askWeb does the same job in several web mailboxes, a few at a time.
-func (s *Server) askWeb(ctx context.Context, boxes []mail.Mailbox, j mail.Job) (messages []mail.Message, problems []webProblem) {
+func (s *Server) askWeb(ctx context.Context, boxes []mail.Mailbox, j mail.Job) (messages []mail.Message, problems []mail.Unsearched) {
 	var mu sync.Mutex
 	var wg sync.WaitGroup
 	turns := make(chan struct{}, webAtOnce)
@@ -139,7 +131,7 @@ func (s *Server) askWeb(ctx context.Context, boxes []mail.Mailbox, j mail.Job) (
 			defer mu.Unlock()
 			messages = append(messages, mail.WebMessages(b.ID, rows)...)
 			if err != nil {
-				problems = append(problems, webProblem{b.ID, b.Name, sentence(firstLine(err)), err})
+				problems = append(problems, mail.Unsearched{MailboxID: b.ID, Name: b.Name, Error: sentence(firstLine(err)), Err: err})
 			}
 		})
 	}
@@ -148,41 +140,43 @@ func (s *Server) askWeb(ctx context.Context, boxes []mail.Mailbox, j mail.Job) (
 }
 
 // searchEverywhere lets the servers of IMAP mailboxes and the pages of web mailboxes search. What is
-// found can be seen as it comes in. It only fails when nothing could search.
-func (s *Server) searchEverywhere(ctx context.Context, q mail.Query) error {
+// found can be seen as it comes in. It says where that did not work, and only fails when nothing
+// could search.
+func (s *Server) searchEverywhere(ctx context.Context, q mail.Query) ([]mail.Unsearched, error) {
 	boxes, err := s.Mail.Mailboxes(ctx)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	var web []mail.Mailbox
-	own := false
+	asked := 0
 	for _, b := range boxes {
 		switch {
 		case q.MailboxID != "" && b.ID != q.MailboxID:
 		case b.Kind != mail.KindWeb:
-			own = true
+			asked++
 		case q.FolderID == "" && q.Role == "":
 			web = append(web, b)
+			asked++
 		}
-	}
-	if len(web) == 0 {
-		return s.Mail.SearchServer(ctx, q)
 	}
 	var wg sync.WaitGroup
+	var missed []mail.Unsearched
 	var ownErr error
-	if own {
-		wg.Go(func() { ownErr = s.Mail.SearchServer(ctx, q) })
-	}
-	ctx, cancel := context.WithTimeout(ctx, webSearchTime)
+	wg.Go(func() { missed, ownErr = s.Mail.SearchServers(ctx, q) })
+	limited, cancel := context.WithTimeout(ctx, webSearchTime)
 	defer cancel()
-	_, failed := s.askWeb(ctx, web, mail.Job{Action: mail.JobSearch, Text: q.Text, Limit: webFound})
+	_, failed := s.askWeb(limited, web, mail.Job{Action: mail.JobSearch, Text: q.Text, Limit: webFound})
 	wg.Wait()
-	if len(failed) == len(web) && (!own || ownErr != nil) {
-		var problems []error
-		for _, p := range failed {
-			problems = append(problems, p.err)
-		}
-		return errors.Join(append(problems, ownErr)...)
+	if ownErr != nil {
+		return nil, ownErr
 	}
-	return nil
+	missed = append(missed, failed...)
+	if len(missed) > 0 && len(missed) >= asked {
+		var problems []error
+		for _, m := range missed {
+			problems = append(problems, m.Err)
+		}
+		return nil, errors.Join(problems...)
+	}
+	return missed, nil
 }

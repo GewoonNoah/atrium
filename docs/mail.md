@@ -36,6 +36,12 @@ Many organisations do not let people connect mail programs: IMAP is off and an a
 
 Agents and the command line work in web mailboxes too, by doing in the page what you would do there: list a folder, also the archive, search in all folders, read what they found, and leave a new mail or an answer with your drafts. An answer is always a draft there; you send it. A search takes a second or two when the page is awake and you are not using it, and up to about ten when it has to open first. That is slower than IMAP, needs Atrium to be open, and can break for a while when Microsoft or Google change their page. If your organisation has rules for automatic tools or AI, they apply here as well.
 
+## Search
+
+- **Everything, at once.** While nothing else is going on, Atrium gets the text of all mail in your Microsoft, Gmail and IMAP mailboxes, folder by folder, the newest first. The archive and folders of your own are in it, junk and trash are not. In 100,000 mails a search then takes less than a tenth of a second, also offline. Settings, Accounts shows how far it is, and has the switch to turn it off. It takes about 800 MB of disk for every 100,000 mails.
+- **Filters:** `from:noor`, `to:me`, `subject:offer`, `after:2026-01-31`, `before:2026-03-01`, `has:file`, and `"words that belong together"`. In Dutch too: `van:`, `aan:`, `onderwerp:`, `na:`, `voor:`, `heeft:bijlage`. They also work in web mailboxes.
+- **Also search on the server** asks the mail servers, which look in files too, and the web mailboxes. When one of them did not answer, Atrium says which.
+
 ## Gmail
 
 1. Turn on 2-step verification in your Google account.
