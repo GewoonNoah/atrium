@@ -375,14 +375,20 @@ func (s *Store) InsertMessage(ctx context.Context, n NewMessage) (*model.Message
 			return nil, err
 		}
 	}
-	m, err := s.emitMessage(ctx, n.ID)
+	alert := s.judgeMessage(ctx, n)
+	m, err := s.getMessage(ctx, s.w, n.ID)
 	if err != nil {
 		return nil, err
 	}
+	m.Alert = alert
+	s.emit("message.upserted", m)
 	if n.ThreadRoot != "" {
 		_, _ = s.emitMessage(ctx, n.ThreadRoot) // its reply count changed
 	}
-	_, _ = s.emitChat(ctx, n.ChatID)
+	chat, err := s.emitChat(ctx, n.ChatID)
+	if err == nil && s.OnIncoming != nil && n.CountUnread && !n.IsMe {
+		s.OnIncoming(m, chat)
+	}
 	return m, nil
 }
 

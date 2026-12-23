@@ -1,18 +1,21 @@
 import {
   Archive,
   AudioLines,
+  CalendarCheck,
   ChartNoAxesColumn,
   Check,
   CircleDashed,
   Ellipsis,
   Eye,
   EyeOff,
+  Images,
   Inbox,
   Mail,
   Megaphone,
   Moon,
   Plus,
   Settings,
+  Sparkles,
   SquarePen,
   Sun,
   type LucideIcon,
@@ -30,6 +33,7 @@ import { keysOf, showCombo } from '@/lib/hotkeys'
 import { resolveTheme } from '@/lib/theme'
 import { isWebVersion } from '@/lib/web'
 import { useStore } from '@/store'
+import { useAiReady } from './chatActions'
 import { LabelIcon } from './labelIcon'
 import { PhoneBar } from './PhoneBar'
 import { ContextMenu } from './RowMenu'
@@ -187,7 +191,10 @@ function MoreButton(props: {
   const dark = useStore((s) => resolveTheme(s.prefs.theme) === 'dark')
   const talking = useHands((h) => h.on)
   const { setView, toggleTheme } = useStore.getState()
+  const ai = useAiReady()
   const numbers = view === 'stats'
+  const files = view === 'files'
+  const asking = view === 'ask'
   const adding = view === 'add-account' || view === 'move-accounts'
   return (
     <Popover
@@ -198,7 +205,7 @@ function MoreButton(props: {
       trigger={({ onClick, ...menu }) => (
         <RailButton
           label="More"
-          pressed={archived || numbers || adding}
+          pressed={archived || files || asking || numbers || adding}
           menu={menu}
           onClick={onClick}
           onTip={onTip}
@@ -236,6 +243,14 @@ function MoreButton(props: {
         return (
           <>
             {item('Archived', Archive, onArchived, archived)}
+            {item('Files', Images, () => setView(files ? 'inbox' : 'files'), files)}
+            {ai &&
+              item(
+                'Ask your messages',
+                Sparkles,
+                () => useStore.setState({ view: asking ? 'inbox' : 'ask', askIn: null }),
+                asking,
+              )}
             {item(
               'Numbers',
               ChartNoAxesColumn,
@@ -348,6 +363,14 @@ function SideRail() {
           onTip={setTip}
         >
           <Inbox size={18} />
+        </RailButton>
+        <RailButton
+          label="Today"
+          pressed={view === 'today'}
+          onClick={() => setView(view === 'today' ? 'inbox' : 'today')}
+          onTip={setTip}
+        >
+          <CalendarCheck size={18} />
         </RailButton>
         {!isWebVersion && <MailButton pressed={view === 'mail'} onTip={setTip} />}
         {hasStatus && (

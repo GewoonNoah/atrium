@@ -22,6 +22,7 @@ import {
 } from './account'
 import { MEDIA_BASE, serveMedia } from './media'
 import { followBackButton } from './backButton'
+import { followNotifications } from './push'
 import { sessionEnded, signOutOfBrowser } from './runtime'
 import {
   chooseComputer,
@@ -42,6 +43,7 @@ export function WebApp() {
   useEffect(followKeyboard, [])
   useEffect(followTheme, [])
   useEffect(() => (ready ? followBackButton() : undefined), [ready])
+  useEffect(() => (ready ? followNotifications() : undefined), [ready])
   if (ready) return <App />
   return (
     <div className="app">

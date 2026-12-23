@@ -40,6 +40,22 @@ describe('isMuted and isSnoozed', () => {
   })
 })
 
+describe('a word or a rule', () => {
+  const quiet = chat('c1', { muted_until: -1, low_priority: true, archived: true })
+  it('goes above how the chat is set', () => {
+    const alert = { notify: 'always', word: 'storing' } as const
+    expect(shouldNotify(base({ chat: quiet }, { alert }))).toBe(true)
+    expect(shouldNotify(base({}, { alert: { notify: 'never' } }))).toBe(false)
+  })
+
+  it('stays quiet while notifications are off, for strangers and for old messages', () => {
+    const alert = { notify: 'always' } as const
+    expect(shouldNotify(base({ enabled: false }, { alert }))).toBe(false)
+    expect(shouldNotify(base({ chat: chat('c1', { request: true }) }, { alert }))).toBe(false)
+    expect(shouldNotify(base({}, { alert, timestamp: NOW - 2 * 60_000 - 1 }))).toBe(false)
+  })
+})
+
 describe('shouldNotify', () => {
   it('notifies for a fresh incoming message in the background', () => {
     expect(shouldNotify(base())).toBe(true)

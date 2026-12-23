@@ -45,6 +45,14 @@ type Store struct {
 	touched sync.Map
 	stats   yearCache
 	keep    Keep // see deleted.go
+
+	// judge holds the rules and words for new messages, nil when they have to be read again.
+	judge   atomic.Pointer[judging]
+	judgeMu sync.Mutex
+
+	// OnIncoming, when set, hears of every new message of somebody else, with the chat as it is
+	// after it. It is set before the networks start and must not block.
+	OnIncoming func(m *model.Message, c *model.Chat)
 }
 
 // dsn builds the connection string. Pragmas, and why:
@@ -171,6 +179,9 @@ func (s *Store) Close() error {
 // itself has to remember, such as an import that goes on after a restart. transcripts is what is
 // said in voice messages, with a search index like that of the messages. deleted_messages is what
 // messages said that are gone, encrypted (see deleted.go); media lists the IDs of their files.
+//
+// chat_rules, chat_rule_log and chat_rule_kept are in rules.go: the rules, what they changed, and
+// the chats where a person took that back. push_devices are the browsers that get notifications.
 const extraTables = `
 CREATE TABLE IF NOT EXISTS read_times (
 	chat_id   TEXT NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
@@ -192,6 +203,31 @@ CREATE TABLE IF NOT EXISTS history_ends (
 CREATE TABLE IF NOT EXISTS core_state (
 	name  TEXT PRIMARY KEY,
 	value TEXT NOT NULL
+) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS chat_rules (
+	id       TEXT PRIMARY KEY,
+	position INTEGER NOT NULL,
+	enabled  INTEGER NOT NULL,
+	rule     TEXT NOT NULL
+) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS chat_rule_log (
+	n         INTEGER PRIMARY KEY AUTOINCREMENT,
+	at        INTEGER NOT NULL,
+	rule_id   TEXT NOT NULL,
+	rule_name TEXT NOT NULL,
+	chat_id   TEXT NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
+	did       TEXT NOT NULL,
+	undone    INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS chat_rule_kept (
+	rule_id TEXT NOT NULL,
+	chat_id TEXT NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
+	PRIMARY KEY (rule_id, chat_id)
+) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS push_devices (
+	endpoint   TEXT PRIMARY KEY,
+	device     TEXT NOT NULL,
+	created_at INTEGER NOT NULL
 ) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS deleted_messages (
 	message_id  TEXT PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE,
@@ -229,6 +265,8 @@ var slowIndexes = []struct{ name, ddl string }{
 	{"messages_queued", `CREATE INDEX IF NOT EXISTS messages_queued ON messages(ts) WHERE ` + isQueued},
 	{"messages_failed", `CREATE INDEX IF NOT EXISTS messages_failed ON messages(ts) WHERE ` + isFailed},
 	{"messages_pending", `CREATE INDEX IF NOT EXISTS messages_pending ON messages(ts) WHERE ` + isPending},
+	{"messages_files", `CREATE INDEX IF NOT EXISTS messages_files ON messages(ts) WHERE ` + hasFiles},
+	{"messages_links", `CREATE INDEX IF NOT EXISTS messages_links ON messages(ts) WHERE ` + hasLink},
 }
 
 // viewOnceRepair turns view-once messages that an earlier version stored as a long notice into the

@@ -35,6 +35,15 @@ export function saveSession(session: WebSession, stay: boolean): void {
   ;(stay ? localStorage : sessionStorage).setItem(KEY, raw)
 }
 
+/** Whether the sign-in is still there after the browser was closed. */
+export const staysSignedIn = (): boolean => {
+  try {
+    return localStorage.getItem(KEY) !== null
+  } catch {
+    return false
+  }
+}
+
 /** Leaves nothing of the account behind in this browser: drafts and settings go as well. */
 export function forgetEverything(notice?: string): void {
   localStorage.clear()

@@ -337,12 +337,25 @@ function FileRow({ row, media, files }: { row: Row; media: MediaItem[]; files: M
       </a>
     )
   }
-  const { attachment: a, message } = row.item
+  return <FileLine item={row.item} items={files} />
+}
+
+/** A shared file. The viewer goes through all `items` with its arrows; `from` names the chat. */
+export function FileLine({
+  item,
+  items,
+  from,
+}: {
+  item: MediaItem
+  items: MediaItem[]
+  from?: string
+}) {
+  const { attachment: a, message } = item
   const name = displayName(a.name) || 'File'
   const open = (): void =>
     !a.state && stageOf(a) === 'other'
       ? void saveAttachments([a])
-      : useStore.getState().setLightbox({ items: files, index: files.indexOf(row.item) })
+      : useStore.getState().setLightbox({ items, index: items.indexOf(item) })
   return (
     <div className="files-item">
       <button type="button" className="files-open" aria-label={`Open ${name}`} onClick={open}>
@@ -352,6 +365,11 @@ function FileRow({ row, media, files }: { row: Row; media: MediaItem[]; files: M
             <bdi>{name}</bdi>
           </span>
           <span className="truncate">
+            {from && (
+              <>
+                <bdi>{from}</bdi> ·{' '}
+              </>
+            )}
             {a.size !== undefined && `${formatFileSize(a.size)} · `}
             {day.format(message.timestamp)}
           </span>

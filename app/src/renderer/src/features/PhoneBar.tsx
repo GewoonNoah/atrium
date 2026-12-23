@@ -1,15 +1,18 @@
 import {
   Archive,
   AudioLines,
+  CalendarCheck,
   ChartNoAxesColumn,
   CircleDashed,
   Ellipsis,
+  Images,
   Mail,
   Megaphone,
   MessageCircle,
   Moon,
   Plus,
   Settings,
+  Sparkles,
   Sun,
   type LucideIcon,
 } from 'lucide-react'
@@ -20,6 +23,7 @@ import { useHands } from '@/lib/handsfree'
 import { resolveTheme } from '@/lib/theme'
 import { isWebVersion } from '@/lib/web'
 import { useStore } from '@/store'
+import { useAiReady } from './chatActions'
 
 interface TabProps {
   icon: LucideIcon
@@ -77,6 +81,7 @@ export function PhoneBar() {
   const tab = useStore((s) => s.tab)
   const dark = useStore((s) => resolveTheme(s.prefs.theme) === 'dark')
   const talking = useHands((h) => h.on)
+  const ai = useAiReady()
   const { setTab, setNetworkFilter, setLabelFilter, setView, openSettings, toggleTheme } =
     useStore.getState()
   const list = view === 'inbox' ? tab : null
@@ -131,7 +136,7 @@ export function PhoneBar() {
             on={
               list === 'archived' ||
               (list === 'channels' && !channelTab) ||
-              ['stats', 'add-account', 'move-accounts'].includes(view)
+              ['today', 'files', 'ask', 'stats', 'add-account', 'move-accounts'].includes(view)
             }
             {...p}
           />
@@ -154,8 +159,14 @@ export function PhoneBar() {
           )
           return (
             <>
+              {item(CalendarCheck, 'Today', () => setView('today'))}
               {hasChannels && !channelTab && item(Megaphone, 'Channels', () => show('channels'))}
               {item(Archive, 'Archived', () => show('archived'))}
+              {item(Images, 'Files', () => setView('files'))}
+              {ai &&
+                item(Sparkles, 'Ask your messages', () =>
+                  useStore.setState({ view: 'ask', askIn: null }),
+                )}
               {item(ChartNoAxesColumn, 'Numbers', () => setView('stats'))}
               {item(Plus, 'Add account', () => setView('add-account'))}
               {!isWebVersion &&

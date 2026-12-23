@@ -30,7 +30,25 @@ These only work in the app on the computer, and the computer refuses them when a
 - AI agents, backups and cleaning up files
 - everything about the Atrium account itself: password, recovery key, other computers, deleting it
 
-There are no notifications in the browser, and an account is made in the app, not here.
+An account is made in the app, not here.
+
+## Notifications
+
+Settings, Notifications, **Notifications on this device** turns them on for the browser or phone
+you are using, also while Atrium is not open in it. Sign in with **Stay signed in** first. On an
+iPhone or iPad they only work from the home screen: Share, **Add to Home Screen**, and sign in there.
+
+- The Atrium you are connected to sends them, so that one has to be on. With an always-on Atrium or
+  Atrium in the cloud your computers can be off.
+- Muted, archived and low priority chats stay quiet, as in the app. [Words and rules](../README.md)
+  that always notify do so here too. What you read elsewhere within a few seconds does not come.
+- **Do not disturb** in the app is about that computer. Use the one of your phone here.
+- They go through the push service of the browser: Google, Apple, Mozilla or Microsoft. The text is
+  sealed for your browser, so that service cannot read it. It does see that something came, when,
+  how large it is and from which address. Without **Show message text** the text is not sent at all.
+- Signing the browser out ends them. When you do that from another computer it can take five minutes.
+
+The code: `core/internal/push`, `app/src/renderer/src/web/push.ts` and `sw.js`.
 
 ## On a phone
 

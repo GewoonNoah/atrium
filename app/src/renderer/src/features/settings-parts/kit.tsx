@@ -6,6 +6,7 @@ import {
   CircleAlert,
   Info,
   Keyboard,
+  ListFilter,
   Lock,
   Monitor,
   Palette,
@@ -33,6 +34,7 @@ export const SECTION_TITLES: Record<SettingsSection, string> = {
   privacy: 'Privacy',
   notifications: 'Notifications',
   writing: 'Writing and labels',
+  rules: 'Rules',
   shortcuts: 'Actions and shortcuts',
   handsfree: 'Hands-free',
   extras: 'AI and speech',
@@ -47,6 +49,7 @@ export const SECTION_ICONS: Record<SettingsSection, LucideIcon> = {
   privacy: Lock,
   notifications: Bell,
   writing: PenLine,
+  rules: ListFilter,
   shortcuts: Keyboard,
   handsfree: AudioLines,
   extras: Sparkles,
@@ -62,6 +65,8 @@ export const SECTION_HINTS: Partial<Record<SettingsSection, string>> = {
   privacy: 'What others can see about you.',
   notifications: 'When Atrium asks for your attention, and how.',
   writing: 'The message field, text you use often, GIFs, and labels for your chats.',
+  rules:
+    'What Atrium does with new messages by itself, from top to bottom. Only here: nobody else notices, and nothing is sent or deleted.',
   shortcuts: 'What a click, a swipe or a key does to a message or a chat.',
   handsfree:
     'Do everything by voice: at your computer, on your phone, and with Siri on AirPods and Apple Watch.',

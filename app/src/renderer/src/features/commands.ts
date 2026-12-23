@@ -21,6 +21,7 @@ import { mailActions, targetMails } from './mail/keys'
 import { askLeave } from './mail/leave'
 import {
   acceptRequest,
+  askAbout,
   can,
   confirmBlock,
   confirmDelete,
@@ -404,6 +405,12 @@ export function conversationCommands(
       keywords: 'ai',
       run: () => s.openDialog({ type: 'summary', key }),
     })
+    commands.push({
+      id: 'ask-chat',
+      label: 'Ask about this chat…',
+      keywords: 'ai question find answer',
+      run: () => askAbout(c),
+    })
   }
   if (t3Installed()) {
     commands.push({
@@ -506,6 +513,7 @@ const SETTINGS: [SettingsSection, string][] = [
   ['privacy', 'Privacy'],
   ['notifications', 'Notifications'],
   ['writing', 'Writing and labels'],
+  ['rules', 'Rules'],
   ['shortcuts', 'Actions and shortcuts'],
   ['extras', 'AI and speech'],
   ['system', 'System'],
@@ -733,6 +741,24 @@ export function appCommands(s: AppState, now = Date.now()): Command[] {
           : 'Turn notifications back on',
       keywords: 'do not disturb quiet',
       run: () => s.setPref('quietUntil', s.prefs.quietUntil === 0 ? -1 : 0),
+    },
+    {
+      id: 'today',
+      label: 'Today',
+      keywords: 'overview agenda reminders unanswered waiting planned',
+      run: () => s.setView('today'),
+    },
+    {
+      id: 'all-files',
+      label: 'Photos, files and links of all chats',
+      keywords: 'shared media pictures documents download everything',
+      run: () => s.setView('files'),
+    },
+    {
+      id: 'ask',
+      label: 'Ask your messages…',
+      keywords: 'ai question answer find summary search',
+      run: () => useStore.setState({ view: 'ask', askIn: null }),
     },
     {
       id: 'stats',

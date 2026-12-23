@@ -20,6 +20,7 @@ import { ExtrasSettings } from './settings-parts/Extras'
 import { HandsfreeSettings } from './settings-parts/Handsfree'
 import { NotificationSettings } from './settings-parts/Notifications'
 import { PrivacySettings } from './settings-parts/Privacy'
+import { RuleSettings } from './settings-parts/RuleSettings'
 import { ShortcutSettings } from './settings-parts/Shortcuts'
 import { SystemSettings } from './settings-parts/System'
 import { SyncSettings } from './sync'
@@ -39,6 +40,7 @@ const PAGES: Partial<Record<SettingsSection, () => ReactNode>> = {
   privacy: () => <PrivacySettings />,
   notifications: () => <NotificationSettings />,
   writing: () => <WritingSettings />,
+  rules: () => <RuleSettings />,
   shortcuts: () => <ShortcutSettings />,
   handsfree: () => <HandsfreeSettings />,
   extras: () => <ExtrasSettings />,
@@ -53,7 +55,7 @@ const MENU: { title: string; sections: SettingsSection[] }[] = [
   { title: 'Connections', sections: ['accounts', 'sync'] },
   {
     title: 'Chats',
-    sections: ['notifications', 'privacy', 'writing', 'shortcuts'],
+    sections: ['notifications', 'privacy', 'writing', 'rules', 'shortcuts'],
   },
   { title: 'Help from AI', sections: ['extras', 'handsfree'] },
   { title: 'App', sections: ['appearance', 'system', 'about'] },
@@ -307,6 +309,28 @@ const INDEX: SettingEntry[] = [
     words: 'canned replies templates text shortcuts slash',
   },
   { id: 'new-label', section: 'writing', title: 'Labels', words: 'tags order edit create' },
+  {
+    id: 'new-rule',
+    section: 'rules',
+    title: 'Rules for chats',
+    words: 'filter automatic label archive mute sort automation',
+  },
+  ...(isWebVersion
+    ? [
+        {
+          id: 'push',
+          section: 'notifications' as const,
+          title: 'Notifications on this device',
+          words: 'push phone iphone android browser alerts',
+        },
+      ]
+    : []),
+  {
+    id: 'alert-words',
+    section: 'notifications',
+    title: 'Words that always notify',
+    words: 'keyword name mention alert muted highlight',
+  },
   {
     id: 'global-hotkey',
     section: 'shortcuts',

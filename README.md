@@ -65,7 +65,7 @@
 - **Made for the keyboard.** Press <kbd>Ctrl</kbd> <kbd>K</kbd> (<kbd>⌘</kbd> <kbd>K</kbd> on a Mac) to search or run a command.
 - **Open.** The whole stack is AGPL, and a [documented local API](docs/api.md) lets you script your own inbox.
 
-You also get snooze, reminders, labels, scheduled send, undo send, voice notes, voice messages as text, polls, reactions, edit and delete, chat export and encrypted backups. What works differs per network; Atrium greys out what a network does not support.
+You also get snooze, reminders, labels, rules, words that always notify, one page with the files of all chats, notifications on your phone, scheduled send, undo send, voice notes, voice messages as text, polls, reactions, edit and delete, chat export and encrypted backups. What works differs per network; Atrium greys out what a network does not support.
 
 <details>
 <summary><strong>Optional extras, all off until you set them up</strong></summary>

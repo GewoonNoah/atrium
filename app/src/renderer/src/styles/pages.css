@@ -1363,3 +1363,271 @@ details.sgroup > .srows {
   color: var(--soft);
   font-size: var(--fs-sm);
 }
+
+/* ---- Rules and words in the settings ---- */
+.alert-words {
+  display: flex;
+  gap: 8px;
+  max-width: 420px;
+}
+
+.alert-words .input {
+  flex: 1;
+  min-width: 0;
+}
+
+.alert-word-list {
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.alert-word-list .chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: default;
+}
+
+.alert-word-list .chip button {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: var(--r-xs);
+  color: var(--muted);
+}
+
+.alert-word-list .chip button:hover {
+  color: var(--text);
+}
+
+.rule-log-chat {
+  text-align: start;
+}
+
+.rule-log-chat:hover b {
+  text-decoration: underline;
+}
+
+/* ---- Files of all chats ---- */
+.all-files {
+  display: block;
+  overflow-y: auto;
+}
+
+.all-files-in,
+.ask-in {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 100%;
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 26px 28px 48px;
+}
+
+.ask-in {
+  max-width: 760px;
+}
+
+.all-files-in > header h1,
+.ask-in > header h1 {
+  font-size: var(--fs-2xl);
+  font-weight: var(--fw-semibold);
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+.all-files-in > header p,
+.ask-in > header p {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: var(--fs-base);
+  line-height: 1.5;
+}
+
+.all-files-bar {
+  display: flex;
+  gap: 8px;
+}
+
+.all-files-bar .inbox-search {
+  flex: 1;
+  margin: 0;
+}
+
+.all-files-in .side-tabs {
+  padding: 0;
+}
+
+.all-files-bar .select {
+  width: auto;
+}
+
+.all-files-in section > .section-label {
+  margin: 0 0 8px;
+}
+
+.all-files-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  gap: 4px;
+}
+
+.all-files-grid button {
+  overflow: hidden;
+  aspect-ratio: 1;
+  border-radius: var(--r-sm);
+  background: var(--field);
+}
+
+.all-files-grid img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.all-files-line {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.all-files-line > .files-item {
+  flex: 1;
+  min-width: 0;
+}
+
+.all-files-end {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 20px 0;
+  color: var(--muted);
+}
+
+.today-more {
+  margin-top: 8px;
+}
+
+/* ---- Ask your messages ---- */
+.ask-page {
+  display: block;
+  overflow-y: auto;
+}
+
+.ask-field {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-lg);
+  background: var(--field);
+}
+
+.ask-field:focus-within {
+  border-color: var(--link);
+}
+
+.ask-field textarea {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 0;
+  outline: none;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  line-height: 1.5;
+  resize: none;
+  field-sizing: content;
+  max-height: 40vh;
+}
+
+.ask-setup {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 20px;
+  border-radius: var(--r-lg);
+  background: var(--field);
+}
+
+.ask-result {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: 8px;
+}
+
+.ask-result h2 {
+  font-size: var(--fs-lg);
+  font-weight: var(--fw-semibold);
+  overflow-wrap: anywhere;
+}
+
+.ask-busy {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--muted);
+}
+
+.ask-text {
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+  user-select: text;
+  white-space: pre-wrap;
+}
+
+.ask-ref {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  margin: 0 2px;
+  padding: 0 5px;
+  border-radius: var(--r-xs);
+  background: var(--hover);
+  color: var(--link);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-semibold);
+  vertical-align: text-bottom;
+}
+
+.ask-sources {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ask-sources button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px;
+  border-radius: var(--r-md);
+  text-align: start;
+}
+
+.ask-sources button:hover {
+  background: var(--hover);
+}
+
+.ask-source {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.ask-source > span,
+.ask-when {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}

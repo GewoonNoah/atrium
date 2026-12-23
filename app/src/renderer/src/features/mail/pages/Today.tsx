@@ -1,4 +1,5 @@
 import { Archive, Clock, Newspaper, TriangleAlert } from 'lucide-react'
+import { useEffect } from 'react'
 import type { Mailbox, MailOverview, PlannedMail } from '@/api/mail'
 import { useNow } from '@/hooks/useNow'
 import { td } from '@/lib/i18n'
@@ -6,6 +7,8 @@ import { ALL_INBOXES } from '@/lib/mail'
 import { formatClock, startOfDay } from '@/lib/time'
 import { getClient } from '@/api/session'
 import { useStore } from '@/store'
+import { nothingIn } from '@/lib/today'
+import { TodayChatSections, useTodayChats } from '../../TodayChats'
 import { BoxMark, boxProblem } from '../BoxMark'
 import { askSnooze } from '../later'
 import { FollowLine, PlannedLine } from './lines'
@@ -13,19 +16,41 @@ import { attempt, Line, LineTool, MailLine, Page, Section } from './kit'
 
 const DAY = 86_400_000
 
+/** Chats and mail together. Without a mailbox, and in the browser, it is only about the chats. */
 export default function Today() {
-  const o = useStore((s) => s.mail.overview)
+  const chats = useTodayChats()
+  const none = useStore((s) => s.mail.boxes.length === 0)
+  const o = useStore((s) => (none ? null : s.mail.overview))
+  // The mail can still be loading: what the chats have is there at once.
+  useEffect(() => {
+    if (!none) void useStore.getState().loadMailOverview()
+  }, [none])
+  const news = useMailNews(o)
+  const quiet = nothingIn(chats) && (none || !!news?.quiet)
+  return (
+    <Page title="Today" sub={o ? counts(o) : undefined}>
+      <TodayChatSections today={chats} />
+      {o && news && <MailSections o={o} news={news} />}
+      {!none && !o && <span className="spinner" role="status" aria-label="Loading" />}
+      {quiet && (
+        <div className="empty">
+          <h2>Nothing needs you now</h2>
+          <p>Who waits for an answer, and what you planned for today, shows up here.</p>
+          <button className="btn" onClick={() => useStore.getState().setView('inbox')}>
+            To the chats
+          </button>
+        </div>
+      )}
+    </Page>
+  )
+}
+
+/** What of the mail has something to say today. */
+function useMailNews(o: MailOverview | null) {
   const boxes = useStore((s) => s.mail.boxes)
   const web = useStore((s) => s.mail.web)
   const now = useNow()
-  const { openMailPage, openMail, setMailFilter } = useStore.getState()
-  if (!o)
-    return (
-      <Page title="Today">
-        {<span className="spinner mail-page-wait" role="status" aria-label="Loading" />}
-      </Page>
-    )
-
+  if (!o) return null
   const signIns = boxes.filter((b) => b.kind === 'web' && boxProblem(b, web[b.id]))
   // Only for a page of which no unread mail is known here, or it would say everything twice.
   const pages = boxes.filter(
@@ -42,13 +67,26 @@ export default function Today() {
   const quiet =
     attention + o.unread.messages.length + o.unread.lists + pages.length === 0 &&
     going.length + o.waiting.due.length + o.snoozed.today.length === 0
+  return { signIns, pages, going, later, attention, quiet }
+}
+
+function MailSections({
+  o,
+  news: { signIns, pages, going, later, attention },
+}: {
+  o: MailOverview
+  news: NonNullable<ReturnType<typeof useMailNews>>
+}) {
+  const boxes = useStore((s) => s.mail.boxes)
+  const web = useStore((s) => s.mail.web)
+  const { openMailPage, openMail, setMailFilter } = useStore.getState()
   const seeUnread = (): void => {
     openMail(ALL_INBOXES)
     setMailFilter('unread')
   }
 
   return (
-    <Page title="Today" sub={counts(o)}>
+    <>
       {attention > 0 && (
         <Section title="Needs you">
           <ul className="mail-lines">
@@ -70,7 +108,7 @@ export default function Today() {
       )}
       {o.unread.messages.length > 0 && (
         <Section
-          title="From people"
+          title="Mail from people"
           action={
             <button className="link-btn" onClick={seeUnread}>
               All unread mail
@@ -120,7 +158,7 @@ export default function Today() {
       )}
       {(o.waiting.due.length > 0 || o.waiting.open > 0) && (
         <Section
-          title="Waiting for an answer"
+          title="Mail without an answer"
           action={
             <button className="link-btn" onClick={() => openMailPage('waiting')}>
               {o.waiting.open === 0
@@ -140,7 +178,7 @@ export default function Today() {
       )}
       {(going.length > 0 || later > 0) && (
         <Section
-          title="Goes out today"
+          title="Mail that goes out today"
           action={
             <button className="link-btn" onClick={() => openMailPage('outbox')}>
               {later > 0 ? `${later} later` : 'See the outbox'}
@@ -156,7 +194,7 @@ export default function Today() {
       )}
       {o.snoozed.today.length > 0 && (
         <Section
-          title="Comes back today"
+          title="Mail that comes back today"
           action={
             <button className="link-btn" onClick={() => openMailPage('snoozed')}>
               See all
@@ -170,16 +208,7 @@ export default function Today() {
           </ul>
         </Section>
       )}
-      {quiet && (
-        <div className="empty">
-          <h2>Nothing needs you now</h2>
-          <p>New mail from people, and what you planned for today, shows up here.</p>
-          <button className="btn" onClick={() => openMail(ALL_INBOXES)}>
-            To the inbox
-          </button>
-        </div>
-      )}
-    </Page>
+    </>
   )
 }
 

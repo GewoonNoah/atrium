@@ -19,7 +19,7 @@ This roadmap shows the direction, not promises. Dates are not fixed.
 ## Later
 
 - A mobile companion that acts as a remote screen for your own desktop core over a secure tunnel.
-- Push notifications through a relay you can host yourself, or UnifiedPush on Android.
+- Push notifications for that app. For Atrium in the browser they are in, also on a phone ([docs/web.md](docs/web.md#notifications)); test them on real phones.
 - More languages for the interface. Dutch is in; see "Translations" in [CONTRIBUTING.md](CONTRIBUTING.md) for adding one.
 
 ## Non-goals
