@@ -1,9 +1,10 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { getClient } from '@/api/session'
 import { useAllConversations } from '@/hooks/useConversations'
 import { useStore } from '@/store'
 import { privateByDefault } from '@/lib/prefs'
 import { joinNames, networkInfo } from '@/lib/networks'
-import { Group, Row, Switch } from './kit'
+import { Group, Problem, Row, Switch } from './kit'
 
 /** Names of the networks where no chat has the feature, so the setting changes nothing there. */
 function useMissing(feature: 'read_receipts' | 'typing'): string {
@@ -17,6 +18,52 @@ function useMissing(feature: 'read_receipts' | 'typing'): string {
     const names = [...seen].filter(([, has]) => !has).map(([id]) => networkInfo(networks, id).name)
     return joinNames(names)
   }, [chats, networks, feature])
+}
+
+/** The core keeps this setting, because messages also disappear while no window is open. */
+function KeepVanishing() {
+  const [on, setOn] = useState<boolean | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    let live = true
+    getClient()
+      .keeping()
+      .then((k) => live && setOn(k.vanishing))
+      .catch(() => live && setError('Could not read this setting.'))
+    return () => {
+      live = false
+    }
+  }, [])
+
+  const change = (vanishing: boolean): void => {
+    setOn(vanishing)
+    setError(null)
+    getClient()
+      .setKeeping({ vanishing })
+      .catch(() => {
+        setOn(!vanishing)
+        setError('Could not change this setting. Try again.')
+      })
+  }
+
+  return (
+    <>
+      <Switch
+        id="keep-vanishing"
+        title="Keep view-once and disappearing messages"
+        hint="You can still open them after they are gone from the chat. Atrium encrypts them. The sender does not expect this. View-once photos and videos only work on Signal, Telegram and Instagram: on other networks Atrium does not get them."
+        checked={on ?? false}
+        disabled={on === null}
+        onChange={change}
+      />
+      {error && (
+        <div className="srow">
+          <Problem text={error} />
+        </div>
+      )}
+    </>
+  )
 }
 
 export function PrivacySettings() {
@@ -70,6 +117,7 @@ export function PrivacySettings() {
           checked={prefs.hideDeleted}
           onChange={(v) => setPref('hideDeleted', v)}
         />
+        <KeepVanishing />
       </Group>
       {own.length > 0 && (
         <Group title="Different for some chats">

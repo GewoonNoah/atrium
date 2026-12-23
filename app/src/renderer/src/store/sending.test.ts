@@ -64,6 +64,7 @@ beforeEach(() => {
     bookmark: vi.fn(),
     editMessage: vi.fn(),
     deleteMessage: vi.fn(),
+    message: vi.fn(),
     react: vi.fn(),
     unreact: vi.fn(),
     setTyping: vi.fn(async () => undefined),
@@ -524,9 +525,13 @@ describe('edit, delete, react, bookmark, typing', () => {
   it('delete empties the message locally after the core agreed, and tells when it fails', async () => {
     const m = message('m1', { reactions: [{ key: '👍', count: 1, me: false, senders: [] }] })
     state.messages = { c1: [m] }
-    client.deleteMessage?.mockResolvedValueOnce(undefined)
+    client.deleteMessage?.mockResolvedValue(undefined)
+    client.message?.mockRejectedValueOnce(new Error('offline'))
     await actions.deleteMessage(m)
     expect(list()[0]).toMatchObject({ deleted: true, text: '', reactions: [] })
+    client.message?.mockResolvedValueOnce(message('m1', { deleted: true, kept: true, text: '' }))
+    await actions.deleteMessage(m)
+    expect(list()[0]).toMatchObject({ deleted: true, kept: true })
     client.deleteMessage?.mockRejectedValueOnce(new Error('x'))
     await actions.deleteMessage(message('m2'))
     expect(toasts()).toEqual(['Could not delete the message'])

@@ -19,6 +19,7 @@ import type {
   HandsfreePatch,
   HandsfreeStatus,
   HistoryImport,
+  Keeping,
   ImportedAccount,
   Label,
   LoginStep,
@@ -167,6 +168,9 @@ export function createHttpClient(
     health: () => get<Health>('/v1/health'),
     networks: () => get<Network[]>('/v1/networks'),
     storage: () => get<Storage>('/v1/storage'),
+    /** What is kept besides deleted messages. */
+    keeping: () => get<Keeping>('/v1/keep'),
+    setKeeping: (body: Keeping) => put<Keeping>('/v1/keep', body),
     cleanStorage: () => post<{ freed_bytes: number }>('/v1/storage/clean'),
 
     accounts: () => get<Account[]>('/v1/accounts'),
@@ -287,6 +291,10 @@ export function createHttpClient(
     message: (id: string) => get<Message>(message(id)),
     thread: (id: string) => get<Message[]>(message(id, '/thread')),
     edits: (id: string) => get<Edit[]>(message(id, '/edits')),
+    /** What a deleted or view-once message said. */
+    deletedMessage: (id: string) => get<Message>(message(id, '/deleted')),
+    /** Removes what is kept of such a message. */
+    forgetDeleted: (id: string) => del(message(id, '/deleted')),
     reads: (id: string) => get<MessageRead[]>(message(id, '/reads')),
     deliveries: (id: string) => get<Deliveries>(message(id, '/deliveries')),
     sendMessage: (chatId: string, body: SendMessageBody) =>

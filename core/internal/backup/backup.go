@@ -16,6 +16,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/IAMichan/atrium/core/internal/vault"
 )
 
 const (
@@ -139,13 +141,13 @@ func addTree(ctx context.Context, out *tar.Writer, root, prefix string) error {
 
 var (
 	bridgeFile = regexp.MustCompile(`^bridges/[a-z0-9-]{1,40}\.(db|json)$`)
-	mediaFile  = regexp.MustCompile(`^media/[0-9a-f]{2}/[0-9a-f]{64}$`)
+	mediaFile  = regexp.MustCompile(`^media/[0-9a-f]{2}/[0-9a-f]{64}(\.sealed)?$`)
 )
 
 // allowed lists every name a backup may hold. Whatever else a file says, nothing is written
 // outside these places.
 func allowed(name string) bool {
-	return name == dbName || bridgeFile.MatchString(name) || mediaFile.MatchString(name)
+	return name == dbName || name == vault.FileName || bridgeFile.MatchString(name) || mediaFile.MatchString(name)
 }
 
 // Stage reads a backup, checks all of it and leaves it ready for ApplyPending. Nothing of the
@@ -269,6 +271,12 @@ func ApplyPending(dataDir string, now time.Time) (applied bool, err error) {
 			continue // a backup without photos leaves the ones that are here
 		}
 		if err = swap(dir, dataDir, before, name); err != nil {
+			return false, err
+		}
+	}
+	// The key of kept messages, before the messages. A backup without one leaves the key that is here.
+	if _, err = os.Stat(filepath.Join(dir, vault.FileName)); err == nil {
+		if err = swap(dir, dataDir, before, vault.FileName); err != nil {
 			return false, err
 		}
 	}

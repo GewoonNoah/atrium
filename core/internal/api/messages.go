@@ -284,6 +284,45 @@ func (s *Server) edits(_ http.ResponseWriter, r *http.Request) (any, error) {
 	return s.Store.Edits(r.Context(), r.PathValue("id"))
 }
 
+// keepChanger is implemented by the bridge manager: some connectors have to start again to hand over
+// view-once media. Optional, like mediaRetrier.
+type keepChanger interface{ KeepChanged() }
+
+type keeping struct {
+	Vanishing bool `json:"vanishing"`
+}
+
+// keeping says what is kept besides deleted messages.
+func (s *Server) keeping(_ http.ResponseWriter, r *http.Request) (any, error) {
+	on, err := s.Store.KeepsVanishing(r.Context())
+	return keeping{Vanishing: on}, err
+}
+
+func (s *Server) setKeeping(w http.ResponseWriter, r *http.Request) (any, error) {
+	var in keeping
+	if err := decode(w, r, &in); err != nil {
+		return nil, err
+	}
+	was, err := s.Store.KeepsVanishing(r.Context())
+	if err == nil && was != in.Vanishing {
+		if err = s.Store.SetKeepsVanishing(r.Context(), in.Vanishing); err == nil {
+			if b, ok := s.Backend.(keepChanger); ok {
+				b.KeepChanged()
+			}
+		}
+	}
+	return in, err
+}
+
+// deletedMessage is what a deleted message said, for as long as this computer keeps it.
+func (s *Server) deletedMessage(_ http.ResponseWriter, r *http.Request) (any, error) {
+	return s.Store.DeletedMessage(r.Context(), r.PathValue("id"))
+}
+
+func (s *Server) forgetDeleted(_ http.ResponseWriter, r *http.Request) (any, error) {
+	return nil, s.Store.ForgetDeleted(r.Context(), r.PathValue("id"))
+}
+
 func (s *Server) reads(_ http.ResponseWriter, r *http.Request) (any, error) {
 	return s.Store.MessageReads(r.Context(), r.PathValue("id"))
 }

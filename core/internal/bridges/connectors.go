@@ -40,7 +40,9 @@ var WebHost = webhost.New()
 // not off: an account with thousands of chats would ask so much at once that it stands out.
 //
 // disable_view_once keeps photos and videos that may be opened once out of the store: the sender
-// chose that they do not stay. The chat shows a card that says so instead.
+// chose that they do not stay. The chat shows a card that says so instead. A person can choose to
+// keep them after all (keep.go). That works where a network sends them to linked devices and the
+// connector marks them: WhatsApp does not send them, and Messenger does not mark them.
 func init() {
 	Register(Connector{
 		Network: "whatsapp",
@@ -58,8 +60,9 @@ history_sync: {dispatch_wait: 5s, backwards_on_demand: true, request_full_sync: 
 `),
 	})
 	Register(Connector{
-		Network: "instagram",
-		Flows:   []string{instagram.FlowIDCookies, instagram.FlowIDWebNative, instagram.FlowIDAndroidNative},
+		Network:         "instagram",
+		Flows:           []string{instagram.FlowIDCookies, instagram.FlowIDWebNative, instagram.FlowIDAndroidNative},
+		CanMarkViewOnce: true,
 		New: configured(func() bridgev2.NetworkConnector { return &instagram.IGConnector{} }, `
 disable_view_once: true
 thread_backfill: {batch_count: 100, batch_delay: 3s, max_concurrent: 1}

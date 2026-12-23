@@ -43,6 +43,7 @@ type Store struct {
 	// last time an account was touched, to write that at most once a second.
 	touched sync.Map
 	stats   yearCache
+	keep    Keep // see deleted.go
 }
 
 // dsn builds the connection string. Pragmas, and why:
@@ -56,6 +57,8 @@ type Store struct {
 //   - cache_size: pages stay in memory between queries (the default is 2 MB).
 //   - mmap_size: readers map the file, which the OS shares between all of them.
 //   - temp_store=MEMORY: sorts and temp tables never touch the disk.
+//   - secure_delete: what is removed is overwritten, so a deleted message is not left in clear in
+//     an unused part of the file.
 func dsn(path string, readOnly bool) string {
 	q := url.Values{}
 	q.Add("_pragma", "foreign_keys(1)")
@@ -63,6 +66,7 @@ func dsn(path string, readOnly bool) string {
 	q.Add("_pragma", "synchronous(NORMAL)")
 	q.Add("_pragma", "busy_timeout(5000)")
 	q.Add("_pragma", "temp_store(MEMORY)")
+	q.Add("_pragma", "secure_delete(1)")
 	if readOnly {
 		q.Add("_pragma", "query_only(1)")
 		q.Add("_pragma", "cache_size(-16384)")
@@ -159,7 +163,8 @@ func (s *Store) Close() error {
 //
 // history_ends lists the chats whose very first message is here. core_state holds what the core
 // itself has to remember, such as an import that goes on after a restart. transcripts is what is
-// said in voice messages, with a search index like that of the messages.
+// said in voice messages, with a search index like that of the messages. deleted_messages is what
+// messages said that are gone, encrypted (see deleted.go); media lists the IDs of their files.
 const extraTables = `
 CREATE TABLE IF NOT EXISTS read_times (
 	chat_id   TEXT NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
@@ -182,6 +187,12 @@ CREATE TABLE IF NOT EXISTS core_state (
 	name  TEXT PRIMARY KEY,
 	value TEXT NOT NULL
 ) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS deleted_messages (
+	message_id  TEXT PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE,
+	sealed      BLOB NOT NULL,
+	media       TEXT NOT NULL,
+	deleted_at  INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS transcripts (
 	id         INTEGER PRIMARY KEY,
 	message_id TEXT NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
@@ -232,6 +243,10 @@ func (s *Store) startBackground() {
 	s.bg.Add(1)
 	go func() {
 		defer s.bg.Done()
+		// Without this the search index holds on to the words of a removed message for a while.
+		for _, index := range []string{"messages_fts", "transcripts_fts"} {
+			_, _ = s.w.ExecContext(ctx, `INSERT INTO `+index+`(`+index+`, rank) VALUES ('secure-delete', 1)`)
+		}
 		_, _ = s.w.ExecContext(ctx, viewOnceRepair)
 		for _, ix := range slowIndexes {
 			if ctx.Err() != nil {

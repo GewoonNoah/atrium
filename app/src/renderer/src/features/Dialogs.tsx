@@ -8,6 +8,7 @@ import {
   RenameDialog,
 } from './dialogs/ChatDialogs'
 import { ConfirmDialog, LocationDialog, PollDialog, SummaryDialog } from './dialogs/ContentDialogs'
+import { DeletedDialog } from './dialogs/DeletedDialog'
 import { LabelDialog, LabelsDialog } from './dialogs/LabelDialogs'
 import { BookmarksDialog, EditsDialog, RemindersDialog } from './dialogs/ListDialogs'
 import { MessageInfoDialog } from './dialogs/MessageInfo'
@@ -62,6 +63,8 @@ export function Dialogs() {
       return <RescheduleDialog id={dialog.id} />
     case 'edits':
       return <EditsDialog message={dialog.message} />
+    case 'deleted':
+      return <DeletedDialog message={dialog.message} />
     case 'message-info':
       return <MessageInfoDialog message={dialog.message} />
     case 'labels':

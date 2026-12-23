@@ -2,11 +2,13 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"path/filepath"
 	"testing"
 
 	"github.com/IAMichan/atrium/core/internal/model"
+	"github.com/IAMichan/atrium/core/internal/vault"
 )
 
 func exec(t *testing.T, s *Store, queries ...string) {
@@ -46,7 +48,7 @@ func TestMoveNetworks(t *testing.T) {
 		`INSERT INTO chats (id, room_id, account_id, network) VALUES ('c1','!whatsapp.1:x','a1','whatsapp'), ('c2','!signal.1:x','a2','signal')`,
 		`INSERT INTO mx_rooms VALUES ('!whatsapp.1:x','{}'), ('!signal.1:x','{}')`,
 		`INSERT INTO chat_labels VALUES ('c1','l1'), ('c2','l2')`,
-		`INSERT INTO media VALUES ('`+pic+`','image/png','a.png',5), ('bb','image/png','b.png',5)`,
+		`INSERT INTO media VALUES ('`+pic+`','image/png','a.png',5), ('bb','image/png','b.png',5), ('cc','image/png','c.png',5)`,
 		`INSERT INTO messages (id, chat_id, ts, text, attachments) VALUES ('m1','c1',1,'pineapple','[{"id":"`+pic+`"}]'), ('m3','c2',1,'hidden','[{"id":"bb"}]')`,
 		`INSERT INTO messages (id, chat_id, ts, text, status, is_me) VALUES ('m2','c1',2,'going','pending',1)`,
 		`INSERT INTO reactions (event_id, message_id, sender_id, key) VALUES ('e1','m1','bob','+'), ('e2','m3','x','+')`,
@@ -59,16 +61,29 @@ func TestMoveNetworks(t *testing.T) {
 		`INSERT INTO accounts (id, network, created_at) VALUES ('t1','telegram',1)`,
 		`INSERT INTO transcripts (id, message_id, media_id, text) SELECT 1, 'none', 'x', 'y' WHERE 0`)
 
+	// Each side has a key of its own.
+	here.SetKeep(Keep{Vault: vault.InMemory()})
+	there.SetKeep(Keep{Vault: vault.InMemory()})
+	tx := must[*sql.Tx](t)(here.w.BeginTx(ctx, nil))
+	must[bool](t)(here.insertKept(ctx, tx, "m1", &kept{Text: "plum", Attachments: `[{"id":"cc"}]`}))
+	must[bool](t)(here.insertKept(ctx, tx, "m3", &kept{Text: "fig", Attachments: `[{"id":"bb"}]`}))
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+
 	file := filepath.Join(dir, "move.db")
 	went, err := here.ExportNetworks(ctx, file, []string{"whatsapp"}, func(id string) bool { return id == "s2" })
 	if err != nil || len(went) != 1 || went[0] != "s1" {
 		t.Fatal(went, err)
 	}
 	moved := open("move.db")
-	for _, table := range []string{"accounts", "contacts", "identities", "labels", "chats", "mx_rooms", "chat_labels", "media", "reactions"} {
+	for _, table := range []string{"accounts", "contacts", "identities", "labels", "chats", "mx_rooms", "chat_labels", "reactions", "deleted_messages"} {
 		if n := count(t, moved, `SELECT count(*) FROM `+table); n != 1 {
 			t.Errorf("%s: %d rows went along", table, n)
 		}
+	}
+	if n := count(t, moved, `SELECT count(*) FROM media WHERE id IN ('aa', 'cc')`); n != 2 || count(t, moved, `SELECT count(*) FROM media`) != 2 {
+		t.Error("the wrong files went along")
 	}
 	_ = moved.Close()
 
@@ -77,6 +92,9 @@ func TestMoveNetworks(t *testing.T) {
 	}
 	if v, _ := there.CoreState(ctx, "done"); v != "whatsapp" {
 		t.Error("it does not say that it is done", v)
+	}
+	if k, _, err := there.readKept(ctx, "m1"); err != nil || k.Text != "plum" {
+		t.Errorf("a kept message cannot be read there: %+v %v", k, err)
 	}
 	for q, want := range map[string]int{
 		`SELECT count(*) FROM chats`:                                                                      1,
@@ -109,7 +127,7 @@ func TestMoveNetworks(t *testing.T) {
 		t.Errorf("%+v %+v", a, b)
 	}
 	files, err := here.NetworkMedia(ctx, []string{"whatsapp"})
-	if err != nil || len(files) != 1 || files[0].ID != pic {
+	if err != nil || len(files) != 2 || files[0].ID != pic || files[1].ID != "cc" {
 		t.Errorf("%+v %v", files, err)
 	}
 	if _, err = here.NetworkMedia(ctx, []string{"x' OR 1"}); err == nil {

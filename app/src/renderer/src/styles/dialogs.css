@@ -336,6 +336,25 @@ span.dlg-item-main {
   white-space: pre-wrap;
 }
 
+.dlg-kept {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  margin-top: 4px;
+  overflow-wrap: anywhere;
+}
+
+.dlg-kept ul {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.dlg-kept li {
+  padding: 0;
+  background: none;
+}
+
 /* When picker */
 .when {
   display: flex;

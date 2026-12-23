@@ -16,10 +16,12 @@ import (
 	"github.com/IAMichan/atrium/core/internal/api"
 	"github.com/IAMichan/atrium/core/internal/demo"
 	"github.com/IAMichan/atrium/core/internal/events"
+	"github.com/IAMichan/atrium/core/internal/kept"
 	"github.com/IAMichan/atrium/core/internal/media"
 	"github.com/IAMichan/atrium/core/internal/model"
 	"github.com/IAMichan/atrium/core/internal/schedule"
 	"github.com/IAMichan/atrium/core/internal/store"
+	"github.com/IAMichan/atrium/core/internal/vault"
 )
 
 const token = "test-token-0123456789"
@@ -51,6 +53,7 @@ func serveOptions(t *testing.T, tune func(*media.Store), agents *agent.Access) *
 	if err != nil {
 		t.Fatal(err)
 	}
+	kept.Start(ctx, zerolog.Nop(), st, md, vault.InMemory())
 	if tune != nil {
 		tune(md)
 	}

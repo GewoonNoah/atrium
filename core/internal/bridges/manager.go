@@ -46,6 +46,9 @@ type Connector struct {
 	// MarksViewOnce is set for a connector that has no way to leave view-once media out. It then
 	// marks them, and localMX keeps only a card.
 	MarksViewOnce bool
+	// CanMarkViewOnce is set for a connector that leaves view-once media out, but can also mark them.
+	// It does when the person wants to keep them, see keep.go.
+	CanMarkViewOnce bool
 	// Later is set for a connector that can fetch files after the message came in, see later.go.
 	Later bool
 	// Renew is set for a connector whose clients stay off once they were disconnected. A
@@ -239,6 +242,7 @@ func (m *Manager) startNetwork(ctx context.Context, dir string, c Connector) err
 	if wa, ok := nc.(*whatsapp.WhatsAppConnector); ok {
 		nc = &waConnector{WhatsAppConnector: wa, m: m}
 	}
+	marks := c.MarksViewOnce || m.marksViewOnce(ctx, c, nc)
 	db, err := dbutil.NewWithDialect(bridgeDSN(filepath.Join(dir, c.Network+".db")), "sqlite")
 	if err != nil {
 		return err
@@ -249,7 +253,7 @@ func (m *Manager) startNetwork(ctx context.Context, dir string, c Connector) err
 	ctx, cancel := context.WithCancel(ctx)
 	mx := newLocalMX(m, c.Network)
 	cfg := bridgeConfig()
-	cfg.ViewLimitedMedia = c.MarksViewOnce
+	cfg.ViewLimitedMedia = marks
 	br := bridgev2.NewBridge(networkid.BridgeID(c.Network), db, log, cfg, mx, nc, func(br *bridgev2.Bridge) bridgev2.CommandProcessor {
 		return commands.NewProcessor(br)
 	})

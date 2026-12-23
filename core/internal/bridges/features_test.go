@@ -5,10 +5,12 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	instagram "go.mau.fi/mautrix-meta/pkg/igconnector"
 	"maunium.net/go/mautrix/bridgev2"
 	"maunium.net/go/mautrix/bridgev2/database"
 	"maunium.net/go/mautrix/bridgev2/networkid"
@@ -17,6 +19,7 @@ import (
 
 	"github.com/IAMichan/atrium/core/internal/model"
 	"github.com/IAMichan/atrium/core/internal/store"
+	"github.com/IAMichan/atrium/core/internal/vault"
 )
 
 var (
@@ -345,6 +348,54 @@ func TestMarkedViewOnceMediaIsNotKept(t *testing.T) {
 	}
 	if _, err = m.media.Read(mediaIDFromURI(uri)); err == nil {
 		t.Error("the photo is still stored")
+	}
+
+	// With the setting it is kept, but not in the chat.
+	st.SetKeep(store.Keep{Vault: vault.InMemory()})
+	if err = st.SetKeepsVanishing(ctx, true); err != nil {
+		t.Fatal(err)
+	}
+	if uri, _, err = nb.mx.bot.UploadMedia(ctx, "", []byte("\xff\xd8\xff twice"), "once.jpg", "image/jpeg"); err != nil {
+		t.Fatal(err)
+	}
+	client.receiveContent("bob", "bob", "once-3", &bridgev2.ConvertedMessagePart{Type: event.EventMessage, Content: &event.MessageEventContent{
+		MsgType: event.MsgImage, Body: "once.jpg", URL: uri, BeeperViewLimited: &event.BeeperViewLimitedMedia{Type: "count", Count: 1},
+	}})
+	msg := eventually(t, "the kept photo", func() (*model.Message, bool) {
+		msgs, _, _ := st.ListMessages(ctx, []string{chat.ID}, 0, 50)
+		i := slices.IndexFunc(msgs, func(m *model.Message) bool { return m.Kind == model.KindViewOnce && m.Kept })
+		if i < 0 {
+			return nil, false
+		}
+		return msgs[i], true
+	})
+	was, err := st.DeletedMessage(ctx, msg.ID)
+	if err != nil || len(msg.Attachments) != 0 || len(was.Attachments) != 1 || was.Attachments[0].ID != mediaIDFromURI(uri) {
+		t.Errorf("unexpected content: %+v %v", was, err)
+	}
+}
+
+// Instagram only hands view-once media over when they are kept.
+func TestInstagramMarksViewOnceWhenKept(t *testing.T) {
+	// startFake replaces the registry.
+	i := slices.IndexFunc(registry, func(c Connector) bool { return c.Network == "instagram" })
+	if i < 0 {
+		t.Fatal("no Instagram connector")
+	}
+	insta := registry[i]
+	m, st, _, _ := startFake(t)
+	for _, on := range []bool{false, true} {
+		if err := st.SetKeepsVanishing(t.Context(), on); err != nil {
+			t.Fatal(err)
+		}
+		nc, err := insta.New()
+		if err != nil {
+			t.Fatal(err)
+		}
+		marks := m.marksViewOnce(t.Context(), insta, nc)
+		if off := nc.(*instagram.IGConnector).Config.DisableViewOnce; marks != on || off == on {
+			t.Errorf("setting %v: marks %v, leaves out %v", on, marks, off)
+		}
 	}
 }
 

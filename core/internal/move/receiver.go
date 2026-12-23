@@ -399,11 +399,10 @@ func (p *partReader) Close() error {
 func (r *Receiver) Missing(ids []string) []string {
 	out := []string{}
 	for _, id := range ids {
-		p, err := r.Media.Path(id)
-		if err != nil {
+		if _, err := r.Media.Path(id); err != nil {
 			continue
 		}
-		if _, err = os.Stat(p); errors.Is(err, os.ErrNotExist) {
+		if !r.Media.Has(id) {
 			out = append(out, id)
 		}
 	}

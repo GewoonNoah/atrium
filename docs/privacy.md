@@ -41,6 +41,9 @@ The app keeps its files in its data folder: `%APPDATA%\Atrium` on Windows, `~/Li
 | What                                                                                            | Where                                        | Notes                                                                                                                                                                                                                   |
 | ----------------------------------------------------------------------------------------------- | -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Accounts, chats, messages, contacts, labels, reminders, scheduled messages, search index        | `core/atrium.db` (SQLite)                    | Text of messages and names are stored in clear.                                                                                                                                                                         |
+| What deleted messages said, with their earlier versions | `core/atrium.db` | Encrypted (XChaCha20-Poly1305) from the moment the message is deleted. Their photos and files in `core/media/` are encrypted too, once no other message shows them. Not in search, exports or what AI agents can read. **Delete for good** removes them. Of disappearing messages whose time is up and of view-once messages nothing is kept, unless you turn on **Keep view-once and disappearing messages** in Settings, Privacy; then they are kept in the same way. When the key cannot be reached, a deleted message is not kept. |
+| The key for those messages | The keychain of your system | On a computer without one, such as most servers with an always-on Atrium, in `core/kept-key.json`, readable only by your user: whoever can copy that file and the database can read them. A backup has the key in it, encrypted with the password of the backup. |
+| The earlier versions of edited messages that are still there | `core/atrium.db` | In clear, like the messages. |
 | What is said in voice messages, once turned into text | `core/atrium.db` | In clear, like the messages. Goes when the message is deleted. |
 | The speech model, if you downloaded it | `speech/` | 660 MB. Not part of a backup. |
 | Pictures, files, voice messages, avatars                                                        | `core/media/`, named by content hash         | Served only to the local app.                                                                                                                                                                                           |
@@ -62,7 +65,7 @@ The app keeps its files in its data folder: `%APPDATA%\Atrium` on Windows, `~/Li
 
 A downloaded update waits outside the data folder until it is installed: in `%LOCALAPPDATA%\atrium-app-updater` on Windows, in `~/.cache/atrium-app-updater` on Linux and beside the app on macOS. It holds no data of yours.
 
-Atrium does not encrypt the data folder. Use full disk encryption (BitLocker, FileVault, LUKS) so a lost laptop is not a lost inbox.
+Apart from what is kept of deleted messages, Atrium does not encrypt the data folder. That encryption helps when somebody gets a copy of the files, not against a program that runs as you: it can ask the keychain for the key too. The app or your system may also hold on to a photo that you looked at before it was deleted, in a cache. Use full disk encryption (BitLocker, FileVault, LUKS) so a lost laptop is not a lost inbox.
 
 ## Backups
 

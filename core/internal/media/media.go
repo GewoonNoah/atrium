@@ -13,6 +13,8 @@ import (
 	"path/filepath"
 	"regexp"
 	"time"
+
+	"github.com/IAMichan/atrium/core/internal/vault"
 )
 
 var validID = regexp.MustCompile(`^[0-9a-f]{64}$`)
@@ -25,6 +27,7 @@ type Store struct {
 	maxFile int64
 	minFree uint64
 	freeFn  func(dir string) (uint64, bool) // replaced in tests
+	vault   *vault.Vault                    // see sealed.go
 }
 
 func New(dir string) (*Store, error) {
@@ -95,7 +98,7 @@ func (s *Store) Lost(id string) bool {
 		return false
 	}
 	_, err = os.Stat(p)
-	return errors.Is(err, os.ErrNotExist)
+	return errors.Is(err, os.ErrNotExist) && !s.Sealed(id)
 }
 
 // Remove deletes a stored file; one that is already gone is fine.
@@ -105,10 +108,12 @@ func (s *Store) Remove(id string) error {
 		return err
 	}
 	s.removeThumbs(id)
-	if err = os.Remove(p); errors.Is(err, os.ErrNotExist) {
-		return nil
+	for _, name := range []string{p, p + sealedExt} {
+		if err = os.Remove(name); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
 	}
-	return err
+	return nil
 }
 
 // PutFile moves or copies an existing file into the store.

@@ -95,6 +95,7 @@ export type DialogState =
   | { type: 't3'; key: string; message?: Message }
   | { type: 'remind'; message: Message }
   | { type: 'edits'; message: Message }
+  | { type: 'deleted'; message: Message }
   | { type: 'message-info'; message: Message }
   | { type: 'labels'; key: string }
   | { type: 'label'; label?: Label }

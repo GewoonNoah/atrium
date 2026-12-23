@@ -31,12 +31,14 @@ import (
 	"github.com/IAMichan/atrium/core/internal/demo"
 	"github.com/IAMichan/atrium/core/internal/events"
 	"github.com/IAMichan/atrium/core/internal/handsfree"
+	"github.com/IAMichan/atrium/core/internal/kept"
 	"github.com/IAMichan/atrium/core/internal/mail"
 	"github.com/IAMichan/atrium/core/internal/media"
 	"github.com/IAMichan/atrium/core/internal/move"
 	"github.com/IAMichan/atrium/core/internal/schedule"
 	"github.com/IAMichan/atrium/core/internal/store"
 	"github.com/IAMichan/atrium/core/internal/sync"
+	"github.com/IAMichan/atrium/core/internal/vault"
 	"github.com/IAMichan/atrium/core/internal/version"
 	"github.com/IAMichan/atrium/core/internal/webaccess"
 )
@@ -151,6 +153,13 @@ func run(o options) error {
 	// is downloaded by itself (default 2 GiB), both in megabytes.
 	md.SetLimits(megabytes("ATRIUM_MAX_FILE_MB"), uint64(megabytes("ATRIUM_MIN_FREE_MB")))
 
+	// The key for what is kept of deleted messages. The data of the demo is gone afterwards.
+	keys := vault.New(o.dataDir)
+	if o.demo {
+		keys = vault.InMemory()
+	}
+	kept.Start(ctx, log, st, md, keys)
+
 	// Mail is an extra: when its database cannot open, the chats still work. An Atrium on a server
 	// has none: mailboxes and their passwords stay on the computers of the person.
 	var mails, syncedMail *mail.Service
@@ -247,7 +256,7 @@ func run(o options) error {
 		return fmt.Errorf("open the hands-free settings: %w", err)
 	}
 	srv, err := api.New(api.Options{
-		Log: log, Store: st, Media: md, Hub: hub, Backend: backend, Scheduler: sched, Sync: syncer, Agent: agents, Mail: mails, Handsfree: voice, Token: token, Demo: o.demo, DataDir: o.dataDir,
+		Log: log, Store: st, Media: md, Vault: keys, Hub: hub, Backend: backend, Scheduler: sched, Sync: syncer, Agent: agents, Mail: mails, Handsfree: voice, Token: token, Demo: o.demo, DataDir: o.dataDir,
 		WebHost:        bridges.WebHost,
 		Source:         source,
 		Move:           moveOut,

@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/IAMichan/atrium/core/internal/model"
+	"github.com/IAMichan/atrium/core/internal/vault"
 )
 
 // Moving the accounts of a network to another Atrium (internal/move): ExportNetworks writes what is
@@ -63,6 +64,7 @@ func copyNetworks(ctx context.Context, tx *sql.Tx, networks []string) error {
 		{table: "messages", where: ofChats + " ORDER BY rowid"},
 		{table: "reactions", where: ofMessages},
 		{table: "message_edits", where: ofMessages + " ORDER BY rowid"},
+		{table: "deleted_messages", where: ofMessages},
 		{table: "poll_votes", where: ofMessages},
 		{table: "transcripts", where: ofMessages, without: "id"},
 		{table: "receipts", where: ofChats},
@@ -162,8 +164,19 @@ func (s *Store) ExportNetworks(ctx context.Context, path string, networks []stri
 	if err != nil {
 		return nil, err
 	}
+	can := s.canKeep()
 	err = withSource(ctx, db, s.path, func(tx *sql.Tx) error {
 		if err := copyNetworks(ctx, tx, networks); err != nil {
+			return err
+		}
+		// The key of this computer stays here. What is kept goes along in clear, like all that is in
+		// this file, and is encrypted again on arrival.
+		if err := recode(ctx, tx, main.messages, func(raw []byte, id string) ([]byte, error) {
+			if !can {
+				return nil, vault.ErrOpen
+			}
+			return s.keep.Vault.Open(raw, id)
+		}); err != nil {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `INSERT INTO main.media SELECT id, mime, name, size FROM src.media WHERE id IN (`+mediaOf(main)+`)`); err != nil { // #nosec G202 -- see setsOf
@@ -218,6 +231,7 @@ func (s *Store) ImportNetworks(ctx context.Context, path string, networks []stri
 	if err != nil {
 		return err
 	}
+	can := s.canKeep()
 	err = withSource(ctx, s.w, path, func(tx *sql.Tx) error {
 		// Two accounts of one network cannot be put together, because the connector has one database.
 		var taken int
@@ -244,6 +258,14 @@ func (s *Store) ImportNetworks(ctx context.Context, path string, networks []stri
 		if err := copyNetworks(ctx, tx, networks); err != nil {
 			return err
 		}
+		if err := recode(ctx, tx, here.messages, func(raw []byte, id string) ([]byte, error) {
+			if !can {
+				return nil, vault.ErrOpen
+			}
+			return s.keep.Vault.Seal(raw, id)
+		}); err != nil {
+			return err
+		}
 		if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO main.media SELECT id, mime, name, size FROM src.media`); err != nil {
 			return err
 		}
@@ -253,6 +275,7 @@ func (s *Store) ImportNetworks(ctx context.Context, path string, networks []stri
 	if err != nil {
 		return err
 	}
+	s.keptChanged(false)
 	s.chats.Clear()
 	accounts, err := s.ListAccounts(ctx)
 	if err != nil {
@@ -293,6 +316,7 @@ func mediaOf(s moveSets) string {
 		UNION SELECT avatar FROM main.contacts WHERE id IN (SELECT contact_id FROM main.identities WHERE ` + s.networks + `)
 		UNION SELECT json_extract(a.value, '$.id') FROM main.messages, json_each(messages.attachments) a
 			WHERE messages.attachments <> '[]' AND messages.chat_id IN (` + s.chats + `)
+		UNION SELECT f.value FROM main.deleted_messages d, json_each(d.media) f WHERE d.message_id IN (` + s.messages + `)
 		UNION SELECT replace(json_extract(p.value, '$.image_url'), '/v1/media/', '') FROM main.messages, json_each(messages.extra, '$.previews') p
 			WHERE messages.extra LIKE '%image_url%' AND messages.chat_id IN (` + s.chats + `)
 		UNION SELECT json_extract(extra, '$.sender_avatar') FROM main.messages WHERE extra LIKE '%sender_avatar%' AND chat_id IN (` + s.chats + `)`

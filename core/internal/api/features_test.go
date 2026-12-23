@@ -82,6 +82,38 @@ func TestDemoShowsEveryKindOfMessage(t *testing.T) {
 	}
 }
 
+func TestDeletedMessage(t *testing.T) {
+	ts := serve(t)
+	mine := find(t, messages(t, ts, chatNamed(t, ts, "Emma Clarke").ID), "an own message", func(m model.Message) bool { return m.Sender.IsMe && m.Text != "" })
+	path := "/v1/messages/" + mine.ID
+	if code := call(t, ts, "GET", path+"/deleted", nil, nil); code != 404 {
+		t.Errorf("a message that is still there: %d", code)
+	}
+	call(t, ts, "DELETE", path, nil, nil)
+	var now, was model.Message
+	call(t, ts, "GET", path, nil, &now)
+	call(t, ts, "GET", path+"/deleted", nil, &was)
+	if !now.Deleted || !now.Kept || now.Text != "" || was.Text != mine.Text || was.DeletedAt == 0 {
+		t.Errorf("unexpected messages: %+v %+v", now, was)
+	}
+	call(t, ts, "DELETE", path+"/deleted", nil, nil)
+	if code := call(t, ts, "GET", path+"/deleted", nil, nil); code != 404 {
+		t.Errorf("it is still kept: %d", code)
+	}
+}
+
+func TestKeepSetting(t *testing.T) {
+	ts := serve(t)
+	var got struct{ Vanishing bool }
+	if call(t, ts, "GET", "/v1/keep", nil, &got); got.Vanishing {
+		t.Error("it is on before anybody asked for it")
+	}
+	call(t, ts, "PUT", "/v1/keep", map[string]bool{"vanishing": true}, nil)
+	if call(t, ts, "GET", "/v1/keep", nil, &got); !got.Vanishing {
+		t.Error("it did not stay on")
+	}
+}
+
 func TestTranscripts(t *testing.T) {
 	ts := serve(t)
 	hasVoice := func(m model.Message) bool { return len(m.Attachments) > 0 && m.Attachments[0].Voice }

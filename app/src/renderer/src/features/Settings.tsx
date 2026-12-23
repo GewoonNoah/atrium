@@ -160,6 +160,12 @@ const INDEX: SettingEntry[] = [
   },
   { id: 'hide-deleted', section: 'privacy', title: 'Hide deleted messages', words: 'removed' },
   {
+    id: 'keep-vanishing',
+    section: 'privacy',
+    title: 'Keep view-once and disappearing messages',
+    words: 'save encrypted timer expire',
+  },
+  {
     id: 'notify',
     section: 'notifications',
     title: 'Notify me about new messages',

@@ -3,12 +3,15 @@ package api_test
 import (
 	"bytes"
 	"encoding/json"
+	"io"
 	"mime/multipart"
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/IAMichan/atrium/core/internal/media"
+	"github.com/IAMichan/atrium/core/internal/model"
 )
 
 func uploadFile(t *testing.T, base, chatID string, size int) (int, map[string]any) {
@@ -61,4 +64,39 @@ func TestUploadIsRefusedWhenTheDiskIsAlmostFull(t *testing.T) {
 	if code != 507 || c != "low_disk" || !strings.Contains(msg, "Free some space") {
 		t.Errorf("low disk: %d %s %q", code, c, msg)
 	}
+}
+
+// The file of a deleted message can still be opened, but must not end up in the cache of the app.
+func TestFileOfADeletedMessage(t *testing.T) {
+	ts := serve(t)
+	code, out := uploadFile(t, ts.URL, chatNamed(t, ts, "Emma Clarke").ID, 100_000)
+	if code != 200 {
+		t.Fatal(code, out)
+	}
+	id := out["id"].(string)
+	call(t, ts, "DELETE", "/v1/messages/"+id, nil, nil)
+	var was model.Message
+	call(t, ts, "GET", "/v1/messages/"+id+"/deleted", nil, &was)
+	if len(was.Attachments) != 1 {
+		t.Fatalf("unexpected message: %+v", was)
+	}
+	for range 400 {
+		req, _ := http.NewRequest("GET", ts.URL+was.Attachments[0].URL, nil)
+		req.Header.Set("Authorization", "Bearer "+token)
+		req.Header.Set("Range", "bytes=70000-")
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw, _ := io.ReadAll(res.Body)
+		_ = res.Body.Close()
+		if res.StatusCode != http.StatusPartialContent || !bytes.Equal(raw, bytes.Repeat([]byte("x"), 30_000)) {
+			t.Fatalf("unexpected answer: %d, %d bytes", res.StatusCode, len(raw))
+		}
+		if res.Header.Get("Cache-Control") == "no-store" {
+			return // it is encrypted now
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+	t.Error("the file was never encrypted")
 }

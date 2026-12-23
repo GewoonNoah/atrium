@@ -120,15 +120,18 @@ func (mx *localMX) project(ctx context.Context, sender *intent, roomID id.RoomID
 		if cards := telegramContact(content.Raw); len(cards) > 0 && evtType == event.EventMessage {
 			n.SetContacts(cards)
 		}
+		was := n
 		if mc.BeeperViewLimited != nil {
 			n.Kind, n.Text, n.HTML, n.Contacts = model.KindViewOnce, model.ViewOnceText, "", nil
 			n.Attachments = nil
-			mx.dropMedia(ctx, mc)
 		}
 		mx.relate(&n, mc.RelatesTo)
 		n.Previews = mx.previews(mc)
 		if mc.Mentions != nil && (mc.Mentions.Room || slices.Contains(mc.Mentions.UserIDs, userMXID)) {
 			n.Mention = true
+		}
+		if mc.BeeperViewLimited != nil {
+			return mx.keepViewOnce(ctx, n, was, mc)
 		}
 		err = mx.insertMessage(ctx, n)
 		return err
@@ -152,7 +155,11 @@ func (mx *localMX) project(ctx context.Context, sender *intent, roomID id.RoomID
 		if wasReaction, err := mx.m.store.RemoveReaction(ctx, string(rc.Redacts)); err != nil || wasReaction {
 			return err
 		}
-		_, err = mx.m.store.MarkMessageDeleted(ctx, MessageIDFromEvent(rc.Redacts))
+		remove := mx.m.store.MarkMessageDeleted
+		if sender.kind == kindBot && rc.Reason == timeIsUp {
+			remove = mx.m.store.ExpireMessage
+		}
+		_, err = remove(ctx, MessageIDFromEvent(rc.Redacts))
 		if err == store.ErrNotFound {
 			err = nil
 		}
@@ -205,6 +212,10 @@ func (mx *localMX) project(ctx context.Context, sender *intent, roomID id.RoomID
 		return nil
 	}
 }
+
+// timeIsUp is the reason that bridgev2 gives (sendDisappearRedaction) when the timer of a
+// disappearing message ran out, instead of somebody deleting it.
+const timeIsUp = "Message disappeared"
 
 // ghostNameByMXID is the name of the person behind a ghost user ID, or "".
 func (mx *localMX) ghostNameByMXID(ctx context.Context, userID id.UserID) string {
