@@ -3213,13 +3213,19 @@
   "Ends with a full stop": "Eindigt met een punt",
   "With an exclamation mark": "Met een uitroepteken",
   "With emoji": "Met emoji",
-  "Often starts with": "Begint vaak met",
   "Short answers": "Korte antwoorden",
-  "Shorthand": "Afkortingen en spreektaal",
   "Examples that agents see": "Voorbeelden die agents zien",
   "How you write, so that an AI agent can write the way you do. In the menu of a chat, More, you see it for that chat.": "Hoe je schrijft, zodat een AI-agent net zo kan schrijven. In het menu van een chat, bij Meer, zie je het voor die chat.",
   "Keep this about how you write in {0}?": "Dit bewaren over hoe je schrijft in {0}?",
   "Keep this about how you write?": "Dit bewaren over hoe je schrijft?",
   "Remove what is kept about how you write?": "Verwijderen wat bewaard is over hoe je schrijft?",
-  "Keep": "Bewaren"
+  "Keep": "Bewaren",
+  "Laughs": "Lacht",
+  "With a short spelling": "Met een korte schrijfwijze",
+  "Short spellings": "Korte schrijfwijzen",
+  "Your words": "Jouw woorden",
+  "Greets with": "Begroet met",
+  "Thanks with": "Bedankt met",
+  "Closes with": "Sluit af met",
+  "Question mark after a question": "Vraagteken achter een vraag"
 }

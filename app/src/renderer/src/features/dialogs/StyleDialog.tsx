@@ -98,11 +98,17 @@ function Facts({ found: { style: s } }: { found: WritingStyle }) {
     ['Messages in a row', String(s.per_turn)],
     ['Starts with a capital letter', `${s.capital}%`],
     ['Ends with a full stop', `${s.period}%`],
+    ['Question mark after a question', s.question < 0 ? '' : `${s.question}%`],
     ['With an exclamation mark', `${s.exclamation}%`],
     ['With emoji', s.emoji.length ? `${s.emoji_share}% · ${listed(s.emoji)}` : `${s.emoji_share}%`],
-    ['Often starts with', listed(s.openings)],
-    ['Short answers', listed(s.often)],
-    ['Shorthand', listed(s.shorthand)],
+    ['Laughs', `${s.laugh_share}%`],
+    ['With a short spelling', `${s.short_share}%`],
+    ['Short spellings', s.variants.map((v) => `${v.text} ${v.percent}%`).join(', ')],
+    ['Your words', listed(s.favorites)],
+    ['Short answers', listed(s.often.slice(0, 12))],
+    ['Greets with', listed(s.greets)],
+    ['Thanks with', listed(s.thanks)],
+    ['Closes with', listed(s.closes)],
   ]
   return (
     <>

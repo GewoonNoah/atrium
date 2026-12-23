@@ -11,7 +11,7 @@ import (
 
 const (
 	styleChats   = 60   // for how a person writes in general: their latest chats
-	stylePerChat = 400  // messages of both sides, in each of those
+	stylePerChat = 500  // messages of both sides, in each of those
 	styleInChat  = 3000 // the same, for one chat
 	// agentTxn starts the client_txn_id of what an agent sends (newID in the agent package). It is not
 	// how the person writes, so an agent does not learn from itself.
@@ -21,109 +21,109 @@ const (
 	MaxStyleNote = 1500
 )
 
-// Writing is how the person writes: in one chat, or in general.
-type Writing struct {
-	Style style.Style `json:"style"`
-	Rules []string    `json:"rules"`
-	// Note is what the person says about it themselves, for this chat or for everything.
-	Note string `json:"note"`
-}
-
-// WritingStyle works out how the person writes in one chat, with the other chats with the same
-// person, or in general for "".
-func (s *Store) WritingStyle(ctx context.Context, chatID string) (*Writing, error) {
-	ids, limit, err := s.styleChats(ctx, chatID)
+// ChatStyle works out how the person writes in a chat, together with the other chats with the same
+// person. It also gives those chats.
+func (s *Store) ChatStyle(ctx context.Context, chat *model.Chat) (*style.Profile, []string, error) {
+	ids, err := s.sameTalk(ctx, chat)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	var list []style.Message
-	for _, id := range ids {
-		some, err := s.styleMessages(ctx, id, limit)
-		if err != nil {
-			return nil, err
-		}
-		list = append(list, some...)
-	}
-	out := &Writing{Style: style.Of(list, chatID != "")}
-	out.Rules = out.Style.Rules()
-	out.Note, err = s.styleNote(ctx, chatID, ids)
-	return out, err
+	list, err := s.styleMessages(ctx, ids, styleInChat)
+	return style.Of(list, true), ids, err
 }
 
-// styleChats gives the chats to look at.
-func (s *Store) styleChats(ctx context.Context, chatID string) ([]string, int, error) {
-	if chatID != "" {
-		chat, err := s.GetChat(ctx, chatID)
-		if err != nil {
-			return nil, 0, err
-		}
-		ids := []string{chat.ID}
-		if chat.Kind == "dm" && chat.ContactID != "" {
-			same, err := s.chatsForContact(ctx, chat.ContactID)
-			if err != nil {
-				return nil, 0, err
-			}
-			for _, c := range same {
-				if c.Kind == "dm" && c.ID != chat.ID {
-					ids = append(ids, c.ID)
-				}
-			}
-		}
-		return ids, styleInChat, nil
+// GeneralStyle works out how the person writes in their latest chats: all of them, or only those of
+// the same kind and network as like. A private WhatsApp chat says little about LinkedIn.
+func (s *Store) GeneralStyle(ctx context.Context, like *model.Chat) (*style.Profile, error) {
+	network, kind := "", ""
+	if like != nil {
+		network, kind = like.Network, like.Kind
 	}
 	// Not the chat with yourself: that is for notes and links.
 	rows, err := s.r.QueryContext(ctx, `
 		SELECT c.id FROM chats c
 		LEFT JOIN identities i ON i.network = c.network AND i.remote_id = c.other_remote_id AND c.kind = 'dm'
 		WHERE c.hidden = 0 AND c.account_id <> '' AND c.read_only = 0 AND COALESCE(i.is_self, 0) = 0
-		ORDER BY c.last_activity_at DESC LIMIT ?`, styleChats)
+			AND (?1 = '' OR c.network = ?1 AND c.kind = ?2)
+		ORDER BY c.last_activity_at DESC LIMIT ?3`, network, kind, styleChats)
 	if err != nil {
-		return nil, 0, err
+		return nil, err
 	}
 	defer rows.Close()
 	var ids []string
 	for rows.Next() {
 		var id string
 		if err = rows.Scan(&id); err != nil {
-			return nil, 0, err
+			return nil, err
 		}
 		ids = append(ids, id)
 	}
-	return ids, stylePerChat, rows.Err()
-}
-
-func (s *Store) styleMessages(ctx context.Context, chatID string, limit int) ([]style.Message, error) {
-	rows, err := s.r.QueryContext(ctx, `
-		SELECT ts, is_me, text, client_txn_id, extra LIKE '%"forwarded"%' FROM messages
-		WHERE chat_id = ? AND deleted = 0 AND kind IN ('text', 'media')
-		ORDER BY ts DESC LIMIT ?`, chatID, limit)
-	if err != nil {
+	if err = rows.Err(); err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	var out []style.Message
-	for rows.Next() {
-		m := style.Message{Chat: chatID}
-		var txn string
-		var forwarded bool
-		if err = rows.Scan(&m.At, &m.Mine, &m.Text, &txn, &forwarded); err != nil {
-			return nil, err
-		}
-		var byAgent bool
-		m.Text, byAgent = model.CutAgentMark(m.Text)
-		m.Skip = byAgent || forwarded || strings.HasPrefix(txn, agentTxn)
-		out = append(out, m)
-	}
-	slices.Reverse(out)
-	return out, rows.Err()
+	list, err := s.styleMessages(ctx, ids, stylePerChat)
+	return style.Of(list, false), err
 }
 
-// StyleNote is what the person says about all their messages.
-func (s *Store) StyleNote(ctx context.Context) (string, error) { return s.CoreState(ctx, styleKey) }
+// sameTalk gives a chat and the other private chats with the same person.
+func (s *Store) sameTalk(ctx context.Context, chat *model.Chat) ([]string, error) {
+	ids := []string{chat.ID}
+	if chat.Kind != "dm" || chat.ContactID == "" {
+		return ids, nil
+	}
+	same, err := s.chatsForContact(ctx, chat.ContactID)
+	for _, c := range same {
+		if c.Kind == "dm" && c.ID != chat.ID {
+			ids = append(ids, c.ID)
+		}
+	}
+	return ids, err
+}
 
-func (s *Store) styleNote(ctx context.Context, chatID string, ids []string) (string, error) {
-	if chatID == "" {
-		return s.StyleNote(ctx)
+// styleMessages gives the latest messages of each chat, oldest first.
+func (s *Store) styleMessages(ctx context.Context, chatIDs []string, limit int) ([]style.Message, error) {
+	var out []style.Message
+	for _, id := range chatIDs {
+		rows, err := s.r.QueryContext(ctx, `
+			SELECT ts, is_me, text, client_txn_id, extra LIKE '%"forwarded"%' FROM messages
+			WHERE chat_id = ? AND deleted = 0 AND kind IN ('text', 'media')
+			ORDER BY ts DESC LIMIT ?`, id, limit)
+		if err != nil {
+			return nil, err
+		}
+		from := len(out)
+		for rows.Next() {
+			m := style.Message{Chat: id}
+			var txn string
+			var forwarded bool
+			if err = rows.Scan(&m.At, &m.Mine, &m.Text, &txn, &forwarded); err != nil {
+				_ = rows.Close()
+				return nil, err
+			}
+			var byAgent bool
+			m.Text, byAgent = model.CutAgentMark(m.Text)
+			m.Skip = byAgent || forwarded || strings.HasPrefix(txn, agentTxn)
+			out = append(out, m)
+		}
+		if err = rows.Close(); err != nil {
+			return nil, err
+		}
+		if err = rows.Err(); err != nil {
+			return nil, err
+		}
+		slices.Reverse(out[from:])
+	}
+	return out, nil
+}
+
+// StyleNote is what the person says about how they write: in a chat, or in general for nil.
+func (s *Store) StyleNote(ctx context.Context, chat *model.Chat) (string, error) {
+	if chat == nil {
+		return s.CoreState(ctx, styleKey)
+	}
+	ids, err := s.sameTalk(ctx, chat)
+	if err != nil {
+		return "", err
 	}
 	for _, id := range ids {
 		if note, err := s.CoreState(ctx, styleKey+id); err != nil || note != "" {
@@ -133,13 +133,12 @@ func (s *Store) styleNote(ctx context.Context, chatID string, ids []string) (str
 	return "", nil
 }
 
-// SetStyleNote keeps what the person says about how they write: in the chats with one person, or in
-// general for "". An empty note forgets it.
-func (s *Store) SetStyleNote(ctx context.Context, chatID, note string) error {
+// SetStyleNote keeps it. An empty note forgets it.
+func (s *Store) SetStyleNote(ctx context.Context, chat *model.Chat, note string) error {
 	ids := []string{""}
-	if chatID != "" {
+	if chat != nil {
 		var err error
-		if ids, _, err = s.styleChats(ctx, chatID); err != nil {
+		if ids, err = s.sameTalk(ctx, chat); err != nil {
 			return err
 		}
 	}

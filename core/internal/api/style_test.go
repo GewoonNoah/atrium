@@ -1,6 +1,7 @@
 package api_test
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -20,6 +21,20 @@ func TestAnAgentReadsAndDescribesTheStyle(t *testing.T) {
 	c.must("get_writing_style", map[string]any{}, &all)
 	if len(all.Rules) == 0 {
 		t.Error("nothing about how the person writes")
+	}
+	for i := range 20 {
+		call(t, ts, "POST", "/v1/chats/"+chat+"/messages", map[string]string{"text": "ja prima", "client_txn_id": fmt.Sprint("own", i)}, nil)
+	}
+	var checked struct {
+		Known   bool
+		Remarks []string
+	}
+	c.must("check_writing", map[string]any{"chat_id": chat, "messages": []string{strings.Repeat("very long ", 200)}}, &checked)
+	if !checked.Known || len(checked.Remarks) == 0 {
+		t.Error("nothing stands out in a message of 400 words")
+	}
+	if text, failed := c.tool("check_writing", map[string]any{"messages": []string{" "}}); !failed {
+		t.Errorf("an empty draft: %s", text)
 	}
 	c.must("save_writing_style", map[string]any{"note": "Never formal"}, nil)
 	c.must("save_writing_style", map[string]any{"chat_id": chat, "note": "Short"}, nil)

@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/IAMichan/atrium/core/internal/model"
+	"github.com/IAMichan/atrium/core/internal/style"
 )
 
 func TestWritingStyle(t *testing.T) {
@@ -27,26 +28,28 @@ func TestWritingStyle(t *testing.T) {
 	mine("fwd", bob, NewMessage{Text: "Passed on", Forwarded: &model.Forwarded{}})
 	add(t, s, NewMessage{ID: "theirs", ChatID: bob.ID, SenderID: "bob", Text: "HELLO", Timestamp: 5})
 
-	one := must[*Writing](t)(s.WritingStyle(ctx, bob.ID))
-	if one.Style.Messages != 3 || one.Style.Capital != 0 {
-		t.Errorf("only what the person wrote counts: %+v", one.Style)
+	one, chats, err := s.ChatStyle(ctx, bob)
+	if err != nil || one.Messages != 3 || one.Capital != 0 || len(chats) != 1 {
+		t.Errorf("only what the person wrote counts: %+v %v", one.Style, err)
 	}
-	if all := must[*Writing](t)(s.WritingStyle(ctx, "")); all.Style.Messages != 4 {
+	if all := must[*style.Profile](t)(s.GeneralStyle(ctx, nil)); all.Messages != 4 {
 		t.Errorf("in general: %+v", all.Style)
 	}
+	other := dm(t, s, "linkedin", "zoe", "Zoe")
+	mine("z", other, NewMessage{Text: "Good morning Zoe"})
+	if like := must[*style.Profile](t)(s.GeneralStyle(ctx, other)); like.Messages != 1 {
+		t.Errorf("in chats like the one on LinkedIn: %+v", like.Style)
+	}
 
-	if err := s.SetStyleNote(ctx, bob.ID, "short"); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.SetStyleNote(ctx, "", "no emoji"); err != nil {
-		t.Fatal(err)
-	}
-	for id, want := range map[string]string{bob.ID: "short", eve.ID: "", "": "no emoji"} {
-		if got := must[*Writing](t)(s.WritingStyle(ctx, id)).Note; got != want {
-			t.Errorf("the note of %q is %q, want %q", id, got, want)
+	for _, set := range []struct {
+		chat *model.Chat
+		note string
+	}{{bob, "short"}, {nil, "no emoji"}} {
+		if err := s.SetStyleNote(ctx, set.chat, set.note); err != nil {
+			t.Fatal(err)
 		}
 	}
-	if _, err := s.WritingStyle(ctx, "nope"); err == nil {
-		t.Error("a chat that is not there has a style")
+	if a, b, c := must[string](t)(s.StyleNote(ctx, bob)), must[string](t)(s.StyleNote(ctx, eve)), must[string](t)(s.StyleNote(ctx, nil)); a != "short" || b != "" || c != "no emoji" {
+		t.Errorf("notes: %q %q %q", a, b, c)
 	}
 }

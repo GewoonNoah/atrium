@@ -213,6 +213,7 @@ func (s *Server) routes() *http.ServeMux {
 	route("POST /v1/history", s.setHistoryImport)
 	route("GET /v1/style", s.writingStyle)
 	route("PUT /v1/style", s.setWritingStyle)
+	route("POST /v1/style/check", s.checkWriting)
 	route("GET /v1/stats/chats", s.chatStats)
 	route("GET /v1/stats/years/{year}", s.yearStats)
 	route("POST /v1/chats/{id}/messages", s.sendMessage)

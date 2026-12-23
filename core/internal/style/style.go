@@ -4,7 +4,7 @@ package style
 
 import (
 	"cmp"
-	"fmt"
+	"math"
 	"regexp"
 	"slices"
 	"strings"
@@ -21,7 +21,7 @@ const (
 	maxExample = 500              // characters, for one answer
 	maxBefore  = 200
 	examples   = 12
-	top        = 8
+	similar    = 8
 )
 
 // Message is one message, oldest first per chat. Skip marks one of the person that does not count:
@@ -40,6 +40,13 @@ type Count struct {
 	Count int    `json:"count"`
 }
 
+// Variant is a short spelling, and in how many percent of the cases the person chooses it.
+type Variant struct {
+	Text      string `json:"text"`
+	InsteadOf string `json:"instead_of"`
+	Percent   int    `json:"percent"`
+}
+
 // Example is an answer the way the person sent it, one or more messages.
 type Example struct {
 	Before string   `json:"before,omitempty"`
@@ -49,8 +56,6 @@ type Example struct {
 // Style is how a person writes. The shares are percentages of their messages.
 type Style struct {
 	Messages  int     `json:"messages"`
-	FromAt    int64   `json:"from_at,omitempty"`
-	LastAt    int64   `json:"last_at,omitempty"`
 	Languages []Count `json:"languages"` // nl, en, de or fr, in percent of the messages it shows in
 	// Words is the usual length of a message; nine of ten are not longer than Long.
 	Words   int     `json:"words"`
@@ -59,24 +64,45 @@ type Style struct {
 
 	Capital     int `json:"capital"`  // starts with a capital letter
 	Period      int `json:"period"`   // ends with a full stop
-	Question    int `json:"question"` // has a question mark
+	Question    int `json:"question"` // of the questions, how many have a question mark
 	Exclamation int `json:"exclamation"`
 	EmojiShare  int `json:"emoji_share"`
 
-	Emoji     []Count `json:"emoji"`
-	Openings  []Count `json:"openings"`  // first words of an answer
-	Often     []Count `json:"often"`     // whole messages
-	Shorthand []Count `json:"shorthand"` // gwn, idd, btw, and stretched words such as jaaa
+	Emoji     []Count   `json:"emoji"`
+	Often     []Count   `json:"often"`     // whole messages
+	Favorites []Count   `json:"favorites"` // words they use clearly more than the people they write with
+	Variants  []Variant `json:"variants"`
+	// ShortShare and LaughShare are how many of their messages have a short spelling, or laugh. An agent
+	// that knows the words but not this puts them everywhere.
+	ShortShare int     `json:"short_share"`
+	LaughShare int     `json:"laugh_share"`
+	Greets     []Count `json:"greets"`
+	Thanks     []Count `json:"thanks"`
+	Sorry      []Count `json:"sorry"`
+	Closes     []Count `json:"closes"`
+	Laughs     []Count `json:"laughs"`
 
 	Examples []Example `json:"examples"`
 }
 
+// Profile is a style with what it takes to look for more in it.
+type Profile struct {
+	Style
+	turns      []turn
+	vocabulary map[string]int
+	longTurn   int
+	greeted    int
+	pasted     int // messages with a dash, a list or markup
+}
+
 var (
 	link    = regexp.MustCompile(`(?i)https?://|www\.|\S@\S`)
-	address = regexp.MustCompile(`(?i)(https?://|www\.)\S+`)
+	address = regexp.MustCompile(`(?i)\[?(https?://|www\.)\S+`)
 	digits  = regexp.MustCompile(`\d[\d .-]{4,}\d`)
 	word    = regexp.MustCompile(`[\p{L}\p{M}'’]+`)
-	stretch = regexp.MustCompile(`(?i)a{3}|e{3}|i{3}|o{3}|u{3}|y{3}|h{3}|m{3}|s{3}|r{3}`)
+	laugh   = regexp.MustCompile(`^(a?(ha){2,}h?|h?a?(hah)+a*h*|(he){2,}|(hi){2,}|lo+l|lmao)$`)
+	// What people paste, or let an AI write, and seldom type in a chat.
+	typeset = regexp.MustCompile(`[—–]|(?m)^\s*([-*•]|\d+[.)]) |\*\*`)
 )
 
 func set(words string) map[string]bool {
@@ -98,77 +124,236 @@ var languages = []struct {
 	{"fr", set("je tu le la les et pas est une pour avec mais nous vous oui non que qui demain merci")},
 }
 
-var shorthand = set(`gwn ff effe idd nie das wmb enzo ofzo ofz kben kheb kzal iig mss msn wrs sws vgm vnv vnm zsm nvt dr jwz wss hvj
-	lol omg haha hahaha hihi btw thx tnx ty np pls plz idk imo tbh brb u ur gonna wanna gotta yep yup nope yes jep oke okee oki k`)
+var (
+	greets = set("hey heey hoi hoii hi ha hallo hello yo dag goedemorgen goeiemorgen goedemiddag goedenavond morgen beste geachte dear")
+	thanks = set("dank dankje dankjewel dankuwel bedankt thanks thx tnx ty merci danke")
+	sorry  = set("sorry sry excuus oeps")
+	closes = set("groet groeten groetjes gr mvg doei cheers regards")
+	// asks starts a question, together with a second word from subjects.
+	asks     = set("kan kun kunnen heb hebben ben zijn wil ga gaan weet is moet moeten hoe wat waar wanneer wie welke waarom zal zou zullen mag doe doen komt kom zit staat can could do does did are is was will would have what where when who why how should")
+	subjects = set("je jij u jullie we wij ik is het t dat dit die er hij ze laat kan heb ben zijn gaat doe moet wil the you i it that this they are do did time")
+)
 
-// Of works out the style from the messages of one or more chats.
-func Of(list []Message, withBefore bool) Style {
-	out := Style{Languages: []Count{}, Emoji: []Count{}, Openings: []Count{}, Often: []Count{}, Shorthand: []Count{}, Examples: []Example{}}
-	var lengths []int
-	var capital, capitalOf, period, question, exclamation, withEmoji, turns, known int
-	langs, emoji, openings, often, short := map[string]int{}, map[string]int{}, map[string]int{}, map[string]int{}, map[string]int{}
-	for _, t := range split(list) {
-		turns++
-		if w := word.FindString(address.ReplaceAllString(t.sent[0], "")); w != "" {
-			openings[strings.ToLower(w)]++
+// variants are the usual short spellings. Two words are written as one entry with a space.
+var variants = []struct {
+	lang, full string
+	short      []string
+}{
+	{"nl", "het", []string{"t"}}, {"nl", "gewoon", []string{"gwn"}}, {"nl", "niet", []string{"nie"}}, {"nl", "inderdaad", []string{"idd"}},
+	{"nl", "even", []string{"ff", "effe"}}, {"nl", "eigenlijk", []string{"eig", "eigk"}}, {"nl", "mijn", []string{"mn"}}, {"nl", "een", []string{"n"}},
+	{"nl", "dat is", []string{"das"}}, {"nl", "het is", []string{"tis"}}, {"nl", "misschien", []string{"mss", "msn"}}, {"nl", "in ieder geval", []string{"iig"}},
+	{"nl", "waarschijnlijk", []string{"wrs"}}, {"nl", "sowieso", []string{"sws"}}, {"nl", "volgens mij", []string{"vgm"}}, {"nl", "oke", []string{"ok", "oki"}},
+	{"nl", "natuurlijk", []string{"tuurlijk", "ntl"}}, {"nl", "of zo", []string{"ofzo", "oid"}}, {"nl", "wat betreft", []string{"wmb"}},
+	{"en", "you", []string{"u"}}, {"en", "your", []string{"ur"}}, {"en", "because", []string{"cuz", "bc"}}, {"en", "please", []string{"pls", "plz"}},
+	{"en", "thanks", []string{"thx", "tnx"}}, {"en", "going to", []string{"gonna"}}, {"en", "want to", []string{"wanna"}},
+}
+
+var plain = strings.NewReplacer("'", "", "’", "", "é", "e", "è", "e")
+
+// noLinks takes the links out of a text. Most texts have none, and looking for one is slow.
+func noLinks(text string) string {
+	if !strings.Contains(text, "://") && !strings.Contains(strings.ToLower(text), "www.") {
+		return text
+	}
+	return address.ReplaceAllString(text, " ")
+}
+
+// tokens are the words of a text, in lower case and without apostrophes: 't is t.
+func tokens(text string) (out []string) {
+	for _, w := range word.FindAllString(noLinks(text), -1) {
+		if w = plain.Replace(strings.ToLower(w)); w != "" {
+			out = append(out, w)
+		}
+	}
+	return out
+}
+
+// Of works out the style from the messages of one or more chats. withBefore adds what the examples
+// answer: the words of other people, so only for one chat.
+func Of(list []Message, withBefore bool) *Profile {
+	p := &Profile{turns: split(list), vocabulary: map[string]int{}}
+	s := &p.Style
+	var lengths, turnLengths []int
+	var capital, capitalOf, period, questions, marked, exclamation, withEmoji, known int
+	langs, emoji, often := map[string]int{}, map[string]int{}, map[string]int{}
+	greet, thank, sorrys, bye, laughs := map[string]int{}, map[string]int{}, map[string]int{}, map[string]int{}, map[string]int{}
+	grams, chats := map[string]int{}, map[string]map[string]bool{}
+	for _, t := range p.turns {
+		total := 0
+		if w := tokens(t.sent[0]); len(w) > 0 && greets[w[0]] {
+			greet[w[0]]++
+			p.greeted++
 		}
 		for _, text := range t.sent {
-			out.Messages++
-			words := word.FindAllString(address.ReplaceAllString(text, " "), -1)
-			lengths = append(lengths, len(strings.Fields(text)))
+			s.Messages++
+			words := tokens(text)
+			n := len(strings.Fields(text))
+			total += n
+			lengths = append(lengths, n)
 			if r := []rune(text)[0]; unicode.IsLetter(r) {
 				capitalOf++
-				if unicode.IsUpper(r) {
-					capital++
-				}
+				capital += b2i(unicode.IsUpper(r))
 			}
 			found := emojis(text)
 			for _, e := range found {
 				emoji[e]++
 			}
-			if len(found) > 0 {
-				withEmoji++
-			}
-			period += b2i(strings.HasSuffix(text, ".") && !strings.HasSuffix(text, ".."))
-			question += b2i(strings.Contains(text, "?"))
+			withEmoji += b2i(len(found) > 0)
+			period += b2i(fullStop(text))
 			exclamation += b2i(strings.Contains(text, "!"))
+			p.pasted += b2i(typeset.MatchString(text))
+			if isQuestion(words) {
+				questions++
+				marked += b2i(strings.Contains(text, "?"))
+			}
 			if len(words) > 0 && len(words) <= 3 {
 				often[strings.ToLower(text)]++
 			}
-			if l := language(words); l != "" {
+			if l, _ := language(words); l != "" {
 				known++
 				langs[l]++
 			}
-			for _, w := range words {
-				if w = strings.ToLower(w); shorthand[w] || stretch.MatchString(w) {
-					short[w]++
+			for i := range len(words) - 1 {
+				grams[words[i]+" "+words[i+1]]++
+				if i+2 < len(words) && words[i] == "in" { // in ieder geval
+					grams[strings.Join(words[i:i+3], " ")]++
 				}
+			}
+			for _, w := range words {
+				p.vocabulary[w]++
+				if chats[w] == nil {
+					chats[w] = map[string]bool{}
+				}
+				chats[w][t.chat] = true
+				thank[w] += b2i(thanks[w])
+				sorrys[w] += b2i(sorry[w])
+				bye[w] += b2i(closes[w])
+				laughs[w] += b2i(laugh.MatchString(w))
+			}
+		}
+		turnLengths = append(turnLengths, total)
+	}
+	s.Languages, s.Variants, s.Examples = []Count{}, []Variant{}, []Example{}
+	s.Emoji, s.Often = most(emoji, 2, 8), most(often, 3, 25)
+	s.Greets, s.Thanks, s.Sorry, s.Closes, s.Laughs = most(greet, 2, 4), most(thank, 2, 4), most(sorrys, 2, 3), most(bye, 2, 4), most(laughs, 2, 5)
+	s.Favorites = favorites(list, p.vocabulary, chats)
+	if s.Messages == 0 {
+		return p
+	}
+	slices.Sort(lengths)
+	slices.Sort(turnLengths)
+	s.Words, s.Long = lengths[(len(lengths)-1)/2], lengths[len(lengths)*9/10]
+	p.longTurn = turnLengths[len(turnLengths)*9/10]
+	s.PerTurn = float64(s.Messages*10/len(p.turns)) / 10
+	s.Capital, s.Period = percent(capital, capitalOf), percent(period, s.Messages)
+	s.Exclamation, s.EmojiShare = percent(exclamation, s.Messages), percent(withEmoji, s.Messages)
+	s.Question = -1
+	if questions >= 5 {
+		s.Question = percent(marked, questions)
+	}
+	for _, c := range most(langs, 1, 4) {
+		if c.Count = percent(c.Count, known); c.Count >= 10 {
+			s.Languages = append(s.Languages, c)
+		}
+	}
+	for _, v := range variants {
+		if !slices.ContainsFunc(s.Languages, func(c Count) bool { return c.Text == v.lang }) {
+			continue
+		}
+		full := p.vocabulary[v.full]
+		if strings.Contains(v.full, " ") {
+			full = grams[v.full]
+		}
+		short, best := 0, ""
+		for _, w := range v.short {
+			if n := p.vocabulary[w]; n > 0 {
+				if best == "" || n > p.vocabulary[best] {
+					best = w
+				}
+				short += n
+			}
+		}
+		if share := percent(short, short+full); short >= 3 && share >= 10 {
+			s.Variants = append(s.Variants, Variant{best, v.full, share})
+		}
+	}
+	short, laughing := 0, 0
+	for _, t := range p.turns {
+		for _, text := range t.sent {
+			words := tokens(text)
+			short += b2i(p.short(words))
+			laughing += b2i(slices.ContainsFunc(words, laugh.MatchString))
+		}
+	}
+	s.ShortShare, s.LaughShare = percent(short, s.Messages), percent(laughing, s.Messages)
+	s.Examples = p.pick(withBefore)
+	return p
+}
+
+// short tells whether there is a short spelling of the person in a message.
+func (p *Profile) short(words []string) bool {
+	return slices.ContainsFunc(words, func(w string) bool {
+		return slices.ContainsFunc(p.Variants, func(v Variant) bool { return v.Text == w })
+	})
+}
+
+// Know adds the words of another profile of the same person, so that Check knows those too.
+func (p *Profile) Know(other *Profile) {
+	for w, n := range other.vocabulary {
+		p.vocabulary[w] += n
+	}
+}
+
+// favorites are the words that the person uses clearly more often than the people they write with.
+// Names are left out: most people write those with a capital letter.
+func favorites(list []Message, mine map[string]int, chats map[string]map[string]bool) []Count {
+	theirs, capitals, all := map[string]int{}, map[string]int{}, map[string]int{}
+	inChats := map[string]bool{}
+	for i := range list {
+		m := &list[i]
+		if m.Skip {
+			continue
+		}
+		if m.Mine {
+			inChats[m.Chat] = true
+		}
+		for n, w := range word.FindAllString(noLinks(m.Text), -1) {
+			low := plain.Replace(strings.ToLower(w))
+			if low == "" {
+				continue
+			}
+			if !m.Mine {
+				theirs[low]++
+			}
+			if n > 0 {
+				all[low]++
+				capitals[low] += b2i(unicode.IsUpper([]rune(w)[0]))
 			}
 		}
 	}
-	for _, m := range list {
-		if m.Mine && !m.Skip {
-			out.FromAt = cmp.Or(min(out.FromAt, m.At), m.At)
-			out.LastAt = max(out.LastAt, m.At)
+	a, b := 1, 1
+	for _, n := range mine {
+		a += n
+	}
+	for _, n := range theirs {
+		b += n
+	}
+	score := map[string]float64{}
+	out := []Count{}
+	for w, n := range mine {
+		if n < 4 || len(w) < 2 && w != "t" || len(chats[w]) < min(4, len(inChats)) || capitals[w]*2 > all[w] {
+			continue
+		}
+		x, y := float64(n)+.5, float64(theirs[w])+.5
+		if z := (math.Log(x/float64(a)) - math.Log(y/float64(b))) / math.Sqrt(1/x+1/y); z > 2 {
+			score[w] = z
+			out = append(out, Count{w, n})
 		}
 	}
-	if out.Messages == 0 {
-		return out
-	}
-	slices.Sort(lengths)
-	out.Words, out.Long = lengths[(len(lengths)-1)/2], lengths[len(lengths)*9/10]
-	out.PerTurn = float64(out.Messages*10/turns) / 10
-	out.Capital, out.Period = percent(capital, capitalOf), percent(period, out.Messages)
-	out.Question, out.Exclamation = percent(question, out.Messages), percent(exclamation, out.Messages)
-	out.EmojiShare = percent(withEmoji, out.Messages)
-	for _, c := range most(langs, 1) {
-		if c.Count = percent(c.Count, known); c.Count >= 10 {
-			out.Languages = append(out.Languages, c)
-		}
-	}
-	out.Emoji, out.Openings, out.Often, out.Shorthand = most(emoji, 2), most(openings, 3), most(often, 3), most(short, 2)
-	out.Examples = pick(split(list), withBefore)
-	return out
+	slices.SortFunc(out, func(a, b Count) int {
+		return cmp.Or(cmp.Compare(score[b.Text], score[a.Text]), cmp.Compare(a.Text, b.Text))
+	})
+	return out[:min(len(out), 25)]
 }
 
 // turn is what the person sent in one go, and what they answered.
@@ -196,7 +381,7 @@ func split(list []Message) []turn {
 			if text != "" {
 				before = text
 			}
-		case m.Skip || strings.TrimSpace(address.ReplaceAllString(text, "")) == "": // also a link on its own
+		case m.Skip || !says(text):
 			open, before = false, ""
 		case open && last != nil && m.At-last.At < turnGap.Milliseconds():
 			t := &out[len(out)-1]
@@ -213,33 +398,48 @@ func split(list []Message) []turn {
 	return out
 }
 
-// pick takes recent answers that show the style: not all of them a single word, never twice the same,
-// and nothing with a link, an address or a long number.
-func pick(turns []turn, withBefore bool) []Example {
+// says is false for a message with nothing written in it, such as a link on its own.
+func says(text string) bool {
+	text = noLinks(text)
+	return strings.ContainsFunc(text, func(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) || r == '?' || r == '!' }) || len(emojis(text)) > 0
+}
+
+// fit tells whether an answer can be an example: nothing with a link, an address, a long number, or
+// that looks pasted.
+func (t *turn) fit() bool {
+	all := strings.Join(t.sent, "\n")
+	return len([]rune(all)) <= maxExample && !link.MatchString(all) && !digits.MatchString(all) && !typeset.MatchString(all)
+}
+
+func (t *turn) example(withBefore bool) Example {
+	e := Example{Sent: t.sent}
+	if withBefore {
+		if r := []rune(t.before); len(r) > maxBefore {
+			e.Before = string(r[:maxBefore]) + "…"
+		} else {
+			e.Before = t.before
+		}
+	}
+	return e
+}
+
+func (t *turn) key() string { return strings.ToLower(strings.Join(t.sent, "\n")) }
+
+// pick takes recent answers that show the style: not all of them a single word, and never twice the
+// same.
+func (p *Profile) pick(withBefore bool) []Example {
+	turns := slices.Clone(p.turns)
 	slices.SortStableFunc(turns, func(a, b turn) int { return cmp.Compare(b.at, a.at) })
 	out, seen, perChat, short := []Example{}, map[string]bool{}, map[string]int{}, 0
 	for _, t := range turns {
-		all := strings.Join(t.sent, "\n")
-		key := strings.ToLower(all)
-		if seen[key] || len([]rune(all)) > maxExample || link.MatchString(all) || digits.MatchString(all) {
+		brief := len(strings.Fields(t.key())) <= 2
+		if seen[t.key()] || !t.fit() || brief && short >= examples/4 || !withBefore && perChat[t.chat] >= 2 {
 			continue
 		}
-		brief := len(strings.Fields(all)) <= 2
-		if brief && short >= examples/4 || !withBefore && perChat[t.chat] >= 2 {
-			continue
-		}
-		seen[key] = true
+		seen[t.key()] = true
 		perChat[t.chat]++
 		short += b2i(brief)
-		e := Example{Sent: t.sent}
-		if withBefore {
-			if r := []rune(t.before); len(r) > maxBefore {
-				e.Before = string(r[:maxBefore]) + "…"
-			} else {
-				e.Before = t.before
-			}
-		}
-		if out = append(out, e); len(out) == examples {
+		if out = append(out, t.example(withBefore)); len(out) == examples {
 			break
 		}
 	}
@@ -247,18 +447,91 @@ func pick(turns []turn, withBefore bool) []Example {
 	return out
 }
 
-func language(words []string) string {
-	best, hits := "", 0
+// Similar finds what the person wrote before in a situation like this one. about is the message that
+// they answer, or what they want to say. Answers in the chat itself go first, and only those come
+// with the words of the other person.
+func (p *Profile) Similar(about string, chats []string) []Example {
+	out := []Example{}
+	want := map[string]bool{}
+	for _, w := range tokens(about) {
+		want[w] = true
+	}
+	if len(want) == 0 {
+		return out
+	}
+	in := map[string]int{} // in how many turns a word is
+	bags := make([][2]map[string]bool, len(p.turns))
+	for i, t := range p.turns {
+		bags[i] = [2]map[string]bool{bag(t.before), bag(strings.Join(t.sent, " "))}
+		for w := range want {
+			in[w] += b2i(bags[i][0][w] || bags[i][1][w])
+		}
+	}
+	type hit struct {
+		*turn
+		score float64
+	}
+	var hits []hit
+	for i := range p.turns {
+		t := &p.turns[i]
+		score := 0.0
+		for side, weight := range []float64{1, 0.7} {
+			sum := 0.0
+			for w := range bags[i][side] {
+				if want[w] {
+					sum += math.Log(float64(len(p.turns)+1) / float64(in[w]+1))
+				}
+			}
+			score += weight * sum / math.Sqrt(float64(len(bags[i][side])+3))
+		}
+		if slices.Contains(chats, t.chat) {
+			score *= 1.4
+		}
+		if score > 0.8 && t.fit() {
+			hits = append(hits, hit{t, score})
+		}
+	}
+	slices.SortStableFunc(hits, func(a, b hit) int { return cmp.Compare(b.score, a.score) })
+	seen := map[string]bool{}
+	for _, h := range hits {
+		if seen[h.key()] {
+			continue
+		}
+		seen[h.key()] = true
+		if out = append(out, h.example(slices.Contains(chats, h.chat))); len(out) == similar {
+			break
+		}
+	}
+	return out
+}
+
+func bag(text string) map[string]bool {
+	out := map[string]bool{}
+	for _, w := range tokens(text) {
+		out[w] = true
+	}
+	return out
+}
+
+func isQuestion(words []string) bool {
+	return len(words) >= 2 && asks[words[0]] && subjects[words[1]]
+}
+
+func fullStop(text string) bool {
+	return strings.HasSuffix(text, ".") && !strings.HasSuffix(text, "..")
+}
+
+func language(words []string) (best string, hits int) {
 	for _, l := range languages {
 		n := 0
 		for _, w := range words {
-			n += b2i(l.words[strings.ToLower(w)])
+			n += b2i(l.words[w])
 		}
 		if n > hits {
 			best, hits = l.name, n
 		}
 	}
-	return best
+	return best, hits
 }
 
 func emojis(text string) (out []string) {
@@ -270,7 +543,7 @@ func emojis(text string) (out []string) {
 	return out
 }
 
-func most(counts map[string]int, least int) []Count {
+func most(counts map[string]int, least, limit int) []Count {
 	out := []Count{}
 	for text, n := range counts {
 		if n >= least {
@@ -278,7 +551,7 @@ func most(counts map[string]int, least int) []Count {
 		}
 	}
 	slices.SortFunc(out, func(a, b Count) int { return cmp.Or(cmp.Compare(b.Count, a.Count), cmp.Compare(a.Text, b.Text)) })
-	return out[:min(len(out), top)]
+	return out[:min(len(out), limit)]
 }
 
 func percent(part, all int) int {
@@ -293,61 +566,4 @@ func b2i(b bool) int {
 		return 1
 	}
 	return 0
-}
-
-var names = map[string]string{"nl": "Dutch", "en": "English", "de": "German", "fr": "French"}
-
-// Rules says the same in sentences, for an agent.
-func (s Style) Rules() []string {
-	if s.Messages == 0 {
-		return []string{}
-	}
-	out := []string{}
-	add := func(format string, args ...any) { out = append(out, fmt.Sprintf(format, args...)) }
-	var in []string
-	for _, l := range s.Languages {
-		in = append(in, fmt.Sprintf("%s %d%%", names[l.Text], l.Count))
-	}
-	if len(in) > 0 {
-		add("Language: %s.", strings.Join(in, ", "))
-	}
-	add("A message is usually %d words; nine out of ten have at most %d.", s.Words, s.Long)
-	if s.PerTurn >= 1.4 {
-		add("Splits what they say over several messages: %.1f in a row on average.", s.PerTurn)
-	} else {
-		add("Says it in one message.")
-	}
-	share := func(n int, what string) {
-		how := "Sometimes"
-		switch {
-		case n <= 3:
-			how = "Almost never"
-		case n < 25:
-			how = "Rarely"
-		case n >= 85:
-			how = "Almost always"
-		case n >= 60:
-			how = "Mostly"
-		}
-		add("%s %s (%d%%).", how, what, n)
-	}
-	share(s.Capital, "starts with a capital letter")
-	share(s.Period, "ends with a full stop")
-	share(s.Exclamation, "uses an exclamation mark")
-	share(s.EmojiShare, "uses emoji")
-	list := func(what string, counts []Count) {
-		if len(counts) == 0 {
-			return
-		}
-		var texts []string
-		for _, c := range counts {
-			texts = append(texts, fmt.Sprintf("%q", c.Text))
-		}
-		add("%s: %s.", what, strings.Join(texts, ", "))
-	}
-	list("Emoji they use", s.Emoji)
-	list("Often starts with", s.Openings)
-	list("Short answers they give", s.Often)
-	list("Shorthand and stretched words", s.Shorthand)
-	return out
 }

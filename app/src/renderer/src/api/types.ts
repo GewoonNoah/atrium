@@ -573,13 +573,20 @@ export interface WritingStyle {
     per_turn: number
     capital: number
     period: number
+    /** Of the questions; -1 when there are too few. */
     question: number
     exclamation: number
     emoji_share: number
     emoji: StyleCount[]
-    openings: StyleCount[]
     often: StyleCount[]
-    shorthand: StyleCount[]
+    favorites: StyleCount[]
+    /** A short spelling, and in how many percent of the cases the person chooses it. */
+    variants: { text: string; instead_of: string; percent: number }[]
+    short_share: number
+    laugh_share: number
+    greets: StyleCount[]
+    thanks: StyleCount[]
+    closes: StyleCount[]
     examples: { before?: string; sent: string[] }[]
   }
   /** What the person says about it themselves. */

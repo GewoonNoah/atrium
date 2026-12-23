@@ -47,7 +47,7 @@ What an agent reads goes to the company behind its model, unless the model runs 
 | | Tools |
 | --- | --- |
 | Accounts | `get_status` `list_accounts` `list_networks` `add_account` `move_accounts` `remove_account` `check_request` `rename_account` `reconnect_account` `list_spaces` `set_space` |
-| Reading | `list_chats` `get_chat` `unread_messages` `read_messages` `get_message` `search` `get_writing_style` `load_history` `list_members` `list_read_receipts` `list_saved_messages` `list_contacts` `find_people` `download_file` `view_image` `fetch_file` `export_chat` `refresh_stories` |
+| Reading | `list_chats` `get_chat` `unread_messages` `read_messages` `get_message` `search` `get_writing_style` `check_writing` `load_history` `list_members` `list_read_receipts` `list_saved_messages` `list_contacts` `find_people` `download_file` `view_image` `fetch_file` `export_chat` `refresh_stories` |
 | Messages | `send_message` `send_file` `send_poll` `vote` `refresh_poll` `send_location` `forward_message` `edit_message` `delete_message` `react` `schedule_message` `list_scheduled` `update_scheduled` `cancel_scheduled` `send_scheduled_now` `start_chat` `save_draft` `list_drafts` `save_writing_style` |
 | Organize | `update_chats` `mark_read` `mark_unread` `list_labels` `save_label` `delete_label` `set_chat_labels` `list_reminders` `save_reminder` `delete_reminder` `save_message` `rename_contact` `merge_contacts` `split_contact` `list_merge_suggestions` `dismiss_merge_suggestion` |
 | Groups | `create_group` `rename_group` `set_group_photo` `add_member` `remove_member` `leave_group` `set_disappearing` `accept_request` `block_person` `delete_chat` |
@@ -61,7 +61,13 @@ Reading never marks a chat as read. `mark_read` tells nobody, unless the agent a
 
 ## Writing the way you do
 
-When an agent chooses the words, it should read as if you typed them. `get_writing_style` tells it how you write in a chat: language, length, capitals and full stops, emoji, shorthand, how many messages in a row, and real examples. People write differently to a friend than to a client, so it is per chat. All chats with one person count together. With fewer than 20 messages of yours in a chat, the agent also gets how you write in general.
+When an agent chooses the words, it should read as if you typed them. That takes three steps, and Atrium tells the agent to follow them:
+
+1. `get_writing_style` says how you write in a chat, with how often: "gwn" for "gewoon" in 82%, a question mark after 37% of your questions, two messages in a row. The numbers matter, because an agent that only knows your words puts them everywhere. It also gives real examples, and what you wrote before in a situation like this one.
+2. The agent writes the message, or several short ones if that is what you do.
+3. `check_writing` compares that with your own messages and says what stands out: too long, an emoji you never use, too much shorthand, a word you never wrote.
+
+People write differently to a friend than to a client, so it is per chat. All private chats with one person count together. With fewer than 20 messages of yours in a chat, the agent gets how you write in chats of the same kind on that network.
 
 - Atrium counts this on your computer, without an AI service. The agent does the writing.
 - What an agent sent for you, marked messages and forwarded messages do not count, so an agent does not learn from itself.

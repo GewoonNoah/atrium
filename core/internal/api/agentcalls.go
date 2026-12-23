@@ -60,6 +60,7 @@ var agentCalls = []agentCall{
 	{"GET /v1/media/{id}", agent.LevelRead, ""},
 	{"GET /v1/search", agent.LevelRead, ""},
 	{"GET /v1/style", agent.LevelRead, ""},
+	{"POST /v1/style/check", agent.LevelRead, ""},
 	{"GET /v1/bookmarks", agent.LevelRead, ""},
 	{"GET /v1/contacts", agent.LevelRead, ""},
 	{"GET /v1/contacts/{id}", agent.LevelRead, ""},
