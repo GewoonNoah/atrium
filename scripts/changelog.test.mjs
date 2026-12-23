@@ -1,7 +1,13 @@
 // node --test scripts/
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { entryOf, markdown, previousVersion } from "./changelog.mjs";
+import {
+  coAuthorsOf,
+  entryOf,
+  markdown,
+  personOf,
+  previousVersion,
+} from "./changelog.mjs";
 
 test("a title becomes a line that people can read", () => {
   assert.deepEqual(
@@ -59,5 +65,45 @@ test("the release text is grouped and cannot mention or inject anything", () => 
   assert.match(
     markdown({ version: "0.1.1", previous: "0.1.0", items: [] }),
     /behind the scenes/,
+  );
+});
+test("people are credited, bots and AI agents are not, and no address gets out", () => {
+  const github = "users.noreply.github.com";
+  assert.deepEqual(personOf("Ann", `12+ann-b@${github}`), { login: "ann-b" });
+  assert.deepEqual(personOf("Ann", `ann@${github}`), { login: "ann" });
+  assert.deepEqual(personOf("Bo Li", "bo@example.com"), { name: "Bo Li" });
+  assert.equal(
+    personOf("dependabot[bot]", `1+dependabot[bot]@${github}`),
+    null,
+  );
+  assert.equal(personOf("Copilot", `1+Copilot@${github}`), null);
+  assert.deepEqual(
+    coAuthorsOf([
+      "Claude <noreply@anthropic.com>",
+      `Cy <3+cy@${github}>`,
+      "nonsense",
+      "",
+    ]),
+    [{ login: "cy" }],
+  );
+});
+test("every change names its maker and everyone is thanked once", () => {
+  const ann = { login: "ann" };
+  const text = markdown({
+    version: "0.2.0",
+    previous: "0.1.0",
+    items: [
+      { kind: "new", text: "Stories", pr: 1, by: ann },
+      { kind: "fixed", text: "Sound", by: { name: "Bo @all *Li*" } },
+    ],
+    people: [{ login: "cy" }, ann, { login: "Ann" }],
+  });
+  assert.ok(text.includes("- Stories (#1) by @ann\n"));
+  assert.ok(text.includes("- Sound by Bo @<!-- -->all \\*Li\\*\n"));
+  assert.match(text, /### Thank you\n\nThanks to @ann and @cy for/i);
+  assert.ok(
+    !markdown({ version: "0.1.1", previous: "0.1.0", items: [] }).includes(
+      "Thank",
+    ),
   );
 });
