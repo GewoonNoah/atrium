@@ -21,8 +21,9 @@ TARGETS := linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windo
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-10s %s\n", $$1, $$2}'
 
-core: ## Build the core daemon to core/bin/atriumd
+core: ## Build the core daemon and the program for AI agents to core/bin
 	cd core && CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o bin/atriumd$(EXE) ./cmd/atriumd
+	cd core && CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o bin/atrium-agent$(EXE) ./cmd/atrium-agent
 
 sync: ## Build the optional sync server to core/bin/atrium-sync
 	cd core && CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o bin/atrium-sync$(EXE) ./cmd/atrium-sync
@@ -32,7 +33,7 @@ core-dist: ## Cross-compile the core and sync server for all release targets int
 		os=$${t%/*}; arch=$${t#*/}; ext=""; \
 		if [ "$$os" = "windows" ]; then ext=".exe"; fi; \
 		echo "building $$os/$$arch"; \
-		for cmd in atriumd atrium-sync; do \
+		for cmd in atriumd atrium-agent atrium-sync; do \
 			(cd core && CGO_ENABLED=0 GOOS=$$os GOARCH=$$arch go build -trimpath -ldflags "$(LDFLAGS)" \
 				-o dist/$$os-$$arch/$$cmd$$ext ./cmd/$$cmd); \
 		done; \

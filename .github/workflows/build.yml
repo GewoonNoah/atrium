@@ -100,6 +100,8 @@ jobs:
           path: |
             core/bin/atriumd
             core/bin/atriumd.exe
+            core/bin/atrium-agent
+            core/bin/atrium-agent.exe
             core/bin/signal_ffi.dll
           if-no-files-found: error
           retention-days: 7
@@ -148,7 +150,7 @@ jobs:
           path: core/bin
       - name: Make the core executable
         if: matrix.os != 'win'
-        run: chmod +x ../core/bin/atriumd
+        run: chmod +x ../core/bin/atriumd ../core/bin/atrium-agent
       - name: Set the version
         env:
           VERSION: ${{ inputs.version }}

@@ -72,6 +72,8 @@ fi
 export CGO_ENABLED=1 GOARCH="$goarch" LIBRARY_PATH="$lib${LIBRARY_PATH:+:$LIBRARY_PATH}"
 mkdir -p bin
 go build -trimpath -tags "$tags" -ldflags "$flags" -o bin/atriumd ./cmd/atriumd
+# What AI agents start: small, and without the connectors.
+CGO_ENABLED=0 go build -trimpath -ldflags "-s -w${VERSION:+ -X github.com/IAMichan/atrium/core/internal/version.Version=$VERSION}" -o bin/atrium-agent ./cmd/atrium-agent
 if [ "$goarch" = "$host" ]; then
   ./bin/atriumd --version
   # Every connector starts, Signal included, and the encryption works on this system. With

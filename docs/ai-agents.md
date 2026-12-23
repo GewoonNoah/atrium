@@ -116,7 +116,7 @@ The text you copied starts `atriumd mcp`, a small MCP server that talks to the r
 
 The core checks the level and asks for your yes, not the MCP server. After your yes, the core does what it showed you.
 
-The program is a copy of the core in the same folder, because an update cannot replace a program that an agent is using. It takes about as much disk space as the core itself.
+The program is a small one that comes with Atrium (`core/cmd/atrium-agent`), copied to that folder because an update cannot replace a program that an agent is using. It has nothing of the networks in it, so it starts fast. A core that you build without it copies itself instead, which works the same but starts slower.
 
 Files that an agent downloads go to the folder it names, or to `atrium-agent` in the temporary files. They are not removed by Atrium.
 

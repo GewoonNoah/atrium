@@ -30,6 +30,9 @@ extraResources:
     filter:
       - atriumd
       - atriumd.exe
+      # What AI agents start, see core/internal/agent.
+      - atrium-agent
+      - atrium-agent.exe
       # Only there in a build with Signal, see docs/signal.md.
       - signal_ffi.dll
   - from: resources

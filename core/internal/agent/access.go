@@ -6,18 +6,22 @@
 package agent
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/subtle"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
 	"sync"
+	"time"
 )
 
 const (
@@ -40,7 +44,10 @@ var MailLevels = []string{MailOff, MailRead, MailAsk, MailFull}
 // API token: it opens the agent routes only, and it is new after every start and every switch.
 type Access struct {
 	dir string
-	exe string // the running core, copied to dir for agents to start
+	exe string // the program for agents, copied to dir for them to start
+
+	// Installed, when set, gets the program every time it is ready to be started.
+	Installed func(program string)
 
 	mu    sync.Mutex
 	url   string
@@ -54,8 +61,25 @@ type accessData struct {
 	Level Level  `json:"level"`
 }
 
-// NewAccess keeps its files in dir. exe is the program that agents will start.
-func NewAccess(dir, exe string) *Access { return &Access{dir: dir, exe: exe} }
+// NewAccess keeps its files in dir. core is the running core. Agents get the small program beside
+// it (cmd/atrium-agent), or the core itself when that is not there: it knows the same commands.
+func NewAccess(dir, core string) *Access {
+	small := filepath.Join(filepath.Dir(core), smallProgram+filepath.Ext(core))
+	if _, err := os.Stat(small); err == nil {
+		return &Access{dir: dir, exe: small}
+	}
+	return &Access{dir: dir, exe: core}
+}
+
+// WarmUp starts the program once. The first start of a new program can take longer than an agent
+// waits (30 seconds in Claude Code), because a virus scanner reads all of it first.
+func WarmUp(program string) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, program, "--version")
+	hide(cmd)
+	_ = cmd.Run()
+}
 
 // Start tells where the API listens, and opens it for agents again when that was on before.
 func (a *Access) Start(url string) error {
@@ -168,6 +192,9 @@ func (a *Access) enable(level Level) error {
 		return err
 	}
 	a.token, a.level = token, level
+	if a.Installed != nil {
+		go a.Installed(a.Command())
+	}
 	return nil
 }
 
@@ -191,7 +218,8 @@ func (a *Access) Allows(token string) bool {
 	return a.token != "" && subtle.ConstantTimeCompare([]byte(token), []byte(a.token)) == 1
 }
 
-// Command is the program an agent starts, with the argument "mcp" or "cli".
+// Command is the program an agent starts, with the argument "mcp" or "cli". The name is always that
+// of the core, because it is in the settings of the agents.
 func (a *Access) Command() string {
 	name := "atriumd"
 	if runtime.GOOS == "windows" {
@@ -200,16 +228,29 @@ func (a *Access) Command() string {
 	return filepath.Join(a.dir, name)
 }
 
+// smallProgram is the name of cmd/atrium-agent, without .exe.
+const smallProgram = "atrium-agent"
+
 // signalLibrary is what the core on Windows needs beside it in a build with Signal (docs/signal.md).
 // Without it the program does not even start.
 const signalLibrary = "signal_ffi.dll"
 
-// installProgram copies the core next to the access file. Agents start the copy, because the
+// installProgram copies the program next to the access file. Agents start the copy, because the
 // original can move (AppImage, portable) and a program in use would hold up an update on Windows.
 func (a *Access) installProgram() error {
-	library := filepath.Join(filepath.Dir(a.exe), signalLibrary)
-	if _, err := os.Stat(library); err == nil {
-		if err = install(library, filepath.Join(a.dir, signalLibrary)); err != nil {
+	library := filepath.Join(a.dir, signalLibrary)
+	if strings.TrimSuffix(filepath.Base(a.exe), filepath.Ext(a.exe)) == smallProgram {
+		if err := install(a.exe, a.Command()); err != nil {
+			return err
+		}
+		// It needs no library, so the one of an earlier version can go.
+		_ = os.Remove(library)
+		removeOld(library)
+		return nil
+	}
+	from := filepath.Join(filepath.Dir(a.exe), signalLibrary)
+	if _, err := os.Stat(from); err == nil {
+		if err = install(from, library); err != nil {
 			return err
 		}
 	}
@@ -222,6 +263,7 @@ func install(from, dst string) error {
 	if err != nil {
 		return err
 	}
+	removeOld(dst)
 	if have, statErr := os.Stat(dst); statErr == nil && have.Size() == src.Size() && have.ModTime().Equal(src.ModTime()) {
 		return nil
 	}
@@ -233,9 +275,9 @@ func install(from, dst string) error {
 	if err = os.Chtimes(tmp, src.ModTime(), src.ModTime()); err != nil {
 		return err
 	}
-	// Windows cannot replace a program that runs, but it can rename it.
-	old := dst + ".old"
-	_ = os.Remove(old)
+	// Windows cannot replace a program that runs, but it can rename it. Earlier ones may still run
+	// too, in long conversations, so each gets a name of its own.
+	old := fmt.Sprintf("%s.%d.old", dst, time.Now().UnixNano())
 	if err = os.Rename(dst, old); err != nil && !errors.Is(err, os.ErrNotExist) {
 		_ = os.Remove(tmp)
 		return err
@@ -244,8 +286,18 @@ func install(from, dst string) error {
 		_ = os.Rename(old, dst)
 		return err
 	}
-	_ = os.Remove(old) // fails while it still runs; the next update removes it
+	_ = os.Remove(old) // fails while it still runs; removeOld gets it at a later start
 	return nil
+}
+
+// removeOld removes the earlier copies of dst that no longer run.
+func removeOld(dst string) {
+	files, _ := os.ReadDir(filepath.Dir(dst))
+	for _, f := range files {
+		if strings.HasPrefix(f.Name(), filepath.Base(dst)+".") && strings.HasSuffix(f.Name(), ".old") {
+			_ = os.Remove(filepath.Join(filepath.Dir(dst), f.Name()))
+		}
+	}
 }
 
 func copyFile(from, to string) error {

@@ -140,6 +140,9 @@ try {
   Invoke-Checked 'go build' { go build -trimpath -tags 'signal,goolm' -ldflags $flags -o bin/atriumd.exe ./cmd/atriumd }
   Copy-Item $dll bin\signal_ffi.dll
   Invoke-Checked 'The new core' { & .\bin\atriumd.exe --version }
+  # What AI agents start: small, and without the connectors.
+  $env:CGO_ENABLED = '0'
+  Invoke-Checked 'go build' { go build -trimpath -ldflags $flags -o bin/atrium-agent.exe ./cmd/atrium-agent }
 } finally {
   Pop-Location
   $env:CGO_ENABLED, $env:CC, $env:CXX, $env:CGO_LDFLAGS = $saved

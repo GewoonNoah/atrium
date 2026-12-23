@@ -52,25 +52,10 @@ type options struct {
 }
 
 func main() {
-	if len(os.Args) > 1 && os.Args[1] == "mcp" {
-		if err := runMCP(os.Args[2:]); err != nil {
-			fmt.Fprintln(os.Stderr, "atriumd mcp:", err)
-			os.Exit(1)
+	if len(os.Args) > 1 {
+		if code, ok := agent.Main(os.Args[1], os.Args[2:]); ok {
+			os.Exit(code)
 		}
-		return
-	}
-	if len(os.Args) > 1 && os.Args[1] == "mail" {
-		if err := agent.MailCLI(context.Background(), os.Args[2:], agentDirs(), os.Stdin, os.Stdout); err != nil {
-			fmt.Fprintln(os.Stderr, "atriumd mail:", err)
-			os.Exit(1)
-		}
-		return
-	}
-	if len(os.Args) > 1 && os.Args[1] == "cli" {
-		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
-		code := agent.RunCLI(ctx, agentDirs(), os.Args[2:], os.Stdin, os.Stdout, os.Stderr)
-		stop()
-		os.Exit(code)
 	}
 	if len(os.Args) > 1 && alwaysOnCommands[os.Args[1]] != nil {
 		if err := runAlwaysOn(os.Args[1], os.Args[2:]); err != nil {
@@ -99,30 +84,6 @@ func main() {
 		fmt.Fprintln(os.Stderr, "atriumd:", err)
 		os.Exit(1)
 	}
-}
-
-// runMCP serves the tools for AI agents on stdin and stdout. The access file is in the folder of
-// this program (Atrium puts a copy there), or in the folder given as the argument.
-func runMCP(args []string) error {
-	if len(args) > 0 {
-		return agent.ServeMCP(context.Background(), args[0], os.Stdin, os.Stdout)
-	}
-	dirs := agentDirs()
-	if len(dirs) == 0 {
-		return errors.New("cannot find the folder of this program")
-	}
-	return agent.ServeMCP(context.Background(), dirs[0], os.Stdin, os.Stdout)
-}
-
-// agentDirs are the places with an access file: beside this program, and in the usual data folder.
-func agentDirs() (dirs []string) {
-	if exe, err := os.Executable(); err == nil {
-		dirs = append(dirs, filepath.Dir(exe))
-	}
-	if base, err := os.UserConfigDir(); err == nil {
-		dirs = append(dirs, filepath.Join(base, "Atrium", "core", "agent"))
-	}
-	return dirs
 }
 
 func run(o options) error {
@@ -280,6 +241,7 @@ func run(o options) error {
 		return err
 	}
 	agents := agent.NewAccess(filepath.Join(o.dataDir, "agent"), exe)
+	agents.Installed = agent.WarmUp
 	voice, err := handsfree.New(handsfree.Options{Log: log, Store: st, Media: md, Hub: hub, Coder: coder(o.demo), Dir: filepath.Join(o.dataDir, "handsfree")})
 	if err != nil {
 		return fmt.Errorf("open the hands-free settings: %w", err)

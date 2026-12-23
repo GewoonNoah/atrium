@@ -16,6 +16,7 @@ docs/      Architecture, API, privacy, FAQ, guides
 Key paths:
 
 - `core/cmd/atriumd`: the daemon entry point.
+- `core/cmd/atrium-agent`: the small program that AI agents start ([docs/ai-agents.md](docs/ai-agents.md)).
 - `core/internal/bridges`: one file per network connector.
 - `core/internal/bridges/localmx.go`: the in-process Matrix connector that feeds the Atrium data model.
 - `core/cmd/atrium-sync` and `core/internal/sync*`: the optional sync server and client ([docs/sync.md](docs/sync.md)).
@@ -51,7 +52,7 @@ npm --prefix app ci
 | Command | What it does |
 | --- | --- |
 | `make dev` | Build the core, then start the app with hot reload |
-| `make core` | Build `core/bin/atriumd` |
+| `make core` | Build `core/bin/atriumd` and `core/bin/atrium-agent` |
 | `make demo` | Run the core with sample data, no networks |
 | `make test` | Go and app tests |
 | `make lint` | go vet, gofmt check, eslint, format check and typecheck |
