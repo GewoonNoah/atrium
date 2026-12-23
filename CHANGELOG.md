@@ -125,6 +125,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- Signing in to Atrium in the browser has a new look, on a computer and on a phone. The recovery key is typed in the groups it was shown in, with what is still missing visible.
+- Approving a new computer or browser is quicker: Atrium asks right away, wherever you are in the app and with a notification when it is in the background, and the code is sent as soon as you typed it. With Atrium open on two computers the second one no longer cancels the request, and a short loss of connection no longer ends the waiting.
 - Atrium gives back the memory of the speech model (up to 2 GB) 15 seconds after the last voice message became text, instead of after a minute and a half. While you talk to hands-free it stays ready, as before.
 - When your computer runs short of memory, Atrium lets web mailboxes that you do not use sleep sooner, but never one in which you are writing. A number that you chose yourself in Settings, Accounts stays that number.
 - All of WhatsApp comes in much faster: Atrium asks your phone for up to eight chats at once instead of two, hardly waits in between, and slows down by itself when your phone gets slow or does not answer. Not yet measured with a real account.

@@ -1,18 +1,12 @@
 import { Check, CircleAlert, Laptop, Plus, RefreshCw, Server } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { getClient } from '@/api/session'
-import { ApiError } from '@/api/client'
-import type {
-  SyncApproval,
-  SyncDevice,
-  SyncNetwork,
-  SyncSource,
-  SyncStatus,
-  SyncWarning,
-} from '@/api/types'
+import type { SyncDevice, SyncNetwork, SyncSource, SyncStatus, SyncWarning } from '@/api/types'
 import { NetworkBadge } from '@/components/NetworkBadge'
 import { useNow } from '@/hooks/useNow'
+import { td } from '@/lib/i18n'
 import { networkInfo } from '@/lib/networks'
+import { isWebVersion } from '@/lib/web'
 import { useStore } from '@/store'
 import { Group, Row, Switch } from '../settings-parts/kit'
 import {
@@ -22,13 +16,14 @@ import {
   RevokeDialog,
   SignOutDialog,
 } from './AccountDialogs'
+import { useApprovals } from './approvals'
 import { CloudSettings } from './Cloud'
 import { EmailFlow } from './EmailFlow'
 import { syncError } from './forms'
 import { MailPasswords, MailSignInRow } from './MailSync'
 import { MoveAccounts } from './Move'
 import { serverName } from './server'
-import { refreshSyncStatus, syncStatus } from './syncState'
+import { refreshSyncStatus } from './syncState'
 
 const MINUTE = 60_000
 
@@ -460,103 +455,27 @@ function ReloginRow({ onDone }: { onDone: () => void }) {
   )
 }
 
-/** Computers asking to be let in. Shown only while there is one. */
+/** Computers asking to be let in, for who closed the question. Shown only while there is one. */
 function Approvals() {
-  const [list, setList] = useState<SyncApproval[]>([])
-  const [error, setError] = useState<string | null>(null)
-  const [codes, setCodes] = useState<Record<string, string>>({})
-  useEffect(() => {
-    let alive = true
-    const load = (): void => {
-      if (syncStatus()?.state === 'needs_login') return
-      getClient()
-        .syncApprovals()
-        .then((l) => alive && setList(l))
-        .catch(() => undefined)
-    }
-    load()
-    const t = setInterval(load, 2500)
-    return () => {
-      alive = false
-      clearInterval(t)
-    }
-  }, [])
-  if (list.length === 0) return null
-  const approve = (id: string): void => {
-    setError(null)
-    getClient()
-      .syncApprove(id, codes[id] ?? '')
-      .then(() => setList((l) => l.filter((a) => a.id !== id)))
-      .catch((e: unknown) => {
-        setError(syncError(e))
-        if (e instanceof ApiError && e.code === 'sync_too_many_codes') {
-          setList((l) => l.filter((a) => a.id !== id))
-        }
-        setCodes((c) => ({ ...c, [id]: '' }))
-      })
-  }
-  const deny = (id: string): void => {
-    setError(null)
-    getClient()
-      .syncDeny(id)
-      .then(() => setList((l) => l.filter((a) => a.id !== id)))
-      .catch((e: unknown) => setError(syncError(e)))
-  }
+  const list = useApprovals((s) => s.list)
+  if (isWebVersion || list.length === 0) return null
   return (
     <Group title="A computer wants to sign in">
       {list.map((a) => (
-        <form
-          className="srow stacked sync-approval"
+        <Row
           key={a.id}
-          onSubmit={(e) => {
-            e.preventDefault()
-            if (a.ready && (codes[a.id] ?? '').replace(/\D/g, '').length === 6) approve(a.id)
-          }}
+          title={td(a.label) || 'A computer'}
+          hint="Asks to join your account. Approve only if you started this yourself."
         >
-          <div className="srow-text">
-            <b>{a.label || 'A computer'} is asking to join your account</b>
-            {a.ready ? (
-              <span>
-                Type the 6-digit code that the other computer shows. Approve only if you started
-                this yourself.
-              </span>
-            ) : (
-              <span>Waiting for that computer to show its code…</span>
-            )}
-          </div>
-          {a.ready && (
-            <label className="sync-field">
-              <span>Code from the other computer</span>
-              <input
-                className="input sync-code-input"
-                inputMode="numeric"
-                autoComplete="off"
-                placeholder="000 000"
-                maxLength={7}
-                value={codes[a.id] ?? ''}
-                onChange={(e) => setCodes((c) => ({ ...c, [a.id]: e.target.value }))}
-              />
-            </label>
-          )}
-          <div className="sync-actions">
-            <button
-              className="btn primary"
-              type="submit"
-              disabled={!a.ready || (codes[a.id] ?? '').replace(/\D/g, '').length !== 6}
-            >
-              <Check size={14} aria-hidden="true" /> Approve
-            </button>
-            <button className="btn" type="button" onClick={() => deny(a.id)}>
-              Deny
-            </button>
-          </div>
-        </form>
+          <button
+            className="btn primary"
+            type="button"
+            onClick={() => useApprovals.getState().reopen(a.id)}
+          >
+            Review
+          </button>
+        </Row>
       ))}
-      {error && (
-        <p className="sproblem" role="alert">
-          <CircleAlert size={14} aria-hidden="true" /> {error}
-        </p>
-      )}
     </Group>
   )
 }

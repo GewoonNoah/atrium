@@ -1,0 +1,343 @@
+/*
+ * Atrium in the browser: what comes before the app. After the looks, because the fields and
+ * buttons are larger here in each of them. Fields are 16px, or an iPhone zooms in on them.
+ */
+.web-gate {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.web-pane {
+  --column: 384px;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+  padding: var(--space-8) var(--space-6);
+}
+
+/* Centred while there is room, and still reachable from the top when there is not. */
+.web-pane::after {
+  content: '';
+  flex: 1;
+}
+
+.web-pane > .stage {
+  flex: 0;
+  margin: auto;
+}
+
+.web-pane:has(> .stage) > .web-brand {
+  display: none;
+}
+
+.web-brand {
+  display: flex;
+  flex: 1;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+  max-width: var(--column);
+  padding-bottom: var(--space-10);
+  font-size: var(--fs-lg);
+  font-weight: var(--fw-semibold);
+  letter-spacing: var(--tracking-tight);
+  line-height: 32px;
+}
+
+.web-pane > .sproblem {
+  width: 100%;
+  max-width: var(--column);
+  margin-bottom: var(--space-6);
+}
+
+.web-pane .auth-card {
+  flex-shrink: 0;
+  max-width: var(--column);
+  margin: 0;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.web-pane .auth-card > header {
+  align-items: flex-start;
+  text-align: left;
+}
+
+/* The name of Atrium is above it already. */
+.web-pane .auth-card > header > img {
+  display: none;
+}
+
+.web-pane .auth-card h3 {
+  margin: 0;
+  font-size: calc(28px * var(--text-scale));
+  letter-spacing: -0.022em;
+  line-height: 1.2;
+}
+
+.web-pane .auth-card > header p {
+  font-size: calc(15px * var(--text-scale));
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+
+.web-pane .auth-back {
+  position: static;
+  align-self: flex-start;
+  margin: 0 0 calc(-1 * var(--space-2)) -9px;
+}
+
+.web-pane .auth-card .sync-form {
+  gap: var(--space-5);
+}
+
+.web-pane .sync-field {
+  gap: var(--space-2);
+}
+
+.web-gate .web-pane .auth-card .input {
+  height: 48px;
+  padding: 0 14px;
+  font-size: calc(16px * var(--text-scale));
+}
+
+.web-gate .web-pane .auth-card .btn {
+  min-height: 48px;
+  font-size: calc(15px * var(--text-scale));
+  font-weight: var(--fw-semibold);
+}
+
+.web-gate .web-pane .auth-card .btn.primary:disabled {
+  border-color: transparent;
+  background: var(--field);
+  box-shadow: none;
+  color: var(--muted);
+  opacity: 1;
+}
+
+.web-pane .auth-code span {
+  height: 60px;
+  font-size: calc(24px * var(--text-scale));
+}
+
+.web-pane .auth-options {
+  gap: var(--space-3);
+}
+
+.web-pane .auth-options button {
+  gap: 14px;
+  padding: var(--space-4);
+}
+
+.web-pane .auth-options button:hover:not(:disabled) {
+  border-color: var(--muted);
+}
+
+.web-pane .auth-options svg:first-child {
+  box-sizing: content-box;
+  padding: 10px;
+  border-radius: var(--r-md);
+  background: var(--accent-soft);
+}
+
+.web-pane .auth-options b {
+  font-size: calc(15px * var(--text-scale));
+}
+
+.web-pane .auth-options small,
+.web-pane :is(.auth-switch, .auth-links, .auth-key p, .sproblem) {
+  font-size: var(--fs-base);
+}
+
+.web-pane :is(.auth-switch, .auth-wait) {
+  text-align: left;
+}
+
+.web-pane .auth-links {
+  justify-content: flex-start;
+}
+
+.web-pane .auth-wait {
+  align-items: stretch;
+}
+
+.web-pane .auth-wait .spinner {
+  align-self: flex-start;
+}
+
+.web-pane .auth-wait .sync-code {
+  align-self: stretch;
+  padding: var(--space-5);
+  font-size: calc(32px * var(--text-scale));
+  text-align: center;
+}
+
+.web-pane .auth-key-box > * {
+  font-size: calc(16px * var(--text-scale));
+}
+
+.web-stay {
+  display: flex;
+  gap: var(--space-3);
+  cursor: pointer;
+}
+
+.web-stay input {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  border: 1px solid var(--muted);
+  border-radius: var(--r-sm);
+  background: var(--bg);
+  appearance: none;
+  cursor: pointer;
+}
+
+.web-stay input:checked {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+.web-stay input:checked::after {
+  width: 10px;
+  height: 5px;
+  border: solid var(--on-accent);
+  border-width: 0 0 2px 2px;
+  content: '';
+  rotate: -45deg;
+  translate: 0 -1px;
+}
+
+.web-stay span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.web-stay b {
+  font-weight: var(--fw-medium);
+  line-height: 20px;
+}
+
+.web-stay small {
+  color: var(--muted);
+  font-size: var(--fs-base);
+}
+
+/* The arcade. Everything is made from the accent, so it follows the look somebody chose. */
+.web-arcade {
+  --deep: color-mix(in oklab, var(--accent) 24%, #04090a);
+  --glow: color-mix(in oklab, var(--accent) 22%, #ffffff);
+  --lit: color-mix(in oklab, var(--accent) 80%, #ffffff);
+  position: relative;
+  display: none;
+  flex: 1.15;
+  min-width: 0;
+  margin: var(--space-3) var(--space-3) var(--space-3) 0;
+  overflow: hidden;
+  border-radius: var(--r-xl);
+  background: var(--deep);
+}
+
+/* Light in the hue of the accent; mixing with white alone turns grey. */
+@supports (color: oklch(from red l c h)) {
+  .web-arcade {
+    --glow: oklch(from var(--accent) 0.93 min(c, 0.07) h);
+    --lit: oklch(from var(--accent) 0.68 min(calc(c * 1.3), 0.17) h);
+  }
+}
+
+@media (min-width: 960px) {
+  .web-arcade {
+    display: block;
+  }
+}
+
+.web-arcade svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.arcade-shade {
+  stop-color: color-mix(in oklab, var(--accent) 34%, #04090a);
+}
+
+.arcade-lit {
+  stop-color: var(--lit);
+}
+
+.arcade-light {
+  stop-color: var(--glow);
+}
+
+.arcade-wall-0 {
+  fill: color-mix(in oklab, var(--accent) 34%, #04090a);
+}
+
+.arcade-wall-1 {
+  fill: color-mix(in oklab, var(--accent) 46%, #04090a);
+}
+
+.arcade-wall-2 {
+  fill: color-mix(in oklab, var(--accent) 60%, #04090a);
+}
+
+.arcade-wall-3 {
+  fill: color-mix(in oklab, var(--accent) 78%, #04090a);
+}
+
+.arcade-wall-4 {
+  fill: color-mix(in oklab, var(--lit) 60%, var(--accent));
+}
+
+.arcade-wall-5 {
+  fill: color-mix(in oklab, var(--lit) 65%, var(--glow));
+}
+
+.arcade-wall-6 {
+  fill: var(--glow);
+}
+
+.arcade-sun {
+  animation: arcade-sun 1.2s var(--ease) both;
+}
+
+@keyframes arcade-sun {
+  from {
+    opacity: 0;
+  }
+}
+
+.web-arcade-text {
+  position: absolute;
+  inset: auto 0 0;
+  padding: 120px var(--space-10) var(--space-10);
+  background: linear-gradient(transparent, var(--deep) 75%);
+  color: #ffffff;
+}
+
+.web-arcade-text p {
+  font-size: calc(26px * var(--text-scale));
+  font-weight: var(--fw-semibold);
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+
+.web-arcade-text small {
+  display: block;
+  margin-top: var(--space-2);
+  color: rgb(255 255 255 / 0.78);
+  font-size: var(--fs-md);
+  text-wrap: pretty;
+}

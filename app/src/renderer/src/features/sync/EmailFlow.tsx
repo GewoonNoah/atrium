@@ -1,10 +1,12 @@
 import { ChevronRight, KeyRound, Laptop } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { ApiError } from '@/api/client'
 import { getClient } from '@/api/session'
 import type { SyncCodeSent } from '@/api/types'
 import { useStore } from '@/store'
+import { CodeInput } from './CodeInput'
 import { AuthCard, Field, PairWait, Problem, useSubmit } from './authKit'
+import { KeyInput } from './KeyInput'
 import { loadStartOver, saveStartOver, type StartOverNote } from './forms'
 import { platformLabel } from './server'
 import { refreshSyncStatus } from './syncState'
@@ -24,6 +26,8 @@ interface Props {
   address?: string
   /** In the browser version: only signing in, so there is no making or clearing of an account. */
   browser?: boolean
+  /** The choice to stay signed in, for the browser version. */
+  stay?: ReactNode
   onRecoveryKey?: (key: string, intro: string) => void
   /** Leads to the form for accounts that still have a password. */
   onPassword?: () => void
@@ -40,6 +44,7 @@ export function EmailFlow({
   open = true,
   address,
   browser,
+  stay,
   onRecoveryKey,
   onPassword,
 }: Props) {
@@ -152,6 +157,7 @@ export function EmailFlow({
               />
             </Field>
             {problem}
+            {stay}
             <button className="btn primary" type="submit" disabled={busy || !email.trim()}>
               {busy ? 'Sending a code…' : 'Continue'}
             </button>
@@ -255,6 +261,7 @@ export function EmailFlow({
               </button>
             </div>
             {problem}
+            {stay}
             {!browser && (
               <div className="auth-links">
                 <button type="button" onClick={() => go('lost')}>
@@ -270,28 +277,24 @@ export function EmailFlow({
       return (
         <AuthCard
           title="Enter your recovery key"
-          sub="Upper or lower case, with or without dashes."
+          sub="The 14 groups you saved when you made your account."
           onBack={() => go('unlock')}
         >
           <form className="sync-form" onSubmit={submit(unlock)} noValidate>
-            <textarea
-              className="input sync-mono auth-key"
-              aria-label="Recovery key"
-              rows={3}
+            <KeyInput
               value={key}
-              onChange={(e) => setKey(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key !== 'Enter') return
-                e.preventDefault()
-                if (key.trim()) void unlock()
+              disabled={busy}
+              onChange={(v) => {
+                setKey(v)
+                setError(null)
               }}
-              placeholder="XXXX-XXXX-XXXX-XXXX-…"
-              spellCheck={false}
-              autoComplete="off"
-              autoFocus
+              onEnter={() => {
+                if (key) void unlock()
+              }}
             />
             {problem}
-            <button className="btn primary" type="submit" disabled={busy || !key.trim()}>
+            {stay}
+            <button className="btn primary" type="submit" disabled={busy || !key}>
               {busy ? 'Unlocking…' : 'Unlock'}
             </button>
           </form>
@@ -328,54 +331,6 @@ export function EmailFlow({
         </AuthCard>
       )
   }
-}
-
-/** One field that looks like a box per digit, so pasting and autofill work as usual. */
-function CodeInput({
-  length,
-  value,
-  disabled,
-  onChange,
-  onComplete,
-}: {
-  length: number
-  value: string
-  disabled: boolean
-  onChange: (value: string) => void
-  onComplete: (value: string) => void
-}) {
-  return (
-    <div className="auth-code">
-      <input
-        aria-label={`Code of ${length} digits`}
-        inputMode="numeric"
-        autoComplete="one-time-code"
-        value={value}
-        readOnly={disabled}
-        autoFocus
-        onChange={(e) => {
-          const next = e.target.value.replace(/\D/g, '').slice(0, length)
-          if (next === value) return
-          onChange(next)
-          if (next.length === length) onComplete(next)
-        }}
-        // The boxes show no caret of their own, so typing always goes on at the end.
-        onSelect={(e) => {
-          const end = e.currentTarget.value.length
-          if (e.currentTarget.selectionStart !== end) e.currentTarget.setSelectionRange(end, end)
-        }}
-      />
-      {Array.from({ length }, (_, i) => (
-        <span
-          key={i}
-          aria-hidden="true"
-          className={i === Math.min(value.length, length - 1) ? 'next' : undefined}
-        >
-          {value[i]}
-        </span>
-      ))}
-    </div>
-  )
 }
 
 function Resend({ disabled, onResend }: { disabled: boolean; onResend: () => Promise<void> }) {

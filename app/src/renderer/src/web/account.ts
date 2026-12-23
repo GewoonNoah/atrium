@@ -345,14 +345,14 @@ export class SignIn {
     }
     if (st.state === 'waiting') return { state: 'waiting' }
     if (['offered', 'revealed', 'minted'].includes(st.state)) {
-      if (!p.session) {
-        // Only now, after the computer has shown its key, ours is shown.
-        const session = pairSession(p.keys, fromBase64(st.offer_key ?? ''))
+      p.session ??= pairSession(p.keys, fromBase64(st.offer_key ?? ''))
+      if (st.state === 'offered') {
+        // Only now, after the computer has shown its key, ours is shown. When the answer to this
+        // got lost the state tells, and it is not sent again.
         await call('POST', `${path}/reveal`, {
           headers,
           body: { public_key: toBase64(p.keys.pub), nonce: toBase64(p.keys.nonce) },
         })
-        p.session = session
       }
       return { state: 'compare', code: p.session.code }
     }

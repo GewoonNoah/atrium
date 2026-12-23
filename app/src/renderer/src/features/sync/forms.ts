@@ -84,3 +84,16 @@ export function saveStartOver(note: StartOverNote | null): void {
     // Without it the person asks again after the waiting time.
   }
 }
+
+/** A recovery key is 14 groups of 4 characters. */
+export const KEY_GROUPS = 14
+
+/** A recovery key while it is typed: capitals in groups of 4, with the caret where it was. */
+export function groupKey(typed: string, caret: number): { text: string; caret: number } {
+  const clean = (s: string): string => s.toUpperCase().replace(/[^A-Z0-9]/g, '')
+  const before = clean(typed.slice(0, caret)).length
+  return {
+    text: (clean(typed).match(/.{1,4}/g) ?? []).join(' '),
+    caret: before + Math.max(0, Math.floor((before - 1) / 4)),
+  }
+}

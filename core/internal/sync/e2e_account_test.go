@@ -214,6 +214,49 @@ func TestApproveNewDeviceWithComparisonCode(t *testing.T) {
 	}
 }
 
+// Two devices are signed in. Looking must not take the request, and the one that did not take it
+// must leave it alone.
+func TestOnlyTheDeviceOfThePersonTakesARequest(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	e := newServer(t, nil)
+	a, b, c := newDevice(t, "alpha", "bob"), newDevice(t, "beta", "bob"), newDevice(t, "gamma", "bob")
+	pairUp(t, e, a, b)
+	if err := c.eng.PairStart(ctx, e.url, "alex", "Chrome"); err != nil {
+		t.Fatal(err)
+	}
+	pending := func(d *device, take string) async.Approval {
+		t.Helper()
+		list, err := d.eng.PendingApprovals(ctx, take)
+		if err != nil || len(list) != 1 {
+			t.Fatalf("pending: %+v %v", list, err)
+		}
+		return list[0]
+	}
+	id := pending(a, "").ID
+	pending(b, "")
+	if st, err := c.eng.PairStatus(ctx); err != nil || st.State != "waiting" {
+		t.Fatalf("looking took the request: %+v %v", st, err)
+	}
+	pending(b, id)
+	if got := pending(a, id); !got.Elsewhere || got.Ready {
+		t.Fatalf("the other device: %+v", got)
+	}
+	st, err := c.eng.PairStatus(ctx)
+	if err != nil || st.State != "compare" {
+		t.Fatalf("no code: %+v %v", st, err)
+	}
+	if !pending(b, "").Ready || pending(a, "").Ready {
+		t.Fatal("only the device that took it can be ready")
+	}
+	if err = b.eng.Approve(ctx, id, st.Code); err != nil {
+		t.Fatal(err)
+	}
+	if st, err = c.eng.PairStatus(ctx); err != nil || st.State != "approved" {
+		t.Fatalf("not approved: %+v %v", st, err)
+	}
+}
+
 func mustApproval(t *testing.T, d *device) async.Approval {
 	t.Helper()
 	ap, err := d.eng.Approvals(context.Background())

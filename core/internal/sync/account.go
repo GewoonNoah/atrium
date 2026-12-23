@@ -672,7 +672,6 @@ type pairing struct {
 	key        *crypt.PairKey
 	nonce      []byte
 	srv        *server
-	revealed   bool
 	sess       *crypt.PairSession
 	user       string
 	email      string
@@ -728,16 +727,18 @@ func (e *Engine) PairStatus(ctx context.Context) (PairStatus, error) {
 	case "waiting":
 		return PairStatus{State: "waiting"}, nil
 	case "offered", "revealed", "minted":
-		if !p.revealed {
-			// Only now, after the other device has shown its key, ours is revealed.
+		if p.sess == nil {
+			if p.sess, err = p.key.Session(st.OfferKey, p.key.Public(), st.OfferKey, p.nonce); err != nil {
+				return PairStatus{}, err
+			}
+		}
+		if st.State == "offered" {
+			// Only now, after the other device has shown its key, ours is revealed. When the
+			// answer to this got lost the state tells, and it is not sent again.
 			if err = p.srv.do(ctx, "POST", "/v1/pair/"+p.id+"/reveal", proto.PairRevealRequest{PublicKey: p.key.Public(), Nonce: p.nonce},
 				nil, "X-Pair-Secret", p.secret); err != nil {
 				return PairStatus{}, err
 			}
-			if p.sess, err = p.key.Session(st.OfferKey, p.key.Public(), st.OfferKey, p.nonce); err != nil {
-				return PairStatus{}, err
-			}
-			p.revealed = true
 		}
 		return PairStatus{State: "compare", Code: p.sess.Code()}, nil
 	case "approved":
@@ -788,10 +789,25 @@ type Approval struct {
 	ID    string `json:"id"`
 	Label string `json:"label"`
 	Ready bool   `json:"ready"` // the new device showed its code: it can be typed
+	// Elsewhere: another device of this account took the request (or this one did, before it
+	// restarted). Only the device that took it can approve; every device can deny.
+	Elsewhere bool `json:"elsewhere,omitempty"`
 }
 
-// Approvals lists the devices waiting to be approved, and prepares them.
+// Approvals lists the devices waiting to be approved, and takes all of them.
 func (e *Engine) Approvals(ctx context.Context) ([]Approval, error) {
+	return e.approvals(ctx, func(string) bool { return true })
+}
+
+// PendingApprovals lists the devices waiting to be approved. It only takes the request with the
+// ID take, because one device can take a request: the one the person is sitting at.
+func (e *Engine) PendingApprovals(ctx context.Context, take string) ([]Approval, error) {
+	return e.approvals(ctx, func(id string) bool { return id == take })
+}
+
+func (e *Engine) approvals(ctx context.Context, take func(id string) bool) ([]Approval, error) {
+	e.approveMu.Lock() // two windows asking at once must not both offer a key
+	defer e.approveMu.Unlock()
 	if e.creds == nil {
 		return []Approval{}, nil
 	}
@@ -809,6 +825,10 @@ func (e *Engine) Approvals(ctx context.Context) ([]Approval, error) {
 			if len(st.Commit) != 32 {
 				continue
 			}
+			if !take(st.ID) {
+				out = append(out, Approval{ID: st.ID, Label: st.Label})
+				continue
+			}
 			// The commitment is pinned now, before our key is known to anybody:
 			// whatever the server shows later, only this one can be opened.
 			p = &pairing{id: st.ID, old: crypt.NewPairOld(st.Commit)}
@@ -820,7 +840,7 @@ func (e *Engine) Approvals(ctx context.Context) ([]Approval, error) {
 			e.pairMu.Unlock()
 			out = append(out, Approval{ID: st.ID, Label: st.Label})
 		case p == nil || p.old == nil:
-			_ = e.srv.do(ctx, "POST", "/v1/pair/"+st.ID+"/deny", nil, nil) // we lost our key: let it start again
+			out = append(out, Approval{ID: st.ID, Label: st.Label, Elsewhere: true})
 		case st.State == "offered":
 			out = append(out, Approval{ID: st.ID, Label: st.Label})
 		case st.State == "revealed":

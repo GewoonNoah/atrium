@@ -193,7 +193,8 @@ an account with a password" on the first step leads to that form.
 - **Approve on another device**: a new device can be approved from one that is
   signed in instead of typing a long key. The new device shows a 6-digit code and
   the person types it on the approving device; it is never shown there, and three
-  wrong codes cancel the request. The exchange is an ephemeral X25519 key
+  wrong codes cancel the request. Atrium asks about it on every computer of the account;
+  the one where you press **Enter the code** takes the request, the others can only deny it. The exchange is an ephemeral X25519 key
   agreement. The new device commits to its key and a nonce when it asks; the
   approving device pins that commitment before it offers its own key, and only
   then does the new device open it. A server in the middle cannot pick a key that

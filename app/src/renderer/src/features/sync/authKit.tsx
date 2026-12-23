@@ -1,5 +1,6 @@
 import { ArrowLeft, CircleAlert } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { ApiError } from '@/api/client'
 import { getClient } from '@/api/session'
 import type { SyncPairStatus } from '@/api/types'
 import { Logo } from '@/components/Logo'
@@ -84,12 +85,21 @@ export function useSubmit() {
   return { busy, error, setError, run }
 }
 
+const POLL = 1000
+/** How many times in a row the server may be out of reach before waiting ends: about a minute. */
+const PATIENCE = 20
+
+/** The connection was gone for a moment; the request itself is still there. */
+const passing = (e: unknown): boolean =>
+  !(e instanceof ApiError) || e.status >= 500 || e.status === 429 || e.code === 'offline'
+
 /**
  * The new computer, after it asked to be let in: waits for the other one and shows the code
  * to type there. onEnd gets what went wrong, or null when the person cancelled.
  */
 export function PairWait({ onEnd }: { onEnd: (problem: string | null) => void }) {
   const [state, setState] = useState<SyncPairStatus>({ state: 'waiting' })
+  const [away, setAway] = useState(false)
   const end = useRef(onEnd)
   useEffect(() => {
     end.current = onEnd
@@ -97,23 +107,32 @@ export function PairWait({ onEnd }: { onEnd: (problem: string | null) => void })
   useEffect(() => {
     let alive = true
     let timer: ReturnType<typeof setTimeout>
+    let missed = 0
     const poll = (): void => {
-      timer = setTimeout(() => {
-        getClient()
-          .syncPairStatus()
-          .then(async (s) => {
-            if (!alive) return
-            if (s.state === 'denied')
-              return end.current('The request was declined or ran out. You can ask again.')
-            setState(s)
-            if (s.state !== 'approved') return poll()
-            await refreshSyncStatus()
-            useStore.getState().showToast('Approved. Your settings are on their way.')
-          })
-          .catch((e: unknown) => {
-            if (alive) end.current(syncError(e))
-          })
-      }, 1500)
+      timer = setTimeout(
+        () => {
+          getClient()
+            .syncPairStatus()
+            .then(async (s) => {
+              if (!alive) return
+              missed = 0
+              setAway(false)
+              if (s.state === 'denied')
+                return end.current('The request was declined or ran out. You can ask again.')
+              setState(s)
+              if (s.state !== 'approved') return poll()
+              await refreshSyncStatus()
+              useStore.getState().showToast('Approved. Your settings are on their way.')
+            })
+            .catch((e: unknown) => {
+              if (!alive) return
+              if (!passing(e) || ++missed > PATIENCE) return end.current(syncError(e))
+              if (missed > 1) setAway(true)
+              poll()
+            })
+        },
+        POLL * (missed > 0 ? 3 : 1),
+      )
     }
     poll()
     return () => {
@@ -142,13 +161,14 @@ export function PairWait({ onEnd }: { onEnd: (problem: string | null) => void })
               'Approved. Signing in…'
             ) : (
               <>
-                <b>Open Atrium on a computer where you are signed in.</b> The request is under
-                Settings, Account and sync, for 10 minutes.
+                <b>Open Atrium on a computer where you are signed in.</b> Press “Enter the code”
+                there and the code shows up here. This works for 10 minutes.
               </>
             )}
           </p>
         </>
       )}
+      {away && <Problem text="No connection right now. Trying again…" />}
       <button className="btn" type="button" onClick={() => onEnd(null)}>
         Cancel
       </button>

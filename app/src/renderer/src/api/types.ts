@@ -895,6 +895,8 @@ export interface SyncApproval {
   label: string
   /** The new computer showed its code: it can be typed here. The code is only on that screen. */
   ready: boolean
+  /** Another computer took this request, so the code has to be typed there. */
+  elsewhere?: boolean
 }
 
 /** How a sync server signs people in. */

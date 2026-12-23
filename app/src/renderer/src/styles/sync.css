@@ -129,8 +129,37 @@
   box-shadow: 0 0 0 1px var(--link);
 }
 
+.auth-code input:focus ~ span.next::after {
+  width: 2px;
+  height: 24px;
+  border-radius: 1px;
+  background: var(--link);
+  content: '';
+  animation: auth-caret 1.1s steps(1) infinite;
+}
+
+@keyframes auth-caret {
+  50% {
+    opacity: 0;
+  }
+}
+
+.auth-code span.full {
+  border-color: color-mix(in srgb, var(--link) 55%, var(--border-strong));
+}
+
+/* While the code is checked. */
 .auth-code input:read-only ~ span {
   color: var(--muted);
+  animation: pulse 1.2s var(--ease) infinite;
+}
+
+.auth-asking {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  height: 54px;
+  color: var(--soft);
 }
 
 .auth-options {
@@ -179,14 +208,77 @@
   font-size: var(--fs-sm);
 }
 
-.auth-card .auth-key {
-  height: auto;
-  resize: none;
-  text-transform: uppercase;
+/* One real field lies over dots for what is still missing, in the same font so they line up. */
+.auth-key-box {
+  display: grid;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-md);
+  background: var(--bg);
 }
 
-.auth-key::placeholder {
-  text-transform: none;
+.auth-key-box:focus-within {
+  border-color: var(--link);
+  box-shadow: 0 0 0 1px var(--link);
+}
+
+.auth-key-box > * {
+  grid-area: 1 / 1;
+  margin: 0;
+  padding: 14px;
+  border: 0;
+  font-family: 'JetBrains Mono Variable', var(--font-mono);
+  font-size: var(--fs-md);
+  font-variant-ligatures: none;
+  letter-spacing: 0;
+  line-height: 1.9;
+  overflow-wrap: normal;
+  white-space: pre-wrap;
+  word-spacing: 0.24em;
+}
+
+.auth-key-box > div {
+  color: var(--muted);
+  opacity: 0.7;
+}
+
+.auth-key-box > div span {
+  visibility: hidden;
+}
+
+.auth-key-box textarea {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  outline: none;
+  background: transparent;
+  color: var(--text);
+  resize: none;
+  user-select: text;
+}
+
+.auth-key-box textarea:read-only {
+  color: var(--muted);
+}
+
+.auth-key p {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-top: var(--space-2);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+.auth-key p span:last-child {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 4px;
+  font-variant-numeric: tabular-nums;
+}
+
+.auth-key p .done {
+  color: var(--ok);
 }
 
 .auth-wait {
@@ -376,10 +468,6 @@
   gap: 2px;
 }
 
-.sync-approval {
-  background: color-mix(in srgb, var(--link) 8%, transparent);
-}
-
 .sync-welcome {
   display: flex;
   align-items: center;
@@ -399,58 +487,6 @@
 }
 
 .sync-welcome span {
-  color: var(--muted);
-  font-size: var(--fs-sm);
-}
-
-.sync-code-input {
-  width: 9.5em;
-  font-family: var(--font-mono);
-  font-size: var(--fs-lg);
-  letter-spacing: 0.14em;
-  font-variant-numeric: tabular-nums;
-}
-
-/* Atrium in the browser: what comes before the app. */
-.web-gate {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--space-4);
-  min-height: 0;
-  padding: var(--space-6) var(--space-4);
-}
-
-/* Centred while there is room, and still reachable from the top when there is not. */
-.web-gate::before,
-.web-gate::after {
-  content: '';
-  flex: 1;
-}
-
-.web-gate > .stage {
-  flex: 0;
-}
-
-.web-stay {
-  display: flex;
-  gap: var(--space-3);
-  width: 100%;
-  max-width: 400px;
-  padding: 0 var(--space-8);
-}
-
-.web-stay span {
-  display: flex;
-  flex-direction: column;
-}
-
-.web-stay b {
-  font-weight: var(--fw-medium);
-}
-
-.web-stay small {
   color: var(--muted);
   font-size: var(--fs-sm);
 }

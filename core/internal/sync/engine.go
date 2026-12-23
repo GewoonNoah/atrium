@@ -93,10 +93,11 @@ type Engine struct {
 	kick   chan struct{}
 	runCtx context.Context
 
-	pairings map[string]*pairing
-	pairMu   gosync.Mutex
-	idMu     gosync.Mutex
-	id       *identity // a person who is signing in with a code by email
+	pairings  map[string]*pairing
+	pairMu    gosync.Mutex
+	approveMu gosync.Mutex
+	idMu      gosync.Mutex
+	id        *identity // a person who is signing in with a code by email
 
 	login    atomic.Pointer[WebLogin] // for the browser access, which runs next to the rounds
 	webState atomic.Pointer[webState]

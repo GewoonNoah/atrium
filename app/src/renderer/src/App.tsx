@@ -14,6 +14,7 @@ import { Handsfree } from './features/Handsfree'
 import { MailBridge } from './features/mail/MailBridge'
 import { MailDialogs } from './features/mail/MailDialogs'
 import { Overlays } from './features/Overlays'
+import { ApprovalRequests } from './features/sync/ApprovalRequests'
 import { SyncBridge } from './features/sync/SyncBridge'
 import { Shell, TitleBar } from './features/Shell'
 import { UpdateNotice } from './features/UpdateNotice'
@@ -41,6 +42,7 @@ export function App() {
       )}
       {!solo && <UpdateNotice />}
       {!solo && <AgentRequests />}
+      {!solo && <ApprovalRequests />}
       {!solo && <Handsfree />}
       {!solo && <MailDialogs />}
       <Overlays />

@@ -1479,8 +1479,14 @@ func (s *Server) pairOffer(u *user, w http.ResponseWriter, r *http.Request) (any
 	if p.State != "waiting" || len(in.PublicKey) != 32 {
 		return nil, conflict("bad_state", "This request is not ready for that")
 	}
-	_, err = s.db.ExecContext(r.Context(), `UPDATE pairs SET pk_old = ?, state = 'offered' WHERE id = ? AND state = 'waiting'`, in.PublicKey, p.ID)
-	return nil, err
+	res, err := s.db.ExecContext(r.Context(), `UPDATE pairs SET pk_old = ?, state = 'offered' WHERE id = ? AND state = 'waiting'`, in.PublicKey, p.ID)
+	if err != nil {
+		return nil, err
+	}
+	if n, _ := res.RowsAffected(); n == 0 { // another device was first
+		return nil, conflict("bad_state", "This request is not ready for that")
+	}
+	return nil, nil
 }
 
 // pairApprove makes the session of the new device and hands it to the approver

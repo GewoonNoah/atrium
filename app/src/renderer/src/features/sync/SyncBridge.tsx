@@ -3,7 +3,6 @@ import { getClient } from '@/api/session'
 import type { Chat, StreamEvent } from '@/api/types'
 import { buildConversations } from '@/lib/merge'
 import { savePrefs, saveDrafts } from '@/lib/prefs'
-import { isWebVersion } from '@/lib/web'
 import { useStore } from '@/store'
 import {
   applyChanges,
@@ -235,30 +234,6 @@ export function SyncBridge() {
       .then(() => refreshSyncStatus())
       .catch(() => undefined)
   }, [signedIn])
-
-  // A new computer asking to be approved: tell the person once.
-  useEffect(() => {
-    if (!loaded || sample || isWebVersion) return // a computer approves, a browser cannot
-    const told = new Set<string>()
-    const timer = setInterval(() => {
-      const st = syncStatus()
-      if (!st?.signed_in || st.state === 'needs_login' || document.visibilityState === 'hidden')
-        return
-      void getClient()
-        .syncApprovals()
-        .then((list) => {
-          const fresh = list.find((a) => !told.has(a.id))
-          if (!fresh) return
-          told.add(fresh.id)
-          const { showToast, openSettings } = useStore.getState()
-          showToast('A new computer wants to sign in to your Atrium account', {
-            action: { label: 'Review', run: () => openSettings('sync') },
-          })
-        })
-        .catch(() => undefined)
-    }, 8000)
-    return () => clearInterval(timer)
-  }, [loaded, epoch, sample])
 
   return null
 }

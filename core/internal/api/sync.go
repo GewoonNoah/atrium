@@ -362,7 +362,7 @@ func (s *Server) syncPairStatus(_ http.ResponseWriter, r *http.Request) (any, er
 }
 
 func (s *Server) syncApprovals(_ http.ResponseWriter, r *http.Request) (any, error) {
-	list, err := s.Sync.Approvals(r.Context())
+	list, err := s.Sync.PendingApprovals(r.Context(), r.URL.Query().Get("take"))
 	return list, syncErr(err)
 }
 
