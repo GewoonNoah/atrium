@@ -1,5 +1,6 @@
 import type { Account, Network } from '@/api/types'
 import { networkInfo } from './networks'
+import { td } from './i18n'
 import { formatQuiet } from './time'
 
 export type HealthLevel = 'ok' | 'syncing' | 'warn'
@@ -8,6 +9,8 @@ export interface HealthLine {
   accountId: string
   level: HealthLevel
   text: string
+  /** The text is a sentence that says what is wrong, not a short state. */
+  reason: boolean
   /** Offers a Reconnect action. */
   reconnect: boolean
 }
@@ -41,7 +44,7 @@ export function accountStatusText(account: Account, networkName: string, now: nu
     case 'logged_out':
       return `${networkName} was signed out`
     default:
-      return `${networkName} status unknown`
+      return account.state_message ? `${networkName} disconnected` : `${networkName} status unknown`
   }
 }
 
@@ -56,13 +59,17 @@ export function healthLines(
     .map((a) => {
       const name = networkInfo(networks, a.network).name
       const level = accountLevel(a)
+      const reason = a.state === 'unknown' ? a.state_message : undefined
       return {
         accountId: a.id,
         level,
         text:
           level === 'syncing'
             ? `${name}: ${accountStatusText(a, name, now).toLowerCase()}…`
-            : accountStatusText(a, name, now),
+            : reason
+              ? td(reason)
+              : accountStatusText(a, name, now),
+        reason: Boolean(reason),
         reconnect: level === 'warn',
       }
     })

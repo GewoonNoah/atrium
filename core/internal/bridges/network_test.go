@@ -189,11 +189,22 @@ func TestStateText(t *testing.T) {
 		{status.BridgeState{StateEvent: status.StateTransientDisconnect, Error: "wa-x"}, "No answer from WhatsApp. Atrium keeps trying."},
 		{status.BridgeState{StateEvent: status.StateBadCredentials, Error: "wa-x"}, "Sign in to WhatsApp again to go on. Your chats stay here."},
 		{status.BridgeState{StateEvent: status.StateUnknownError, Error: "wa-x"}, "Something went wrong with WhatsApp. (wa-x)"},
+		{status.BridgeState{StateEvent: status.StateUnknownError, Error: "wa-stream-replaced", Message: "Stream replaced: the bridge was started in another location."}, "WhatsApp was opened with the same sign-in in another place. Stop Atrium there, then press Reconnect here."},
+		{status.BridgeState{StateEvent: status.StateUnknownError, Error: "wa-connection-failed"}, "Could not connect to WhatsApp. Atrium tries again a few times."},
+		{status.BridgeState{StateEvent: status.StateUnknownError, Error: "wa-client-outdated"}, "WhatsApp no longer accepts this version of Atrium. Update Atrium."},
 		{status.BridgeState{StateEvent: status.StateBadCredentials, UserAction: status.UserActionOpenNative, Message: "Accept the new terms."}, "Accept the new terms. Open WhatsApp itself, then press Reconnect here."},
 	} {
 		if got := stateText("whatsapp", &c.state); got != c.want {
 			t.Errorf("%s %s: got %q, want %q", c.state.StateEvent, c.state.Error, got, c.want)
 		}
+	}
+}
+
+// The library ignores a shorter time, and then never reconnects after an unknown error.
+func TestReconnectsAfterUnknownError(t *testing.T) {
+	c := bridgeConfig()
+	if c.UnknownErrorAutoReconnect < time.Minute || c.UnknownErrorMaxAutoReconnects < 1 {
+		t.Errorf("no reconnect: after %v, at most %d times", c.UnknownErrorAutoReconnect, c.UnknownErrorMaxAutoReconnects)
 	}
 }
 

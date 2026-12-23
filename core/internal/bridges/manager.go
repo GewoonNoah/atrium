@@ -188,7 +188,9 @@ func bridgeConfig() *bridgeconfig.BridgeConfig {
 		CrossRoomReplies:          true,
 		TransientStateDebounce:    5 * time.Second,
 		SendReconnectWait:         10 * time.Second,
-		UnknownErrorAutoReconnect: 30 * time.Second,
+		// The bridge library does not reconnect at all when this is under a minute.
+		UnknownErrorAutoReconnect:     time.Minute,
+		UnknownErrorMaxAutoReconnects: 10,
 		CleanupOnLogout: bridgeconfig.CleanupOnLogouts{
 			Enabled: true,
 			Manual: bridgeconfig.CleanupOnLogout{

@@ -317,6 +317,15 @@ func stateText(network string, st *status.BridgeState) string {
 	if n, ok := networks.Get(network); ok {
 		name = n.Name
 	}
+	// The library's own words for these are about bridges and streams.
+	switch st.Error {
+	case "wa-stream-replaced":
+		return name + " was opened with the same sign-in in another place. Stop Atrium there, then press Reconnect here."
+	case "wa-connection-failed":
+		return "Could not connect to " + name + ". Atrium tries again a few times."
+	case "wa-client-outdated":
+		return name + " no longer accepts this version of Atrium. Update Atrium."
+	}
 	msg := st.Message
 	if msg == "" || msg == string(st.Error) {
 		switch st.StateEvent {

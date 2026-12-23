@@ -999,7 +999,7 @@ function Health() {
         return (
           <span key={line.accountId} title={td(account?.state_message ?? '')}>
             <span className={`status-dot ${line.level}`} />
-            <span className="truncate">{line.text}</span>
+            <span className={line.reason ? undefined : 'truncate'}>{line.text}</span>
             {line.reconnect && (
               <button
                 className="link-btn"
