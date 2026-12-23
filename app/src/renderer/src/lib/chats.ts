@@ -1,4 +1,5 @@
 import type { Chat, Label, Message } from '@/api/types'
+import { codeIn } from './facts'
 import { isLabelQuiet } from './labels'
 import { isStatusChat } from './status'
 
@@ -40,6 +41,13 @@ export function shouldNotify(ctx: NotifyContext): boolean {
     return false
   if (ctx.now - message.timestamp > FRESH_MS) return false
   return !isMuted(chat, ctx.now)
+}
+
+/** A new sign-in code that may go to the clipboard: only a fresh one, written to you alone. */
+export function codeToCopy(message: Message, chat: Chat, now: number): string | null {
+  if (chat.kind !== 'dm' || chat.request || chat.blocked) return null
+  if (message.sender.is_me || message.deleted || now - message.timestamp > FRESH_MS) return null
+  return codeIn(message.text)
 }
 
 export function unreadBadgeTotal(

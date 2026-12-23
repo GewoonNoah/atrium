@@ -78,6 +78,10 @@ export interface Prefs {
 
   notifications: boolean
   notificationPreview: boolean
+  /** Also when somebody reacts to a message of yours. */
+  notifyReactions: boolean
+  /** A sign-in code in a new message goes to the clipboard by itself. */
+  copyCodes: boolean
   sound: SoundId
   /** Do not disturb until this time; -1 is until turned off. */
   quietUntil: number
@@ -130,6 +134,10 @@ export interface Prefs {
   bigEmoji: boolean
   linkPreviews: boolean
 
+  /** The voice message right after the one that ended plays too. */
+  playNextVoice: boolean
+  readOnArchive: boolean
+
   aiUrl: string
   aiModel: string
   transcribeModel: string
@@ -170,6 +178,8 @@ export const defaultPrefs: Prefs = {
   panelSide: 'right',
   notifications: true,
   notificationPreview: true,
+  notifyReactions: true,
+  copyCodes: false,
   sound: 'soft',
   quietUntil: 0,
   hideReceipts: false,
@@ -201,6 +211,8 @@ export const defaultPrefs: Prefs = {
   smileys: false,
   bigEmoji: true,
   linkPreviews: true,
+  playNextVoice: true,
+  readOnArchive: false,
   aiUrl: 'https://api.openai.com/v1',
   aiModel: 'gpt-4o-mini',
   transcribeModel: 'whisper-1',

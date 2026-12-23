@@ -371,6 +371,7 @@ export function createConversationActions(set: Set, get: Get): ConversationActio
       if (!conversation || conversation.archived) return
       const k = conversation.key
       const order = visibleConversations(get(), Date.now()).map((c) => c.key)
+      if (get().prefs.readOnArchive) markRead([conversation])
       void get().patchChats(conversation.chatIds, { archived: true })
       advanceFrom(k, order)
       get().showToast(`Archived ${conversation.title}`, {
@@ -479,6 +480,7 @@ export function createConversationActions(set: Set, get: Get): ConversationActio
       const archived = inside.length > 0
       const moved = archived ? inside : picked
       const ids = moved.flatMap((c) => c.chatIds)
+      if (archived && get().prefs.readOnArchive) markRead(moved)
       void patchChats(ids, { archived })
       const gone = new Set(moved.map((c) => c.key))
       const at = list.findIndex((c) => gone.has(c.key))

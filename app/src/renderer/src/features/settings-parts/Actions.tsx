@@ -66,6 +66,8 @@ const KEYS = [
   'rowDoubleClick',
   'rowSwipeLeft',
   'rowSwipeRight',
+  'playNextVoice',
+  'readOnArchive',
 ] as const satisfies readonly (keyof Prefs)[]
 
 const setPref: ReturnType<typeof useStore.getState>['setPref'] = (key, value) =>
@@ -227,6 +229,22 @@ export function ActionSettings() {
           options={chatGestures}
           names={CHAT_NAMES}
           onChange={(v) => setPref('rowSwipeRight', v)}
+        />
+      </Group>
+
+      <Group title="By itself">
+        <Switch
+          id="play-next-voice"
+          title="Play voice messages one after another"
+          hint="When one ends, the voice message right after it starts."
+          checked={prefs.playNextVoice}
+          onChange={(v) => setPref('playNextVoice', v)}
+        />
+        <Switch
+          id="read-on-archive"
+          title="Mark as read when you archive"
+          checked={prefs.readOnArchive}
+          onChange={(v) => setPref('readOnArchive', v)}
         />
       </Group>
 

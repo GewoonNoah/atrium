@@ -398,6 +398,14 @@ type Reaction struct {
 	People []Reactor `json:"people"`
 }
 
+// NewReaction says that somebody just reacted to a message of the user.
+type NewReaction struct {
+	Message   *Message `json:"message"`
+	Name      string   `json:"name"`
+	Key       string   `json:"key"`
+	Timestamp int64    `json:"timestamp"`
+}
+
 // Reactor is a person behind a reaction.
 type Reactor struct {
 	ID        string `json:"id"`

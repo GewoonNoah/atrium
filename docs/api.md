@@ -363,6 +363,7 @@ The first frame is always `hello`:
 | `chat.removed` | `{id}` |
 | `history.updated` | the `HistoryImport`, at most every two seconds while an import runs. |
 | `message.upserted` | the `Message`. New, changed (edit, reaction, status, vote, deletion). Replace by `id` or `client_txn_id`. |
+| `reaction.added` | `{message, name, key, timestamp}`: somebody just reacted to a message of the user. A `message.upserted` with the reaction in it comes before it. |
 | `typing` | `{chat_id, sender_name, typing}` |
 | `receipt` | the `Receipt` |
 | `contact.updated` | the `Contact` |

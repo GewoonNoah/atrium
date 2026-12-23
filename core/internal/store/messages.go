@@ -7,6 +7,7 @@ import (
 	"errors"
 	"math"
 	"strings"
+	"time"
 	"unicode"
 
 	"github.com/IAMichan/atrium/core/internal/model"
@@ -498,7 +499,11 @@ func (s *Store) MarkOutgoingRead(ctx context.Context, chatID string, ts int64) e
 	return nil
 }
 
-// AddReaction stores one reaction event.
+// reactionFresh is how old a reaction may be to tell about it. Older ones come from the history.
+const reactionFresh = 2 * time.Minute
+
+// AddReaction stores one reaction event. A new one of somebody else to a message of the user is
+// told about with reaction.added as well: message.upserted does not say what changed.
 func (s *Store) AddReaction(ctx context.Context, eventID, messageID, senderID, senderName string, isMe bool, key string, ts int64) (*model.Message, error) {
 	if ts == 0 {
 		ts = now()
@@ -514,7 +519,11 @@ func (s *Store) AddReaction(ctx context.Context, eventID, messageID, senderID, s
 	if n, _ := res.RowsAffected(); n == 0 {
 		return nil, ErrNotFound
 	}
-	return s.emitMessage(ctx, messageID)
+	m, err := s.emitMessage(ctx, messageID)
+	if err == nil && !isMe && m.Sender.IsMe && now()-ts < reactionFresh.Milliseconds() {
+		s.emit("reaction.added", model.NewReaction{Message: m, Name: senderName, Key: key, Timestamp: ts})
+	}
+	return m, err
 }
 
 // RemoveReaction deletes a reaction by its event ID and reports whether it

@@ -341,6 +341,7 @@ export function AttachmentList({ message, open }: { message: Message; open: bool
             open={open}
             waveform={a.waveform}
             durationMs={a.duration_ms}
+            voice={a.voice}
             label={a.voice ? 'Voice message' : displayName(a.name) || 'Audio'}
           />
         </div>

@@ -168,6 +168,18 @@ const INDEX: SettingEntry[] = [
     title: 'Show message text',
     words: 'preview notification hide',
   },
+  {
+    id: 'notify-reactions',
+    section: 'notifications',
+    title: 'Reactions to your messages',
+    words: 'emoji like heart notify alert',
+  },
+  {
+    id: 'copy-codes',
+    section: 'notifications',
+    title: 'Copy sign-in codes by themselves',
+    words: 'otp 2fa verification clipboard sms automatic',
+  },
   { id: 'sound', section: 'notifications', title: 'Sound for new messages', words: 'tone ding' },
   {
     id: 'quiet',
@@ -195,6 +207,18 @@ const INDEX: SettingEntry[] = [
     words: 'emoticon convert automatic',
   },
   { id: 'undo-send', section: 'writing', title: 'Undo send', words: 'take back delay' },
+  {
+    id: 'play-next-voice',
+    section: 'actions',
+    title: 'Play voice messages one after another',
+    words: 'audio autoplay next automatic',
+  },
+  {
+    id: 'read-on-archive',
+    section: 'actions',
+    title: 'Mark as read when you archive',
+    words: 'unread automatic',
+  },
   {
     id: 'quick-reactions',
     section: 'actions',

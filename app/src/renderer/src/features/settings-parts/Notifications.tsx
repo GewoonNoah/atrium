@@ -77,6 +77,14 @@ export function NotificationSettings() {
           onChange={(v) => setPref('notificationPreview', v)}
         />
         <Switch
+          id="notify-reactions"
+          title="Reactions to your messages"
+          hint="Also notify me when someone reacts to something I wrote."
+          checked={prefs.notifyReactions}
+          disabled={!prefs.notifications}
+          onChange={(v) => setPref('notifyReactions', v)}
+        />
+        <Switch
           id="channels"
           title="Channels among your chats"
           hint="Shows channels you follow in All chats and notifies you about them. Off: they are only in their own list."
@@ -104,6 +112,17 @@ export function NotificationSettings() {
           </div>
         </Row>
       </Group>
+      {window.atrium && (
+        <Group title="Sign-in codes">
+          <Switch
+            id="copy-codes"
+            title="Copy sign-in codes by themselves"
+            hint="A code in a new direct message is ready to paste right away. It replaces what you had copied."
+            checked={prefs.copyCodes}
+            onChange={(v) => setPref('copyCodes', v)}
+          />
+        </Group>
+      )}
       <Group title="Do not disturb">
         <Row
           id="quiet"

@@ -181,6 +181,23 @@ func TestReactionsAreGrouped(t *testing.T) {
 	}
 }
 
+func TestANewReactionToYourMessageIsTold(t *testing.T) {
+	s, ctx := open(t), context.Background()
+	c := dm(t, s, "whatsapp", "bob", "Bob")
+	add(t, s, NewMessage{ID: "mine", ChatID: c.ID, IsMe: true, Text: "hi"})
+	add(t, s, NewMessage{ID: "theirs", ChatID: c.ID, SenderID: "bob", Text: "hey"})
+	_, _, ch, cancel := s.hub.Subscribe(s.hub.Seq())
+	defer cancel()
+	must[*model.Message](t)(s.AddReaction(ctx, "old", "mine", "bob", "Bob", false, "👍", 1)) // from the history
+	must[*model.Message](t)(s.AddReaction(ctx, "own", "mine", "", "You", true, "👍", 0))
+	must[*model.Message](t)(s.AddReaction(ctx, "other", "theirs", "bob", "Bob", false, "👍", 0))
+	must[*model.Message](t)(s.AddReaction(ctx, "new", "mine", "bob", "Bob", false, "🎉", 0))
+	got := waitFor(t, ch, "reaction.added").Data.(model.NewReaction)
+	if got.Key != "🎉" || got.Name != "Bob" || got.Message.ID != "mine" {
+		t.Errorf("told about %+v", got)
+	}
+}
+
 func TestScheduled(t *testing.T) {
 	s, ctx := open(t), context.Background()
 	c := dm(t, s, "whatsapp", "bob", "Bob")

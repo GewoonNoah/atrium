@@ -241,7 +241,7 @@ func (m *Manager) startNetwork(ctx context.Context, dir string, c Connector) err
 	m.mu.Lock()
 	m.nets[c.Network] = nb
 	m.mu.Unlock()
-	if err = br.Start(log.WithContext(ctx)); err != nil {
+	if err = m.startBridge(log.WithContext(ctx), nb); err != nil {
 		m.mu.Lock()
 		delete(m.nets, c.Network)
 		m.mu.Unlock()

@@ -2947,5 +2947,16 @@
   "Actual size": "Ware grootte",
   "This sound could not be played.": "Dit geluid kon niet worden afgespeeld.",
   "Open in a window": "Openen in een venster",
-  "All files": "Alle bestanden"
+  "All files": "Alle bestanden",
+  "By itself": "Vanzelf",
+  "Play voice messages one after another": "Spraakberichten na elkaar afspelen",
+  "When one ends, the voice message right after it starts.": "Als er een klaar is, begint het spraakbericht dat er direct op volgt.",
+  "Mark as read when you archive": "Als gelezen markeren bij archiveren",
+  "Reactions to your messages": "Reacties op je berichten",
+  "Also notify me when someone reacts to something I wrote.": "Geef ook een melding als iemand reageert op iets wat ik schreef.",
+  "Sign-in codes": "Inlogcodes",
+  "Copy sign-in codes by themselves": "Inlogcodes vanzelf kopiëren",
+  "A code in a new direct message is ready to paste right away. It replaces what you had copied.": "Een code in een nieuw privébericht kun je meteen plakken. Die vervangt wat je had gekopieerd.",
+  "Reacted to “{0}”": "Reageerde op “{0}”",
+  "Reacted to your message": "Reageerde op je bericht"
 }

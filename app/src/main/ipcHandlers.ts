@@ -1,6 +1,7 @@
 import {
   app,
   BrowserWindow,
+  clipboard,
   dialog,
   ipcMain,
   nativeTheme,
@@ -133,6 +134,9 @@ export function registerIpc(deps: IpcDeps): void {
   })
   listen(IPC.openChatWindow, (_event, key: unknown) => {
     if (isString(key, 500) && key) windows.openChat(key)
+  })
+  listen(IPC.copyText, (_event, text: unknown) => {
+    if (isString(text, 1000) && text) clipboard.writeText(text)
   })
   listen(IPC.notify, (event, payload: unknown) => {
     const p = payload as { title?: unknown; body?: unknown; chatId?: unknown } | null

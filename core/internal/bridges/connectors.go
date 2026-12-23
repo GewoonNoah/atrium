@@ -32,6 +32,13 @@ var WebHost = webhost.New()
 //
 // archive_tag m.lowpriority is what localMX understands as "archived".
 //
+// request_full_sync asks the phone for a year of WhatsApp instead of three months. It only counts
+// while linking.
+//
+// The other connectors make only the newest 10 to 25 chats after signing in, and older ones not
+// before somebody writes. For an inbox that is a hole, so the limits below are far higher. They are
+// not off: an account with thousands of chats would ask so much at once that it stands out.
+//
 // disable_view_once keeps photos and videos that may be opened once out of the store: the sender
 // chose that they do not stay. The chat shows a card that says so instead.
 func init() {
@@ -47,13 +54,16 @@ archive_tag: m.lowpriority
 extev_polls: true
 disable_view_once: true
 animated_sticker: {target: disable}
-history_sync: {dispatch_wait: 5s, backwards_on_demand: true}
+history_sync: {dispatch_wait: 5s, backwards_on_demand: true, request_full_sync: true}
 `),
 	})
 	Register(Connector{
 		Network: "instagram",
 		Flows:   []string{instagram.FlowIDCookies, instagram.FlowIDWebNative, instagram.FlowIDAndroidNative},
-		New:     configured(func() bridgev2.NetworkConnector { return &instagram.IGConnector{} }, "disable_view_once: true\n"),
+		New: configured(func() bridgev2.NetworkConnector { return &instagram.IGConnector{} }, `
+disable_view_once: true
+thread_backfill: {batch_count: 100, batch_delay: 3s, max_concurrent: 1}
+`),
 	})
 	Register(Connector{
 		Network: "messenger",
@@ -84,6 +94,7 @@ log_when_dropping_messages: false
 		New: configured(func() bridgev2.NetworkConnector { return &linkedin.LinkedInConnector{} }, `
 displayname_template: "{{ with .Organization }}{{ . }}{{ else }}{{ .FirstName }} {{ .LastName }}{{ end }}"
 archive_tag: m.lowpriority
+sync: {create_limit: 500}
 `),
 	})
 	Register(Connector{
@@ -92,6 +103,7 @@ archive_tag: m.lowpriority
 		New: configured(func() bridgev2.NetworkConnector { return &twitter.TwitterConnector{} }, `
 displayname_template: "{{ .DisplayName }}"
 archive_tag: m.lowpriority
+conversation_sync_limit: 200
 x: true
 `),
 	})
@@ -99,6 +111,7 @@ x: true
 		Network: "gmessages",
 		New: configured(func() bridgev2.NetworkConnector { return &gmessages.GMConnector{} }, `
 device_meta: {os: Atrium, browser: OTHER, type: TABLET}
+initial_chat_sync_count: 200
 `),
 	})
 	Register(Connector{

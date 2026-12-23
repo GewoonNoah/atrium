@@ -12,12 +12,13 @@ import type {
   HistoryImport,
   LoginStep,
   Message,
+  NewReaction,
   Reminder,
   StreamEvent,
   VoiceJob,
 } from '@/api/types'
-import { shouldNotify } from '@/lib/chats'
-import { notificationText } from '@/lib/notification'
+import { codeToCopy, shouldNotify } from '@/lib/chats'
+import { notificationText, reactionText } from '@/lib/notification'
 import { isQuiet } from '@/lib/prefs'
 import { loadLater } from '@/lib/later'
 import { playSound } from '@/lib/sound'
@@ -201,6 +202,35 @@ export function createConnectionActions(set: Set, get: Get): ConnectionActions {
     })
   }
 
+  /** Shows a notification with its sound, when the settings and the chat allow it. */
+  function notify(message: Message, chat: Chat, isNew: boolean, body: () => string): void {
+    const state = get()
+    const now = Date.now()
+    const wanted = shouldNotify({
+      isNew,
+      message,
+      chat,
+      now,
+      windowFocused: document.hasFocus(),
+      enabled: state.prefs.notifications && !isQuiet(state.prefs, now),
+      channels: state.prefs.channelsInInbox,
+      labels: state.labels,
+    })
+    if (!wanted) return
+    const key = conversationKeyOfChat(state, chat.id) ?? ''
+    playSound(state.prefs.chats[key]?.sound ?? state.prefs.sound)
+    // With two accounts on one network, the title says which one the message came in on.
+    const account = state.accounts[chat.account_id]
+    window.atrium?.notify({
+      title:
+        account && sharesNetwork(state.accounts, account)
+          ? `${chat.title} · ${accountLabel(account)}`
+          : chat.title,
+      body: body(),
+      chatId: chat.id,
+    })
+  }
+
   function onCoreStatus(status: CoreStatus): void {
     switch (status.state) {
       case 'starting':
@@ -381,34 +411,34 @@ export function createConnectionActions(set: Set, get: Get): ConnectionActions {
               (!!message.client_txn_id && m.client_txn_id === message.client_txn_id),
           )
         const chat = state.chats[message.chat_id]
-        if (
-          chat &&
-          shouldNotify({
-            isNew: !known,
-            message,
-            chat,
-            now: Date.now(),
-            windowFocused: document.hasFocus(),
-            enabled: state.prefs.notifications && !isQuiet(state.prefs, Date.now()),
-            channels: state.prefs.channelsInInbox,
-            labels: state.labels,
-          })
-        ) {
-          const key = conversationKeyOfChat(state, chat.id) ?? ''
-          playSound(state.prefs.chats[key]?.sound ?? state.prefs.sound)
-          // With two accounts on one network, the title says which one the message came in on.
-          const account = state.accounts[chat.account_id]
-          window.atrium?.notify({
-            title:
-              account && sharesNetwork(state.accounts, account)
-                ? `${chat.title} · ${accountLabel(account)}`
-                : chat.title,
-            body: notificationText(message, chat, state.prefs.notificationPreview),
-            chatId: chat.id,
-          })
+        const { notificationPreview } = state.prefs
+        if (chat)
+          notify(message, chat, !known, () => notificationText(message, chat, notificationPreview))
+        const code =
+          state.prefs.copyCodes && !known && chat && codeToCopy(message, chat, Date.now())
+        if (code) {
+          window.atrium?.copyText(code)
+          if (window.atrium) state.showToast('Code copied')
         }
       }
       if (event.type === 'message.upserted') autoText(event.data as Message)
+      if (event.type === 'reaction.added') {
+        const reaction = event.data as NewReaction
+        const { message, name, timestamp } = reaction
+        const chat = state.chats[message.chat_id]
+        const { notifyReactions, notificationPreview } = state.prefs
+        if (chat && notifyReactions && !state.soloKey) {
+          // The rules for a message count for a reaction too, as if it was one.
+          const as: Message = {
+            ...message,
+            kind: 'text',
+            timestamp,
+            sender: { id: '', name, is_me: false },
+          }
+          notify(as, chat, true, () => reactionText(reaction, chat, notificationPreview))
+        }
+        return
+      }
       if (event.type === 'message.upserted') queuedIds.add((event.data as Message).id)
       if (loadsInFlight > 0) duringLoad.push(event)
       enqueue(event)

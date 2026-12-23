@@ -29,6 +29,7 @@ const bridge: AtriumBridge = {
   setTheme: (mode: ThemeMode) => ipcRenderer.send(IPC.setTheme, mode),
   setLanguage: (language: 'en' | 'nl') => ipcRenderer.send(IPC.setLanguage, language),
   notify: (payload: NotifyPayload) => ipcRenderer.send(IPC.notify, payload),
+  copyText: (text: string) => ipcRenderer.send(IPC.copyText, text),
   onNotificationClick: (listener) => subscribe<string>(IPC.notificationClick, listener),
   setZoom: (factor) => webFrame.setZoomFactor(factor),
   openChatWindow: (key) => ipcRenderer.send(IPC.openChatWindow, key),

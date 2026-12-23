@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import type { Message } from '@/api/types'
 import { chat, label, message } from '@/testing/fixtures'
-import { isMuted, isSnoozed, shouldNotify, unreadBadgeTotal, type NotifyContext } from './chats'
+import {
+  codeToCopy,
+  isMuted,
+  isSnoozed,
+  shouldNotify,
+  unreadBadgeTotal,
+  type NotifyContext,
+} from './chats'
 
 const NOW = 1_000_000_000
 
@@ -107,5 +114,21 @@ describe('unreadBadgeTotal', () => {
   it('counts a chat again once its mute has expired', () => {
     const c = chat('a', { unread_count: 2, muted_until: NOW - 1 })
     expect(unreadBadgeTotal([c], {}, NOW)).toBe(2)
+  })
+})
+
+describe('codeToCopy', () => {
+  const dm = chat('c1')
+  const text = 'Your code is 123 456'
+  const code = (msg: Partial<Message> = {}, to = dm): string | null =>
+    codeToCopy(message('m1', { text, timestamp: NOW - 1000, ...msg }), to, NOW)
+
+  it('gives the code of a new direct message', () => expect(code()).toBe('123456'))
+  it('leaves other messages alone', () => {
+    expect(code({ text: 'See you at eight' })).toBeNull()
+    expect(code({ sender: { id: 'me', name: 'Me', is_me: true } })).toBeNull()
+    expect(code({ timestamp: NOW - 10 * 60_000 })).toBeNull()
+    expect(code({}, chat('g', { kind: 'group' }))).toBeNull()
+    expect(code({}, chat('r', { request: true }))).toBeNull()
   })
 })

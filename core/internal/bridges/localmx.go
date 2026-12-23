@@ -62,6 +62,8 @@ type localMX struct {
 	// channelsAt is when the channels of an account were last asked for, see channels.go.
 	channelsMu sync.Mutex
 	channelsAt map[networkid.UserLoginID]time.Time
+	// groupsBusy has the accounts whose groups are being added, see allchats.go.
+	groupsBusy sync.Map
 	resolveMu  sync.Mutex
 	resolving  map[id.RoomID]bool
 	resolveCh  chan id.RoomID
@@ -276,6 +278,7 @@ func (mx *localMX) SendBridgeStatus(ctx context.Context, st *status.BridgeState)
 		mx.resolveStatus(ctx, st.RemoteID)
 		mx.resolveChannels(st.RemoteID)
 		mx.resolveOwnPhoto(st.RemoteID)
+		mx.addJoinedGroups(st.RemoteID)
 	}
 	accountID := AccountID(mx.network, st.RemoteID)
 	mx.m.accountMu.Lock()

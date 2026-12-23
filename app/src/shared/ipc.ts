@@ -264,6 +264,8 @@ export interface AtriumBridge {
   /** The language of the tray, the Mac menu and native dialogs. */
   setLanguage(language: 'en' | 'nl'): void
   notify(payload: NotifyPayload): void
+  /** Puts text on the clipboard. The web page itself can only do that while its window is in front. */
+  copyText(text: string): void
   /** Scales the whole window; 1 is normal. */
   setZoom(factor: number): void
   /** Shows one conversation in its own window. */
@@ -370,6 +372,7 @@ export const IPC = {
   setTheme: 'atrium:set-theme',
   setLanguage: 'atrium:set-language',
   notify: 'atrium:notify',
+  copyText: 'atrium:copy-text',
   notificationClick: 'atrium:notification-click',
   openChatWindow: 'atrium:open-chat-window',
   getDesktopSettings: 'atrium:get-desktop-settings',

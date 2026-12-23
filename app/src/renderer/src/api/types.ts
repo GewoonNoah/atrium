@@ -433,6 +433,14 @@ export interface LoginStep {
   help_url?: string
 }
 
+/** Somebody just reacted to a message of yours. */
+export interface NewReaction {
+  message: Message
+  name: string
+  key: string
+  timestamp: number
+}
+
 export interface StreamEvent {
   seq: number
   type: string

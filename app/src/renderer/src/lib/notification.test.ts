@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Message } from '@/api/types'
 import { chat, message } from '@/testing/fixtures'
-import { notificationText } from './notification'
+import { notificationText, reactionText } from './notification'
 
 const from = (name: string, patch: Partial<Message> = {}): Message =>
   message('m1', { sender: { id: 'u1', name, is_me: false }, text: 'On my way', ...patch })
@@ -28,5 +28,31 @@ describe('notificationText', () => {
 
   it('leaves out a name that is not known', () => {
     expect(notificationText(from(''), group, true)).toBe('On my way')
+  })
+})
+
+describe('reactionText', () => {
+  const reaction = {
+    message: from('Me', { text: 'See you\nat eight' }),
+    name: 'Sanne',
+    key: '❤️',
+    timestamp: 1,
+  }
+  const dm = chat('d', { kind: 'dm', title: 'Sanne' })
+  const group = chat('g', { kind: 'group', title: 'Weekend' })
+
+  it('says what was reacted to, and by whom in a group', () => {
+    expect(reactionText(reaction, dm, true)).toBe('❤️ Reacted to “See you at eight”')
+    expect(reactionText(reaction, group, true)).toBe('Sanne: ❤️ Reacted to “See you at eight”')
+  })
+
+  it('keeps the text and the emoji out when previews are off', () => {
+    expect(reactionText(reaction, group, false)).toBe('Sanne: Reacted to your message')
+  })
+
+  it('leaves out an emoji that only the network has', () => {
+    expect(reactionText({ ...reaction, key: ':party:' }, dm, true)).toBe(
+      'Reacted to “See you at eight”',
+    )
   })
 })

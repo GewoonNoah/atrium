@@ -22,6 +22,20 @@ const SPEEDS = [1, 1.5, 2]
 /** Only one voice message plays at a time. */
 let playing: HTMLAudioElement | null = null
 
+/** The voice message that comes right after this one: in the same message, or in the next. */
+function voiceAfter(el: HTMLAudioElement): HTMLAudioElement | null {
+  const row = el.closest('[data-message]')
+  if (!row) return null
+  const here = [...row.querySelectorAll<HTMLAudioElement>('audio[data-voice]')]
+  const list = row.closest('.scroll') ?? document
+  const rows = [...list.querySelectorAll('[data-message]')]
+  return (
+    here[here.indexOf(el) + 1] ??
+    rows[rows.indexOf(row) + 1]?.querySelector<HTMLAudioElement>('audio[data-voice]') ??
+    null
+  )
+}
+
 /** Squeezes the loudness samples of the core (0 to 1024) into the bars that fit. */
 export function barsOf(waveform: number[] | undefined): number[] {
   if (!waveform || waveform.length === 0) return []
@@ -44,6 +58,8 @@ interface Props {
   attachment?: Attachment
   /** Shows all of a long text, for a search hit. */
   open?: boolean
+  /** A voice message, which the one before it can start. */
+  voice?: boolean
 }
 
 export function VoicePlayer({
@@ -54,6 +70,7 @@ export function VoicePlayer({
   message,
   attachment,
   open = false,
+  voice = false,
 }: Props) {
   const audio = useRef<HTMLAudioElement>(null)
   const track = useRef<HTMLDivElement>(null)
@@ -122,12 +139,23 @@ export function VoicePlayer({
         ref={audio}
         src={src}
         preload="metadata"
-        onPlay={() => setOn(true)}
+        data-voice={voice || undefined}
+        onPlay={(e) => {
+          playing = e.currentTarget
+          setOn(true)
+        }}
+        onRateChange={(e) => setSpeed(Math.max(0, SPEEDS.indexOf(e.currentTarget.playbackRate)))}
         onPause={() => setOn(false)}
         onEnded={() => {
           setOn(false)
           setTime(0)
-          if (audio.current) audio.current.currentTime = 0
+          const el = audio.current
+          if (!el) return
+          el.currentTime = 0
+          const next = voice && useStore.getState().prefs.playNextVoice ? voiceAfter(el) : null
+          if (!next) return
+          next.playbackRate = el.playbackRate
+          next.play().catch(() => undefined) // the user can still press play
         }}
         onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)}
         onLoadedMetadata={(e) => {

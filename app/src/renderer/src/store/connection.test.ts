@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AtriumClient } from '@/api/http'
 import { setClient } from '@/api/session'
 import type { Chat, ChatFilter } from '@/api/types'
+import { chat as fullChat, message } from '@/testing/fixtures'
 
 // The store reads these while it is created, and these tests run without a browser.
 vi.stubGlobal('location', { search: '' })
@@ -101,5 +102,60 @@ describe('loadAll', () => {
     await useStore.getState().loadAll()
     stop()
     expect(fewest).toBe(TOTAL)
+  })
+})
+
+describe('handleEvent', () => {
+  const notify = vi.fn()
+  const copyText = vi.fn()
+  const event = (type: string, data: unknown): void =>
+    useStore.getState().handleEvent({ seq: 1, type, data })
+  const setPrefs = (patch: Partial<typeof initial.prefs>): void =>
+    useStore.setState({ prefs: { ...initial.prefs, sound: 'none', ...patch } })
+
+  beforeEach(() => {
+    vi.stubGlobal('document', { hasFocus: () => false })
+    vi.stubGlobal('atrium', { notify, copyText })
+    notify.mockClear()
+    copyText.mockClear()
+    useStore.setState({ chats: { c1: fullChat('c1', { title: 'Sanne' }) } })
+    setPrefs({})
+  })
+
+  const mine = message('m1', { text: 'Hello', sender: { id: 'me', name: 'Me', is_me: true } })
+  const reaction = (): unknown => ({
+    message: mine,
+    name: 'Sanne',
+    key: '👍',
+    timestamp: Date.now(),
+  })
+
+  it('tells about a reaction to your message', () => {
+    event('reaction.added', reaction())
+    expect(notify).toHaveBeenCalledWith({
+      title: 'Sanne',
+      body: '👍 Reacted to “Hello”',
+      chatId: 'c1',
+    })
+  })
+
+  it('stays quiet about a reaction when that is off, or the chat is muted', () => {
+    setPrefs({ notifyReactions: false })
+    event('reaction.added', reaction())
+    setPrefs({})
+    useStore.setState({ chats: { c1: fullChat('c1', { muted_until: -1 }) } })
+    event('reaction.added', reaction())
+    expect(notify).not.toHaveBeenCalled()
+  })
+
+  it('copies a sign-in code once, and only when that is on', () => {
+    const sms = (id: string): unknown =>
+      message(id, { text: 'Your code is 4821', timestamp: Date.now() })
+    event('message.upserted', sms('s1'))
+    expect(copyText).not.toHaveBeenCalled()
+    setPrefs({ copyCodes: true })
+    event('message.upserted', sms('s2'))
+    event('message.upserted', sms('s2'))
+    expect(copyText.mock.calls).toEqual([['4821']])
   })
 })

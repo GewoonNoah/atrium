@@ -104,6 +104,21 @@ describe('changeSelected', () => {
     expect(state.chats.c1?.archived).toBe(false)
   })
 
+  it('marks them as read too when that is chosen', () => {
+    const markRead = vi.fn(async () => undefined)
+    setClient({ ...client, markRead } as unknown as AtriumClient)
+    select('c0', 'c1')
+    state.chats = { ...state.chats, c0: { ...chat('c0'), unread_count: 2 } }
+    actions.changeSelected('archive')
+    expect(markRead).not.toHaveBeenCalled()
+    select('c0', 'c1')
+    state.chats = { ...state.chats, c0: { ...chat('c0'), unread_count: 2 }, c1: chat('c1') }
+    state = { ...state, prefs: { ...defaultPrefs, readOnArchive: true, hideReceipts: true } }
+    actions.changeSelected('archive')
+    expect(markRead.mock.calls).toEqual([['c0', false]]) // privately, as in the settings
+    expect(state.chats.c0?.unread_count).toBe(0)
+  })
+
   it('leaves out a selected chat that is no longer in the list', () => {
     select('c0', 'c1', 'c2')
     state.chats = { ...state.chats, c2: { ...chat('c2'), archived: true } }

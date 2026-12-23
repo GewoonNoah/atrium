@@ -9,11 +9,19 @@ Atrium can connect all the accounts you use elsewhere in one go. Open Settings, 
 ## What comes over, and what does not
 
 - **Accounts:** yes. You sign in to each network once more, because a sign-in cannot be copied out of another app.
-- **Messages:** Atrium loads what each network itself sends to a new device. How far back that goes differs per network. Messages that only exist in the other app do not come over.
-- **Labels, pins, archive and scheduled messages of the other app:** no.
+- **Chats and messages:** Atrium loads what each network itself sends to a new device. The newest chats are there first, and older ones follow by themselves in the minutes after. How far back that goes differs per network. Messages that only exist in the other app do not come over.
+- **Pinned, muted and archived chats:** only what the network itself knows, such as a chat you muted in WhatsApp.
+- **Labels, reminders, drafts and scheduled messages of the other app:** no.
 - **Networks Atrium does not have yet:** no. The list names them.
 
 The other app keeps working and nothing in it changes. Two apps with the same account count as two linked devices, and some networks have a limit for those. Read the [risks](../README.md#risks) of unofficial clients first.
+
+## Before you remove the other app
+
+- Compare the chats, network by network. A network that Atrium cannot connect only lives in the other app.
+- Messages that are only there go away with it. Save what you want to keep first.
+- Sign out in that app before you uninstall it. Uninstalling alone leaves it signed in as a device with your accounts.
+- Beeper on your phone, and the networks connected to your Beeper account, stay until you remove them in Beeper.
 
 ## Reading from Beeper
 
