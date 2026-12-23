@@ -914,7 +914,9 @@ export function ForwardDialog({ message, more = [] }: { message: Message; more?:
         <span>
           {clip(message.text, 160) ||
             (message.attachments.length > 0
-              ? `${message.attachments.length} attachment${message.attachments.length === 1 ? '' : 's'}`
+              ? message.attachments.length === 1
+                ? '1 attachment'
+                : `${message.attachments.length} attachments`
               : 'No text')}
         </span>
       </blockquote>

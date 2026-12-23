@@ -60,7 +60,7 @@ A route that changes something and has nothing to give back answers `204`, or `{
 | `POST /v1/mail/jobs/{id}` | `{data}` or `{error}` | The answer of the app to a `mail.job` |
 
 - Without `folder` and `role` the list is the inbox. With `q` it looks everywhere except in junk and trash.
-- `q` can have the filters `from:`, `to:`, `subject:`, `after:`, `before:` (days, as `2026-01-31`) and `has:file`, and words in double quotes that belong together. The Dutch names work too. What is no filter is text.
+- `q` can have the filters `from:`, `to:`, `subject:`, `after:`, `before:` (days, as `2026-01-31`) and `has:file`, and words in double quotes that belong together. The Dutch and German names work too. What is no filter is text.
 - For the next page give `before` (the `date`) and `before_id` (the `id`) of the last message. The place of that message in the list counts, so keep the order of the answer and do not sort by `date`.
 - `bcc` is only there in your own mail and drafts, when the server knows it.
 - New in a message: `list` (from a mailing list or newsletter), `snoozed_until`, and `returned_at` for mail that came back from a snooze.
@@ -234,7 +234,7 @@ When a SOCKS proxy is set, the proxy looks up the name of the server. A name tha
 - `repeats.every` is `day`, `week`, `month`, `year` or `other`. For a month, `nth` with `days` is "the first Tuesday" (-1 is the last), `month_day` a day. `except` counts the times that are left out. `one_of_series` says that it is about one time of an event that repeats.
 - `link` is always https, and `host` what it really opens.
 - `warning` is there when the organiser is not the sender of the mail. `why_not` says why an answer is not possible.
-- An answer is a mail with an iTIP `REPLY` (RFC 5546, 6047), with the own guest only. Only call the `POST` when the person asks for it. The same answer to the same version goes out once; asking again gives the `Invite` and sends nothing. `lang` (`nl` or `en`) is for the words in that mail.
+- An answer is a mail with an iTIP `REPLY` (RFC 5546, 6047), with the own guest only. Only call the `POST` when the person asks for it. The same answer to the same version goes out once; asking again gives the `Invite` and sends nothing. `lang` (`nl`, `de` or `en`) is for the words in that mail.
 - `answer.state` is `sending`, `sent` or `unsure`: the connection or the program stopped while it was being sent, and the `POST` said `409 maybe_sent`. It is never sent again by itself; `again: true` does it, for a person who looked in the sent mail. `older` says that the event changed after the answer.
 
 ## People and files
@@ -266,7 +266,7 @@ When a SOCKS proxy is set, the proxy looks up the name of the server. A name tha
 
 The core does not add a signature by itself: put `full` in the text of the mail. Only the routes for agents add it. They answer with the name of the picture alone and refuse to change it.
 
-The fields are `{first name}`, `{last name}`, `{name}`, `{email}`, `{date}`, `{day}`, `{time}`, `{my name}` and `{my email}`, also as `{voornaam}`, `{achternaam}`, `{naam}`, `{datum}`, `{dag}`, `{tijd}` and `{mijn naam}`. `lang` is `nl` or `en`. A field that nothing is known for stays in the text and is in `missing`.
+The fields are `{first name}`, `{last name}`, `{name}`, `{email}`, `{date}`, `{day}`, `{time}`, `{my name}` and `{my email}`, also as `{voornaam}`, `{achternaam}`, `{naam}`, `{datum}`, `{dag}`, `{tijd}` and `{mijn naam}`, or in German as `{Vorname}`, `{Nachname}`, `{Datum}`, `{Tag}`, `{Uhrzeit}` and `{mein Name}`. `lang` is `nl`, `de` or `en`. A field that nothing is known for stays in the text and is in `missing`.
 
 ## Events
 

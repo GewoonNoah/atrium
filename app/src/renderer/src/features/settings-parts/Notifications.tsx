@@ -136,7 +136,7 @@ export function NotificationSettings() {
             quiet
               ? prefs.quietUntil === -1
                 ? 'No sounds or notifications until you turn them on.'
-                : `No sounds or notifications until ${formatWake(prefs.quietUntil, now).replace(/^at /, '')}.`
+                : `No sounds or notifications until ${formatWake(prefs.quietUntil, now).replace(/^(at|om|um) /, '')}.`
               : 'Nothing is shown or played while paused. Messages still arrive.'
           }
           stacked

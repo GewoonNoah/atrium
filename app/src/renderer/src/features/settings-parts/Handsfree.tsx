@@ -4,7 +4,7 @@ import { getClient } from '@/api/session'
 import type { HandsfreePatch, HandsfreeStatus } from '@/api/types'
 import { useHands } from '@/lib/handsfree'
 import { showCombo } from '@/lib/hotkeys'
-import { td, uiLanguage } from '@/lib/i18n'
+import { td, voiceLanguage } from '@/lib/i18n'
 import { speak, voicesFor } from '@/lib/speech'
 import { useVoiceText } from '@/lib/voiceText'
 import { useStore } from '@/store'
@@ -41,7 +41,7 @@ export function HandsfreeSettings() {
     try {
       const next = await getClient().setHandsfree(patch)
       setStatus(next)
-      useHands.setState({ language: next.lang || uiLanguage })
+      useHands.setState({ language: next.lang || voiceLanguage })
     } catch (e) {
       setError(message(e))
     }

@@ -1,7 +1,7 @@
 import type { Stats, TalkStats } from '@/api/types'
 import { t, uiLanguage } from './i18n'
 
-const locale = uiLanguage === 'nl' ? 'nl' : undefined
+const locale = uiLanguage === 'en' ? undefined : uiLanguage
 const whole = new Intl.NumberFormat(locale)
 const monthLong = new Intl.DateTimeFormat(locale, { month: 'long', timeZone: 'UTC' })
 const dayLong = new Intl.DateTimeFormat(locale, {

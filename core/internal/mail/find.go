@@ -35,17 +35,17 @@ const (
 	inHas
 )
 
-// searchKeys are the filters, in English and Dutch.
+// searchKeys are the filters, in English, Dutch and German.
 var searchKeys = map[string]int{
-	"from": inFrom, "van": inFrom,
-	"to": inTo, "aan": inTo,
-	"subject": inSubject, "onderwerp": inSubject,
-	"after": inAfter, "since": inAfter, "na": inAfter, "vanaf": inAfter,
-	"before": inBefore, "voor": inBefore,
-	"has": inHas, "heeft": inHas,
+	"from": inFrom, "van": inFrom, "von": inFrom,
+	"to": inTo, "aan": inTo, "an": inTo,
+	"subject": inSubject, "onderwerp": inSubject, "betreff": inSubject,
+	"after": inAfter, "since": inAfter, "na": inAfter, "vanaf": inAfter, "nach": inAfter, "ab": inAfter,
+	"before": inBefore, "voor": inBefore, "vor": inBefore,
+	"has": inHas, "heeft": inHas, "hat": inHas,
 }
 
-var fileWords = []string{"file", "files", "attachment", "attachments", "bijlage", "bijlagen", "bestand", "bestanden"}
+var fileWords = []string{"file", "files", "attachment", "attachments", "bijlage", "bijlagen", "bestand", "bestanden", "anhang", "anhänge", "datei", "dateien"}
 
 // ParseSearch reads the filters from what somebody typed:
 //
@@ -114,7 +114,7 @@ func (q Search) filtered() bool {
 func (q Search) empty() bool { return len(q.Words) == 0 && !q.filtered() }
 
 func isMe(name string) bool {
-	return slices.Contains([]string{"me", "mij", "ik"}, strings.ToLower(name))
+	return slices.Contains([]string{"me", "mij", "ik", "mich", "mir", "ich"}, strings.ToLower(name))
 }
 
 func letters(text string) []string {

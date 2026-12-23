@@ -1,13 +1,16 @@
 import { Fragment, createElement, isValidElement, type ReactNode } from 'react'
+import de from '@/locales/de.json'
 import nl from '@/locales/nl.json'
 
 /**
  * Texts are written in English where they are used; the build (app/i18n) turns the ones in the
  * dictionary into calls of `t` and `tx`. A text without a translation shows in English.
  */
-export type UiLanguage = 'system' | 'en' | 'nl'
+export type UiLanguage = 'system' | 'en' | 'nl' | 'de'
 
-function choose(): 'en' | 'nl' {
+const DICTIONARIES: { nl: Record<string, string>; de: Record<string, string> } = { nl, de }
+
+function choose(): 'en' | 'nl' | 'de' {
   let wanted: unknown = 'system'
   try {
     wanted = (JSON.parse(localStorage.getItem('atrium.prefs') ?? '{}') as { uiLanguage?: unknown })
@@ -15,18 +18,19 @@ function choose(): 'en' | 'nl' {
   } catch {
     // Damaged or no storage: follow the system.
   }
-  if (wanted === 'en' || wanted === 'nl') return wanted
+  if (wanted === 'en' || wanted === 'nl' || wanted === 'de') return wanted
   // Outside a window (tests) it is always English, whatever the computer speaks.
-  return typeof window !== 'undefined' && /^nl\b/i.test(window.navigator?.language ?? '')
-    ? 'nl'
-    : 'en'
+  const system = typeof window === 'undefined' ? '' : (window.navigator?.language ?? '')
+  return /^nl\b/i.test(system) ? 'nl' : /^de\b/i.test(system) ? 'de' : 'en'
 }
 
 /** Fixed while the window lives: texts in constants are read once, so a change reloads the window. */
 export const uiLanguage = choose()
-const dictionary =
-  uiLanguage === 'nl' ? new Map(Object.entries(nl as Record<string, string>)) : null
-if (dictionary && globalThis.document?.documentElement) document.documentElement.lang = 'nl'
+const dictionary = uiLanguage === 'en' ? null : new Map(Object.entries(DICTIONARIES[uiLanguage]))
+if (dictionary && globalThis.document?.documentElement) document.documentElement.lang = uiLanguage
+
+/** For what only knows Dutch and English, such as hands-free: the own language, or English. */
+export const voiceLanguage: 'en' | 'nl' = uiLanguage === 'nl' ? 'nl' : 'en'
 
 const fill = (text: string, args: readonly unknown[]): string =>
   args.length === 0

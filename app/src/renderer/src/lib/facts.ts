@@ -11,12 +11,13 @@ const PHONE =
   /(?<![\p{L}\d/.,:-])(?:\+|00|0(?=[1-9]))\d(?:[ -]?\(?\d\)?){7,13}(?![\p{L}\d/:]|[.,-]\d)/gu
 
 const DAY =
-  '(?:(?:day after )?tomorrow|today|tonight|vandaag|vanavond|overmorgen|morgen ?(?:ochtend|avond)?|' +
+  '(?:(?:day after )?tomorrow|today|tonight|heute(?: abend)?|übermorgen|morgen früh|vandaag|vanavond|overmorgen|morgen ?(?:ochtend|avond|abend)?|' +
   '(?:mon|tues|wednes|thurs|fri|satur|sun)day|(?:maan|dins|woens|donder|vrij|zater|zon)dag ?(?:ochtend|avond)?|' +
-  '\\d{1,2} (?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|maart|mrt|mei|okt)[a-z]*)'
+  '(?:mon|diens|donners|frei|sams|sonn)tag|mittwoch|' +
+  '\\d{1,2}\\.? (?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|maart|mrt|mei|okt|märz|mai|dez)[a-z]*)'
 const CLOCK =
-  '(?:\\d{1,2}[:.]\\d{2}(?: ?(?:uur|u|am|pm)\\b)?|\\d{1,2} ?(?:uur|u|am|pm)\\b|half \\d{1,2}\\b)'
-const WHEN = new RegExp(`\\b${DAY},? (?:at |om |@ ?)?${CLOCK}`, 'giu')
+  '(?:\\d{1,2}[:.]\\d{2}(?: ?(?:uur|uhr|u|am|pm)\\b)?|\\d{1,2} ?(?:uur|uhr|u|am|pm)\\b|hal[fb] \\d{1,2}\\b)'
+const WHEN = new RegExp(`(?<![\\p{L}\\d])${DAY},? (?:at |om |um |@ ?)?${CLOCK}`, 'giu')
 
 /** The check digits, so an order number is not taken for an account. */
 export function isIban(value: string): boolean {
@@ -61,7 +62,7 @@ export function factsIn(text: string, at: number, now: number): Fact[] {
 }
 
 const ABOUT_CODE =
-  /\b(?:code|pin|otp|passcode|verification|verificatie\w*|bevestigings\w*|beveiligings\w*|inlog\w*|toegangs\w*|tan)\b/i
+  /\b(?:code|pin|otp|passcode|verification|verificatie\w*|bevestigings\w*|beveiligings\w*|inlog\w*|toegangs\w*|bestätigungs\w*|sicherheits\w*|anmelde\w*|verifizierungs\w*|einmal\w*|tan)\b/i
 const CODE = /(?<![\p{L}\d+/.,:€$-])(?:[A-Z]-)?(\d{3}[ -]\d{3}|\d{4,8})(?![\p{L}\d/:€%]|[.,-]\d)/gu
 
 /** The code in a message such as "Your code is 123 456". Null when it is not that kind of message. */

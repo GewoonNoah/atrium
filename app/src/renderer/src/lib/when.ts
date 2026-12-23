@@ -7,6 +7,45 @@ const UNITS: Record<string, number> = { m: MINUTE, h: HOUR, d: 24 * HOUR, w: 7 *
 const MORNING = 9
 const EVENING = 20
 
+// Before the Dutch ones. "mi", "fr" and "so" are only days when they stand alone, "am" also ends "9 am".
+const GERMAN: [RegExp, string][] = [
+  [/\b(\d{1,2})\.(\d{1,2})\.(\d{4})\b/g, '$3-$2-$1'],
+  [/\b(\d{1,2})\.(\d{1,2})\.(?=\s|$)/g, '$1/$2'],
+  [/\b(\d{1,2})\. (?=\p{L})/gu, '$1 '],
+  [/^(in )?(einer )?halben? stunde$/g, 'half an h'],
+  [/\b(anderthalb|eineinhalb) stunden\b/g, '1.5 h'],
+  [/^(in )?eine[rmn]? (?=stunde|minute|tag|woche)/g, '$11 '],
+  [/^((?:in )?\d+(?:[.,]\d+)?) ?(stunden?|std)$/g, '$1 h'],
+  [/^((?:in )?\d+) minuten?$/g, '$1 m'],
+  [/^((?:in )?\d+) tage?n?$/g, '$1 d'],
+  [/^((?:in )?\d+) wochen?$/g, '$1 w'],
+  [/\b(?:um )?halb (\d{1,2})\b/g, 'half $1'],
+  [/\b(\d{1,2})[:.](\d{2}) ?uhr\b/g, '$1:$2'],
+  [/\b(\d{1,2}) ?uhr (\d{2})\b/g, '$1:$2'],
+  [/\b(\d{1,2}) ?uhr\b/g, '$1:00'],
+  [/\bum\b/g, 'at'],
+  [/(?<!\d ?)\bam\b/g, ''],
+  [/übermorgen/g, 'day after tomorrow '],
+  [/\bmorgen früh\b/g, 'tomorrow morning'],
+  [/\bheute abend\b/g, 'tonight'],
+  [/\bheute\b/g, 'today'],
+  [/\babend\b/g, 'evening'],
+  [/nächste[nrs]?(?= |$)/g, ''],
+  [/\b(kommende[nrs]?|diese[nrs]?)\b/g, ''],
+  [/\bwoche\b/g, 'week'],
+  [/\bwochenende\b/g, 'weekend'],
+  [/\b(so|sonntag)\b/g, 'sunday'],
+  [/\b(mo|montag)\b/g, 'monday'],
+  [/\b(di|dienstag)\b/g, 'tuesday'],
+  [/\b(mi|mittwoch)\b/g, 'wednesday'],
+  [/\b(do|donnerstag)\b/g, 'thursday'],
+  [/\b(fr|freitag)\b/g, 'friday'],
+  [/\b(sa|samstag|sonnabend)\b/g, 'saturday'],
+  [/\b(märz|mär|mrz)(?= |$)/g, 'mar'],
+  [/\bmai\b/g, 'may'],
+  [/\bdez(ember)?\b/g, 'dec'],
+]
+
 const DUTCH: [RegExp, string][] = [
   [/\b(over|in) (een|1) half uur\b|^half uur$/g, 'half an h'],
   [/\banderhalf uur\b/g, '1.5 h'],
@@ -40,10 +79,10 @@ const DUTCH: [RegExp, string][] = [
   [/\bokt(ober)?\b/g, 'oct'],
 ]
 
-/** Dutch words become the English ones below; English text stays as it is. */
-function fromDutch(input: string): string {
+/** German and Dutch words become the English ones below; English text stays as it is. */
+function toEnglish(input: string): string {
   let text = input
-  for (const [from, to] of DUTCH) text = text.replace(from, to)
+  for (const [from, to] of [...GERMAN, ...DUTCH]) text = text.replace(from, to)
   // "half 3" is half past two.
   text = text.replace(/\bhalf (\d{1,2})\b/g, (all, h: string) => {
     const hour = Number(h)
@@ -71,10 +110,11 @@ function readClock(text: string): { minutes: number; rest: string } | null {
 
 /**
  * Turns what people type into a moment: "tomorrow 9am", "in 2 hours", "fri 14:00",
- * "24 dec", "2026-12-31 18:00", or the same in Dutch ("vrijdag 9 uur"). Returns null when it is not clear or already past.
+ * "24 dec", "2026-12-31 18:00", or the same in Dutch
+ * ("vrijdag 9 uur") or German ("Freitag 9 Uhr"). Returns null when it is not clear or already past.
  */
 export function parseWhen(input: string, now: number): number | null {
-  const text = fromDutch(input.toLowerCase().replace(/,/g, ' ').replace(/\s+/g, ' ').trim())
+  const text = toEnglish(input.toLowerCase().replace(/,/g, ' ').replace(/\s+/g, ' ').trim())
   if (!text) return null
 
   const relative =

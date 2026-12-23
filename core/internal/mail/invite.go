@@ -671,6 +671,7 @@ func (s *Service) claimAnswer(ctx context.Context, inv *Invite, said string, aga
 var answerWords = map[string]map[string][2]string{
 	"en": {SayYes: {"Accepted", "%s accepted the invitation “%s”."}, SayMaybe: {"Tentative", "%s may come to “%s”."}, SayNo: {"Declined", "%s declined the invitation “%s”."}},
 	"nl": {SayYes: {"Geaccepteerd", "%s heeft de uitnodiging “%s” geaccepteerd."}, SayMaybe: {"Misschien", "%s komt misschien naar “%s”."}, SayNo: {"Afgewezen", "%s heeft de uitnodiging “%s” afgewezen."}},
+	"de": {SayYes: {"Zugesagt", "%s hat die Einladung „%s“ angenommen."}, SayMaybe: {"Vielleicht", "%s kommt vielleicht zu „%s“."}, SayNo: {"Abgesagt", "%s hat die Einladung „%s“ abgelehnt."}},
 }
 
 // reply makes the mail with an answer. Only the own attendee is in it, as RFC 5546 asks: who else

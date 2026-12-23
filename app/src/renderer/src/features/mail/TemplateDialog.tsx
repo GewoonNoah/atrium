@@ -7,11 +7,12 @@ import { insertText } from '../thread-parts/typing'
 import { Buttons, Modal, closeDialog, useAction } from '../dialogs/kit'
 import { mailTextsChanged } from './templates'
 
-/** The fields as somebody writes them; the core knows both languages. */
-const FIELDS =
-  uiLanguage === 'nl'
-    ? ['{voornaam}', '{naam}', '{datum}', '{dag}', '{mijn naam}']
-    : ['{first name}', '{name}', '{date}', '{day}', '{my name}']
+/** The fields as somebody writes them; the core knows all three languages. */
+const FIELDS = {
+  en: ['{first name}', '{name}', '{date}', '{day}', '{my name}'],
+  nl: ['{voornaam}', '{naam}', '{datum}', '{dag}', '{mijn naam}'],
+  de: ['{Vorname}', '{Name}', '{Datum}', '{Tag}', '{mein Name}'],
+}[uiLanguage]
 
 export function TemplateDialog({ start }: { start: Partial<MailTemplate> }) {
   const [name, setName] = useState(start.name ?? '')

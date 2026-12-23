@@ -255,7 +255,13 @@ const APP: Record<AppName, Setting<any>> = {
   transcribeModel: words('The model that turns voice messages into text.', 100),
   voiceText: onOff('Turn new voice messages into text, with the speech model on this computer.'),
   language: words('The language of summaries and translations, such as English.', 40),
-  uiLanguage: oneOf('The language of Atrium. A change reloads the window.', 'system', 'en', 'nl'),
+  uiLanguage: oneOf(
+    'The language of Atrium. A change reloads the window.',
+    'system',
+    'en',
+    'nl',
+    'de',
+  ),
 }
 
 const DESKTOP: Record<DesktopName, Setting<any>> = {

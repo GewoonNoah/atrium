@@ -130,7 +130,7 @@ export function registerIpc(deps: IpcDeps): void {
     if (mode === 'system' || mode === 'light' || mode === 'dark') nativeTheme.themeSource = mode
   })
   listen(IPC.setLanguage, (_event, language: unknown) => {
-    if (language === 'en' || language === 'nl') setLanguage(language)
+    if (language === 'en' || language === 'nl' || language === 'de') setLanguage(language)
   })
   listen(IPC.openChatWindow, (_event, key: unknown) => {
     if (isString(key, 500) && key) windows.openChat(key)

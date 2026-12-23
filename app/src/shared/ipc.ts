@@ -101,6 +101,9 @@ export type SpeechState =
   | { status: 'downloading'; percent: number }
   | { status: 'ready' }
 
+/** The languages of the interface. */
+export type AppLanguage = 'en' | 'nl' | 'de'
+
 /** Something that was just said, to turn into text. */
 export interface AiHearParams {
   baseUrl: string
@@ -295,7 +298,7 @@ export interface AtriumBridge {
   setBadgeCount(count: number): void
   setTheme(mode: ThemeMode): void
   /** The language of the tray, the Mac menu and native dialogs. */
-  setLanguage(language: 'en' | 'nl'): void
+  setLanguage(language: AppLanguage): void
   notify(payload: NotifyPayload): void
   /** Puts text on the clipboard. The web page itself can only do that while its window is in front. */
   copyText(text: string): void

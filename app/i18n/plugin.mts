@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import type { Plugin } from 'vite'
 import { transform } from './transform.mts'
@@ -6,7 +6,7 @@ import { transform } from './transform.mts'
 /** Swaps the English texts of the interface for lookups in the dictionary. See transform.mts. */
 export function i18n(): Plugin {
   let source = ''
-  let dictionary = ''
+  let locales = ''
   let keys = new Set<string>()
   return {
     name: 'atrium-i18n',
@@ -14,11 +14,17 @@ export function i18n(): Plugin {
     // Not import.meta.dirname: electron-vite bundles its config into another folder.
     configResolved(config) {
       source = resolve(config.root, 'src').replaceAll('\\', '/')
-      dictionary = resolve(source, 'locales/nl.json')
+      locales = resolve(source, 'locales')
     },
     buildStart() {
-      keys = new Set(Object.keys(JSON.parse(readFileSync(dictionary, 'utf8')) as object))
-      this.addWatchFile(dictionary)
+      // A text that only some languages have is looked up too; the others show it in English.
+      keys = new Set()
+      for (const name of readdirSync(locales).filter((f) => f.endsWith('.json'))) {
+        const file = resolve(locales, name)
+        for (const key of Object.keys(JSON.parse(readFileSync(file, 'utf8')) as object))
+          keys.add(key)
+        this.addWatchFile(file)
+      }
     },
     transform(code, id) {
       const file = (id.split('?')[0] ?? id).replaceAll('\\', '/')

@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { sources } from './list.mts'
 import { jsxText, transform } from './transform.mts'
+import de from '../src/renderer/src/locales/de.json'
 import nl from '../src/renderer/src/locales/nl.json'
 
 const run = (code: string, ...keys: string[]): string =>
@@ -67,14 +68,24 @@ describe('transform', () => {
   })
 })
 
-describe('the Dutch dictionary', () => {
+describe.each([
+  ['Dutch', nl],
+  ['German', de],
+])('the %s dictionary', (_, dictionary: Record<string, string>) => {
   const holes = (s: string): string[] => [...new Set(s.match(/\{\d+\}/g) ?? [])].sort()
-  it.each(Object.entries(nl))('%s keeps its values', (key, text) => {
+  it.each(Object.entries(dictionary))('%s keeps its values', (key, text) => {
     expect(text.trim()).not.toBe('')
     expect(holes(text)).toEqual(holes(key))
     expect(/^\s/.test(text)).toBe(/^\s/.test(key))
   })
 
+  it('has every text the other one has', () => {
+    expect(Object.keys(nl).filter((k) => !(k in dictionary))).toEqual([])
+    expect(Object.keys(de).filter((k) => !(k in dictionary))).toEqual([])
+  })
+})
+
+describe('the sources', () => {
   // Reads every source file, which takes longer than the default 5 seconds on a busy computer.
   it('every file can still be read after the step', { timeout: 30_000 }, () => {
     const known = new Set(Object.keys(nl))

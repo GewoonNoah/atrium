@@ -56,14 +56,14 @@ npm --prefix app ci
 
 ## Everyday commands
 
-| Command | What it does |
-| --- | --- |
-| `make dev` | Build the core, then start the app with hot reload |
-| `make core` | Build `core/bin/atriumd` and `core/bin/atrium-agent` |
-| `make demo` | Run the core with sample data, no networks |
-| `make test` | Go and app tests |
+| Command     | What it does                                            |
+| ----------- | ------------------------------------------------------- |
+| `make dev`  | Build the core, then start the app with hot reload      |
+| `make core` | Build `core/bin/atriumd` and `core/bin/atrium-agent`    |
+| `make demo` | Run the core with sample data, no networks              |
+| `make test` | Go and app tests                                        |
 | `make lint` | go vet, gofmt check, eslint, format check and typecheck |
-| `make fmt` | Format all code |
+| `make fmt`  | Format all code                                         |
 
 To work on the UI without the core, run `cd app && npm run dev:web` for the mock UI.
 
@@ -85,10 +85,11 @@ To work on the UI without the core, run `cd app && npm run dev:web` for the mock
 
 ## Translations
 
-Write texts in English where they are used; do not wrap them. While the app is built, `app/i18n` replaces every text that is in `app/src/renderer/src/locales/nl.json` by a lookup. A text that is not in there shows in English, so nothing breaks when you add one.
+Write texts in English where they are used; do not wrap them. While the app is built, `app/i18n` replaces every text that is in a file of `app/src/renderer/src/locales` (`nl.json`, `de.json`) by a lookup. A text that is in none of them shows in English. The files must have the same texts, so add a new one to all of them.
 
-- `npm run i18n` (in `app/`) lists what has no translation yet, including things that are not texts, such as class names. Leave those out.
+- `npm run i18n` (in `app/`; `npm run i18n -- de` for German) lists what has no translation yet, including things that are not texts, such as class names. Leave those out.
 - `{0}` stands for a value: `` `Archived ${title}` `` is the key `Archived {0}`.
+- A new language is a new file there, plus its code in `lib/i18n.ts`, `src/main/lang.ts`, `AppLanguage` in `src/shared/ipc.ts` and the choice in `settings-parts/System.tsx`. Typed times are in `lib/when.ts`, words for mail in `core/internal/mail`.
 - Text from the core or a network goes through `td()` in `lib/i18n.ts` where it is shown.
 
 ## Commits and pull requests
@@ -115,13 +116,13 @@ Releases make themselves, in two steps:
 
 If anything fails, the run stops and the last release stays the latest one.
 
-| To do this                           | Use                                                                               |
-| ------------------------------------ | --------------------------------------------------------------------------------- |
-| Turn automatic stable releases off   | Repository variable `AUTO_RELEASE` = `false`. Then only betas are automatic.      |
-| Wait longer or shorter than 24 hours | Repository variable `STABLE_AFTER_HOURS`                                          |
-| Hold back the next stable release    | An open issue with the label `release-blocker`                                    |
-| Make the newest beta stable now      | **Actions, Stable, Run workflow**                                                 |
-| Choose the number of the next beta   | **Actions, Beta, Run workflow**, or push a tag such as `v0.2.0-beta.101`          |
+| To do this                           | Use                                                                          |
+| ------------------------------------ | ---------------------------------------------------------------------------- |
+| Turn automatic stable releases off   | Repository variable `AUTO_RELEASE` = `false`. Then only betas are automatic. |
+| Wait longer or shorter than 24 hours | Repository variable `STABLE_AFTER_HOURS`                                     |
+| Hold back the next stable release    | An open issue with the label `release-blocker`                               |
+| Make the newest beta stable now      | **Actions, Stable, Run workflow**                                            |
+| Choose the number of the next beta   | **Actions, Beta, Run workflow**, or push a tag such as `v0.2.0-beta.101`     |
 
 A version gets betas for a day. The first beta after that starts the next version, so `v0.2.0-beta.101` can follow `v0.1.0-beta.117` before `v0.1.0` is out. The first beta of a version is number 101, because GitHub sorts the releases page as text and would show `beta.9` above `beta.12`. Only the last beta of a version can become stable: `v0.1.0` counts as newer than all its betas, so nobody on a beta ever goes back to older code.
 

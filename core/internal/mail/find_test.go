@@ -103,6 +103,20 @@ func TestFindingThings(t *testing.T) {
 	}
 }
 
+func TestGerman(t *testing.T) {
+	day := time.Date(2026, 3, 1, 9, 0, 0, 0, time.UTC)
+	if got := dayIn(day, "de") + ", " + dateIn(day, "de"); got != "Sonntag, 1. März 2026" {
+		t.Error(got)
+	}
+	q := ParseSearch(`von:noor an:mich betreff:"neue Seite" nach:2026-01-31 vor:2026-03-01 hat:Anhang angebot`)
+	if len(q.From) != 1 || len(q.To) != 1 || !isMe(q.To[0]) || len(q.Subject) != 1 || q.After.IsZero() || q.Before.IsZero() || !q.Files || len(q.Words) != 1 {
+		t.Errorf("%+v", q)
+	}
+	if fieldNames["vorname"] != "first name" {
+		t.Error("no German field")
+	}
+}
+
 func TestTemplates(t *testing.T) {
 	s := open(t, t.TempDir())
 	p := startProvider(t, modern...)

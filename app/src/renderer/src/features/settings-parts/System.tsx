@@ -107,6 +107,7 @@ function LanguageGroup() {
           options={[
             { value: 'system', label: 'System' },
             { value: 'nl', label: 'Nederlands' },
+            { value: 'de', label: 'Deutsch' },
             { value: 'en', label: 'English' },
           ]}
           onChange={(v) => {

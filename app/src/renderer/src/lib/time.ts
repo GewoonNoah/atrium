@@ -93,7 +93,7 @@ export function formatQuiet(ms: number): string {
   if (ms < HOUR) return `${Math.floor(ms / MINUTE)} min`
   if (ms < DAY) return `${Math.floor(ms / HOUR)} h`
   const days = Math.floor(ms / DAY)
-  return `${days} ${days === 1 ? 'day' : 'days'}`
+  return days === 1 ? '1 day' : `${days} days`
 }
 
 export function formatFileSize(bytes: number): string {

@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import { getClient } from '@/api/session'
 import type { Announcement, VoiceAnswer, VoiceJob, VoiceLanguage } from '@/api/types'
 import { useStore } from '@/store'
-import { uiLanguage } from './i18n'
+import { voiceLanguage } from './i18n'
 import { afterName, hush, listen, speak, tone, type Ear, type Said } from './speech'
 import { textOfSaid, warmSpeech } from './voiceText'
 
@@ -238,7 +238,7 @@ export const useHands = create<Hands>()((set, get) => {
     level: 0,
     everywhere: false,
     choices: loadChoices(),
-    language: uiLanguage,
+    language: voiceLanguage,
     jobs: [],
 
     toggle() {
@@ -277,8 +277,8 @@ export const useHands = create<Hands>()((set, get) => {
     async connected() {
       try {
         // The voice speaks the language of the app, unless the person chose another one.
-        const status = await getClient().setHandsfree({ app_lang: uiLanguage })
-        set({ language: status.lang || uiLanguage })
+        const status = await getClient().setHandsfree({ app_lang: voiceLanguage })
+        set({ language: status.lang || voiceLanguage })
         await get().refresh()
       } catch {
         return // an older core

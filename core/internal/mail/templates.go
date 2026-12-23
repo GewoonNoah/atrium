@@ -94,7 +94,7 @@ func (s *Service) RemoveTemplate(ctx context.Context, id string) error {
 type Fill struct {
 	MailboxID string    `json:"mailbox_id"`
 	To        []Address `json:"to"`
-	// Lang is nl or en, for the names of days and months.
+	// Lang is nl, de or en, for the names of days and months.
 	Lang string `json:"lang"`
 }
 
@@ -108,10 +108,12 @@ type Filled struct {
 
 var templateField = regexp.MustCompile(`\{([\p{L}][\p{L} _-]{0,30})\}`)
 
-// The same fields in Dutch.
+// The same fields in Dutch and German.
 var fieldNames = map[string]string{
 	"voornaam": "first name", "achternaam": "last name", "naam": "name", "datum": "date", "tijd": "time", "dag": "day",
 	"mijn naam": "my name", "mijn e-mail": "my email", "e-mail": "email",
+	"vorname": "first name", "nachname": "last name", "uhrzeit": "time", "tag": "day",
+	"mein name": "my name", "meine e-mail": "my email",
 }
 
 // FillTemplate fills in the fields of a template.
@@ -199,20 +201,28 @@ func splitName(a Address) (full, first, last string) {
 }
 
 var (
-	dutchDays   = []string{"zondag", "maandag", "dinsdag", "woensdag", "donderdag", "vrijdag", "zaterdag"}
-	dutchMonths = []string{"januari", "februari", "maart", "april", "mei", "juni", "juli", "augustus", "september", "oktober", "november", "december"}
+	dutchDays    = []string{"zondag", "maandag", "dinsdag", "woensdag", "donderdag", "vrijdag", "zaterdag"}
+	dutchMonths  = []string{"januari", "februari", "maart", "april", "mei", "juni", "juli", "augustus", "september", "oktober", "november", "december"}
+	germanDays   = []string{"Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"}
+	germanMonths = []string{"Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"}
 )
 
 func dayIn(t time.Time, lang string) string {
-	if lang == "nl" {
+	switch lang {
+	case "nl":
 		return dutchDays[t.Weekday()]
+	case "de":
+		return germanDays[t.Weekday()]
 	}
 	return t.Weekday().String()
 }
 
 func dateIn(t time.Time, lang string) string {
-	if lang == "nl" {
+	switch lang {
+	case "nl":
 		return t.Format("2 ") + dutchMonths[t.Month()-1] + t.Format(" 2006")
+	case "de":
+		return t.Format("2. ") + germanMonths[t.Month()-1] + t.Format(" 2006")
 	}
 	return t.Format("2 January 2006")
 }
