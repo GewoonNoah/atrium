@@ -35,6 +35,7 @@ In Dutch or English, in your own words. These are examples:
 | To | Dutch | English |
 | --- | --- | --- |
 | Hear what is new | Wat heb ik gemist? | What did I miss? |
+| Hear only who wrote | Van wie heb ik berichten? | Who texted me? |
 | Hear one person | Wat zei Sanne? | What did Sanne say? |
 | Answer | Antwoord: ik kom eraan | Reply: on my way |
 | Write to someone | Stuur Jonas dat ik later kom | Send a message to Jonas that I am late |
@@ -45,6 +46,13 @@ In Dutch or English, in your own words. These are examples:
 | Pass a message on | Stuur dit naar Tom | Send this to Tom |
 | Be reminded | Herinner me hieraan over een uur | Remind me about this in an hour |
 | Tidy up | Archiveer dit. Markeer als gelezen. Demp dit gesprek | Archive this. Mark as read. Mute this chat |
+| Take it back | Maak dat ongedaan | Undo that |
+| Label a chat | Zet label Werk op Sanne | Put label Work on Sanne |
+| Hear and find mail | Lees mijn mail. Zoek mail van Sanne | Read my mail. Find mail from Sanne |
+| Write a mail | Stuur een mail naar Sanne | Send a mail to Sanne |
+| Open a chat | Open het gesprek met Sanne | Open the chat with Sanne |
+| Use the window | Open instellingen. Donkere modus aan. Scroll omlaag. Zet de meldingen uit | Open settings. Dark mode. Scroll down. Turn off notifications |
+| Change how it talks | Praat sneller | Talk faster |
 | Hand a message to an agent | Stuur dit naar T3 Code en vraag of hij het oplost | Send this to T3 Code and ask to fix it |
 | Start an agent | Start een agent in project Website om de tests te draaien | Start an agent in project Website to run the tests |
 | Ask how it goes | Hoe staat het met T3 Code? | How is T3 Code doing? |
@@ -52,19 +60,23 @@ In Dutch or English, in your own words. These are examples:
 | Send its answer back | Stuur dit naar de desbetreffende persoon | Send this back |
 | Move on or end | Volgende. Herhaal dat. Lees alles. Stop | Next. Repeat that. Read everything. Stop |
 
+You can say more than one thing at once: *archive this and read the next one*. In the window of Atrium you can also say what is in the command bar, such as *new chat*, *only Telegram* or the name of a mailbox, and “this” is about the chat or mail that is open there.
+
 Say *help* to hear the most useful ones. With **Understand more with AI** on, your AI service works out what the rules do not know.
 
-Atrium reads a message back and waits for your yes before it goes out. If something was heard wrong, say the new text, or no. You can turn that off, but deleting a message and starting an agent always ask. After sending, Atrium tells you when the network refused the message. Reading out loud never sends a read receipt.
+Atrium reads a message back and waits for your yes before it goes out. If something was heard wrong, say the new text, or no. You can turn that off, but deleting a message, blocking someone, sending a mail and starting an agent always ask. After sending, Atrium tells you when the network refused the message. Reading out loud never sends a read receipt.
 
 ## At your computer
 
 1. Open Settings, **Hands-free** and press **Download** to get the speech model: 660 MB, once. It is the same one that turns voice messages into text, and what you say never leaves your computer. It uses about 2 GB of memory while it works, and all the time with **Listen for “Atrium”** on. Or add an AI key in Settings, AI and speech: any OpenAI-compatible service that turns speech into text will do. With both, Atrium uses the model.
 2. Turn on **Hands-free**.
-3. Press <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>Space</kbd> and talk. A rising tone means that it is your turn. It stops listening when you stop talking.
+3. Press <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>Space</kbd> and talk. A rising tone means that it is your turn. It stops listening when you stop talking: almost at once after a short answer such as “yes” or “next”, and later when your sentence is not finished. That works best with the speech model; the AI service always waits a little over a second.
 
 **Listen for “Atrium”** starts a conversation without a key. Your computer cannot tell the word apart by itself, so while this is on every sentence near the microphone is turned into text: by the speech model on your computer, or without it by your AI service. It is off by default.
 
-With speakers instead of headphones, Atrium does not listen while it talks. Press the key to interrupt it.
+You can talk through Atrium with the speech model on this computer: say “Atrium”, *next*, *stop* or a whole new command, and it is quiet at once. With headphones this works best. With speakers it hears itself too, and may miss you: press the key then. A yes counts only after the whole question was read out. Without the speech model it does not listen while it talks.
+
+The microphone is open during a conversation and closes a few seconds after it. With **Listen for “Atrium”** on it stays open.
 
 ## Agents in T3 Code
 

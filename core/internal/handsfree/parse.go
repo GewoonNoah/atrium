@@ -53,6 +53,8 @@ type Intent struct {
 	This bool `json:"this,omitempty"`
 	// Clause is set when Text came after "dat".
 	Clause bool `json:"-"`
+	// Loose is set when this is only a command if Who is somebody.
+	Loose bool `json:"-"`
 }
 
 const (
@@ -141,7 +143,7 @@ var open = []struct {
 }
 
 var (
-	wake = regexp.MustCompile(`(?i)^\s*(?:(?:hé|he|hee|hey|hi|hoi|ok|oké|oke|okay)[ ,]+)?(?:atrium|a trium|atrion|atriom|adrium)\b[ ,.:!?-]*`)
+	wake = regexp.MustCompile(`(?i)^\s*(?:(?:hé|he|hee|hey|hi|hoi|ok|oké|oke|okay)[ ,]+)?(?:a ?trium|att?rium|atrion|att?riom|att?reum|atriu|adrium|adrion|etrium|atrim|hatrium)\b[ ,.:!?-]*`)
 	lead = regexp.MustCompile(`(?i)^(?:eh+m*|uh+m*|hm+|nou|please|alsjeblieft|kun je|kan je|kan jij|zou je|wil je|could you|can you|would you)\b[ ,]+`)
 	tail = regexp.MustCompile(`(?i)[ ,]+(?:alsjeblieft|alstublieft|please)[.!?]*$`)
 	that = regexp.MustCompile(`(?i)^(?:dat|that|saying)\s+`)
@@ -177,6 +179,9 @@ func Parse(text string) Intent {
 	if f == "" {
 		return Intent{}
 	}
+	if in, ok := parseFirst(text, f); ok {
+		return in
+	}
 	for _, r := range closed {
 		if r.re.MatchString(f) {
 			in := Intent{Kind: r.kind}
@@ -185,6 +190,12 @@ func Parse(text string) Intent {
 			}
 			return in
 		}
+	}
+	if in, ok := parseWindow(f); ok {
+		return in
+	}
+	if in, ok := named(ahead, text); ok {
+		return in
 	}
 	bare := strings.TrimRight(text, ".!? ")
 	for _, r := range open {
@@ -216,7 +227,8 @@ func Parse(text string) Intent {
 			return in
 		}
 	}
-	return Intent{}
+	in, _ := named(behind, text)
+	return in
 }
 
 // settle finishes a match, or says that another rule should have it.

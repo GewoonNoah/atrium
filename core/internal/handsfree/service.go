@@ -44,6 +44,8 @@ type Reach struct {
 	AI func(ctx context.Context, instruction, text string) (string, error)
 	// Transcribe turns a stored voice message into text, the same way.
 	Transcribe func(ctx context.Context, mediaID string) (string, error)
+	// Mail sends a mail with the signature of its mailbox.
+	Mail func(ctx context.Context, letter Letter) error
 }
 
 const (
@@ -58,7 +60,7 @@ const (
 // Announcement is something to say without being asked.
 type Announcement struct {
 	ID     int64  `json:"id"`
-	Kind   string `json:"kind"` // message, agent or reminder
+	Kind   string `json:"kind"` // message, agent, reminder or failed
 	Say    string `json:"say"`
 	ChatID string `json:"chat_id,omitempty"`
 	JobID  string `json:"job_id,omitempty"`

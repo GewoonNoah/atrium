@@ -221,7 +221,7 @@ export async function aiHear(secrets: Secrets, params: AiHearParams): Promise<st
     // Names that a dictionary does not have.
     prompt: 'Atrium, T3 Code, appje, WhatsApp.',
   }
-  return toText(base, key, HEAR_TIMEOUT_MS, fields, 'audio/webm', Buffer.from(audio))
+  return toText(base, key, HEAR_TIMEOUT_MS, fields, 'audio/wav', Buffer.from(audio))
 }
 
 async function toText(

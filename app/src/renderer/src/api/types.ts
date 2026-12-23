@@ -649,6 +649,11 @@ export interface VoiceTurn {
   heard?: number
   /** Makes "this" the work of an agent. */
   job?: string
+  /** What the window can do now. */
+  commands?: { id: string; label: string; keywords?: string }[]
+  /** The chat or mail that is open, which "this" can be about. */
+  chat?: string
+  mail?: string
 }
 
 export interface VoiceAnswer {
@@ -656,12 +661,17 @@ export interface VoiceAnswer {
   end: boolean
   ask: '' | 'yes' | 'text'
   chat_id?: string
+  /** One of the commands, to run now. */
+  run?: string
+  /** A chat and a mail to show. */
+  open?: string
+  open_mail?: string
 }
 
 /** Something to say without being asked (`handsfree.say`). */
 export interface Announcement {
   id: number
-  kind: 'message' | 'agent' | 'reminder'
+  kind: 'message' | 'agent' | 'reminder' | 'failed'
   say: string
   chat_id?: string
   job_id?: string

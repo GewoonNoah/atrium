@@ -1,10 +1,12 @@
 import { create } from 'zustand'
 import { getClient } from '@/api/session'
-import type { Announcement, VoiceAnswer, VoiceJob, VoiceLanguage } from '@/api/types'
+import type { Announcement, VoiceAnswer, VoiceJob, VoiceLanguage, VoiceTurn } from '@/api/types'
 import { useStore } from '@/store'
 import { voiceLanguage } from './i18n'
+import { closeMic } from './mic'
 import { afterName, hush, listen, speak, tone, type Ear, type Said } from './speech'
-import { textOfSaid, warmSpeech } from './voiceText'
+import { hereReady, textOfSaid, warmSpeech } from './voiceText'
+import { interruption, namePatience, patience } from './voiceTurn'
 
 /**
  * Hands-free in the window: it hears, sends what was said to the core and says the answer. What a
@@ -73,6 +75,24 @@ interface Hands {
 const TURN_MS = 8000
 const NAME_MS = 60_000
 const KEPT_NEWS = 5
+/** The tone for "your turn" is no word. */
+const TONE_MS = 250
+/** Longer than any answer that is read out. */
+const STORY_MS = 600_000
+
+/** What the window lends to a conversation, see features/voiceCommands.ts. */
+export interface VoiceWindow {
+  /** What it can do and what is open, for the next turn. */
+  now(): Pick<VoiceTurn, 'commands' | 'chat' | 'mail'>
+  /** Does what an answer asks of it. */
+  act(answer: VoiceAnswer): void
+}
+
+let lent: VoiceWindow | null = null
+
+export function lendWindow(to: VoiceWindow): void {
+  lent = to
+}
 
 /** Goes up when something else starts, so what was going on knows that it is over. */
 let run = 0
@@ -95,9 +115,29 @@ export const useHands = create<Hands>()((set, get) => {
   /** Records and turns it into text. '' is silence; null is that something else started. */
   async function hear(mine: number, wait: number, quietly = false): Promise<string | null> {
     let said: Said | null
+    let early: Promise<string> | null = null
+    // On this computer the words are known while it is still quiet, so short ones need no wait.
+    const onPause = async (samples: Float32Array): Promise<number> => {
+      const now = (early = textOfSaid(samples, get().language))
+      const text = await now
+      if (quietly) return namePatience(text)
+      if (text && going(mine)() && get().phase === 'listening') set({ you: text })
+      return patience(text, get().ask)
+    }
     warmSpeech()
     try {
-      const mic = await listen(wait, (level) => run === mine && set({ level }))
+      const mic = await listen({
+        wait,
+        deaf: quietly ? 0 : TONE_MS,
+        before: quietly,
+        onOpen() {
+          if (quietly || run !== mine) return
+          set({ phase: 'listening', you: '' })
+          tone(660, 880)
+        },
+        onLevel: (level) => run === mine && set({ level }),
+        onPause: hereReady() ? onPause : undefined,
+      })
       if (!going(mine)()) {
         mic.cancel()
         return null
@@ -116,7 +156,7 @@ export const useHands = create<Hands>()((set, get) => {
       tone(520)
     }
     try {
-      const text = await textOfSaid(said, get().language)
+      const text = await (said.same && early ? early : textOfSaid(said.samples, get().language))
       if (!going(mine)()) return null
       set({ problem: '' })
       return text
@@ -129,10 +169,79 @@ export const useHands = create<Hands>()((set, get) => {
     }
   }
 
-  const say = async (text: string, mine: number): Promise<void> => {
-    const { language, choices } = get()
+  /**
+   * Says it. Gives what someone said through it, '' when they only want it to be quiet, and null
+   * when it was heard to the end.
+   */
+  async function say(text: string, mine: number): Promise<string | null> {
+    if (!text) return null
+    const { language, choices, ask } = get()
     set({ phase: 'speaking', say: text })
-    await speak(text, { language, voice: choices.voice, rate: choices.rate, going: going(mine) })
+    const over = overhear(text, ask, mine)
+    await speak(text, {
+      language,
+      voice: choices.voice,
+      rate: choices.rate,
+      going: () => going(mine)() && !over.cut(),
+    })
+    return over.end()
+  }
+
+  /** Listens while Atrium talks. Only with the speech model: that costs nothing and stays here. */
+  function overhear(
+    spoken: string,
+    ask: VoiceAnswer['ask'],
+    mine: number,
+  ): { cut(): boolean; end(): Promise<string | null> } {
+    let wish: string | null = null
+    let over = !hereReady()
+    let own: Ear | null = null
+    let checking: Promise<unknown> = Promise.resolve()
+
+    const check = async (samples: Float32Array): Promise<number> => {
+      const cut = interruption(await textOfSaid(samples, get().language), spoken, ask)
+      if (!going(mine)() || (over && wish === null)) return 0
+      if (cut !== null) {
+        wish = cut
+        set({ phase: 'listening', you: cut })
+        hush()
+      }
+      return wish === null ? 700 : patience(wish, '')
+    }
+
+    const work = (async (): Promise<void> => {
+      while (!over && wish === null && going(mine)()) {
+        const mic = await listen({
+          wait: STORY_MS,
+          onLevel: (level) => run === mine && wish !== null && set({ level }),
+          onPause: (samples) => {
+            const now = check(samples)
+            checking = now.catch(() => undefined)
+            return now
+          },
+        })
+        if (over || !going(mine)()) return mic.cancel()
+        own = ear = mic
+        const said = await mic.heard
+        if (ear === mic) ear = null
+        if (said && !said.same && (!over || wish !== null)) await check(said.samples)
+      }
+      // Without a microphone it only talks. The turn that follows tells about it.
+    })().catch(() => undefined)
+
+    return {
+      cut: () => wish !== null,
+      async end() {
+        await checking
+        if (wish === null) {
+          over = true
+          own?.cancel()
+          return null
+        }
+        await work
+        return wish
+      },
+    }
   }
 
   /** Say, listen, ask the core, and again, until it is over or it stays silent. */
@@ -145,21 +254,20 @@ export const useHands = create<Hands>()((set, get) => {
     const mine = fresh()
     warmSpeech()
     let { text, job } = first
-    set({ ask: first.ask ?? '' })
-    if (first.say) await say(first.say, mine)
+    // Opening a microphone can take a moment.
+    set({ ask: first.ask ?? '', phase: 'thinking' })
+    if (first.say) text = (await say(first.say, mine)) || text
     let silences = 0
     while (going(mine)()) {
       if (text === undefined) {
         if (!window.atrium?.aiHear) break
-        set({ phase: 'listening', you: '' })
-        tone(660, 880)
         const said = await hear(mine, TURN_MS)
         if (said === null) return
         if (!said) {
           if (get().problem) break
           // An open question is asked once more.
           if (get().ask && silences++ === 0) {
-            await say(get().say, mine)
+            text = (await say(get().say, mine)) || undefined
             continue
           }
           break
@@ -170,7 +278,7 @@ export const useHands = create<Hands>()((set, get) => {
       set({ phase: 'thinking', you: text })
       let answer: VoiceAnswer
       try {
-        answer = await getClient().voiceTurn({ text, client: 'window', heard, job })
+        answer = await getClient().voiceTurn({ text, client: 'window', heard, job, ...lent?.now() })
       } catch (e) {
         const problem = e instanceof Error ? e.message : 'That did not work'
         if (going(mine)()) set({ problem, ask: '' })
@@ -179,8 +287,12 @@ export const useHands = create<Hands>()((set, get) => {
       if (!going(mine)()) return
       text = job = undefined
       set({ ask: answer.ask })
-      await say(answer.say, mine)
-      if (answer.end) break
+      const off = answer.run === 'hands-off'
+      if (!off) lent?.act(answer)
+      const cut = await say(answer.say, mine)
+      if (off && going(mine)()) return stop()
+      if (cut) text = cut
+      else if (answer.end && cut === null) break
     }
     if (going(mine)()) rest(mine)
   }
@@ -188,7 +300,7 @@ export const useHands = create<Hands>()((set, get) => {
   /** Waits for news, for the name of Atrium, or for the button. */
   function rest(mine: number): void {
     set({ phase: 'ready', level: 0 })
-    if (news.length > 0) setTimeout(() => going(mine)() && tellNews(), 500)
+    if (news.length > 0) setTimeout(() => going(mine)() && tellNews(), 300)
     else if (get().choices.wake) void waitForName(mine)
   }
 
@@ -199,7 +311,7 @@ export const useHands = create<Hands>()((set, get) => {
     heard = next.id
     tone(523, 659, 784)
     set({ you: '' })
-    setTimeout(() => void converse({ say: next.say, ask: next.ask }), 350)
+    setTimeout(() => void converse({ say: next.say, ask: next.ask }), 200)
   }
 
   async function waitForName(mine: number): Promise<void> {
@@ -208,7 +320,8 @@ export const useHands = create<Hands>()((set, get) => {
       if (said === null || get().phase !== 'ready') return
       const wish = said ? afterName(said) : null
       if (wish === null) continue
-      void converse(wish ? { text: wish } : { say: get().language === 'nl' ? 'Ja?' : 'Yes?' })
+      // Only the name: the tone says that it is your turn.
+      void converse(wish ? { text: wish } : {})
       return
     }
   }
@@ -222,6 +335,7 @@ export const useHands = create<Hands>()((set, get) => {
 
   function stop(): void {
     fresh()
+    closeMic()
     news = []
     stopTalkKey?.()
     void window.atrium?.setHandsfree?.(false)

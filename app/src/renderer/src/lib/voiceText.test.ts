@@ -111,45 +111,34 @@ it('never sends a voice message to a service by itself', () => {
 describe('hands-free', () => {
   const transcribeHere = vi.fn(async (_samples: Float32Array) => ' Ja, doe maar. ')
   const aiHear = vi.fn(async (_params: unknown) => 'Ja.')
-  const said = (quiet: number): { audio: ArrayBuffer; quiet: number } => ({
-    audio: new ArrayBuffer(8),
-    quiet,
-  })
+  const said = new Float32Array([0, 0.5, -1, 2])
 
   beforeEach(() => {
     vi.stubGlobal('window', { atrium: { transcribeHere, aiHear } })
-    vi.stubGlobal(
-      'OfflineAudioContext',
-      class {
-        decodeAudioData = async (): Promise<unknown> => ({
-          numberOfChannels: 1,
-          getChannelData: () => new Float32Array(16_000 * 10),
-        })
-      },
-    )
   })
   afterEach(() => vi.unstubAllGlobals())
 
-  it('uses the model on this computer, without the silence before the first word', async () => {
+  it('uses the model on this computer', async () => {
     useVoiceText.setState({ model: { status: 'ready' } })
-    expect(await textOfSaid(said(7000), 'nl')).toBe('Ja, doe maar.')
-    expect(transcribeHere.mock.calls[0]![0]).toHaveLength(16_000 * 4)
-    await textOfSaid(said(300), 'nl')
-    expect(transcribeHere.mock.calls[1]![0]).toHaveLength(16_000 * 10)
+    expect(await textOfSaid(said, 'nl')).toBe('Ja, doe maar.')
+    expect(transcribeHere.mock.calls[0]![0]).toBe(said)
     expect(aiHear).not.toHaveBeenCalled()
   })
 
   it('never falls back to the service when the model fails', async () => {
     useVoiceText.setState({ model: { status: 'ready' } })
     transcribeHere.mockRejectedValueOnce(new Error('x'))
-    await expect(textOfSaid(said(0), 'nl')).rejects.toThrow('Could not turn this into text.')
+    await expect(textOfSaid(said, 'nl')).rejects.toThrow('Could not turn this into text.')
     expect(aiHear).not.toHaveBeenCalled()
   })
 
   it('uses the service without the model', async () => {
     warmSpeech()
-    expect(await textOfSaid(said(0), 'nl')).toBe('Ja.')
+    expect(await textOfSaid(said, 'nl')).toBe('Ja.')
     expect(aiHear.mock.calls[0]![0]).toMatchObject({ model: 'whisper-1', language: 'nl' })
+    const { audio } = aiHear.mock.calls[0]![0] as { audio: ArrayBuffer }
+    expect(new TextDecoder().decode(audio.slice(0, 4))).toBe('RIFF')
+    expect([...new Int16Array(audio.slice(44))]).toEqual([0, 16_383, -32_767, 32_767])
     expect(transcribeHere).not.toHaveBeenCalled()
   })
 })

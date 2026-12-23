@@ -4,16 +4,14 @@ import type { Attachment, Chat, Message, VoiceLanguage } from '@/api/types'
 import { getClient } from '@/api/session'
 import { useStore } from '@/store'
 import { bridgeError, transcribe } from './ai'
-import { isNoise, type Said } from './speech'
+import { SAMPLE_RATE } from './mic'
+import { isNoise } from './speech'
 
 /**
  * Speech as text, for voice messages and hands-free: made on this computer when the speech model is
  * here, else by the AI service.
  */
 
-const SAMPLE_RATE = 16_000
-/** Kept from before the first word, which may have started softly. */
-const LEAD_MS = 1000
 /** Older voice messages wait for a click, so a history that comes in keeps nobody's computer busy. */
 const RECENT_MS = 7 * 24 * 60 * 60 * 1000
 
@@ -74,6 +72,28 @@ async function samplesOf(file: ArrayBuffer): Promise<Float32Array> {
   return mono
 }
 
+/** A sound file for the AI service. */
+export function wavOf(samples: Float32Array): ArrayBuffer {
+  const size = samples.length * 2
+  const file = new DataView(new ArrayBuffer(44 + size))
+  const put = (at: number, text: string): void =>
+    [...text].forEach((c, i) => file.setUint8(at + i, c.charCodeAt(0)))
+  put(0, 'RIFF')
+  file.setUint32(4, 36 + size, true)
+  put(8, 'WAVEfmt ')
+  file.setUint32(16, 16, true)
+  file.setUint16(20, 1, true)
+  file.setUint16(22, 1, true)
+  file.setUint32(24, SAMPLE_RATE, true)
+  file.setUint32(28, SAMPLE_RATE * 2, true)
+  file.setUint16(32, 2, true)
+  file.setUint16(34, 16, true)
+  put(36, 'data')
+  file.setUint32(40, size, true)
+  samples.forEach((v, i) => file.setInt16(44 + i * 2, Math.max(-1, Math.min(1, v)) * 32_767, true))
+  return file.buffer
+}
+
 const clean = (text: string): string => (isNoise(text) ? '' : text.trim())
 
 const transcribeHere = (
@@ -92,16 +112,14 @@ export function warmSpeech(): void {
 }
 
 /** Hands-free: what was just said; empty when it was no speech. */
-export async function textOfSaid(said: Said, language: VoiceLanguage): Promise<string> {
+export async function textOfSaid(samples: Float32Array, language: VoiceLanguage): Promise<string> {
   if (hereReady()) {
-    const samples = await samplesOf(said.audio)
-    const from = Math.floor((Math.max(0, said.quiet - LEAD_MS) / 1000) * SAMPLE_RATE)
     // Hands-free knows Dutch and English, whatever language the model takes one short word for.
-    return clean(await transcribeHere(samples.slice(from), undefined, true))
+    return clean(await transcribeHere(samples, undefined, true))
   }
   const { aiUrl, transcribeModel } = useStore.getState().prefs
   const text = await window
-    .atrium!.aiHear({ baseUrl: aiUrl, model: transcribeModel, audio: said.audio, language })
+    .atrium!.aiHear({ baseUrl: aiUrl, model: transcribeModel, audio: wavOf(samples), language })
     .catch((e: unknown) => {
       throw new Error(bridgeError(e, 'Could not turn this into text.'))
     })

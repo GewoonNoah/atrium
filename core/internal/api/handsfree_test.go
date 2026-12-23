@@ -23,6 +23,7 @@ import (
 	"github.com/IAMichan/atrium/core/internal/demo"
 	"github.com/IAMichan/atrium/core/internal/events"
 	"github.com/IAMichan/atrium/core/internal/handsfree"
+	"github.com/IAMichan/atrium/core/internal/mail"
 	"github.com/IAMichan/atrium/core/internal/media"
 	"github.com/IAMichan/atrium/core/internal/model"
 	"github.com/IAMichan/atrium/core/internal/schedule"
@@ -74,6 +75,11 @@ const pace = 5
 
 func handsFree(t *testing.T, lang string) *talk {
 	t.Helper()
+	return handsFreeWith(t, lang, nil)
+}
+
+func handsFreeWith(t *testing.T, lang string, mails func(ctx context.Context, hub *events.Hub) *mail.Service) *talk {
+	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	dir := t.TempDir()
 	hub := events.NewHub()
@@ -95,7 +101,11 @@ func handsFree(t *testing.T, lang string) *talk {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv, err := api.New(api.Options{Log: zerolog.Nop(), Store: st, Media: md, Hub: hub, Backend: backend, Handsfree: voice,
+	var post *mail.Service
+	if mails != nil {
+		post = mails(ctx, hub)
+	}
+	srv, err := api.New(api.Options{Log: zerolog.Nop(), Mail: post, Store: st, Media: md, Hub: hub, Backend: backend, Handsfree: voice,
 		Agent: agent.NewAccess(filepath.Join(dir, "agent"), "atriumd"), Scheduler: schedule.New(zerolog.Nop(), st, backend), Token: token, Demo: true, DataDir: dir})
 	if err != nil {
 		t.Fatal(err)

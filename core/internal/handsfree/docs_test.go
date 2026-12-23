@@ -14,9 +14,11 @@ func TestDocs(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := map[string][]Kind{
-		"Hear what is new": {News}, "Hear one person": {Read}, "Answer": {Reply}, "Write to someone": {Send}, "Send it later": {Send},
+		"Hear what is new": {News}, "Hear only who wrote": {Overview}, "Hear one person": {Read}, "Answer": {Reply}, "Write to someone": {Send}, "Send it later": {Send},
 		"React": {React}, "Change your last message": {Edit}, "Delete your last message": {Delete}, "Pass a message on": {Forward},
-		"Be reminded": {Remind}, "Tidy up": {Archive, MarkRead, Mute}, "Hand a message to an agent": {Agent}, "Start an agent": {Agent},
+		"Be reminded": {Remind}, "Tidy up": {Archive, MarkRead, Mute}, "Take it back": {Undo}, "Label a chat": {Label},
+		"Hear and find mail": {Mail, MailSearch}, "Write a mail": {MailTo}, "Open a chat": {Show}, "Use the window": {App, App, App, App}, "Change how it talks": {App},
+		"Hand a message to an agent": {Agent}, "Start an agent": {Agent},
 		"Ask how it goes": {Agents}, "Answer the agent": {AgentTo}, "Send its answer back": {Forward}, "Move on or end": {Next, Repeat, More, Stop},
 	}
 	_, table, _ := strings.Cut(string(raw), "| To | Dutch | English |")

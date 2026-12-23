@@ -8,6 +8,7 @@ import (
 	"net/http"
 
 	"github.com/IAMichan/atrium/core/internal/handsfree"
+	"github.com/IAMichan/atrium/core/internal/mail"
 )
 
 // handsfreeRoutes are for the app: the settings, a turn of the conversation and the work of agents.
@@ -27,6 +28,7 @@ func (s *Server) handsfreeRoutes(mux *http.ServeMux, route func(string, handlerF
 		Transcribe: func(ctx context.Context, mediaID string) (string, error) {
 			return s.askText(ctx, "voice.transcribe", map[string]string{"media_id": mediaID})
 		},
+		Mail: s.sendLetter,
 	})
 	route("GET /v1/handsfree", func(http.ResponseWriter, *http.Request) (any, error) { return h.Status(), nil })
 	route("PATCH /v1/handsfree", func(w http.ResponseWriter, r *http.Request) (any, error) {
@@ -64,6 +66,28 @@ func (s *Server) handsfreeRoutes(mux *http.ServeMux, route func(string, handlerF
 	route("POST /v1/handsfree/push", func(_ http.ResponseWriter, r *http.Request) (any, error) {
 		return orBad[any](nil, h.TestPush(r.Context()))
 	})
+}
+
+// sendLetter sends a mail that was said and read back, with the signature and the mail it answers under it.
+func (s *Server) sendLetter(ctx context.Context, l handsfree.Letter) error {
+	if s.Mail == nil {
+		return badRequest("There is no mailbox")
+	}
+	out, err := s.Mail.Validate(ctx, mail.Outgoing{MailboxID: l.MailboxID, To: []mail.Address{{Name: l.ToName, Email: l.ToEmail}},
+		Subject: l.Subject, Text: l.Text, ReplyTo: l.ReplyTo}, false)
+	if err != nil {
+		return err
+	}
+	box, err := s.Mail.Mailbox(ctx, out.MailboxID)
+	if err != nil {
+		return err
+	}
+	if box.Kind != mail.KindWeb {
+		if out.Text, err = s.Mail.Finish(ctx, out, true); err != nil {
+			return err
+		}
+	}
+	return s.sendMail(ctx, out, box)
 }
 
 // orBad makes an error something for the person instead of for the log.

@@ -96,7 +96,10 @@ const T = {
 
 const $ = (id) => document.getElementById(id)
 const Recognition = window.SpeechRecognition ?? window.webkitSpeechRecognition
-const WAKE = /^\W*(?:(?:hé|hey|he|hi|hoi|ok|oké|okay)\W+)?(?:atrium|a trium|atrion|adrium)\b/i
+const WAKE = /^\W*(?:(?:hé|hee|hey|he|hi|hoi|ok|oké|oke|okay)\W+)?(?:a ?trium|att?rium|atrion|att?riom|att?reum|atriu|adrium|adrion|etrium|atrim|hatrium)\b/i
+// Nothing comes after these, so there is no need to wait until the browser is sure.
+const QUICK = /^(?:ja|jawel|ja hoor|ja graag|ja doe maar|doe maar|prima|oké|oke|ok|verstuur|stop|klaar|volgende|herhaal|herhaal dat|nog een keer|laat maar|help|yes|yep|yeah|yes please|okay|go ahead|send it|done|next|repeat|repeat that|again|never mind|cancel)[.!]?$/i
+const QUICK_MS = 550
 
 let lang = navigator.language?.startsWith('nl') ? 'nl' : 'en'
 let state = 'off'
@@ -223,7 +226,7 @@ function tone(...notes) {
 // --- listening -------------------------------------------------------------------
 
 /** Listens once. Gives what was said, or '' after silence. */
-function hear(ms, partial) {
+function hear(ms, partial, dictating) {
   return new Promise((done) => {
     const r = new Recognition()
     recognizer = r
@@ -237,7 +240,7 @@ function hear(ms, partial) {
       partial?.(text)
       // Someone who talks gets more time.
       clearTimeout(timer)
-      timer = setTimeout(() => r.stop(), 12_000)
+      timer = setTimeout(() => r.stop(), !dictating && QUICK.test(text) ? QUICK_MS : 12_000)
     }
     r.onerror = (e) => { if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { refused = true } }
     r.onend = () => { clearTimeout(timer); if (recognizer === r) recognizer = null; done(text) }
@@ -268,7 +271,7 @@ async function talk(first, spoken, question) {
       show('listening')
       tone(660, 880)
       $('you').textContent = ''
-      const said = await hear(8000, (s) => { $('you').textContent = s })
+      const said = await hear(8000, (s) => { $('you').textContent = s }, asked === 'text')
       if (run !== mine) return
       if (!said) {
         // Traffic and wind: a question that is open is asked once more.
@@ -303,7 +306,7 @@ async function tell() {
   if (!next) return
   heardId = next.id
   tone(523, 659, 784)
-  await sleep(350)
+  await sleep(200)
   await talk(undefined, next.say, next.ask)
 }
 
@@ -313,7 +316,7 @@ function rest() {
   if (auto && !waiting.length) { stop(); return }
   show('ready')
   tone(440)
-  if (waiting.length) setTimeout(() => void tell(), 600)
+  if (waiting.length) setTimeout(() => void tell(), 300)
   else if ($('wake').checked) void byName(run)
 }
 
@@ -325,7 +328,7 @@ async function byName(mine) {
     if (run !== mine || state !== 'ready') return
     if (WAKE.test(said)) {
       const rest = said.replace(WAKE, '').replace(/^\W+/, '')
-      void talk(rest || undefined, rest ? undefined : lang === 'nl' ? 'Ja?' : 'Yes?')
+      void talk(rest || undefined) // only the name: the tone says that it is your turn
       return
     }
     fast = Date.now() - began < 1000 ? fast + 1 : 0

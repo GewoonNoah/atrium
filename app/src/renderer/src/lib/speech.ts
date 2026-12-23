@@ -1,13 +1,18 @@
 import type { VoiceLanguage } from '@/api/types'
+import { FRAME_MS, holdMic } from './mic'
 
 /** Hearing and speaking for hands-free (lib/handsfree.ts), without knowing what it is about. */
 
-const WAKE =
-  /^\W*(?:(?:hé|hey|he|hi|hoi|ok|oké|okay)\W+)?(?:atrium|a trium|atrion|adrium)(?!\p{L})\W*/iu
+/** The name, and what speech models make of it. The core knows the same ones (parse.go). */
+const NAME = String.raw`(?:(?:hé|hee|hey|he|hi|hoi|ok|oké|oke|okay)\P{L}+)?(?:a ?trium|att?rium|atrion|att?riom|att?reum|atriu|adrium|adrion|etrium|atrim|hatrium)(?!\p{L})[^\p{L}\p{N}]*`
+const WAKE = new RegExp(`^\\P{L}*${NAME}`, 'iu')
+/** Someone else was talking just before. */
+const LATER = new RegExp(`^.*[.!?]\\s+${NAME}`, 'isu')
 
 /** What follows the name of Atrium, or null when it was not called. */
 export function afterName(text: string): string | null {
-  return WAKE.test(text) ? text.replace(WAKE, '').trim() : null
+  for (const name of [WAKE, LATER]) if (name.test(text)) return text.replace(name, '').trim()
+  return null
 }
 
 /** What speech models make of a door, a car or silence. They learned from films with subtitles. */
@@ -23,7 +28,6 @@ export const isNoise = (text: string): boolean =>
  * room is, so a fan or the wind is not taken for a voice.
  */
 export class SpeechGate {
-  private room = 0.006
   private loudSince = 0
   private quietSince = 0
   private talking = false
@@ -31,9 +35,17 @@ export class SpeechGate {
   constructor(
     private readonly start: number,
     private readonly wait: number,
-    private readonly pause = 1200,
+    /** How long it has to be quiet, which can change with what was said. */
+    public pause = 1200,
     private readonly longest = 60_000,
+    /** How loud it is here when nobody talks. */
+    public room = 0.006,
   ) {}
+
+  /** How long it has been quiet after someone talked. */
+  quiet(now: number): number {
+    return this.talking && this.quietSince ? now - this.quietSince : 0
+  }
 
   /** `level` is the root mean square of the sound, 0 to 1. */
   push(level: number, now: number): 'waiting' | 'talking' | 'done' | 'silence' {
@@ -57,9 +69,10 @@ export class SpeechGate {
 }
 
 export interface Said {
-  audio: ArrayBuffer
-  /** How long it was quiet before the first word, in milliseconds. */
-  quiet: number
+  /** 16,000 samples per second, without the silence before the first word. */
+  samples: Float32Array
+  /** Nothing was said after the last `onPause`, so what that one heard is all there is. */
+  same: boolean
 }
 
 export interface Ear {
@@ -70,64 +83,98 @@ export interface Ear {
   cancel(): void
 }
 
-/** Listens for one thing that someone says. Rejects when there is no microphone. */
-export async function listen(wait: number, onLevel: (level: number) => void): Promise<Ear> {
-  const stream = await navigator.mediaDevices.getUserMedia({
-    audio: {
-      echoCancellation: true,
-      noiseSuppression: true,
-      autoGainControl: true,
-      channelCount: 1,
-    },
-  })
-  const audio = new AudioContext()
-  const analyser = audio.createAnalyser()
-  analyser.fftSize = 1024
-  audio.createMediaStreamSource(stream).connect(analyser)
-  const samples = new Float32Array(analyser.fftSize)
-  const recorder = new MediaRecorder(stream, {
-    mimeType: 'audio/webm;codecs=opus',
-    audioBitsPerSecond: 32_000,
-  })
-  const chunks: Blob[] = []
-  recorder.ondataavailable = (e) => e.data.size > 0 && chunks.push(e.data)
-  recorder.start()
+export interface Listening {
+  /** How long to wait for the first word, in milliseconds. */
+  wait: number
+  onLevel?(level: number): void
+  /** The microphone is open. That can take a second or two the first time. */
+  onOpen?(): void
+  /** Sound in this time does not count as talking: it is the tone of Atrium itself. */
+  deaf?: number
+  /** Also what was said since the last time. */
+  before?: boolean
+  /** Someone is quiet for a moment. Gives how much silence is enough after what was said. */
+  onPause?(samples: Float32Array): Promise<number>
+}
 
-  const start = performance.now()
-  const gate = new SpeechGate(start, wait)
+/** Kept from before the first word, which may have started softly. */
+const LEAD_FRAMES = 1000 / FRAME_MS
+const PAUSE_MS = 1200
+const MOMENT_MS = 300
+/** A long story is not worked out again at every breath. */
+const STORY_FRAMES = 30_000 / FRAME_MS
+
+/** What the last sentence learned about the room. Loud things that stopped may not make it deaf. */
+let room = 0.006
+
+function join(frames: Float32Array[]): Float32Array {
+  const all = new Float32Array(frames.reduce((n, f) => n + f.length, 0))
+  let at = 0
+  for (const f of frames) {
+    all.set(f, at)
+    at += f.length
+  }
+  return all
+}
+
+/** Listens for one thing that someone says. Rejects when there is no microphone. */
+export async function listen(options: Listening): Promise<Ear> {
+  const { wait, onLevel, deaf = 0, onPause } = options
+  const gate = new SpeechGate(0, wait, PAUSE_MS, undefined, room)
+  const frames: Float32Array[] = []
+  let now = 0
   let spoke = false
-  let quiet = 0
+  let asked = false
+  let asking = false
+  /** Goes up when someone goes on talking, so an answer about the last pause is too late. */
+  let pauses = 0
+  let release: () => void = () => undefined
   let end: (keep: boolean) => void = () => undefined
   const heard = new Promise<Said | null>((resolve) => {
     end = (keep) => {
       end = () => undefined
-      clearInterval(timer)
-      recorder.onstop = () => {
-        stream.getTracks().forEach((t) => t.stop())
-        void audio.close()
-        onLevel(0)
-        if (keep) void new Blob(chunks).arrayBuffer().then((audio) => resolve({ audio, quiet }))
-        else resolve(null)
-      }
-      recorder.stop()
+      release()
+      onLevel?.(0)
+      room = Math.min(gate.room, 0.02)
+      resolve(keep ? { samples: join(frames), same: asked } : null)
     }
   })
-  const timer = setInterval(() => {
-    analyser.getFloatTimeDomainData(samples)
+
+  const frame = (samples: Float32Array): void => {
+    now += FRAME_MS
+    frames.push(samples)
+    if (!spoke && frames.length > LEAD_FRAMES) frames.shift()
+    if (now <= deaf) return
     let sum = 0
     for (const v of samples) sum += v * v
     const level = Math.sqrt(sum / samples.length)
-    onLevel(Math.min(1, level * 5))
-    const state = gate.push(level, performance.now())
-    if (state === 'talking' && !spoke) {
-      spoke = true
-      quiet = performance.now() - start
+    onLevel?.(Math.min(1, level * 5))
+    const state = gate.push(level, now)
+    if (state === 'talking') spoke = true
+    const quiet = gate.quiet(now)
+    if (asked && quiet === 0) {
+      asked = false
+      pauses++
+      gate.pause = PAUSE_MS
     }
-    if (state === 'done') end(true)
-    if (state === 'silence') end(false)
-  }, 50)
-  // Headphones that are taken out or run empty.
-  stream.getAudioTracks()[0]?.addEventListener('ended', () => end(spoke))
+    if (state === 'done') return end(true)
+    if (state === 'silence') return end(false)
+    if (!onPause || asked || asking || quiet < MOMENT_MS || frames.length > STORY_FRAMES) return
+    asked = asking = true
+    const mine = pauses
+    void onPause(join(frames))
+      .then((enough) => {
+        if (mine === pauses) gate.pause = enough
+      })
+      // It is tried again with the whole sentence.
+      .catch(() => undefined)
+      .finally(() => (asking = false))
+  }
+
+  const mic = await holdMic({ frame, lost: () => end(spoke) })
+  release = mic.release
+  options.onOpen?.()
+  if (options.before) mic.before.forEach(frame)
   return { heard, finish: () => end(spoke), cancel: () => end(false) }
 }
 

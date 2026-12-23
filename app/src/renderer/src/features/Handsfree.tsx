@@ -1,10 +1,13 @@
 import { ChevronDown, ChevronUp, Mic, Send, Settings, X } from 'lucide-react'
 import { useState, type CSSProperties } from 'react'
 import type { VoiceJob } from '@/api/types'
-import { useHands, type Phase } from '@/lib/handsfree'
+import { lendWindow, useHands, type Phase } from '@/lib/handsfree'
 import { keysOf, showCombo } from '@/lib/hotkeys'
 import { td } from '@/lib/i18n'
 import { useStore } from '@/store'
+import { voiceWindow } from './voiceCommands'
+
+lendWindow(voiceWindow)
 
 const PHASES: Record<Phase, string> = {
   off: 'Off',

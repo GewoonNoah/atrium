@@ -144,6 +144,8 @@ func (b brain) alsoNews(ctx context.Context) string {
 			who = name(c.Title)
 		case f.note.Kind == "agent":
 			who = "T3 Code"
+		case f.note.Kind == "failed":
+			who = b.l.say("een bericht dat niet aankwam", "a message that did not go through")
 		default:
 			who = b.l.say("een herinnering", "a reminder")
 		}

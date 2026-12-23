@@ -81,7 +81,7 @@ function Computer() {
       title="At this computer"
       hint={
         here
-          ? 'Atrium says new messages out loud and you answer by voice, through your headphones or speakers. The speech model turns what you say into text on this computer: the recording goes nowhere.'
+          ? 'Atrium says new messages out loud and you answer by voice, through your headphones or speakers. The speech model turns what you say into text on this computer: the recording goes nowhere. You can talk through Atrium to interrupt it.'
           : 'Atrium says new messages out loud and you answer by voice, through your headphones or speakers. What you say goes to the AI service under AI and speech to become text, unless you download the speech model there.'
       }
     >
