@@ -126,6 +126,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- Profile and group photos come back by themselves when their files are gone, for example after you moved to another computer with a backup without photos and files. Atrium fetches them again a little at a time, those of your chats first. WhatsApp photos, videos and files in chats that went missing that way are fetched again when you look at them, as long as WhatsApp or your phone still has them.
 - AI agents no longer say that Atrium failed to start when your computer is busy. They now start a small program instead of a copy of the whole core, about four times as fast, and Atrium starts it once itself after an update, so the virus scanner is done with it. It also gets replaced when conversations with an earlier version are still open.
 - "This file could not be fetched. Open it on your phone." for photos and files in older WhatsApp chats: Atrium now asks your phone for the message again and fetches the file when you look at it, also for lines that are already there. "Try again" really asks again, instead of repeating the first answer.
 - WhatsApp messages no longer hang on “Sending…” on a connection that is dead without anybody noticing, for example after a change of Wi-Fi. Atrium checks the connection when you open a chat and when a message gets no answer within 5 seconds, makes a new one if needed and sends the message again. WhatsApp shows it once.
