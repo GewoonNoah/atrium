@@ -54,11 +54,15 @@ export class CoreSupervisor {
   private restartTimer: NodeJS.Timeout | null = null
   private leaving: Promise<void> = Promise.resolve()
   private extraEnv: Record<string, string> = {}
+  /** Counts starts and stops, so that a start that still waits for the key does not go on. */
+  private turn = 0
   private waiters: Array<{ resolve: (c: CoreConnection) => void; reject: (e: Error) => void }> = []
 
   constructor(
     private readonly dataDir: string,
     private readonly devOrigin: string | null = null,
+    /** The key that seals the Atrium sign-in on disk, or null when there is none. */
+    private readonly key: () => Promise<string | null> = () => Promise.resolve(null),
   ) {}
 
   onStatus(listener: Listener): () => void {
@@ -84,22 +88,30 @@ export class CoreSupervisor {
 
   start(): void {
     this.stopping = false
-    this.spawnCore()
+    void this.launch()
+  }
+
+  private async launch(): Promise<void> {
+    const turn = ++this.turn
+    const key = await this.key()
+    if (!this.stopping && turn === this.turn) this.spawnCore(key)
   }
 
   /** Manual retry after the supervisor gave up. */
   async restart(): Promise<void> {
     this.failures = 0
+    const turn = ++this.turn
     if (this.restartTimer) clearTimeout(this.restartTimer)
     this.setStatus({ state: 'starting' })
     // Two cores must never share a data directory, so wait for the old one to leave.
     await this.shutDown()
-    if (!this.stopping) this.spawnCore()
+    if (!this.stopping && turn === this.turn) await this.launch()
   }
 
   /** Resolves when the core has left, so its files and database are free. */
   stop(): Promise<void> {
     this.stopping = true
+    this.turn += 1
     if (this.restartTimer) clearTimeout(this.restartTimer)
     return this.shutDown()
   }
@@ -131,7 +143,7 @@ export class CoreSupervisor {
     this.listeners.forEach((l) => l(status))
   }
 
-  private spawnCore(): void {
+  private spawnCore(key: string | null): void {
     const binary = resolveCoreBinary()
     if (!existsSync(binary)) {
       this.setStatus({
@@ -142,6 +154,7 @@ export class CoreSupervisor {
     }
     const args = ['--with-parent', '--data-dir', join(this.dataDir, 'core')]
     if (this.devOrigin) args.push('--allow-origin', this.devOrigin)
+    if (key) args.push('--key-stdin')
     args.push(...overrides().args)
     const child = spawn(binary, args, {
       stdio: ['pipe', 'pipe', 'pipe'],
@@ -149,6 +162,10 @@ export class CoreSupervisor {
       env: { ...process.env, ...this.extraEnv },
     })
     this.child = child
+    // A core that stops at once closes the pipe; its exit is what counts.
+    child.stdin?.on('error', () => undefined)
+    // Not in the arguments or the environment: other programs can read those.
+    if (key) child.stdin?.write(`${key}\n`)
     const startedAt = Date.now()
     let ready = false
 
@@ -196,6 +213,6 @@ export class CoreSupervisor {
     }
     this.setStatus({ state: 'restarting', attempt: this.failures, reason })
     const delay = BACKOFF_MS[Math.min(this.failures - 1, BACKOFF_MS.length - 1)] ?? 15000
-    this.restartTimer = setTimeout(() => this.spawnCore(), delay)
+    this.restartTimer = setTimeout(() => void this.launch(), delay)
   }
 }

@@ -729,6 +729,8 @@ export interface SyncNetwork {
 
 export interface SyncStatus {
   signed_in: boolean
+  /** Signed in, but the keyring does not give the key of the sign-in now. */
+  locked?: boolean
   server?: string
   /** The account name, or the address for an account of Infaris Auth. */
   user?: string

@@ -12,7 +12,10 @@ const LOOK_AGAIN = 4000
 export function CloudTerms() {
   return (
     <ul className="cloud-terms">
-      <li>Your chats work in the browser and on all your computers, also when they are all off.</li>
+      <li>
+        Your chats work in the browser and on all your computers, also when they are all off. A new
+        computer shows them as soon as you sign in.
+      </li>
       <li>
         You connect your networks in the cloud, or move them there from the app on your computer. A
         network can see it as a new device.

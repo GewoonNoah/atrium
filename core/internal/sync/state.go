@@ -13,6 +13,7 @@ import (
 
 	_ "modernc.org/sqlite"
 
+	"github.com/IAMichan/atrium/core/internal/sync/crypt"
 	"github.com/IAMichan/atrium/core/internal/sync/merge"
 	"github.com/IAMichan/atrium/core/internal/sync/proto"
 )
@@ -39,9 +40,40 @@ type Credentials struct {
 func credPath(dir string) string { return filepath.Join(dir, "credentials.json") }
 
 // The file is the JSON of Credentials. On Windows it is "ATRIUMDPAPI1:" and the
-// DPAPI-sealed JSON in base64. A plain file from before is read and sealed on
-// the next load.
-const sealedPrefix = "ATRIUMDPAPI1:"
+// DPAPI-sealed JSON in base64. Elsewhere it is "ATRIUMKEY1:" and the JSON sealed with the key of
+// SetFileKey, when there is one. A plain file from before is read and sealed on the next load.
+const (
+	sealedPrefix = "ATRIUMDPAPI1:"
+	keyedPrefix  = "ATRIUMKEY1:"
+)
+
+// ErrLocked says that there is a sign-in here that cannot be read now: the key it was sealed with
+// is not there, or is another one. The file stays, because the key can come back.
+var ErrLocked = errors.New("The sign-in on this computer is locked: its key is not available")
+
+var fileKey []byte
+
+// SetFileKey gives the key that seals the sign-in on disk, or none with nil. Call it before anything
+// else here.
+// The key itself is kept somewhere else: by the keyring of the desktop, or the secrets of a server.
+func SetFileKey(key []byte) error {
+	if key != nil && len(key) != 32 {
+		return errors.New("the key for the sign-in must be 32 bytes")
+	}
+	fileKey = append([]byte(nil), key...) // nil stays nil
+	return nil
+}
+
+// ParseFileKey reads a key as it is passed on: 32 bytes in base64.
+func ParseFileKey(text string) ([]byte, error) {
+	key, err := base64.StdEncoding.DecodeString(strings.TrimSpace(text))
+	if err != nil || len(key) != 32 {
+		return nil, errors.New("the key for the sign-in must be 32 bytes in base64")
+	}
+	return key, nil
+}
+
+func usesFileKey() bool { return protectedBy != "windows-dpapi" && fileKey != nil }
 
 func loadCreds(dir string) (*Credentials, error) {
 	b, err := os.ReadFile(credPath(dir))
@@ -61,12 +93,21 @@ func loadCreds(dir string) (*Credentials, error) {
 		if derr != nil {
 			return nil, nil // another user or computer, or damaged: act as signed out
 		}
+	} else if strings.HasPrefix(s, keyedPrefix) {
+		wasPlain = false
+		raw, derr := base64.StdEncoding.DecodeString(strings.TrimSpace(s[len(keyedPrefix):]))
+		if derr != nil || fileKey == nil {
+			return nil, ErrLocked
+		}
+		if b, derr = crypt.OpenRecord(fileKey, "this-device", "credentials.json", raw); derr != nil {
+			return nil, ErrLocked
+		}
 	}
 	var c Credentials
 	if err = json.Unmarshal(b, &c); err != nil || len(c.DataKey) != 32 || c.Token == "" {
 		return nil, nil // damaged: act as signed out rather than crash
 	}
-	if wasPlain && protectedBy == "windows-dpapi" {
+	if wasPlain && (protectedBy == "windows-dpapi" || usesFileKey()) {
 		_ = saveCreds(dir, &c)
 	}
 	return &c, nil
@@ -83,6 +124,8 @@ func saveCreds(dir string, c *Credentials) error {
 			return perr
 		}
 		b = []byte(sealedPrefix + base64.StdEncoding.EncodeToString(sealed))
+	} else if usesFileKey() {
+		b = []byte(keyedPrefix + base64.StdEncoding.EncodeToString(crypt.SealRecord(fileKey, "this-device", "credentials.json", b)))
 	}
 	tmp := credPath(dir) + ".tmp"
 	if err = os.WriteFile(tmp, b, 0o600); err != nil {
@@ -92,7 +135,12 @@ func saveCreds(dir string, c *Credentials) error {
 }
 
 // CredentialProtection says how this build keeps the sign-in on disk.
-func CredentialProtection() string { return protectedBy }
+func CredentialProtection() string {
+	if usesFileKey() {
+		return "sealed-with-key"
+	}
+	return protectedBy
+}
 
 func deleteCreds(dir string) { _ = os.Remove(credPath(dir)) }
 

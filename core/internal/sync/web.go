@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"time"
 
 	"github.com/IAMichan/atrium/core/internal/infarisauth"
 )
@@ -92,6 +93,12 @@ func (e *Engine) loadFollow() {
 
 // SetFollow takes nil to go back to this computer.
 func (e *Engine) SetFollow(f *Follow) error {
+	e.fmu.Lock()
+	defer e.fmu.Unlock()
+	return e.setFollow(f)
+}
+
+func (e *Engine) setFollow(f *Follow) error {
 	raw, err := json.Marshal(f)
 	if err != nil {
 		return err
@@ -102,6 +109,41 @@ func (e *Engine) SetFollow(f *Follow) error {
 	e.loadFollow()
 	e.publishStatus()
 	return nil
+}
+
+// FollowOpen says whether nobody chose yet which chats the app here shows.
+func (e *Engine) FollowOpen() bool { return e.st.meta(metaFollow) == "" }
+
+// ChangeFollow is SetFollow for the program itself: it only does something while the sign-in is
+// still login and the choice is still was, so it never takes the place of what the person chose
+// meanwhile. With was nil nobody may have chosen yet. With f nil it is open again.
+func (e *Engine) ChangeFollow(login *WebLogin, was, f *Follow) (bool, error) {
+	e.mu.Lock() // signing in and out hold it, so the choice of one account never ends up at another
+	defer e.mu.Unlock()
+	e.fmu.Lock()
+	defer e.fmu.Unlock()
+	if login == nil || e.login.Load() != login || e.follow.Load() != was || (was == nil && !e.FollowOpen()) {
+		return false, nil
+	}
+	if f != nil {
+		return true, e.setFollow(f)
+	}
+	if err := e.st.setMeta(metaFollow, ""); err != nil {
+		return false, err
+	}
+	e.loadFollow()
+	e.publishStatus()
+	return true, nil
+}
+
+// keyShownFor is how long a new recovery key can be on the screen before the app may start again.
+const keyShownFor = 30 * time.Minute
+
+// ShowsKey says whether a new recovery key can be on the screen. It is shown once, so the app may
+// not start again by itself before the person has saved it.
+func (e *Engine) ShowsKey() bool {
+	at := e.keyShown.Load()
+	return at != 0 && time.Since(time.UnixMilli(at)) < keyShownFor
 }
 
 // EndSession signs a session out that this device replaced by a newer one.

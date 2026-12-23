@@ -98,6 +98,10 @@ type Engine struct {
 	login    atomic.Pointer[WebLogin] // for the browser access, which runs next to the rounds
 	webState atomic.Pointer[webState]
 	follow   atomic.Pointer[Follow]
+	fmu      gosync.Mutex // changes of follow
+	// keyShown is when a new recovery key went to the app, in Unix milliseconds; 0 once it was saved.
+	keyShown atomic.Int64
+	locked   atomic.Bool // there is a sign-in here that cannot be read, see ErrLocked
 
 	skew       atomic.Int64 // server time minus this computer's clock, in ns
 	unreadable int
@@ -142,7 +146,9 @@ func New(o Options) (*Engine, error) {
 			e.foreign[r.Key] = true
 		}
 	}
-	if e.creds, err = loadCreds(o.Dir); err != nil {
+	if e.creds, err = loadCreds(o.Dir); errors.Is(err, ErrLocked) {
+		e.locked.Store(true)
+	} else if err != nil {
 		_ = st.close()
 		return nil, err
 	}
@@ -734,7 +740,9 @@ func (e *Engine) ensureDeviceRecord() error { return nil }
 
 // Status is what the app shows.
 type Status struct {
-	SignedIn          bool   `json:"signed_in"`
+	SignedIn bool `json:"signed_in"`
+	// Locked: this computer is signed in, but the key of its sign-in is not available now.
+	Locked            bool   `json:"locked,omitempty"`
 	Server            string `json:"server,omitempty"`
 	User              string `json:"user,omitempty"`   // the account name, or the address with Infaris Auth
 	Method            string `json:"method,omitempty"` // password or infaris
@@ -831,6 +839,7 @@ func (e *Engine) Status(ctx context.Context) Status {
 	c := e.creds
 	if c == nil {
 		s.State = StateSignedOut
+		s.Locked = e.locked.Load()
 		return s
 	}
 	s.SignedIn, s.Server, s.User, s.DeviceID, s.DeviceName = true, c.Server, c.User, c.DeviceID, c.DeviceName

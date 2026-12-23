@@ -51,7 +51,46 @@ type options struct {
 	allowOrigins string
 	demo         bool
 	withParent   bool
+	keyStdin     bool
 	alwaysOn     bool // atriumd serve
+}
+
+// credentialsKey is the variable with the key that seals the sign-ins of a server on disk. It belongs
+// in the secrets of the server, not next to the data.
+const credentialsKey = "ATRIUM_CREDENTIALS_KEY" // #nosec G101 -- the name of a variable
+
+// keyFromEnv takes the key of a server. A wrong one ends the program: going on without it would
+// write the sign-ins down unsealed.
+func keyFromEnv() error {
+	text := os.Getenv(credentialsKey)
+	if text == "" {
+		return nil
+	}
+	key, err := sync.ParseFileKey(text)
+	if err != nil {
+		return fmt.Errorf("%s: %w", credentialsKey, err)
+	}
+	return sync.SetFileKey(key)
+}
+
+// keyFromApp reads the key that the desktop app keeps in the keyring. An empty line means that there
+// is none now.
+func keyFromApp(in io.Reader) error {
+	line := make([]byte, 0, 64)
+	for b := make([]byte, 1); len(line) < 256; { // byte by byte: what follows is not ours
+		if _, err := io.ReadFull(in, b); err != nil || b[0] == '\n' {
+			break
+		}
+		line = append(line, b[0])
+	}
+	if len(line) == 0 {
+		return nil
+	}
+	key, err := sync.ParseFileKey(string(line))
+	if err != nil {
+		return err
+	}
+	return sync.SetFileKey(key)
 }
 
 func main() {
@@ -77,6 +116,7 @@ func main() {
 	flag.StringVar(&o.allowOrigins, "allow-origin", "", "extra browser origins for development, comma separated")
 	flag.BoolVar(&o.demo, "demo", false, "use fictional sample data and connect to nothing")
 	flag.BoolVar(&o.withParent, "with-parent", false, "exit when stdin closes (used by the desktop app)")
+	flag.BoolVar(&o.keyStdin, "key-stdin", false, "read the key that seals the Atrium sign-in on disk from the first line of stdin (used by the desktop app)")
 	showVersion := flag.Bool("version", false, "print the version and exit")
 	flag.Parse()
 	if *showVersion {
@@ -116,6 +156,12 @@ func run(o options) error {
 	}
 	if err = requireLoopback(o.addr); err != nil {
 		return err
+	}
+
+	if o.keyStdin {
+		if err = keyFromApp(os.Stdin); err != nil {
+			log.Error().Err(err).Msg("The key for the Atrium sign-in was not accepted")
+		}
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -280,6 +326,9 @@ func run(o options) error {
 		done := make(chan struct{})
 		go func() { defer close(done); moveOut.Run() }()
 		defer func() { stop(); <-done }() // before the networks and the database close
+	}
+	if !o.demo {
+		go srv.KeepSource(ctx, webaccess.NewLine(source))
 	}
 	// Optional: reading along in a browser. It connects to nothing until the person turns it on.
 	web := &webaccess.Host{Log: log, Engine: syncer, Hub: hub, API: srv.Remote()}

@@ -2,6 +2,7 @@ import { join } from 'node:path'
 import { Notification, app, globalShortcut } from 'electron'
 import { IPC } from '../shared/ipc'
 import { CoreSupervisor } from './core'
+import { coreKey } from './coreKey'
 import { DesktopSettingsStore } from './desktop'
 import { registerIpc } from './ipcHandlers'
 import { mt, onLanguage } from './lang'
@@ -45,7 +46,14 @@ let quitting = false
 /** The computer is shutting down or the person logs out: no time for anything but closing. */
 let sessionStops = false
 
-const core = new CoreSupervisor(app.getPath('userData'), devOrigin)
+const core: CoreSupervisor = new CoreSupervisor(
+  app.getPath('userData'),
+  devOrigin,
+  // The keyring was unlocked after the core started: start it again with the key.
+  coreKey(() => {
+    if (!quitting) void core.restart()
+  }),
+)
 const tray = new TrayIcon(() => windows.showMain())
 const desktop = new DesktopSettingsStore({
   setTray: (on) => {

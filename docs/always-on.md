@@ -54,6 +54,9 @@ there. Your password and your recovery key are never typed on the server.
 | `atriumd serve` | Connects the networks and takes connections of your own account. Stop it with Ctrl+C or SIGTERM. |
 | `atriumd erase` | Signs out of every network and of the account, and removes all data. It asks first. |
 
+Set `ATRIUM_CREDENTIALS_KEY` for all three to seal the Atrium sign-in on the disk
+([cloud.md](cloud.md#the-key-for-the-sign-ins)).
+
 All three take `-data-dir` (or `ATRIUM_DATA`) and `-log-level`, and one of them at a time can use
 the folder: stop the container before `login` or `erase`.
 
@@ -63,7 +66,8 @@ the folder: stop the container before `login` or `erase`.
   top of the list. Add account connects a network there.
 - **In the app**: Settings, Account and sync, **Which chats this app shows**. Choose the always-on
   Atrium and every window shows its chats. Choose This computer to go back; nothing is lost or
-  copied either way.
+  copied either way. A computer without networks of its own shows it by itself after you sign in,
+  when it is the only one and has accounts.
 
 Instagram, Messenger, Slack and others that sign in through a web page need a window that only the
 app can open. Choose the always-on Atrium in the app and connect them there; the browser shows

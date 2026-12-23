@@ -131,6 +131,8 @@ type Options struct {
 	AlwaysOn bool
 	// Source is the always-on Atrium this computer can follow; nil when not available.
 	Source Source
+	// SourcePace makes KeepSource faster in tests; 0 is the normal pace.
+	SourcePace time.Duration
 	// Move takes accounts from this computer to an always-on Atrium; nil when not available.
 	Move *move.Sender
 	// MoveIn takes them in, on an always-on Atrium.
