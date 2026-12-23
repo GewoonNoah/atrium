@@ -27,6 +27,8 @@ try {
       await page.click('.rail .menu-item', 'mode')
     }
     await page.waitFor(`document.documentElement.dataset.theme === ${JSON.stringify(theme)}`)
+    // The last click left the pointer over a chat, which then shows its buttons.
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 0, y: 0 })
     await page.evaluate(`document.fonts.ready.then(() => true)`)
     await page.sleep(500)
     const file = join(target, `inbox-${theme}.png`)
