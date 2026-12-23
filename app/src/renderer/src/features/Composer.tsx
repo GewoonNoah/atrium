@@ -1,5 +1,5 @@
 import { AccountTag } from '@/components/AccountTag'
-import { viaName } from '@/lib/accounts'
+import { otherWays, viaName, type OtherWay } from '@/lib/accounts'
 import {
   Bold,
   Check,
@@ -276,6 +276,29 @@ function Writer({ conversation, chat, messages, canSwitch, onSwitch }: Props) {
   // A network without voice messages gets the recording as an audio file.
   const canRecord = caps.attachments && !editing && typeof MediaRecorder !== 'undefined'
   const merged = conversation.chats.length > 1 && canSwitch && !editing
+  const accounts = useStore((s) => s.accounts)
+  const contact = useStore((s) => s.contacts[conversation.contactId ?? ''])
+  const others = useMemo(
+    () => (canSwitch && !editing ? otherWays(conversation.chats, contact, accounts) : []),
+    [canSwitch, editing, conversation.chats, contact, accounts],
+  )
+  const [starting, setStarting] = useState(false)
+  /** The first message from another account of yours: makes the chat, which then joins this one. */
+  const startVia = async ({ account, personId }: OtherWay): Promise<void> => {
+    if (starting) return
+    setStarting(true)
+    try {
+      const made = await getClient().startChat(account.id, personId)
+      useStore.getState().adoptChats([made])
+      if (replyTo) setReplyTo(null)
+      onSwitch(made.id)
+      input.current?.focus()
+    } catch {
+      showToast('Could not start that chat', { tone: 'error' })
+    } finally {
+      setStarting(false)
+    }
+  }
 
   // A reply belongs to the network it quotes.
   useEffect(() => {
@@ -859,7 +882,7 @@ function Writer({ conversation, chat, messages, canSwitch, onSwitch }: Props) {
             >
               <Smile size={18} />
             </button>
-            {merged && (
+            {(merged || others.length > 0) && (
               <Popover
                 label="Send via"
                 side="top"
@@ -869,6 +892,7 @@ function Writer({ conversation, chat, messages, canSwitch, onSwitch }: Props) {
                     className="via"
                     aria-label={`Send via ${via}, change`}
                     title={`Sending via ${via}`}
+                    disabled={starting}
                     {...p}
                   >
                     <NetworkBadge id={chat.network} size={16} />
@@ -877,21 +901,36 @@ function Writer({ conversation, chat, messages, canSwitch, onSwitch }: Props) {
                   </button>
                 )}
               >
-                {(close) =>
-                  conversation.chats.map((c) => (
-                    <ViaItem
-                      key={c.id}
-                      chat={c}
-                      selected={c.id === chat.id}
-                      onPick={() => {
-                        close()
-                        if (replyTo && replyTo.chat_id !== c.id) setReplyTo(null)
-                        onSwitch(c.id)
-                        input.current?.focus()
-                      }}
-                    />
-                  ))
-                }
+                {(close) => (
+                  <>
+                    {conversation.chats.map((c) => (
+                      <ViaItem
+                        key={c.id}
+                        network={c.network}
+                        accountId={c.account_id}
+                        selected={c.id === chat.id}
+                        onPick={() => {
+                          close()
+                          if (replyTo && replyTo.chat_id !== c.id) setReplyTo(null)
+                          onSwitch(c.id)
+                          input.current?.focus()
+                        }}
+                      />
+                    ))}
+                    {others.map((way) => (
+                      <ViaItem
+                        key={way.account.id}
+                        network={way.account.network}
+                        accountId={way.account.id}
+                        isNew
+                        onPick={() => {
+                          close()
+                          void startVia(way)
+                        }}
+                      />
+                    ))}
+                  </>
+                )}
               </Popover>
             )}
             {!hasContent && canRecord && !editing ? (
@@ -1030,11 +1069,18 @@ function PlusMenu(props: {
   )
 }
 
-function ViaItem(props: { chat: Chat; selected: boolean; onPick: () => void }) {
-  const { chat, selected, onPick } = props
-  const { name } = useNetwork(chat.network)
-  const account = useStore((s) => s.accounts[chat.account_id])
-  const via = useStore((s) => viaName(s.accounts, chat.account_id, name))
+function ViaItem(props: {
+  network: string
+  accountId: string
+  selected?: boolean
+  /** There is no chat from this account yet; picking it makes one. */
+  isNew?: boolean
+  onPick: () => void
+}) {
+  const { network, accountId, selected, onPick } = props
+  const { name } = useNetwork(network)
+  const account = useStore((s) => s.accounts[accountId])
+  const via = useStore((s) => viaName(s.accounts, accountId, name))
   return (
     <button
       type="button"
@@ -1042,10 +1088,15 @@ function ViaItem(props: { chat: Chat; selected: boolean; onPick: () => void }) {
       onClick={onPick}
       aria-current={selected || undefined}
     >
-      <NetworkBadge id={chat.network} size={16} /> <AccountTag accountId={chat.account_id} dot />{' '}
-      {via}
+      <NetworkBadge id={network} size={16} /> <AccountTag accountId={accountId} dot /> {via}
       <span className="hint">
-        {selected ? <Check size={14} aria-label="Selected" /> : account?.handle}
+        {selected ? (
+          <Check size={14} aria-label="Selected" />
+        ) : props.isNew ? (
+          'New chat'
+        ) : (
+          account?.handle
+        )}
       </span>
     </button>
   )

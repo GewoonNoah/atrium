@@ -188,6 +188,17 @@ describe('isBeyond', () => {
     expect(isBeyond(state(false), event('m1', 100))).toBe(false)
   })
 
+  it('takes everything for an account that is loaded whole on its own', () => {
+    const merged = state(false)
+    const c1 = { ...merged.chats.c1, kind: 'dm', contact_id: 'p1' } as Chat
+    const ready = { status: 'ready', loadingMore: false } as const
+    const timelines = { 'c:p1': { ...ready, hasMore: true } }
+    const part = { ...merged, chats: { c1 }, timelines }
+    expect(isBeyond(part, event('m1', 100))).toBe(true)
+    const whole = { ...timelines, 'chat:c1': { ...ready, hasMore: false } }
+    expect(isBeyond({ ...part, timelines: whole }, event('m1', 100))).toBe(false)
+  })
+
   it('looks at the last message of a chat that is not open', () => {
     const closed = { ...state(true), messages: {}, timelines: {} }
     expect(isBeyond(closed, event('m1', 100))).toBe(true)

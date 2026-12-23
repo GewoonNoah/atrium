@@ -351,6 +351,7 @@ export function Timeline({ conversation, messages, merged }: Props) {
     next?.focus({ preventScroll: false })
   }
 
+  const ended = useStore((s) => conversation.chatIds.every((id) => s.historyEnd[id]))
   if (messages.length === 0) {
     return (
       <div className="timeline empty">
@@ -362,8 +363,11 @@ export function Timeline({ conversation, messages, merged }: Props) {
               Try again
             </button>
           </>
-        ) : ready ? (
+        ) : ready && ended ? (
           <p>No messages yet. Say hello.</p>
+        ) : ready && !meta.hasMore ? (
+          // Nothing is stored here yet, but the network may have the conversation.
+          <HistoryStart conversation={conversation} />
         ) : (
           <span className="spinner" role="status" aria-label="Loading messages" />
         )}

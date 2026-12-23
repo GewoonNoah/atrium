@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"errors"
+	"slices"
 	"sort"
 	"strings"
 	"unicode"
@@ -350,16 +351,56 @@ func normalizePhone(s string) string {
 	return b.String()
 }
 
-// Suggestions proposes contacts on different networks that look like the
-// same person: an identical phone number, or an identical full name.
+// directAccounts says from which accounts of the user there is a direct chat with each person,
+// by network and remote ID.
+func (s *Store) directAccounts(ctx context.Context) (map[[2]string][]string, error) {
+	rows, err := s.r.QueryContext(ctx, `
+		SELECT DISTINCT network, other_remote_id, account_id FROM chats
+		WHERE hidden = 0 AND kind = 'dm' AND other_remote_id <> ''`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[[2]string][]string{}
+	for rows.Next() {
+		var network, remote, account string
+		if err = rows.Scan(&network, &remote, &account); err != nil {
+			return nil, err
+		}
+		key := [2]string{network, remote}
+		out[key] = append(out[key], account)
+	}
+	return out, rows.Err()
+}
+
+// Suggestions proposes contacts that look like the same person: an identical phone number, or an
+// identical full name. They are on different networks, or on one network where the user writes
+// with them from different accounts, which can each know a person by another ID.
 func (s *Store) Suggestions(ctx context.Context) ([]model.MergeSuggestion, error) {
+	direct, err := s.directAccounts(ctx)
+	if err != nil {
+		return nil, err
+	}
 	rows, err := s.r.QueryContext(ctx, `
 		SELECT i.contact_id, i.network, i.name, i.handle, i.remote_id FROM identities i
 		WHERE i.is_self = 0`)
 	if err != nil {
 		return nil, err
 	}
-	type ent struct{ contact, network string }
+	type ent struct {
+		contact, network string
+		accounts         []string // with a direct chat
+	}
+	mayBeOne := func(a, b ent) bool {
+		if a.contact == b.contact {
+			return false
+		}
+		if a.network != b.network {
+			return true
+		}
+		return len(a.accounts) > 0 && len(b.accounts) > 0 &&
+			!slices.ContainsFunc(a.accounts, func(id string) bool { return slices.Contains(b.accounts, id) })
+	}
 	byPhone := map[string][]ent{}
 	byName := map[string][]ent{}
 	for rows.Next() {
@@ -368,11 +409,12 @@ func (s *Store) Suggestions(ctx context.Context) ([]model.MergeSuggestion, error
 			_ = rows.Close()
 			return nil, err
 		}
+		e := ent{cid, network, direct[[2]string{network, remote}]}
 		if p := normalizePhone(handle); p != "" {
-			byPhone[p] = append(byPhone[p], ent{cid, network})
+			byPhone[p] = append(byPhone[p], e)
 		}
 		if n := normalizeName(name); strings.Contains(n, " ") && len(n) >= 5 {
-			byName[n] = append(byName[n], ent{cid, network})
+			byName[n] = append(byName[n], e)
 		}
 	}
 	_ = rows.Close()
@@ -388,6 +430,7 @@ func (s *Store) Suggestions(ctx context.Context) ([]model.MergeSuggestion, error
 	}
 	_ = drows.Close()
 
+	const sameName = "Same name on both networks"
 	seen := map[string]bool{}
 	var out []model.MergeSuggestion
 	add := func(groups map[string][]ent, reason string) {
@@ -401,7 +444,7 @@ func (s *Store) Suggestions(ctx context.Context) ([]model.MergeSuggestion, error
 			for i := 0; i < len(g); i++ {
 				for j := i + 1; j < len(g); j++ {
 					a, b := g[i], g[j]
-					if a.contact == b.contact || a.network == b.network {
+					if !mayBeOne(a, b) {
 						continue
 					}
 					x, y := a.contact, b.contact
@@ -413,13 +456,17 @@ func (s *Store) Suggestions(ctx context.Context) ([]model.MergeSuggestion, error
 						continue
 					}
 					seen[id] = true
-					out = append(out, model.MergeSuggestion{ID: id, ContactIDs: [2]string{x, y}, Reason: reason})
+					why := reason
+					if a.network == b.network && reason == sameName {
+						why = "Same name on two of your accounts"
+					}
+					out = append(out, model.MergeSuggestion{ID: id, ContactIDs: [2]string{x, y}, Reason: why})
 				}
 			}
 		}
 	}
 	add(byPhone, "Same phone number")
-	add(byName, "Same name on both networks")
+	add(byName, sameName)
 	if out == nil {
 		out = []model.MergeSuggestion{}
 	}
