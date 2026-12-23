@@ -644,6 +644,16 @@ mark {
   font-size: var(--fs-xs);
 }
 
+/* A photo that is not here yet keeps its place in the grid. */
+.files-waiting {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  color: var(--muted);
+}
+
 /* Side panels */
 .side-panel {
   display: flex;

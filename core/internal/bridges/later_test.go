@@ -9,10 +9,14 @@ import (
 	"testing"
 	"time"
 
+	"go.mau.fi/mautrix-whatsapp/pkg/waid"
+	"go.mau.fi/whatsmeow/types"
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/bridgev2"
+	"maunium.net/go/mautrix/bridgev2/database"
 	"maunium.net/go/mautrix/bridgev2/networkid"
 	"maunium.net/go/mautrix/bridgev2/simplevent"
+	"maunium.net/go/mautrix/bridgev2/status"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/mediaproxy"
 
@@ -25,6 +29,8 @@ type laterNetwork struct {
 	early   atomic.Int32 // how many tries fail because it is too soon
 	asked   atomic.Int32
 	offline atomic.Bool
+	noNet   atomic.Bool
+	hd      atomic.Bool // the small photo was replaced: its address is refused
 }
 
 var _ bridgev2.DirectMediableNetwork = (*laterNetwork)(nil)
@@ -37,6 +43,12 @@ func (n *laterNetwork) Download(_ context.Context, mediaID networkid.MediaID, _ 
 	}
 	if n.early.Add(-1) >= 0 {
 		return nil, errors.New("message not found")
+	}
+	if n.noNet.Load() {
+		return nil, errors.New("dial tcp: no such host")
+	}
+	if string(mediaID) == "small" && n.hd.Load() {
+		return nil, mautrix.MNotFound.WithMessage("Version mismatch, media was likely replaced")
 	}
 	if string(mediaID) == "gone" {
 		return nil, mautrix.MNotFound.WithMessage("not on your phone")
@@ -121,13 +133,13 @@ func TestAFileThatIsGoneCanBeAskedAgain(t *testing.T) {
 	m, net, client, wait := startLater(t)
 	client.file("gone", 10, "Too old")
 	msg := wait("Too old", model.MediaGone)
-	if n := net.asked.Load(); n != 1 {
+	if n := net.asked.Load(); n != laterSure {
 		t.Errorf("asked %d times for a file that is gone", n)
 	}
 	if _, err := m.RetryMedia(context.Background(), msg.ID, msg.Attachments[0].RetryRef); err != nil {
 		t.Fatal(err)
 	}
-	eventually(t, "another try", func() (bool, bool) { return true, net.asked.Load() == 2 })
+	eventually(t, "another try", func() (bool, bool) { return true, net.asked.Load() > laterSure })
 }
 
 func TestAFileWaitsForTheAccount(t *testing.T) {
@@ -139,6 +151,91 @@ func TestAFileWaitsForTheAccount(t *testing.T) {
 	wait("A cat", model.MediaQueued)
 	net.offline.Store(false)
 	wait("A cat", "")
+}
+
+// better is the edit with which WhatsApp replaces a small photo by the HD one.
+func (c *fakeClient) better(target, id, caption string, quiet bool) {
+	c.login.QueueRemoteEvent(&simplevent.Message[string]{
+		EventMeta: simplevent.EventMeta{
+			Type: bridgev2.RemoteEventEdit, Timestamp: time.Now(),
+			PortalKey: networkid.PortalKey{ID: "bob", Receiver: c.login.ID}, Sender: bridgev2.EventSender{Sender: "bob"},
+		},
+		TargetMessage: networkid.MessageID(target),
+		ConvertEditFunc: func(ctx context.Context, portal *bridgev2.Portal, _ bridgev2.MatrixAPI, existing []*database.Message, _ string) (*bridgev2.ConvertedEdit, error) {
+			uri, _, err := portal.Bridge.GenerateContentURI(ctx, portal.MXID, networkid.MediaID(id))
+			return &bridgev2.ConvertedEdit{ModifiedParts: []*bridgev2.ConvertedEditPart{{
+				Part: existing[0], Type: event.EventMessage,
+				Content:       &event.MessageEventContent{MsgType: event.MsgImage, Body: caption, FileName: "image.jpg", URL: uri, Info: &event.FileInfo{Size: 20, Width: 4000}},
+				TopLevelExtra: map[string]any{"com.beeper.dont_render_edited": quiet},
+			}}}, err
+		},
+	})
+}
+
+func TestTheHDPhotoTakesThePlaceOfOneThatIsNotHere(t *testing.T) {
+	_, net, client, wait := startLater(t)
+	net.offline.Store(true)
+	client.file("small", 10, "On the beach")
+	wait("On the beach", model.MediaQueued)
+	net.hd.Store(true)
+	client.better("small", "large", "", true)
+	time.Sleep(50 * time.Millisecond)
+	net.offline.Store(false)
+	msg := wait("On the beach", "")
+	if a := msg.Attachments[0]; a.Size != int64(len("file large")) || a.Width != 4000 || msg.EditedAt != 0 {
+		t.Errorf("got %+v, edited at %d", a, msg.EditedAt)
+	}
+}
+
+func TestTheHDPhotoTakesThePlaceOfOneThatIsHere(t *testing.T) {
+	m, net, client, wait := startLater(t)
+	client.file("small", 10, "On the beach")
+	small := wait("On the beach", "")
+	net.hd.Store(true)
+	client.better("small", "large", "", true)
+	large := onlyMessage(t, m.store, "the HD photo", func(m *model.Message) bool {
+		if len(m.Attachments) != 1 || m.Attachments[0].State != "" {
+			t.Errorf("the photo went away: %+v", m.Attachments)
+		}
+		return m.Attachments[0].ID != small.Attachments[0].ID
+	})
+	if large.ID != small.ID || large.Text != "On the beach" || large.EditedAt != 0 || large.Attachments[0].Width != 4000 {
+		t.Errorf("got %+v", large)
+	}
+}
+
+func TestAFileIsTriedAgainWhenTheAccountIsBack(t *testing.T) {
+	m, net, client, wait := startLater(t)
+	net.noNet.Store(true)
+	client.file("cat", 10, "A cat")
+	wait("A cat", model.MediaFailed)
+	client.login.BridgeState.Send(status.BridgeState{StateEvent: status.StateTransientDisconnect})
+	// The bridge leaves out a drop that is over at once.
+	eventually(t, "the account to be gone", func() (bool, bool) {
+		acc, err := m.store.GetAccount(context.Background(), AccountID("signal", client.login.ID))
+		return true, err == nil && acc.State == model.StateTransientDisconnect
+	})
+	net.noNet.Store(false)
+	client.Connect(context.Background())
+	msg := wait("A cat", model.MediaOnDemand) // it comes in when someone looks at it
+	if _, err := m.RetryMedia(context.Background(), msg.ID, msg.Attachments[0].RetryRef); err != nil {
+		t.Fatal(err)
+	}
+	wait("A cat", "")
+}
+
+func TestAnyVersion(t *testing.T) {
+	info := &types.MessageInfo{ID: "3EB0AABBCCDD", MessageSource: types.MessageSource{
+		Chat: types.NewJID("120363000000000000", types.GroupServer), Sender: types.NewJID("31600000000", types.DefaultUserServer),
+	}}
+	old := waid.MakeMediaID(info, "", "31611111111", []byte("version of the small one"), "part")
+	want := waid.MakeMediaID(info, "", "31611111111", nil, "part")
+	if got := anyVersion("whatsapp", old); string(got) != string(want) {
+		t.Errorf("got %q, want %q", got, want)
+	}
+	if got := anyVersion("snapchat", old); string(got) != string(old) {
+		t.Error("the address of another network was changed")
+	}
 }
 
 func TestLaterAddress(t *testing.T) {
