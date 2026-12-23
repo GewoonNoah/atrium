@@ -1,7 +1,7 @@
 # Atrium in the browser
 
 Sign in to your Atrium account in a browser and use your chats there: read, answer, search,
-send files, labels, reminders and the rest of the inbox.
+send files, labels, reminders and the rest of the inbox. Your mail is there too, once you allow it.
 
 Your messages stay where they are, on your own computer. The browser does not get a copy from a
 server. It talks to the Atrium app on your computer, through the [sync server](sync.md), over a
@@ -22,12 +22,42 @@ is in the list of your computers in the app, where you can sign it out. That als
 connection. A closed tab stays in that list until you sign it out, there or in the browser.
 Turning the switch off ends every connection at once.
 
+## Mail
+
+Mail is off in the browser until you turn on **Mail in the browser too** on the computer with your
+mailboxes, in Settings, Account and sync. Whoever gets into a browser that is signed in could then
+read your mail as well, with the links that reset passwords of other services. A browser cannot turn
+the switch on, and turning **Open this computer elsewhere** off turns it off too.
+
+- You read, answer, send, plan, snooze, search and tidy your mail like in the app, and let your AI service prepare answers when you ask. It stays on the
+  computer; the browser gets what you open.
+- A mail opens in a frame that runs none of its own scripts and has no access to the rest of the page.
+  Pictures from the internet stay out until you click **Load images**.
+- Of an Outlook or Gmail web mailbox you see the newest mail of its inbox. Its own page only opens in
+  the app.
+- When your chats are in the [cloud](cloud.md) or on an [always-on Atrium](always-on.md), your mail is
+  still on your computer. The browser then connects to both. While no computer with mail is on, the
+  Mail page says so and the chats go on.
+- New mail shows while the page is open. The notifications below are for chats only.
+
+## What your computer does for the browser
+
+Ask your messages, help with writing, translations, GIFs and voice messages as text need a key or a
+speech model that you set up in the app. The browser does not get those: it asks the computer, and
+the app there does it with your settings. That needs the window of Atrium to be running on it, also
+when it is hidden. With your chats in the cloud, voice messages as text need a computer that shows
+the same chats.
+
+PDF, Word, Excel and csv files open in the browser itself, without a service in between.
+
 ## What a browser cannot do
 
 These only work in the app on the computer, and the computer refuses them when a browser asks:
 
 - connecting, signing in to or removing networks, and importing accounts
-- AI agents, backups and cleaning up files
+- adding, removing and signing in to mailboxes, and the page of a web mailbox
+- the keys of the AI service and GIF search, and the speech model
+- AI agents, hands-free, backups and cleaning up files
 - everything about the Atrium account itself: password, recovery key, other computers, deleting it
 
 An account is made in the app, not here.
@@ -101,7 +131,13 @@ browser  <== sealed ==>  sync server  <== sealed ==>  atriumd on your computer
   they cannot be changed, repeated or reordered without the connection ending.
 - Inside go requests and events of the [local API](api.md). Which routes a browser may use is a
   list in `core/internal/api/remote.go`; a route that is not in it is refused with
-  `403 only_on_computer`.
+  `403 only_on_computer`. The routes for mail are in a list of their own, which only counts with the
+  switch for mail on.
+- `POST /v1/web/window/{call}` lets the window of the app do something for the browser. What it can
+  ask is a short list in the same file.
+- The HTML of a mail or document goes into `/frame`, a page of the sync server in a sandbox with a
+  policy of its own (`core/internal/syncserver/webframe.go`). The browser fills it; the server does
+  not see what is in it.
 - Photos and videos go through a service worker (`app/src/renderer/web-public/sw.js`) that asks
   the page for them, so they use the same sealed connection.
 
@@ -121,7 +157,7 @@ server whose owner you trust, or use the app.
 
 While you are signed in, the browser keeps the session and the key of your account in its storage:
 for the tab, or until you sign out if you ticked **Stay signed in**. Anyone who can use that browser
-profile can read your chats. Do not sign in on a computer that is not yours.
+profile can read your chats, and your mail when you allowed it. Do not sign in on a computer that is not yours.
 
 ## Running it on your own server
 

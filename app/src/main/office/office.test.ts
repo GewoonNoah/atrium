@@ -1,8 +1,9 @@
 import { deflateRawSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
-import { calendarFile } from '../util/ics'
-import { documentPage, kindOf } from './page'
-import { parseCsv } from './sheet'
+import { calendarFile } from '../../shared/ics'
+import { documentPage, kindOf } from '../../shared/office/page'
+import { parseCsv } from '../../shared/office/sheet'
+import { readZip } from '../util/zip'
 
 /** A small zip, made here so no sample files are needed. */
 function zip(files: Record<string, string>): Buffer {
@@ -41,6 +42,7 @@ describe('Word', () => {
         zip({ 'word/document.xml': `<w:document><w:body>${xml}</w:body></w:document>`, ...more }),
         'a',
         'nl',
+        readZip,
       ),
     )
   it('shows headings, formatting, lists and tables', () => {
@@ -92,6 +94,7 @@ describe('Excel and csv', () => {
       }),
       'a',
       'nl',
+      readZip,
     )
     expect(body(page)).toMatch(/<th>2<\/th><td>Sanne<\/td><td><\/td><td>23 dec 2025<\/td>/)
     expect(body(page)).toMatch(/25\s?%/)

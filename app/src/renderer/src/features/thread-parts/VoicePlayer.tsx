@@ -14,7 +14,7 @@ import { autoText, jobKey, makeText, useVoiceText } from '@/lib/voiceText'
 import { useStore } from '@/store'
 import { Foldable } from './Foldable'
 import { clamp, formatDuration } from './format'
-import { useSecret } from './hooks'
+import { useSpeech } from '@/lib/helper'
 
 const BARS = 44
 const SPEEDS = [1, 1.5, 2]
@@ -228,7 +228,7 @@ function useText(
   const [hidden, setHidden] = useState(false)
   const job = useVoiceText((s) => (message && a ? s.jobs[jobKey(message, a)] : undefined))
   const here = useVoiceText((s) => s.model.status === 'ready')
-  const service = useSecret('ai', !!message)
+  const service = useSpeech(!!message)
   const said = a?.transcript ?? (job?.state === 'done' ? job.text : undefined)
 
   useEffect(() => {

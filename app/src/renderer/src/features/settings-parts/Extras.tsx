@@ -2,6 +2,7 @@ import { Check } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { SecretName } from '@shared/ipc'
 import { askAi } from '@/lib/ai'
+import { useHasAi } from '@/lib/helper'
 import { useVoiceText } from '@/lib/voiceText'
 import { useStore } from '@/store'
 import { isWebVersion } from '@/lib/web'
@@ -159,6 +160,7 @@ export function ExtrasSettings() {
   // An agent would be connected to a folder that is gone afterwards.
   const sample = useStore((s) => s.sample)
   const { setPref } = useStore.getState()
+  const ai = useHasAi()
   const secrets = hasBridge('hasSecret') && hasBridge('setSecret')
   const [test, setTest] = useState<{ busy: boolean; ok: boolean; text: string | null }>({
     busy: false,
@@ -212,7 +214,14 @@ export function ExtrasSettings() {
             </div>
           </SecretRow>
         ) : (
-          <Row title="AI key" hint="Adding a key needs the desktop app." />
+          <Row
+            title="AI key"
+            hint={
+              ai
+                ? 'Your computer has a key and does this for the browser. The key stays there.'
+                : 'Your computer does this for the browser, with Atrium open on it. Add the key there.'
+            }
+          />
         )}
       </Group>
       {secrets && !isWebVersion && <AnswersAhead />}

@@ -207,6 +207,7 @@ export class Tunnel {
   private running = 0
   private queue: (() => void)[] = []
   private saidAt = 0
+  private gone = new AbortController()
 
   constructor(
     private session: WebSession,
@@ -214,8 +215,15 @@ export class Tunnel {
     private onSignedOut: () => void,
     private onUnreachable: () => void = () => undefined,
   ) {
-    window.addEventListener('offline', () => this.live?.close())
-    document.addEventListener('visibilitychange', () => void this.check())
+    const { signal } = this.gone
+    window.addEventListener('offline', () => this.live?.close(), { signal })
+    document.addEventListener('visibilitychange', () => void this.check(), { signal })
+  }
+
+  /** For a computer that is not needed any more. */
+  close(): void {
+    this.gone.abort()
+    this.live?.close()
   }
 
   /** Connects, or gives the connection there is. */

@@ -1,0 +1,35 @@
+import { useRef } from 'react'
+
+/**
+ * HTML of somebody else in the browser version: a mail or a document. The sync server gives an empty
+ * page that runs nothing of what is put in it and cannot reach Atrium (syncserver/webframe.go).
+ */
+export function HtmlFrame({
+  html,
+  title,
+  className,
+  images = false,
+}: {
+  html: string
+  title: string
+  className: string
+  /** Pictures from the internet too. */
+  images?: boolean
+}) {
+  const given = useRef(false)
+  return (
+    <iframe
+      className={className}
+      title={title}
+      src={images ? '/frame?images=1' : '/frame'}
+      sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"
+      referrerPolicy="no-referrer"
+      onLoad={(e) => {
+        // Once: whatever the frame may show after this does not get the mail.
+        if (given.current) return
+        given.current = true
+        e.currentTarget.contentWindow?.postMessage({ html }, '*')
+      }}
+    />
+  )
+}

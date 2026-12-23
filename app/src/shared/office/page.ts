@@ -1,12 +1,12 @@
 import { parseCsv, sheetToHtml, tableHtml } from './sheet'
 import { wordToHtml } from './word'
 import { escapeHtml } from './xml'
-import { openZip } from './zip'
+import type { Zip } from './zip'
 
 const TEXT_MAX = 5 * 1024 * 1024
 
-function readText(data: Buffer): string {
-  if (data[0] === 0xff && data[1] === 0xfe) return data.toString('utf16le').slice(1)
+function readText(data: Uint8Array): string {
+  if (data[0] === 0xff && data[1] === 0xfe) return new TextDecoder('utf-16le').decode(data)
   try {
     return new TextDecoder('utf-8', { fatal: true }).decode(data)
   } catch {
@@ -51,10 +51,17 @@ export function kindOf(name: string): Kind | null {
     : null
 }
 
-export function documentPage(kind: Kind, data: Buffer, title: string, locale: string): string {
+/** `open` unpacks a Word or Excel file. */
+export function documentPage(
+  kind: Kind,
+  data: Uint8Array,
+  title: string,
+  locale: string,
+  open: (data: Uint8Array) => Zip,
+): string {
   let body: string
-  if (kind === 'word') body = wordToHtml(openZip(data))
-  else if (kind === 'sheet') body = sheetToHtml(openZip(data), locale)
+  if (kind === 'word') body = wordToHtml(open(data))
+  else if (kind === 'sheet') body = sheetToHtml(open(data), locale)
   else {
     const text = readText(data.subarray(0, TEXT_MAX))
     if (kind === 'csv') {

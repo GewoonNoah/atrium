@@ -173,6 +173,9 @@ export function createHttpClient(
     }),
 
     health: () => get<Health>('/v1/health'),
+    /** Only for the browser version: lets the window of the desktop app do something. */
+    webWindow: <T>(call: string, data: Record<string, unknown> = {}) =>
+      post<T>(`/v1/web/window/${enc(call)}`, data),
     networks: () => get<Network[]>('/v1/networks'),
     storage: () => get<Storage>('/v1/storage'),
     /** What is kept besides deleted messages. */
@@ -498,6 +501,7 @@ export function createHttpClient(
       /** The id of a web mailbox whose page is signed in on this computer. */
       mail_signed_in?: string
       web_access?: boolean
+      web_mail?: boolean
     }) => put<void>('/v1/sync/options', options),
 
     /**

@@ -190,6 +190,9 @@ func (s *Server) patchMailbox(w http.ResponseWriter, r *http.Request) (any, erro
 	if err := decode(w, r, &in); err != nil {
 		return nil, err
 	}
+	if in.Password != nil && isRemote(r) {
+		return nil, &apiError{http.StatusForbidden, "only_on_computer", "You can only change the password in the Atrium app on your computer"}
+	}
 	return s.Mail.Update(r.Context(), r.PathValue("id"), in)
 }
 

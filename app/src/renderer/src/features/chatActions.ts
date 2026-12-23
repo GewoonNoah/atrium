@@ -11,16 +11,15 @@ import {
   PinOff,
   type LucideIcon,
 } from 'lucide-react'
-import { useEffect, useState } from 'react'
 import { getClient } from '@/api/session'
 import type { Chat } from '@/api/types'
 import { downloadBlob, fileName } from '@/lib/files'
 import type { HotkeyId } from '@/lib/hotkeys'
 import type { Conversation } from '@/lib/merge'
-import { isLocalService } from '@/lib/ask'
 import { networkInfo } from '@/lib/networks'
 import type { ChatAction } from '@/lib/quick'
 import { useStore } from '@/store'
+import { useHasAi } from '@/lib/helper'
 
 const HOUR = 3_600_000
 
@@ -58,19 +57,7 @@ export const askAbout = (c: Pick<Conversation, 'title' | 'chatIds'>): void =>
  * on this computer, such as Ollama, needs no key.
  */
 export function useAiReady(): boolean {
-  const [ready, setReady] = useState(false)
-  const local = useStore((s) => isLocalService(s.prefs.aiUrl))
-  useEffect(() => {
-    let live = true
-    void window.atrium?.hasSecret('ai').then(
-      (has) => live && setReady(has),
-      () => undefined,
-    )
-    return () => {
-      live = false
-    }
-  }, [])
-  return ready || (local && !!window.atrium)
+  return useHasAi() ?? false
 }
 
 export function muteFor(c: Conversation, hours: number | null): void {

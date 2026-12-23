@@ -354,6 +354,15 @@ For [Atrium in the browser](web.md). A device is a push subscription of a browse
 | `POST /v1/push/devices/remove` | `{endpoint}` | `204`. |
 | `POST /v1/push/test` | `{endpoint}` | `204`, after one notification was sent. |
 
+### What the computer does for a browser
+
+Only for [Atrium in the browser](web.md).
+
+| Route | Body | Answer |
+| --- | --- | --- |
+| `GET /v1/web` | | `{window, has_mail, mail}`: whether this Atrium has an app window that can help, has mail, and lets browsers use it. |
+| `POST /v1/web/window/{call}` | what the call needs | What the window answered. `call` is `can`, `ai`, `transcribe`, `gifs` or `gif`. `404` on an always-on Atrium, which has no window. |
+
 ### Storage
 
 | Route | Answer |

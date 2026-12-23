@@ -4,6 +4,8 @@ The mail part of the core API: mailboxes, reading, sending, and the functions ar
 
 A route that changes something and has nothing to give back answers `204`, or `{"ok": true}` for the routes from [Overview](#overview) on.
 
+[Atrium in the browser](web.md) may use the routes for reading, sending and organizing with `web_mail` on (`PUT /v1/sync/options`). Adding, removing and signing in to mailboxes, a password in `PATCH /v1/mail/mailboxes/{id}`, and what the app reports about web mailboxes answer `403 only_on_computer` there.
+
 | Error | When |
 | --- | --- |
 | `400 bad_request` | Something in the request is wrong. `message` says what, in words for a person. |

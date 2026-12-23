@@ -77,6 +77,10 @@ func (b *appCallbox) answer(id string, a appAnswer) bool {
 
 // askApp lets the window do something and gives its answer.
 func (s *Server) askApp(ctx context.Context, call string, data json.RawMessage) (json.RawMessage, error) {
+	return s.askAppFor(ctx, appWait, call, data)
+}
+
+func (s *Server) askAppFor(ctx context.Context, wait time.Duration, call string, data json.RawMessage) (json.RawMessage, error) {
 	id, answer, done, err := s.appCalls.open()
 	if err != nil {
 		return nil, err
@@ -84,9 +88,9 @@ func (s *Server) askApp(ctx context.Context, call string, data json.RawMessage) 
 	defer done()
 	// until: a window that comes back later must not do something nobody waits for any more.
 	s.Hub.Publish("agent.app", map[string]any{
-		"id": id, "type": call, "data": data, "until": time.Now().Add(appWait).UnixMilli(),
+		"id": id, "type": call, "data": data, "until": time.Now().Add(wait).UnixMilli(),
 	})
-	ctx, cancel := context.WithTimeout(ctx, appWait)
+	ctx, cancel := context.WithTimeout(ctx, wait)
 	defer cancel()
 	select {
 	case a := <-answer:
@@ -139,7 +143,8 @@ func (s *Server) agentApp(w http.ResponseWriter, r *http.Request) {
 // answerApp takes the answer of the window.
 func (s *Server) answerApp(w http.ResponseWriter, r *http.Request) (any, error) {
 	var in appAnswer
-	if err := decode(w, r, &in); err != nil {
+	// Large: a GIF for a browser comes this way.
+	if err := decodeLarge(w, r, &in); err != nil {
 		return nil, err
 	}
 	if !s.appCalls.answer(r.PathValue("id"), in) {

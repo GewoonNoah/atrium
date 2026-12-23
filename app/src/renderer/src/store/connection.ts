@@ -473,8 +473,16 @@ export function createConnectionActions(set: Set, get: Get): ConnectionActions {
         const code =
           state.prefs.copyCodes && !known && chat && codeToCopy(message, chat, Date.now())
         if (code) {
-          window.atrium?.copyText(code)
-          if (window.atrium) state.showToast('Code copied')
+          if (window.atrium) {
+            window.atrium.copyText(code)
+            state.showToast('Code copied')
+          } else if (isWebVersion && document.hasFocus()) {
+            // A browser may refuse this until somebody clicks. The code is in the message then.
+            navigator.clipboard?.writeText(code).then(
+              () => state.showToast('Code copied'),
+              () => undefined,
+            )
+          }
         }
       }
       if (event.type === 'message.upserted') announceMessage(event.data as Message)

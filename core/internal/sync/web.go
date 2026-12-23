@@ -20,6 +20,7 @@ const (
 
 const (
 	metaWebAccess = "web_access"
+	metaWebMail   = "web_mail"
 	metaFollow    = "follow"
 )
 
@@ -60,6 +61,22 @@ func (e *Engine) SetWebAccess(on bool) error {
 		return err
 	}
 	e.webState.Store(nil)
+	e.publishStatus()
+	return nil
+}
+
+// WebMail says whether those browsers may use the mailboxes of this computer as well. It has a switch
+// of its own, because who reads somebody's mail can get into most of their other accounts.
+func (e *Engine) WebMail() bool { return e.WebAccess() && e.st.meta(metaWebMail) == "1" }
+
+func (e *Engine) SetWebMail(on bool) error {
+	v := "0"
+	if on {
+		v = "1"
+	}
+	if err := e.st.setMeta(metaWebMail, v); err != nil {
+		return err
+	}
 	e.publishStatus()
 	return nil
 }

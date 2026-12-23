@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { mkdir, readdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { app, shell } from 'electron'
-import { calendarFile, readEvent } from './util/ics'
+import { calendarFile, readEvent } from '../shared/ics'
 
 /** Opens an appointment in the calendar app of the computer. Nothing is saved until you do so there. */
 export async function openEvent(value: unknown): Promise<void> {

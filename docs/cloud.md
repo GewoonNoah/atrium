@@ -22,7 +22,8 @@ set it up.
   within a few minutes.
 - The networks see a new device that connects from a data centre. Some trust that less and may ask
   you to confirm it, or sign you out. The [risks per network](faq.md) are the same as in the app.
-- Signal and Snapchat are not available there. Mail stays on your computers.
+- Signal and Snapchat are not available there. Mail stays on your computers. The browser can [show it
+  from there](web.md#mail) while one of them is on.
 
 If you do not want this, let your devices [show the chats of a computer that is
 on](web.md#on-your-other-computers), which nobody else can read, or run an [always-on Atrium](always-on.md) on a

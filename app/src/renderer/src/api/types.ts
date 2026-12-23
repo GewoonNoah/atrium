@@ -798,6 +798,8 @@ export interface SyncStatus {
   device_settings: boolean
   /** Browsers that are signed in to the account may use this computer. */
   web_access?: boolean
+  /** The mailboxes on it too. */
+  web_mail?: boolean
   web_state?: 'connecting' | 'online' | 'unsupported'
   /** How many browsers are connected right now. */
   web_clients?: number

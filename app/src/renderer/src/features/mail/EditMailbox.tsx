@@ -3,6 +3,7 @@ import type { Mailbox, MailboxPatch } from '@/api/mail'
 import { getClient } from '@/api/session'
 import { LABEL_COLORS } from '@/lib/labels'
 import { boxColor } from '@/lib/mail'
+import { isWebVersion } from '@/lib/web'
 import { useStore } from '@/store'
 import { MicrosoftAgain } from './microsoft'
 import { Buttons, Modal, closeDialog, useAction } from '../dialogs/kit'
@@ -69,9 +70,15 @@ function Form({ box }: { box: Mailbox }) {
           busyLabel={password ? 'Checking…' : 'Saving…'}
           busy={busy}
           extra={
-            <button type="button" className="btn danger" onClick={() => confirmRemoveMailbox(box)}>
-              Remove…
-            </button>
+            !isWebVersion && (
+              <button
+                type="button"
+                className="btn danger"
+                onClick={() => confirmRemoveMailbox(box)}
+              >
+                Remove…
+              </button>
+            )
           }
         />
       }
@@ -111,13 +118,13 @@ function Form({ box }: { box: Mailbox }) {
         <input type="checkbox" checked={notify} onChange={(e) => setNotify(e.target.checked)} />
         Notify me about new mail
       </label>
-      {box.provider === 'microsoft' && (
+      {!isWebVersion && box.provider === 'microsoft' && (
         <div className="mail-form-field">
           <span className="dlg-label">Sign-in at Microsoft</span>
           <MicrosoftAgain id={box.id} onDone={closeDialog} />
         </div>
       )}
-      {box.kind === 'imap' && box.provider !== 'microsoft' && (
+      {!isWebVersion && box.kind === 'imap' && box.provider !== 'microsoft' && (
         <label className="mail-form-field">
           <span className="dlg-label">
             {box.provider === 'gmail' ? 'New app password' : 'New password'}

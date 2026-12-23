@@ -28,6 +28,7 @@ import { formatAddress } from '@/lib/mail'
 import { useStore } from '@/store'
 import { errorMessage } from '../dialogs/kit'
 import { saveMailFile } from './openFile'
+import { canOpenEvent, openEvent } from '@/lib/calendar'
 
 const isCalendar = (a: { type: string; name: string }): boolean =>
   a.type === 'text/calendar' || a.type === 'application/ics' || /\.ics$/i.test(a.name)
@@ -244,11 +245,11 @@ function askAnswer(i: MailInvite, said: MailAnswer, state: InviteState): void {
 function Keep({ i }: { i: MailInvite }) {
   const save = (): void =>
     void saveMailFile(i.message_id, { part: i.part, name: 'invite.ics', type: 'text/calendar' })
-  const event = window.atrium?.openEvent ? calendarEvent(i) : null
+  const event = canOpenEvent() ? calendarEvent(i) : null
   if (i.kind === 'answer' || i.kind === 'proposal' || i.kind === 'cancelled') return null
   const add = (): void => {
     if (!event) return save()
-    window.atrium?.openEvent(event).catch((e: unknown) =>
+    openEvent(event).catch((e: unknown) =>
       useStore.getState().showToast(bridgeError(e, 'Could not open your calendar'), {
         tone: 'error',
         action: { label: 'Download', run: save },

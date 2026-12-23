@@ -398,6 +398,21 @@ function InTheBrowser({ status }: { status: SyncStatus }) {
             .catch((e: unknown) => setError(syncError(e)))
         }}
       />
+      {status.web_access && status.web_mail !== undefined && (
+        <Switch
+          id="web-mail"
+          title="Mail in the browser too"
+          hint="Read and send the mail of this computer in every browser that is signed in to this account. Whoever gets into such a browser can then read your mail as well, with the codes and links that reset passwords."
+          checked={status.web_mail}
+          onChange={(v) => {
+            setError(null)
+            getClient()
+              .syncOptions({ web_mail: v })
+              .then(() => refreshSyncStatus())
+              .catch((e: unknown) => setError(syncError(e)))
+          }}
+        />
+      )}
       {status.web_access && (
         <Row title={state}>
           {status.web_state === 'online' && (

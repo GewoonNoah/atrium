@@ -86,8 +86,6 @@ export function PhoneBar() {
     useStore.getState()
   const list = view === 'inbox' ? tab : null
   const chats = list !== null && list !== 'channels' && list !== 'archived'
-  // Mail takes the place of the channels, which are then under More.
-  const channelTab = hasChannels && isWebVersion
 
   const show = (to: 'all' | 'channels' | 'archived'): void => {
     setNetworkFilter(null)
@@ -109,17 +107,8 @@ export function PhoneBar() {
         unread={unread.total}
         onClick={showChats}
       />
-      {!isWebVersion && <MailTab on={view === 'mail'} />}
+      <MailTab on={view === 'mail'} />
       {hasStatus && <StatusTab on={view === 'status'} onClick={() => setView('status')} />}
-      {channelTab && (
-        <Tab
-          icon={Megaphone}
-          label="Channels"
-          on={list === 'channels'}
-          unread={unread.channels}
-          onClick={() => show('channels')}
-        />
-      )}
       <Tab
         icon={Settings}
         label="Settings"
@@ -135,7 +124,7 @@ export function PhoneBar() {
             label="More"
             on={
               list === 'archived' ||
-              (list === 'channels' && !channelTab) ||
+              list === 'channels' ||
               ['today', 'files', 'ask', 'stats', 'add-account', 'move-accounts'].includes(view)
             }
             {...p}
@@ -160,7 +149,7 @@ export function PhoneBar() {
           return (
             <>
               {item(CalendarCheck, 'Today', () => setView('today'))}
-              {hasChannels && !channelTab && item(Megaphone, 'Channels', () => show('channels'))}
+              {hasChannels && item(Megaphone, 'Channels', () => show('channels'))}
               {item(Archive, 'Archived', () => show('archived'))}
               {item(Images, 'Files', () => setView('files'))}
               {ai &&

@@ -18,6 +18,7 @@ import { isWebVersion } from '@/lib/web'
 import { useStore } from '@/store'
 import { useAiReady } from './chatActions'
 import { errorMessage } from './dialogs/kit'
+import { useAiUrl } from '@/lib/helper'
 
 type State =
   | { step: 'idle' }
@@ -29,7 +30,7 @@ type State =
 
 /** A question about everything people wrote, answered with links to the messages. */
 export function AskPage() {
-  const url = useStore((s) => s.prefs.aiUrl)
+  const url = useAiUrl()
   const within = useStore((s) => s.askIn)
   const { openSettings } = useStore.getState()
   const local = isLocalService(url)
@@ -66,12 +67,15 @@ export function AskPage() {
     )
   }
 
-  if (isWebVersion || !window.atrium)
+  if (isWebVersion ? !ready : !window.atrium)
     return (
       <main className="page ask-page">
         <div className="empty">
           <h2>Ask your messages</h2>
-          <p>This works in the Atrium app on your computer, where your AI service is set up.</p>
+          <p>
+            Your computer asks your AI service. That needs Atrium open on it, with an AI service in
+            its settings.
+          </p>
         </div>
       </main>
     )

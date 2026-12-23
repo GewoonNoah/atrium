@@ -1,5 +1,5 @@
 import { all, child, escapeHtml, find, parseXml, textOf, type Node } from './xml'
-import type { Zip } from './zip'
+import { base64, utf8, type Zip } from './zip'
 
 /** A .docx as plain HTML: text, headings, lists, tables, links and pictures. */
 
@@ -49,7 +49,7 @@ export function relations(zip: Zip, name: string): Map<string, string> {
   const file = zip(name)
   const out = new Map<string, string>()
   if (!file) return out
-  for (const r of all(child(parseXml(file.toString('utf8')), 'Relationships'), 'Relationship'))
+  for (const r of all(child(parseXml(utf8(file)), 'Relationships'), 'Relationship'))
     out.set(r.attrs.Id ?? '', r.attrs.Target ?? '')
   return out
 }
@@ -57,7 +57,7 @@ export function relations(zip: Zip, name: string): Map<string, string> {
 export function wordToHtml(zip: Zip): string {
   const main = zip('word/document.xml')
   if (!main) throw new Error('no document')
-  const body = find(parseXml(main.toString('utf8')), 'w:body')
+  const body = find(parseXml(utf8(main)), 'w:body')
   const links = relations(zip, 'word/_rels/document.xml.rels')
 
   const headings = new Map<string, number>()
@@ -65,7 +65,7 @@ export function wordToHtml(zip: Zip): string {
   const styleLists = new Map<string, Node>()
   const styles = zip('word/styles.xml')
   if (styles) {
-    for (const s of all(child(parseXml(styles.toString('utf8')), 'w:styles'), 'w:style')) {
+    for (const s of all(child(parseXml(utf8(styles)), 'w:styles'), 'w:style')) {
       const name = child(s, 'w:name')?.attrs['w:val']?.toLowerCase() ?? ''
       const level = name === 'title' ? 1 : Number(/^heading (\d)$/.exec(name)?.[1] ?? 0)
       const list = child(child(s, 'w:pPr'), 'w:numPr')
@@ -77,7 +77,7 @@ export function wordToHtml(zip: Zip): string {
   const lists = new Map<string, Level[]>()
   const numbering = zip('word/numbering.xml')
   if (numbering) {
-    const root = child(parseXml(numbering.toString('utf8')), 'w:numbering')
+    const root = child(parseXml(utf8(numbering)), 'w:numbering')
     const kinds = new Map(
       all(root, 'w:abstractNum').map((a) => [
         a.attrs['w:abstractNumId'],
@@ -121,7 +121,7 @@ export function wordToHtml(zip: Zip): string {
     if (!file || (pictureBytes += file.length) > MAX_PICTURES) return '<i class="gone">▨</i>'
     const wide = Number(find(node, 'wp:extent')?.attrs.cx ?? 0) / 9525
     const size = wide > 0 ? ` width="${Math.round(Math.min(wide, 900))}"` : ''
-    return `<img alt=""${size} src="data:${mime};base64,${file.toString('base64')}">`
+    return `<img alt=""${size} src="data:${mime};base64,${base64(file)}">`
   }
 
   const run = (node: Node): string => {

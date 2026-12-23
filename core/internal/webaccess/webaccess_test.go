@@ -405,6 +405,7 @@ func TestServesThePage(t *testing.T) {
 	for path, want := range map[string][2]string{
 		"/":              {"text/html; charset=utf-8", "no-cache"},
 		"/sw.js":         {"text/javascript; charset=utf-8", "no-cache"},
+		"/frame":         {"text/html; charset=utf-8", "no-cache"},
 		"/assets/a.js":   {"text/javascript; charset=utf-8", "public, max-age=31536000, immutable"},
 		"/assets/none":   {"", ""},
 		"/assets/..%2fx": {"", ""},
@@ -425,6 +426,9 @@ func TestServesThePage(t *testing.T) {
 		}
 		if path == "/" && !strings.Contains(res.Header.Get("Content-Security-Policy"), "default-src 'none'") {
 			t.Errorf("policy: %q", res.Header.Get("Content-Security-Policy"))
+		}
+		if p := res.Header.Get("Content-Security-Policy"); path == "/frame" && (!strings.Contains(p, "; sandbox allow-scripts ") || strings.Contains(p, "same-origin") || strings.Contains(p, "https:")) {
+			t.Errorf("policy of the frame: %q", p)
 		}
 	}
 }

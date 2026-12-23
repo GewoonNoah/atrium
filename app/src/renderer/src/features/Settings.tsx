@@ -138,6 +138,12 @@ const INDEX: SettingEntry[] = [
     words: 'web website online phone anywhere remote',
   },
   {
+    id: 'web-mail',
+    section: 'sync',
+    title: 'Mail in the browser too',
+    words: 'web website online phone mailbox remote',
+  },
+  {
     id: 'mirror',
     section: 'accounts',
     title: 'Repeat pin, mute and unread on the network',

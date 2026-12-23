@@ -8,7 +8,7 @@ import { AuthCard, Field, Problem, useSubmit } from '@/features/sync/authKit'
 import { EmailFlow } from '@/features/sync/EmailFlow'
 import { syncError } from '@/features/sync/forms'
 import { CloudTerms } from '@/features/sync/Cloud'
-import type { SyncCloud } from '@/api/types'
+import type { Health, SyncCloud } from '@/api/types'
 import { useStore } from '@/store'
 import {
   authInfo,
@@ -21,6 +21,7 @@ import {
   type AuthInfo,
   type Computer,
 } from './account'
+import { Home } from './home'
 import { Arcade } from './Arcade'
 import { MEDIA_BASE, serveMedia } from './media'
 import { followBackButton } from './backButton'
@@ -338,9 +339,15 @@ function Computers({ session, onReady }: { session: WebSession; onReady: () => v
       )
       await tunnel.connect()
       chooseComputer(id)
-      await serveMedia(tunnel)
-      const client = createHttpClient({ baseUrl: MEDIA_BASE, token: '', version: '' }, tunnel)
+      const health = (await (await tunnel.fetch('/v1/health', { method: 'GET' })).json()) as Health
+      const home = new Home(session, tunnel, health.always_on ?? false)
+      await serveMedia(home.tunnelFor)
+      const client = createHttpClient(
+        { baseUrl: MEDIA_BASE, token: '', version: '' },
+        home.transport,
+      )
       await useStore.getState().connect(client)
+      void home.look()
       onReady()
     } catch (e) {
       setError(syncError(e))

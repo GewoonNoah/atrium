@@ -44,6 +44,7 @@ import { playSound } from '@/lib/sound'
 import { formatWake } from '@/lib/time'
 import { omit } from './reducers'
 import type { Get, Set as SetState } from './slice'
+import { mailHere } from '@/lib/home'
 
 export interface MailList {
   ids: readonly string[]
@@ -648,8 +649,7 @@ export function createMailActions(set: SetState, get: Get): MailActions {
 
   return {
     async loadMail() {
-      // The browser version reaches the chats of a computer, not its mail.
-      if (get().soloKey || isWebVersion) return
+      if (get().soloKey || !mailHere()) return
       let boxes: Mailbox[]
       try {
         boxes = await getClient().mail.mailboxes()
@@ -704,7 +704,8 @@ export function createMailActions(set: SetState, get: Get): MailActions {
           moreChanged()
           break
         case 'mail.job':
-          void runJob(event.data as MailWebJob, late)
+          // Never in a browser: the core keeps these to the window of the app.
+          if (!isWebVersion) void runJob(event.data as MailWebJob, late)
           break
       }
     },

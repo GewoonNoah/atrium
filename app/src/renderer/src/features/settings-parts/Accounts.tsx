@@ -60,7 +60,7 @@ export function AccountsSettings() {
           )}
         </div>
       </Group>
-      {!isWebVersion && <MailSettings />}
+      <MailSettings />
       <Group title="On the network itself">
         <Switch
           id="mirror"

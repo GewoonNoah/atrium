@@ -40,6 +40,7 @@ import { errorMessage } from '../dialogs/kit'
 import { BoxMark, boxProblem, boxStatus } from './BoxMark'
 import { takeBack } from './compose'
 import { fasterWay } from './faster'
+import { isWebVersion } from '@/lib/web'
 import { countText, ROLE_ICONS } from './folderIcons'
 import { Folders, PinnedFolders } from './FolderTree'
 import { useAnswers } from './ready'
@@ -158,9 +159,11 @@ export function Mailboxes() {
         <Places full={boxes.some((b) => b.kind === 'imap')} />
         <Unfinished />
       </div>
-      <button className="box-add" onClick={() => openDialog({ type: 'mail-add' })}>
-        <Plus size={16} aria-hidden="true" /> Add mailbox
-      </button>
+      {!isWebVersion && (
+        <button className="box-add" onClick={() => openDialog({ type: 'mail-add' })}>
+          <Plus size={16} aria-hidden="true" /> Add mailbox
+        </button>
+      )}
       {menu && (
         <ContextMenu
           x={menu.x}
@@ -532,7 +535,8 @@ function BoxMenu({
         : window.atrium?.mailWebSignOut && item(LogOut, 'Sign out…', () => confirmWebSignOut(box))}
       {box.kind === 'imap' &&
         item(FolderPlus, 'New folder…', () => openDialog({ type: 'mail-folder', mailbox: box.id }))}
-      {fasterWay(box, mail.boxes) &&
+      {!isWebVersion &&
+        fasterWay(box, mail.boxes) &&
         item(Zap, 'Faster, in Atrium itself…', () =>
           openDialog({ type: 'mail-add', instead: box.id }),
         )}

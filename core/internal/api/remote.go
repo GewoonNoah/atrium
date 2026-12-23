@@ -1,6 +1,11 @@
 package api
 
-import "net/http"
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"time"
+)
 
 // remoteRoutes is what a browser may use that is signed in to the same Atrium account and
 // connects through the sync server (internal/webaccess): reading, writing and organising
@@ -147,15 +152,125 @@ var moveInRoutes = map[string]bool{
 	"PUT /v1/move/files/{id}":     true,
 }
 
+// webRoutes are only for a browser, not for the app on another computer, which has its own mail and
+// its own keys.
+var webRoutes = map[string]bool{
+	"GET /v1/web":                true,
+	"POST /v1/web/window/{call}": true,
+}
+
+// mailRoutes are open as well once the person allowed mail in the browser on this computer. Closed
+// stay adding, removing and signing in to mailboxes, and what the window reports about web mailboxes.
+var mailRoutes = map[string]bool{
+	"GET /v1/mail/mailboxes":                  true,
+	"PATCH /v1/mail/mailboxes/{id}":           true, // not the password, see patchMailbox
+	"POST /v1/mail/mailboxes/{id}/reconnect":  true,
+	"GET /v1/mail/mailboxes/{id}/folders":     true,
+	"POST /v1/mail/mailboxes/{id}/folders":    true,
+	"GET /v1/mail/mailboxes/{id}/signature":   true,
+	"PUT /v1/mail/mailboxes/{id}/signature":   true,
+	"GET /v1/mail/messages":                   true,
+	"GET /v1/mail/messages/{id}":              true,
+	"GET /v1/mail/messages/{id}/frame":        true,
+	"GET /v1/mail/messages/{id}/files/{part}": true,
+	"GET /v1/mail/messages/{id}/insight":      true,
+	"GET /v1/mail/messages/{id}/conversation": true,
+	"GET /v1/mail/messages/{id}/invite":       true,
+	"POST /v1/mail/messages/{id}/invite":      true,
+	"GET /v1/mail/messages/{id}/unsubscribe":  true,
+	"POST /v1/mail/messages/{id}/unsubscribe": true,
+	"POST /v1/mail/refresh":                   true,
+	"POST /v1/mail/older":                     true,
+	"POST /v1/mail/search":                    true,
+	"GET /v1/mail/index":                      true,
+	"POST /v1/mail/mark":                      true,
+	"POST /v1/mail/move":                      true,
+	"POST /v1/mail/send":                      true,
+	"POST /v1/mail/drafts":                    true,
+	"GET /v1/mail/overview":                   true,
+	"GET /v1/mail/outbox":                     true,
+	"POST /v1/mail/outbox":                    true,
+	"GET /v1/mail/outbox/{id}":                true,
+	"PATCH /v1/mail/outbox/{id}":              true,
+	"DELETE /v1/mail/outbox/{id}":             true,
+	"POST /v1/mail/outbox/{id}/send":          true,
+	"GET /v1/mail/snoozed":                    true,
+	"POST /v1/mail/snooze":                    true,
+	"GET /v1/mail/followups":                  true,
+	"POST /v1/mail/followups":                 true,
+	"PATCH /v1/mail/followups/{id}":           true,
+	"DELETE /v1/mail/followups/{id}":          true,
+	"GET /v1/mail/rules":                      true,
+	"POST /v1/mail/rules":                     true,
+	"PUT /v1/mail/rules/{id}":                 true,
+	"DELETE /v1/mail/rules/{id}":              true,
+	"PUT /v1/mail/rules/order":                true,
+	"GET /v1/mail/rules/log":                  true,
+	"POST /v1/mail/rules/try":                 true,
+	"POST /v1/mail/rules/undo":                true,
+	"GET /v1/mail/newsletters":                true,
+	"GET /v1/mail/people":                     true,
+	"GET /v1/mail/people/{email}":             true,
+	"GET /v1/mail/files":                      true,
+	"GET /v1/mail/templates":                  true,
+	"POST /v1/mail/templates":                 true,
+	"PUT /v1/mail/templates/{id}":             true,
+	"DELETE /v1/mail/templates/{id}":          true,
+	"POST /v1/mail/templates/{id}/fill":       true,
+}
+
+// webWindow is what a browser can let the window of the app do: things that need the keys of the
+// person, which never leave the computer.
+var webWindow = map[string]time.Duration{
+	"can":        appWait,
+	"ai":         2 * time.Minute,
+	"transcribe": 5 * time.Minute, // a long voice message, on this computer itself
+	"gifs":       appWait,
+	"gif":        time.Minute,
+}
+
+type remoteKey struct{}
+
+// isRemote says that a browser elsewhere asks this.
+func isRemote(r *http.Request) bool { return r.Context().Value(remoteKey{}) != nil }
+
+func (s *Server) webMail() bool { return s.Mail != nil && s.Sync != nil && s.Sync.WebMail() }
+
+func (s *Server) webRoutes(route func(string, handlerFunc)) {
+	route("GET /v1/web", func(http.ResponseWriter, *http.Request) (any, error) {
+		return map[string]bool{"window": !s.AlwaysOn, "has_mail": s.Mail != nil, "mail": s.webMail()}, nil
+	})
+	route("POST /v1/web/window/{call}", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		wait, ok := webWindow[r.PathValue("call")]
+		if !ok || s.AlwaysOn {
+			return nil, &apiError{http.StatusNotFound, "not_found", "This Atrium cannot do that"}
+		}
+		var in json.RawMessage
+		if err := decode(w, r, &in); err != nil {
+			return nil, err
+		}
+		out, err := s.askAppFor(r.Context(), wait, "web."+r.PathValue("call"), in)
+		if err != nil || out == nil {
+			return nil, err
+		}
+		return out, nil
+	})
+}
+
+func (s *Server) openToBrowser(pattern string) bool {
+	return remoteRoutes[pattern] || webRoutes[pattern] || mailRoutes[pattern] && s.webMail() ||
+		s.AlwaysOn && (connectRoutes[pattern] || moveInRoutes[pattern])
+}
+
 // Remote is the API for a browser elsewhere. It has no check of its own: only the browser
 // access uses it, for somebody who proved to have the key of the account.
 func (s *Server) Remote() http.Handler {
 	mux := s.routes()
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if _, pattern := mux.Handler(r); !remoteRoutes[pattern] && !(s.AlwaysOn && (connectRoutes[pattern] || moveInRoutes[pattern])) {
+		if _, pattern := mux.Handler(r); !s.openToBrowser(pattern) {
 			writeError(w, http.StatusForbidden, "only_on_computer", "This only works in the Atrium app on your computer")
 			return
 		}
-		mux.ServeHTTP(w, r)
+		mux.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), remoteKey{}, true)))
 	})
 }

@@ -1,5 +1,11 @@
+import { getClient } from '@/api/session'
 import { td } from '@/lib/i18n'
+import { isWebVersion } from '@/lib/web'
 import { useStore } from '@/store'
+
+interface Said {
+  text: string
+}
 
 /** The text of a failed desktop call without Electron's 'Error invoking remote method' wrapper. */
 export function bridgeError(error: unknown, fallback: string): string {
@@ -10,6 +16,7 @@ export function bridgeError(error: unknown, fallback: string): string {
 
 /** Asks the user's own AI service. The key stays in the main process. */
 export async function askAi(instruction: string, text: string): Promise<string> {
+  if (isWebVersion) return (await getClient().webWindow<Said>('ai', { instruction, text })).text
   const bridge = window.atrium
   if (!bridge) throw new Error('This only works in the desktop app')
   const { aiUrl, aiModel } = useStore.getState().prefs
@@ -40,6 +47,10 @@ export const summarize = (transcript: string): Promise<string> =>
   )
 
 export async function transcribe(url: string): Promise<string> {
+  if (isWebVersion) {
+    const media_id = decodeURIComponent(/\/v1\/media\/([^/?]+)/.exec(url)?.[1] ?? '')
+    return (await getClient().webWindow<Said>('transcribe', { media_id })).text
+  }
   const bridge = window.atrium
   if (!bridge) throw new Error('This only works in the desktop app')
   const { aiUrl, transcribeModel } = useStore.getState().prefs

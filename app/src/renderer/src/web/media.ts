@@ -3,6 +3,9 @@ import type { Tunnel } from './tunnel'
 /** Where the page finds photos, videos and files. sw.js answers this address. */
 export const MEDIA_BASE = '/~computer'
 
+/** Files of chats, and those in a mail. */
+const FILE = /^\/v1\/(media\/|mail\/messages\/[^/]+\/files\/)/
+
 interface MediaRequest {
   type: 'media'
   path: string
@@ -13,15 +16,15 @@ interface MediaRequest {
  * An <img> or <video> cannot use the tunnel by itself. A service worker takes those requests
  * and asks this page, which has the keys, for the bytes. The worker keeps nothing.
  */
-export async function serveMedia(tunnel: Tunnel): Promise<void> {
+export async function serveMedia(tunnelFor: (path: string) => Tunnel): Promise<void> {
   const workers = navigator.serviceWorker as ServiceWorkerContainer | undefined
   if (!workers) return // photos stay empty, everything else works
   workers.addEventListener('message', (e: MessageEvent<MediaRequest>) => {
     const port = e.ports[0]
-    if (e.data?.type !== 'media' || !port || !e.data.path.startsWith('/v1/media/')) return
+    if (e.data?.type !== 'media' || !port || !FILE.test(e.data.path)) return
     const stop = new AbortController()
     port.onmessage = () => stop.abort()
-    void answer(tunnel, e.data, port, stop.signal)
+    void answer(tunnelFor(e.data.path), e.data, port, stop.signal)
   })
   workers.startMessages()
   try {

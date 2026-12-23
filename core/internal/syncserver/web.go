@@ -42,7 +42,7 @@ func webPolicy(others ...string) string {
 	return strings.Join([]string{
 		"default-src 'none'", "script-src 'self'", "style-src 'self'", "font-src 'self' data:",
 		"img-src 'self' data: blob:", "media-src 'self' data: blob:", "connect-src " + connect,
-		"worker-src 'self'", "manifest-src 'self'", "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'",
+		"worker-src 'self'", "frame-src 'self' blob:", "manifest-src 'self'", "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'",
 	}, "; ")
 }
 
@@ -86,6 +86,7 @@ func (s *Server) webRoutes(mux *http.ServeMux) {
 		h.Set("Cross-Origin-Opener-Policy", "same-origin")
 		_, _ = w.Write(page)
 	})
+	mux.HandleFunc("GET /frame", serveFrame)
 	mux.HandleFunc("GET /sw.js", func(w http.ResponseWriter, r *http.Request) { serve(w, r, "sw.js", "no-cache") })
 	// The names of these files change with their content.
 	mux.HandleFunc("GET /assets/{file}", func(w http.ResponseWriter, r *http.Request) {

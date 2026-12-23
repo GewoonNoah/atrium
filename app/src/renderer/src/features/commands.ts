@@ -36,6 +36,7 @@ import {
   unmute,
 } from './chatActions'
 import { allows, askRow, copyText, isSettled } from './messageActions'
+import { mailHere } from '@/lib/home'
 
 export interface Command {
   id: string
@@ -146,7 +147,7 @@ export const hotkeyActions: Record<HotkeyId, (s: AppState) => void> = {
   },
   back: (s) => s.goBack(),
   forward: (s) => s.goForward(),
-  mail: (s) => (isWebVersion ? undefined : s.view === 'mail' ? s.setView('inbox') : s.openMail()),
+  mail: (s) => (s.view === 'mail' ? s.setView('inbox') : s.openMail()),
   newChat: (s) => s.openDialog({ type: 'new-chat' }),
   reply: focusComposer,
   replyUp: (s) => stepReply(s, -1),
@@ -829,8 +830,10 @@ export function appCommands(s: AppState, now = Date.now()): Command[] {
     })
   }
   const own = new Set(commands.map((c) => c.id))
-  // The browser version reaches the chats of a computer, not its mail.
-  const shown = isWebVersion ? commands.filter((c) => !c.id.startsWith('mail')) : commands
+  // In a browser mail can be off, and a mailbox is added on the computer.
+  const shown = isWebVersion
+    ? commands.filter((c) => c.id !== 'mail-add' && (mailHere() || !c.id.startsWith('mail-')))
+    : commands
   return [...shown, ...appearanceCommands.filter((c) => !own.has(c.id))]
 }
 

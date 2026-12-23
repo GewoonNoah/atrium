@@ -29,6 +29,11 @@ async function keyOf(get: Get, chatId: unknown): Promise<string> {
 export async function doForAgent(call: AgentAppCall, get: Get, set: Set): Promise<unknown> {
   const data: Data = call.data ?? {}
   const bridge = window.atrium
+  // A browser of the person asks this, through the core, which only passes on what is meant for it.
+  if (call.type.startsWith('web.')) {
+    const { doForBrowser } = await import('@/lib/forBrowser')
+    return doForBrowser(call.type.slice(4), data)
+  }
   switch (call.type) {
     // These two come from hands-free in the core, never from an agent.
     case 'voice.ai': {

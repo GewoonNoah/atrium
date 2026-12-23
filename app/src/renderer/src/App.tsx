@@ -18,6 +18,7 @@ import { ApprovalRequests } from './features/sync/ApprovalRequests'
 import { SyncBridge } from './features/sync/SyncBridge'
 import { Shell, TitleBar } from './features/Shell'
 import { UpdateNotice } from './features/UpdateNotice'
+import { isWebVersion } from '@/lib/web'
 
 const ZOOM: Record<TextSize, number> = { small: 0.9, normal: 1, large: 1.12, huge: 1.25 }
 
@@ -120,7 +121,10 @@ function SystemHooks(): null {
   const channels = useStore((s) => s.prefs.channelsInInbox)
   const unread = unreadBadgeTotal(Object.values(chats), labels, Date.now(), channels)
   useEffect(() => {
-    if (!solo) window.atrium?.setBadgeCount(unread)
+    if (isWebVersion) {
+      // On the icon of a page that was put on the home screen or in the taskbar.
+      void navigator.setAppBadge?.(unread).catch(() => undefined)
+    } else if (!solo) window.atrium?.setBadgeCount(unread)
   }, [unread, solo])
 
   useEffect(

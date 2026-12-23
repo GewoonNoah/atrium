@@ -1,6 +1,6 @@
 import { relations } from './word'
 import { all, child, escapeHtml, parseXml, textOf } from './xml'
-import type { Zip } from './zip'
+import { utf8, type Zip } from './zip'
 
 /** Excel and csv as tables: what the cells show, without formulas or colours. */
 
@@ -75,7 +75,7 @@ export function sheetToHtml(zip: Zip, locale: string): string {
   if (!book) throw new Error('no workbook')
   const read = (name: string): ReturnType<typeof parseXml> | undefined => {
     const file = zip(name, 60 * 1024 * 1024)
-    return file ? parseXml(file.toString('utf8')) : undefined
+    return file ? parseXml(utf8(file)) : undefined
   }
   const targets = relations(zip, 'xl/_rels/workbook.xml.rels')
   const shared = all(child(read('xl/sharedStrings.xml'), 'sst'), 'si').map((si) =>
@@ -93,7 +93,7 @@ export function sheetToHtml(zip: Zip, locale: string): string {
     formatOf(Number(xf.attrs.numFmtId ?? 0), codes.get(xf.attrs.numFmtId) ?? ''),
   )
 
-  const sheets = all(child(child(parseXml(book.toString('utf8')), 'workbook'), 'sheets'), 'sheet')
+  const sheets = all(child(child(parseXml(utf8(book)), 'workbook'), 'sheets'), 'sheet')
     .filter((s) => !s.attrs.state || s.attrs.state === 'visible')
     .slice(0, 30)
   const parts = sheets.map((sheet, i) => {

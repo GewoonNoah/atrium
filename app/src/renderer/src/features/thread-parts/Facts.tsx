@@ -4,6 +4,7 @@ import { bridgeError } from '@/lib/ai'
 import { factsIn, type Fact } from '@/lib/facts'
 import type { Words } from '@/lib/richtext'
 import { useStore } from '@/store'
+import { canOpenEvent, openEvent } from '@/lib/calendar'
 
 function copy(text: string): void {
   const { showToast } = useStore.getState()
@@ -22,17 +23,16 @@ function FactLink(props: { fact: Fact; text: string; message: string; from: stri
       </a>
     )
   }
-  if (fact.type === 'when' && !window.atrium?.openEvent) return text
+  if (fact.type === 'when' && !canOpenEvent()) return text
   const act = (): void => {
     if (fact.type !== 'when') return copy(fact.value)
     const line = message.split('\n').find((l) => l.includes(text)) ?? message
-    window.atrium
-      ?.openEvent({ title: line.trim(), notes: `${from}: ${message}`, start: fact.at })
-      .catch((e: unknown) =>
+    openEvent({ title: line.trim(), notes: `${from}: ${message}`, start: fact.at }).catch(
+      (e: unknown) =>
         useStore
           .getState()
           .showToast(bridgeError(e, 'Could not open your calendar'), { tone: 'error' }),
-      )
+    )
   }
   const onKeyDown = (event: KeyboardEvent): void => {
     if (event.key !== 'Enter' && event.key !== ' ') return

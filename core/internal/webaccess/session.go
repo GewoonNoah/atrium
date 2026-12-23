@@ -361,11 +361,20 @@ func (a *answer) end() error {
 }
 
 // hidden says which events are about things that are only done on the computer itself. An
-// always-on Atrium connects its networks from elsewhere, so that one shows how it goes. Mail always
-// stays on the computer: there are no routes for it here, so what is in it may not come along with
-// the events either. The same goes for hands-free, with what agents answered.
+// always-on Atrium connects its networks from elsewhere, so that one shows how it goes. Mail
+// stays on the computer until the person allows it in the browser. Even then a mail.job does not go
+// out: that is work for the window of the app, with a whole mail in it. Hands-free, with what agents
+// answered, always stays here.
 func (h *Host) hidden(typ string) bool {
-	return typ == "agent.app" || typ == "agent.request" || typ == "login.updated" && !h.AlwaysOn || strings.HasPrefix(typ, "mail.") || strings.HasPrefix(typ, "handsfree.")
+	switch {
+	case typ == "agent.app", typ == "agent.request", typ == "mail.job", strings.HasPrefix(typ, "handsfree."):
+		return true
+	case typ == "login.updated":
+		return !h.AlwaysOn
+	case strings.HasPrefix(typ, "mail."):
+		return !h.Engine.WebMail()
+	}
+	return false
 }
 
 // listen sends every change, the way GET /v1/stream of the local API does.

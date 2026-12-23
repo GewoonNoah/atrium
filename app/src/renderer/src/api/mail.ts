@@ -538,6 +538,8 @@ export function mailClient(http: Http) {
     /** The cleaned HTML of a mail, for a frame. */
     frameUrl: (id: string, images: boolean) =>
       http.mediaUrl(message(id, '/frame'), images ? { images: 1 } : undefined),
+    /** The same as text, for the browser version. */
+    frame: async (id: string) => (await http.blob(message(id, '/frame'))).text(),
     fileUrl: (id: string, part: string) => http.mediaUrl(file(id, part)),
     file: (id: string, part: string) => http.blob(file(id, part)),
     mark: (ids: string[], change: { unread?: boolean; starred?: boolean }) =>

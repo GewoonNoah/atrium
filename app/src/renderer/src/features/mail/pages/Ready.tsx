@@ -8,6 +8,7 @@ import type { MailDraft } from '@/lib/mailDrafts'
 import { ownWords } from '@/lib/mailText'
 import { td } from '@/lib/i18n'
 import { formatRelative } from '@/lib/time'
+import { isWebVersion } from '@/lib/web'
 import { useStore } from '@/store'
 import { useAiReady } from '../../chatActions'
 import { BoxTag } from '../BoxMark'
@@ -51,11 +52,13 @@ export default function Ready() {
           <p>
             {!ready
               ? 'Add your AI service first. It can also be a model on your own computer.'
-              : ahead
-                ? 'When a person writes you, the answer shows up here.'
-                : 'Press “Prepare answers” for your unread mail, or let Atrium do it for new mail by itself.'}
+              : isWebVersion
+                ? 'Press “Prepare answers” for your unread mail.'
+                : ahead
+                  ? 'When a person writes you, the answer shows up here.'
+                  : 'Press “Prepare answers” for your unread mail, or let Atrium do it for new mail by itself.'}
           </p>
-          {(!ready || !ahead) && (
+          {(!ready || (!ahead && !isWebVersion)) && (
             <button className="btn" onClick={() => openSettings('extras')}>
               {ready ? 'Do it by itself…' : 'Set up AI'}
             </button>

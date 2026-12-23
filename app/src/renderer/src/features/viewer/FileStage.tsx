@@ -1,11 +1,16 @@
 import { File as FileIcon } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import type { Attachment } from '@/api/types'
 import { bridgeError } from '@/lib/ai'
 import { displayName, readerName } from '@/lib/files'
 import { formatFileSize } from '@/lib/time'
+import { isWebVersion } from '@/lib/web'
 import { srcOf } from '../thread-parts/save'
 import { StageError } from './StageError'
+
+const WebDocumentFrame = lazy(() =>
+  import('./WebDocumentFrame').then((m) => ({ default: m.WebDocumentFrame })),
+)
 
 /** The most text that is shown without the desktop app. */
 const TEXT_MAX = 1024 * 1024
@@ -28,6 +33,7 @@ export function DocumentStage({
   const url = srcOf(a)
 
   useEffect(() => {
+    if (isWebVersion) return
     let live = true
     const load = async (): Promise<Shown | null> => {
       if (window.atrium?.showFile)
@@ -50,6 +56,21 @@ export function DocumentStage({
     }
   }, [url, name, attempt])
 
+  if (isWebVersion)
+    return (
+      <Suspense fallback={null}>
+        <WebDocumentFrame
+          key={url}
+          load={async () => {
+            const response = await fetch(url)
+            if (!response.ok) throw new Error('Atrium could not read this file.')
+            return response.blob()
+          }}
+          name={name}
+          onSave={onSave}
+        />
+      </Suspense>
+    )
   if (error)
     return (
       <StageError

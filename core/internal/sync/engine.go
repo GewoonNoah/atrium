@@ -786,6 +786,7 @@ type Status struct {
 	WebAccess  bool   `json:"web_access"`
 	WebState   string `json:"web_state,omitempty"`
 	WebClients int    `json:"web_clients,omitempty"`
+	WebMail    bool   `json:"web_mail"` // and the mailboxes too
 	// Follow is the other Atrium that the app here shows; nil for the chats of this computer.
 	Follow  *Follow  `json:"follow,omitempty"`
 	Warning *Warning `json:"warning,omitempty"`
@@ -866,7 +867,7 @@ func (e *Engine) Status(ctx context.Context) Status {
 	s.MailPasswordsAccount = e.st.meta(metaAccountPass) == "1"
 	s.MailSignIn = e.mailSignIns(ctx)
 	if s.WebAccess = e.WebAccess(); s.WebAccess {
-		s.WebState = WebConnecting
+		s.WebState, s.WebMail = WebConnecting, e.WebMail()
 		if w := e.webState.Load(); w != nil {
 			s.WebState, s.WebClients = w.state, w.clients
 		}

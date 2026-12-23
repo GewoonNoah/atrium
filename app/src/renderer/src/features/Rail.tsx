@@ -372,7 +372,7 @@ function SideRail() {
         >
           <CalendarCheck size={18} />
         </RailButton>
-        {!isWebVersion && <MailButton pressed={view === 'mail'} onTip={setTip} />}
+        <MailButton pressed={view === 'mail'} onTip={setTip} />
         {hasStatus && (
           <StatusButton
             pressed={view === 'status'}

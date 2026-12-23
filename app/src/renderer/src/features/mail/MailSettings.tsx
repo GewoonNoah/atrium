@@ -4,6 +4,8 @@ import type { Mailbox, MailIndex } from '@/api/mail'
 import { getClient } from '@/api/session'
 import { td } from '@/lib/i18n'
 import { CHECK_MINUTES } from '@/lib/mailPrefs'
+import { useHome } from '@/lib/home'
+import { isWebVersion } from '@/lib/web'
 import { useStore } from '@/store'
 import { errorMessage } from '../dialogs/kit'
 import { Group, Problem, Row, Segmented, Switch } from '../settings-parts/kit'
@@ -21,6 +23,22 @@ export function MailSettings() {
   const settings = useStore((s) => s.mail.webSettings)
   const web = boxes.some((b) => b.kind === 'web')
   const { openDialog, setMailWeb } = useStore.getState()
+  const at = useHome((s) => s.mail)
+  // Adding and removing mailboxes, and how their pages work, belong to the computer.
+  if (isWebVersion)
+    return (
+      <Group title="Mailboxes">
+        {at === 'here' && boxes.map((b) => <MailboxRow key={b.id} box={b} />)}
+        <Row
+          title={at === 'off' ? 'Mail in the browser is off' : 'Mailboxes are on your computer'}
+          hint={
+            at === 'off'
+              ? 'Turn it on in Atrium on your computer: Settings, Account and sync.'
+              : 'You add and remove them in Atrium on your computer.'
+          }
+        />
+      </Group>
+    )
   return (
     <Group title="Mailboxes">
       {boxes.length === 0 && (
@@ -202,13 +220,15 @@ function MailboxRow({ box }: { box: Mailbox }) {
       </div>
       <div className="srow-actions">
         {box.state === 'needs_password' ? (
-          <button
-            type="button"
-            className="btn"
-            onClick={() => openDialog({ type: 'mail-edit', id: box.id })}
-          >
-            {box.provider === 'microsoft' ? 'Sign in' : 'New password'}
-          </button>
+          !isWebVersion && (
+            <button
+              type="button"
+              className="btn"
+              onClick={() => openDialog({ type: 'mail-edit', id: box.id })}
+            >
+              {box.provider === 'microsoft' ? 'Sign in' : 'New password'}
+            </button>
+          )
         ) : box.state === 'offline' ? (
           <button
             type="button"
@@ -242,9 +262,11 @@ function MailboxRow({ box }: { box: Mailbox }) {
         >
           <Pencil size={14} aria-hidden="true" />
         </button>
-        <button type="button" className="btn quiet" onClick={() => confirmRemoveMailbox(box)}>
-          Remove
-        </button>
+        {!isWebVersion && (
+          <button type="button" className="btn quiet" onClick={() => confirmRemoveMailbox(box)}>
+            Remove
+          </button>
+        )}
       </div>
     </div>
   )

@@ -183,6 +183,7 @@ func (s *Server) routes() *http.ServeMux {
 		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) { s.respond(w, r, fn) })
 	}
 	route("GET /v1/health", s.health)
+	s.webRoutes(route)
 	route("POST /v1/stream/ticket", s.streamTicket)
 	route("GET /v1/networks", s.listNetworks)
 	route("GET /v1/accounts", s.listAccounts)

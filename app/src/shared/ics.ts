@@ -1,4 +1,4 @@
-import type { CalendarEvent } from '../../shared/ipc'
+import type { CalendarEvent } from './ipc'
 
 /** An appointment as a calendar file (RFC 5545). */
 const HOUR = 3_600_000
@@ -18,7 +18,7 @@ function fold(line: string): string {
   let piece = ''
   let size = 0
   for (const c of line) {
-    const bytes = Buffer.byteLength(c)
+    const bytes = new TextEncoder().encode(c).length
     if (size + bytes > 74) {
       out.push(piece)
       piece = ''

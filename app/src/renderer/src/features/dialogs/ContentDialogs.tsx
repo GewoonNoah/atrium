@@ -2,11 +2,11 @@ import { LocateFixed, MapPin, Plus, Settings, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { GeoLocation, Outgoing } from '@/api/types'
 import { summarize } from '@/lib/ai'
-import { isLocalService } from '@/lib/ask'
 import { mapUrl, parseLocation } from '@/lib/location'
 import { mergeTimeline } from '@/store/selectors'
 import { useStore } from '@/store'
 import { useConversationByKey, Buttons, Empty, Loading, Modal, closeDialog, useAction } from './kit'
+import { useAiUrl, useHasAi } from '@/lib/helper'
 
 // ---- poll ----------------------------------------------------------------------------------
 
@@ -310,19 +310,12 @@ function aiHost(url: string): string {
 export function SummaryDialog({ chatKey }: { chatKey: string }) {
   const conversation = useConversationByKey(chatKey)
   const lists = useStore((s) => s.messages)
-  const aiUrl = useStore((s) => s.prefs.aiUrl)
+  const aiUrl = useAiUrl()
   const openedUnread = useStore((s) => (s.activeKey === chatKey ? s.openedUnread : 0))
-  const [configured, setConfigured] = useState<boolean | null>(window.atrium ? null : false)
+  const configured = useHasAi()
   const [scope, setScope] = useState<Scope>(openedUnread > 0 ? 'unread' : 'last')
   const [result, setResult] = useState<string | null>(null)
   const { busy, error, run } = useAction()
-
-  useEffect(() => {
-    void window.atrium
-      ?.hasSecret('ai')
-      .then(setConfigured)
-      .catch(() => setConfigured(false))
-  }, [])
 
   useEffect(() => {
     if (conversation && conversation.chatIds.every((id) => !lists[id])) {
@@ -360,8 +353,7 @@ export function SummaryDialog({ chatKey }: { chatKey: string }) {
   }
 
   // A model on this computer needs no key.
-  const local = !!window.atrium && isLocalService(aiUrl)
-  const notReady = configured === false && !local
+  const notReady = configured === false
   const host = aiHost(aiUrl)
 
   return (

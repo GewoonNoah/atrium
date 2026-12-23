@@ -95,7 +95,7 @@ No, but Atrium in the browser works on a phone. See [web.md](web.md) and the [ro
 
 ## Can I use it in a browser?
 
-Yes, with an Atrium account and your computer on. See [web.md](web.md). With an [always-on Atrium](always-on.md) on a server of your own the computer can be off, and all your devices show the same accounts and chats.
+Yes, with an Atrium account and your computer on. Your mail is there too when you [allow it](web.md#mail). See [web.md](web.md). With an [always-on Atrium](always-on.md) on a server of your own the computer can be off, and all your devices show the same accounts and chats.
 
 ## How do I run the core without the app?
 

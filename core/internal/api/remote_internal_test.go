@@ -1,20 +1,26 @@
 package api
 
 import (
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
+	"github.com/IAMichan/atrium/core/internal/mail"
 	"github.com/IAMichan/atrium/core/internal/sync"
 )
 
 // Every open route exists, so a renamed one does not stay behind in the list.
 func TestRemoteRoutesExist(t *testing.T) {
 	t.Parallel()
-	s := &Server{Options: Options{Sync: &sync.Engine{}}}
+	s := &Server{Options: Options{Sync: &sync.Engine{}, Mail: &mail.Service{}}}
 	mux := s.routes()
-	for pattern := range remoteRoutes {
+	all := map[string]bool{}
+	for _, list := range []map[string]bool{remoteRoutes, webRoutes, mailRoutes} {
+		maps.Copy(all, list)
+	}
+	for pattern := range all {
 		method, path, _ := strings.Cut(pattern, " ")
 		r := httptest.NewRequest(method, strings.NewReplacer("{", "", "}", "").Replace(path), nil)
 		if _, got := mux.Handler(r); got != pattern {

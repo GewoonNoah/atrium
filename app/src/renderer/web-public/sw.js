@@ -6,6 +6,8 @@
 // own Atrium (core/internal/push), sealed for this browser: the push service cannot read them.
 
 const BASE = '/~computer'
+/** Files of chats, and those in a mail. */
+const FILE = /^\/~computer\/v1\/(media\/|mail\/messages\/[^/]+\/files\/)/
 /** Players ask for "everything from here"; they get this much and come back for more. */
 const PIECE = 2 << 20
 
@@ -17,7 +19,7 @@ self.addEventListener('message', (event) => {
 
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url)
-  if (url.origin !== location.origin || !url.pathname.startsWith(`${BASE}/v1/media/`)) return
+  if (url.origin !== location.origin || !FILE.test(url.pathname)) return
   event.respondWith(
     event.request.method === 'GET' ? media(event, url) : new Response(null, { status: 405 }),
   )

@@ -3,9 +3,10 @@ import { app, net } from 'electron'
 import { READER_ORIGIN } from '../shared/csp'
 import type { CoreConnection } from '../shared/ipc'
 import { locale } from './lang'
-import { documentPage, kindOf } from './office/page'
+import { documentPage, kindOf } from '../shared/office/page'
 import { checkFiles } from './saveMedia'
 import { bareCoreMediaUrl } from './util/urls'
+import { readZip } from './util/zip'
 
 const MAX_OFFICE = 60 * 1024 * 1024
 /** Pages kept for the viewer: enough to walk back and forth through a few documents. */
@@ -33,7 +34,7 @@ export async function showFile(file: unknown, core: CoreConnection | null): Prom
       throw new Error('This file is too large to show here.')
     }
     const data = Buffer.from(await response.arrayBuffer())
-    let html = documentPage(kind, data, item.name, locale() ?? app.getLocale())
+    let html = documentPage(kind, data, item.name, locale() ?? app.getLocale(), readZip)
     // A link opens in the browser. A sheet only has links to its own tabs.
     if (kind === 'word') html = html.replace('<title>', '<base target="_blank"><title>')
     page = { html }

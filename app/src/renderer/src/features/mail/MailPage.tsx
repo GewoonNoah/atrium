@@ -1,5 +1,7 @@
 import { Mail, PenLine } from 'lucide-react'
 import { lazy, Suspense } from 'react'
+import { useHome, type MailState } from '@/lib/home'
+import { isWebVersion } from '@/lib/web'
 import { useStore } from '@/store'
 import type { MailPageId } from '@/store/mail'
 import { Composer } from './Composer'
@@ -32,6 +34,9 @@ export function MailPage() {
   const openId = useStore((s) => s.mail.openId)
   const composing = useStore((s) => s.mail.composing)
 
+  const at = useHome((s) => s.mail)
+
+  if (at === 'off' || (at !== 'here' && none)) return <Elsewhere at={at} />
   if (loaded && none) return <Welcome />
   if (page) {
     const Current = PAGES[page]
@@ -88,6 +93,47 @@ function Nothing() {
   )
 }
 
+/** In a browser: why there is no mail yet. */
+function Elsewhere({ at }: { at: Exclude<MailState, 'here'> }) {
+  if (at === 'looking')
+    return (
+      <main className="mail">
+        <div className="empty mail-welcome">
+          <span className="spinner" role="status" aria-label="Looking for your computer" />
+        </div>
+      </main>
+    )
+  return (
+    <main className="mail">
+      <div className="empty mail-welcome">
+        <Mail size={36} strokeWidth={1.5} aria-hidden="true" />
+        {at === 'off' ? (
+          <>
+            <h2>Mail in the browser is off</h2>
+            <p>
+              Turn it on in Atrium on your computer: Settings, Account and sync, “Mail in the
+              browser too”. This page then shows it by itself.
+            </p>
+          </>
+        ) : at === 'old' ? (
+          <>
+            <h2>Update Atrium on your computer</h2>
+            <p>Your mail is on your computer, and its Atrium cannot show it here yet.</p>
+          </>
+        ) : (
+          <>
+            <h2>Your mail is on your computer</h2>
+            <p>
+              It cannot be reached right now. Turn it on and open Atrium, with “Open this computer
+              elsewhere” on in Settings, Account and sync.
+            </p>
+          </>
+        )}
+      </div>
+    </main>
+  )
+}
+
 function Welcome() {
   return (
     <main className="mail">
@@ -98,12 +144,16 @@ function Welcome() {
           Add Outlook, Gmail or any other mailbox. Atrium talks to your mail provider directly:
           nothing goes through a server of ours.
         </p>
-        <button
-          className="btn primary"
-          onClick={() => useStore.getState().openDialog({ type: 'mail-add' })}
-        >
-          Add mailbox
-        </button>
+        {isWebVersion ? (
+          <p>You add a mailbox in Atrium on your computer.</p>
+        ) : (
+          <button
+            className="btn primary"
+            onClick={() => useStore.getState().openDialog({ type: 'mail-add' })}
+          >
+            Add mailbox
+          </button>
+        )}
       </div>
     </main>
   )

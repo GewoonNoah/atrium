@@ -4,6 +4,8 @@ import type { Attachment, Chat } from '@/api/types'
 import type { Gif } from '@shared/ipc'
 import { EmojiGrid } from '@/components/EmojiGrid'
 import { useStore } from '@/store'
+import { downloadGif, searchGifs } from '@/lib/helper'
+import { isWebVersion } from '@/lib/web'
 import { useSecret } from './hooks'
 import { srcOf } from './save'
 import { STICKER_PACK, stickerSrc, type PackSticker } from './stickerPack'
@@ -75,7 +77,7 @@ function GifTab({
     const timer = setTimeout(
       () => {
         setError('')
-        window.atrium?.searchGifs(query.trim()).then(
+        searchGifs(query.trim()).then(
           (list) => alive && setGifs(list),
           (e: unknown) => {
             if (!alive) return
@@ -92,6 +94,15 @@ function GifTab({
     }
   }, [hasKey, query])
 
+  if (!hasKey && isWebVersion)
+    return (
+      <div className="picker-empty">
+        <p>
+          Your computer searches the GIFs. That needs Atrium open on it, and a free key from GIPHY
+          in its settings, under Writing and labels.
+        </p>
+      </div>
+    )
   if (!hasKey) {
     return (
       <div className="picker-empty">
@@ -110,8 +121,8 @@ function GifTab({
   const choose = async (gif: Gif): Promise<void> => {
     setBusy(gif.id)
     try {
-      const data = await window.atrium?.downloadGif(gif.id)
-      if (!data) throw new Error('empty')
+      const data = await (await downloadGif(gif.id)).arrayBuffer()
+      if (data.byteLength === 0) throw new Error('empty')
       const mime = sniff(new Uint8Array(data))
       const ext = mime.split('/')[1] ?? 'gif'
       onPick(

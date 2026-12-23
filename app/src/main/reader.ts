@@ -4,10 +4,11 @@ import { pathToFileURL } from 'node:url'
 import { app, BrowserWindow, nativeTheme, session } from 'electron'
 import type { CoreConnection } from '../shared/ipc'
 import { locale } from './lang'
-import { documentPage, kindOf } from './office/page'
+import { documentPage, kindOf } from '../shared/office/page'
 import { checkFiles, saveInto } from './saveMedia'
 import { openExternalSafely } from './security'
 import { isCoreMailFileUrl, isCoreMediaUrl } from './util/urls'
+import { readZip } from './util/zip'
 
 const MAX_OFFICE = 60 * 1024 * 1024
 
@@ -92,7 +93,7 @@ async function pageOf(path: string, name: string): Promise<string | null> {
     return (await readFile(path)).subarray(0, 1024).includes('%PDF-') ? path : null
   }
   if ((await stat(path)).size > MAX_OFFICE) return null
-  const html = documentPage(kind, await readFile(path), name, locale() ?? app.getLocale())
+  const html = documentPage(kind, await readFile(path), name, locale() ?? app.getLocale(), readZip)
   const page = `${path}.page.html`
   await writeFile(page, html, { mode: 0o600 })
   return page

@@ -11,6 +11,9 @@ import { ShareDialog } from './ShareDialog'
 import { WhenDialog } from './WhenDialog'
 
 const RuleEditor = lazy(() => import('./RuleEditor').then((m) => ({ default: m.RuleEditor })))
+const WebDocumentFrame = lazy(() =>
+  import('../viewer/WebDocumentFrame').then((m) => ({ default: m.WebDocumentFrame })),
+)
 const TemplateDialog = lazy(() =>
   import('./TemplateDialog').then((m) => ({ default: m.TemplateDialog })),
 )
@@ -48,6 +51,25 @@ export function MailDialogs() {
       return <FolderDialog mailbox={dialog.mailbox} parent={dialog.parent} />
     case 'mail-share':
       return <ShareDialog share={dialog.share} />
+    case 'mail-document':
+      return (
+        <Dialog label={dialog.name} width={1100} onClose={closeDialog}>
+          <div className="mail-document">
+            <Suspense fallback={null}>
+              <WebDocumentFrame load={dialog.load} name={dialog.name} onSave={dialog.save} />
+            </Suspense>
+          </div>
+          <footer className="dlg-foot">
+            <span className="dlg-extra truncate">{dialog.name}</span>
+            <button className="btn" onClick={dialog.save}>
+              <Download size={15} aria-hidden="true" /> Download
+            </button>
+            <button className="btn primary" onClick={closeDialog}>
+              Close
+            </button>
+          </footer>
+        </Dialog>
+      )
     case 'mail-picture':
       return (
         <Dialog label={dialog.name} width={1100} onClose={closeDialog}>
