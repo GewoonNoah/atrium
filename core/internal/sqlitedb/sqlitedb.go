@@ -157,6 +157,28 @@ func again[T any](ctx context.Context, c *conn, fn func() (T, error)) (T, error)
 	}
 }
 
+// reads says whether a query only reads.
+func reads(query string) bool {
+	q := strings.TrimLeft(query, " \t\r\n")
+	return len(q) > 6 && strings.EqualFold(q[:6], "SELECT")
+}
+
+// snapshot calls fn in a read transaction in which the schema is read first, so that no other
+// connection can change it in between. Rows that fn returns can still be read afterwards: SQLite
+// keeps what they see until they are closed. Inside a transaction of the caller fn is just called.
+func snapshot[T any](ctx context.Context, c *conn, fn func() (T, error)) (T, error) {
+	ex := c.Conn.(driver.ExecerContext)
+	// Not with ctx: when that ends halfway, the connection must not stay in the transaction.
+	free := context.WithoutCancel(ctx)
+	_, err := ex.ExecContext(free, `BEGIN`, nil)
+	c.readSchema(ctx)
+	out, fnErr := fn()
+	if err == nil {
+		_, _ = ex.ExecContext(free, `COMMIT`, nil)
+	}
+	return out, fnErr
+}
+
 // readSchema makes the connection notice that the schema changed. A full-text table does not do that
 // while it is opened, so without this it would fail the same way every time.
 func (c *conn) readSchema(ctx context.Context) {
@@ -167,7 +189,8 @@ func (c *conn) readSchema(ctx context.Context) {
 }
 
 func (c *conn) QueryContext(ctx context.Context, query string, args []driver.NamedValue) (driver.Rows, error) {
-	return again(ctx, c, func() (driver.Rows, error) {
+	first := true
+	send := func() (driver.Rows, error) {
 		k, err := c.take(ctx, query)
 		if err != nil {
 			return nil, err
@@ -185,6 +208,13 @@ func (c *conn) QueryContext(ctx context.Context, query string, args []driver.Nam
 			return &scanRows{rows{r, k}, cs}, nil
 		}
 		return &rows{r, k}, nil
+	}
+	return again(ctx, c, func() (driver.Rows, error) {
+		if first || !reads(query) {
+			first = false
+			return send()
+		}
+		return snapshot(ctx, c, send)
 	})
 }
 

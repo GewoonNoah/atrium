@@ -3,6 +3,7 @@ package sqlitedb
 import (
 	"context"
 	"database/sql"
+	"database/sql/driver"
 	"fmt"
 	"path/filepath"
 	"testing"
@@ -161,4 +162,58 @@ func TestGivesMemoryBack(t *testing.T) {
 		}
 		return nil
 	})
+}
+
+// A query that is sent again runs in a transaction of its own. Its rows outlive that, and the
+// connection is free afterwards. In a transaction of the caller nothing is ended.
+func TestSnapshot(t *testing.T) {
+	db := open(t)
+	ctx := context.Background()
+	c, err := db.Conn(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	read := func() {
+		t.Helper()
+		err := c.Raw(func(dc any) error {
+			k := dc.(*conn)
+			r, err := snapshot(ctx, k, func() (driver.Rows, error) {
+				return k.QueryContext(ctx, `SELECT id FROM n ORDER BY id`, nil)
+			})
+			if err != nil {
+				return err
+			}
+			defer r.Close()
+			dest := make([]driver.Value, 1)
+			for want := int64(1); want <= 3; want++ {
+				if err = r.Next(dest); err != nil || dest[0] != want {
+					return fmt.Errorf("got %v, want %d, error %w", dest[0], want, err)
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	read()
+	tx, err := c.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatalf("the transaction stayed open: %v", err)
+	}
+	if _, err = tx.Exec(`DELETE FROM n`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = tx.Exec(`INSERT INTO n VALUES (1,'x'),(2,'y'),(3,'z')`); err != nil {
+		t.Fatal(err)
+	}
+	read()
+	if err = tx.Rollback(); err != nil {
+		t.Fatalf("the transaction of the caller was ended: %v", err)
+	}
+	var v string
+	if err = c.QueryRowContext(ctx, `SELECT v FROM n WHERE id = 1`).Scan(&v); err != nil || v != "a" {
+		t.Fatalf("got %q, error %v", v, err)
+	}
 }
