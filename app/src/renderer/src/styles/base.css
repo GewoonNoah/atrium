@@ -409,6 +409,32 @@ textarea::placeholder {
   }
 }
 
+/* Drawn here: the browser makes its own track light with some accents, so 0% looked full. */
+progress {
+  height: 4px;
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--r-xs);
+  background: var(--border-strong);
+  appearance: none;
+}
+
+progress::-webkit-progress-bar {
+  background: transparent;
+}
+
+progress::-webkit-progress-value {
+  border-radius: var(--r-xs);
+  background: var(--link);
+  transition: inline-size var(--dur-slow) var(--ease);
+}
+
+@media (forced-colors: active) {
+  progress {
+    appearance: auto;
+  }
+}
+
 /* Popover menus */
 .menu {
   position: absolute;

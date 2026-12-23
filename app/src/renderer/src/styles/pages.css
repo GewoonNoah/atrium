@@ -1233,35 +1233,63 @@ details.sgroup > .srows {
 .update-actions {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
 }
 
-/* The buttons sit next to the text, and go under it when there is no room. */
-#s-update {
-  position: relative;
-  flex-wrap: wrap;
-}
-
+/* The buttons stay on the right, under each other when there is little room. */
 #s-update > .srow-text {
   flex-basis: 180px;
 }
 
 #s-update > .srow-control {
-  max-width: 100%;
+  flex-shrink: 1;
 }
 
+#s-update .update-actions {
+  justify-content: flex-end;
+}
+
+/* On a phone they go under the text. */
+@media (max-width: 720px) {
+  #s-update {
+    flex-wrap: wrap;
+  }
+
+  #s-update > .srow-control {
+    flex-shrink: 0;
+    max-width: 100%;
+  }
+
+  #s-update .update-actions {
+    justify-content: flex-start;
+  }
+}
+
+/* As large as the icon it replaces. */
+.update-actions .btn > .spinner {
+  width: 16px;
+  height: 16px;
+}
+
+/* Takes the place of the button and is as high, so the row does not move. */
 .update-progress {
-  position: absolute;
-  right: 16px;
-  bottom: 3px;
-  left: 16px;
-  width: calc(100% - 32px);
-  height: 4px;
-  accent-color: var(--accent);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 34px;
 }
 
-.update-progress.idle {
-  visibility: hidden;
+.update-progress progress {
+  width: 160px;
+}
+
+.update-progress > span:not(.spinner) {
+  min-width: 5ch;
+  color: var(--soft);
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+  text-align: end;
 }
 
 .agent-setup {

@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { noticeVersion, releaseUrl, updateText } from './update'
 
 describe('update texts', () => {
-  it('says where the download stands', () => {
+  it('says which version it downloads', () => {
     expect(updateText({ auto: true, status: 'downloading', version: '1.2.0', percent: 40 })).toBe(
-      'Downloading version 1.2.0: 40%',
+      'Downloading version 1.2.0…',
     )
   })
 

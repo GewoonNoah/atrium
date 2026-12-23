@@ -1,4 +1,4 @@
-import { ChevronDown, Star } from 'lucide-react'
+import { ChevronDown, RefreshCw, Star } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Logo } from '@/components/Logo'
 import { useUpdate } from '@/hooks/useUpdate'
@@ -117,7 +117,7 @@ function Updates() {
   }, [])
 
   if (!state) return null
-  const busy = ['checking', 'downloading', 'installing'].includes(state.status)
+  const checking = state.status === 'checking'
   const primary =
     state.status === 'ready'
       ? { label: 'Restart to update', run: () => window.atrium!.installUpdate() }
@@ -127,26 +127,49 @@ function Updates() {
   return (
     <>
       <Row id="update" title="Updates" hint={updateText(state)}>
-        {/* Read aloud when the state changes, not at every percent. */}
         <span className="sr-only" role="status" aria-live="polite">
-          {state.status === 'downloading' ? 'Downloading the update' : updateText(state)}
+          {updateText(state)}
         </span>
-        {/* Lies on the bottom edge of the row, so nothing moves when it shows. */}
-        <progress
-          className={`update-progress${state.status === 'downloading' ? '' : ' idle'}`}
-          aria-label="Download progress"
-          max={100}
-          value={state.status === 'downloading' ? state.percent : 0}
-        />
         <div className="update-actions">
-          <button
-            type="button"
-            className="btn"
-            disabled={busy}
-            onClick={() => void window.atrium!.checkForUpdate()}
-          >
-            Check for updates
-          </button>
+          {state.status === 'downloading' ? (
+            <div className="update-progress">
+              <progress aria-label="Download progress" max={100} value={state.percent} />
+              <span aria-hidden="true">{state.percent}%</span>
+            </div>
+          ) : state.status === 'installing' ? (
+            <div className="update-progress">
+              <span className="spinner" aria-hidden="true" />
+            </div>
+          ) : primary ? (
+            <button
+              type="button"
+              className="icon-btn"
+              aria-label="Check for updates"
+              title="Check for updates"
+              onClick={() => void window.atrium!.checkForUpdate()}
+            >
+              <RefreshCw size={16} aria-hidden="true" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="btn"
+              disabled={checking}
+              onClick={() => void window.atrium!.checkForUpdate()}
+            >
+              {checking ? (
+                <span className="spinner" aria-hidden="true" />
+              ) : (
+                <RefreshCw size={16} aria-hidden="true" />
+              )}
+              Check for updates
+            </button>
+          )}
+          {primary && 'version' in state && state.version && (
+            <a className="btn" href={releaseUrl(state.version)} target="_blank" rel="noreferrer">
+              What’s new
+            </a>
+          )}
           {primary && (
             <button
               type="button"
@@ -155,11 +178,6 @@ function Updates() {
             >
               {primary.label}
             </button>
-          )}
-          {primary && 'version' in state && state.version && (
-            <a className="btn" href={releaseUrl(state.version)} target="_blank" rel="noreferrer">
-              What’s new
-            </a>
           )}
           {state.status === 'error' && state.version && (
             <a className="btn" href={`${REPO_URL}/releases`} target="_blank" rel="noreferrer">

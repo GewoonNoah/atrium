@@ -25,7 +25,7 @@ export function updateText(state: UpdateState): string {
     case 'current':
       return 'You have the newest version.'
     case 'downloading':
-      return `Downloading version ${state.version}: ${state.percent}%`
+      return `Downloading version ${state.version}…`
     case 'ready':
       return `Version ${state.version} is ready. Restart to use it.`
     case 'installing':
