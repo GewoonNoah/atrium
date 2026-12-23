@@ -21,11 +21,12 @@ Settings, Accounts. What you may do with mail is set there too.
 
   atriumd mail boxes                          the mailboxes, with unread counts
   atriumd mail list [mailbox]                 newest mail; --unread --starred --folder sent -n 50 --all
-  atriumd mail search [mailbox] <words>       --server also searches older mail on the server
+  atriumd mail search [mailbox] <words>       --folder archive; --server goes through all mail
   atriumd mail read <id>                      the text of one mail
   atriumd mail send <mailbox> --to a@b.nl --subject "..." [--cc --bcc --reply <id>] [text, or - for stdin]
         --at "tomorrow 9:00" sends it later, --remind 5 warns when nobody answers in 5 days
   atriumd mail draft <mailbox> ...            the same, but keeps it with the drafts
+        --reply <id> [text] answers a mail in every mailbox; add --reply-all to answer everybody
   atriumd mail archive|trash|junk|inbox|seen|unseen|star|unstar <id>...
   atriumd mail move <folder-id> <id>...
   atriumd mail folders <mailbox>
@@ -328,6 +329,10 @@ func (c *mailCLI) list(ctx context.Context, search bool, args []string) error {
 			Name string `json:"name"`
 			At   int64  `json:"checked_at"`
 		} `json:"web_mailboxes,omitempty"`
+		NotSearched []struct {
+			Name  string `json:"name"`
+			Error string `json:"error"`
+		} `json:"not_searched,omitempty"`
 	}
 	if err = c.call(ctx, "list_mail", in, &res); err != nil {
 		return err
@@ -363,6 +368,9 @@ func (c *mailCLI) list(ctx context.Context, search bool, args []string) error {
 	}
 	if err = w.Flush(); err != nil {
 		return err
+	}
+	for _, b := range res.NotSearched {
+		fmt.Fprintf(c.out, "Not searched: %s. %s\n", plain(b.Name), plain(b.Error))
 	}
 	for _, b := range res.NotIncluded {
 		fmt.Fprintf(c.out, "Not shown: %s, which was not opened in Atrium yet. Use its name, or --all.\n", plain(b.Name))
@@ -413,6 +421,7 @@ func (c *mailCLI) write(ctx context.Context, cmd string, args []string) error {
 	fs.Var(&cc, "cc", "")
 	fs.Var(&bcc, "bcc", "")
 	subject, reply := fs.String("subject", "", ""), fs.String("reply", "", "")
+	replyAll := fs.Bool("reply-all", false, "")
 	at, remind := fs.String("at", "", ""), fs.Int("remind", 0, "")
 	// "-" is the text from stdin, not a flag.
 	words, err := parse(fs, args)
@@ -436,6 +445,7 @@ func (c *mailCLI) write(ctx context.Context, cmd string, args []string) error {
 	}
 	in := map[string]any{"mailbox_id": b.ID, "to": to, "cc": cc, "bcc": bcc, "subject": *subject, "text": text, "reply_to_id": *reply}
 	if cmd == "draft" {
+		in["reply_all"] = *replyAll
 		return c.done(c.call(ctx, "draft_mail", in, nil))
 	}
 	in["remind_days"] = *remind

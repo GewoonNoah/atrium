@@ -295,6 +295,9 @@ A question is an `agent.request`. The person answers with `POST /v1/agent-reques
 | `mail_invite` | `invite` and `answer`. It goes to `invite.organizer`. |
 | `mail_add`, `mail_remove` | `mailboxes` or `mailbox_id` |
 
-An agent cannot attach files. Ids of web mailboxes look like `web:<mailbox>:<key>` and work in the list, reading, and `change`; not in the functions from [Overview](#overview) on.
+An agent cannot attach files. Ids of web mailboxes look like `web:<mailbox>:<key>` and work in the list, reading, `change` and `/drafts`; not in the functions from [Overview](#overview) on.
+
+- `GET /messages` with `q` looks further when nothing is known here, or with `server=1`: on the mail servers and in the pages of web mailboxes. With `role` it lists that folder, also in web mailboxes. `not_searched` (`[{mailbox_id?, name, error}]`) has the mailboxes where that did not work.
+- `POST /drafts` with `reply_to_id` and without people fills in who the answer is for; `reply_all` adds the others. In a web mailbox the page does that, so there `to`, `cc`, `bcc` and `subject` have to be empty. The answer is `{status, to}`.
 
 The MCP tools and `atriumd mail` use these routes, so they can do exactly the same. `atriumd mail help` lists the commands.

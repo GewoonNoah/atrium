@@ -191,6 +191,26 @@ func (s *Service) PutWeb(ctx context.Context, mailboxID string, p WebPage) error
 	return nil
 }
 
+// WebMessages makes messages of the lines in a page, for a list together with those of other mailboxes.
+func WebMessages(mailboxID string, rows []WebRow) []Message {
+	out := make([]Message, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, Message{ID: WebID(mailboxID, r.Key), MailboxID: mailboxID, Web: true, Subject: r.Subject, From: splitSender(r.From), Date: r.Date, Snippet: r.Snippet, Unread: r.Unread})
+	}
+	return out
+}
+
+// WebNear tells what is known of a message in a web mailbox that helps to find it again.
+func (s *Service) WebNear(ctx context.Context, mailboxID, key string) Near {
+	var n Near
+	var tab string
+	err := s.db.r.QueryRowContext(ctx, `SELECT tab, subject, found FROM web_messages WHERE mailbox_id = ? AND key = ?`, mailboxID, key).Scan(&tab, &n.Subject, &n.Text)
+	if err != nil || tab != tabFound {
+		n.Text = "" // it is in the inbox, or nobody knows
+	}
+	return n
+}
+
 func (s *Service) webChanged(mailboxID string) { s.publishChanged(mailboxID, WebPrefix+mailboxID) }
 
 // ForgetWeb removes what is known of the mail in a web mailbox, for when somebody signs out of it.

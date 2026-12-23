@@ -182,6 +182,12 @@ takes 2 s to answer. The real one differs with the connection and the mailbox.
   when it draws. While Atrium works in such a page it has one pixel in the corner of the window.
 - Small changes happen in that page only with the buttons of the row. Opening the mail could tell its
   sender that it was read, so everything else still goes to the hidden page without pictures.
+- A search opens no mail, so it uses that page too, when nobody has looked at it for a minute and it
+  shows the top of the inbox. After that the page goes back to the inbox.
+- Outlook ignores Enter in its search field for a second or so after it opens. Atrium presses it again
+  until no folder is selected any more, and believes "nothing found" only after that. Waiting for the
+  inbox first, as before, took 6 s when that was empty.
+- The hidden page stays for three minutes after a job, so reading after a search starts at once.
 
 ## Known gaps
 

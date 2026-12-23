@@ -76,6 +76,9 @@ describe('addresses', () => {
       'https://outlook.office.com/mail/info@example.com/drafts',
     )
     expect(folderUrl(owa, 'sent')).toBe('https://mail.example.com/owa/?path=/mail/sentitems')
+    expect(folderUrl(outlook, 'archive')).toBe('https://outlook.office.com/mail/archive')
+    expect(folderUrl(outlook, 'trash')).toBe('https://outlook.office.com/mail/deleteditems')
+    expect(folderUrl(gmail, 'archive')).toBe('https://mail.google.com/mail/#search/in%3Aarchive')
     expect(folderUrl(gmail, 'sent', 'https://mail.google.com/mail/u/2/#inbox')).toBe(
       'https://mail.google.com/mail/u/2/#sent',
     )
@@ -107,6 +110,9 @@ describe('addresses', () => {
   })
   it('searches in Gmail', () => {
     expect(gmailSearchUrl(gmail, 'a/b c')).toBe('https://mail.google.com/mail/#search/a%2Fb%20c')
+    expect(gmailSearchUrl(gmail, 'plan', '', 'archive')).toBe(
+      'https://mail.google.com/mail/#search/in%3Aarchive%20plan',
+    )
   })
   it('reads the address of a shared mailbox', () => {
     expect(sharedAddress(shared)).toBe('info@example.com')

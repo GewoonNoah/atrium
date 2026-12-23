@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -268,6 +269,111 @@ func TestAWebMailboxThroughTheApp(t *testing.T) {
 	var out strings.Builder
 	if err := agent.MailCLI(t.Context(), []string{"list", "org"}, []string{dir}, strings.NewReader(""), &out); err != nil || !strings.Contains(out.String(), "k:1") {
 		t.Errorf("command line: %v %s", err, out.String())
+	}
+}
+
+// An agent finds archived mail in every mailbox, opens it again and answers it.
+func TestAnAgentUsesAllMailOfWebMailboxes(t *testing.T) {
+	ts, dir, hub := serveMail(t)
+	setAgent(t, ts, "full")
+	boxes := map[string]string{}
+	for _, name := range []string{"one", "two", "out"} {
+		var box mail.Mailbox
+		call(t, ts, "POST", "/v1/mail/mailboxes", map[string]string{"provider": "outlook", "email": name + "@org.example", "name": name}, &box)
+		boxes[name] = box.ID
+	}
+	_, _, ch, stop := hub.Subscribe(0)
+	defer stop()
+	jobs := make(chan mail.Job, 20)
+	go func() { // the app
+		for e := range ch {
+			j, ok := e.Data.(mail.Job)
+			if !ok {
+				continue
+			}
+			jobs <- j
+			answer := map[string]any{"data": map[string]any{"messages": []map[string]any{{"key": "k" + j.MailboxID, "from": "Ann <ann@example.com>", "subject": "Old contract", "date": 1700000000000}}}}
+			switch {
+			case j.MailboxID == boxes["out"]:
+				answer = map[string]any{"error": "You are signed out of out."}
+			case j.Action == mail.JobDraft:
+				answer = map[string]any{"data": map[string]any{"done": true, "to": []string{"ann@example.com"}}}
+			case j.Action == mail.JobRead:
+				answer = map[string]any{"data": map[string]any{"text": "The text"}}
+			}
+			call(t, ts, "POST", "/v1/mail/jobs/"+j.ID, answer, nil)
+		}
+	}()
+	c := startMCP(t, dir)
+	type result struct {
+		Messages    []struct{ ID, Subject string }
+		NotSearched []struct{ Name, Error string } `json:"not_searched"`
+	}
+	ids := func(p result) string {
+		var out []string
+		for _, m := range p.Messages {
+			if strings.HasPrefix(m.ID, "web:") {
+				out = append(out, m.ID)
+			}
+		}
+		slices.Sort(out)
+		return strings.Join(out, " ")
+	}
+	all := []string{mail.WebID(boxes["one"], "k"+boxes["one"]), mail.WebID(boxes["two"], "k"+boxes["two"])}
+	slices.Sort(all)
+	want := strings.Join(all, " ")
+	for _, in := range []map[string]any{
+		{"folder": "archive"},
+		{"query": "zebra contract"}, // nothing here, so the pages search
+		{"query": "contract", "search_server": true},
+	} {
+		var p result
+		if text, failed := c.mail("list_mail", in, &p); failed || ids(p) != want || !slices.ContainsFunc(p.NotSearched, func(n struct{ Name, Error string }) bool {
+			return n.Name == "out" && strings.Contains(n.Error, "signed out")
+		}) {
+			t.Errorf("%v: %s", in, text)
+		}
+		for range boxes {
+			if j := <-jobs; j.Folder != in["folder"] && (j.Folder != "" || in["folder"] != nil) {
+				t.Errorf("%v: %+v", in, j)
+			}
+		}
+	}
+	id := mail.WebID(boxes["one"], "k"+boxes["one"])
+	if text, failed := c.mail("read_mail", map[string]any{"id": id}, nil); failed {
+		t.Errorf("read: %s", text)
+	}
+	if j := <-jobs; j.Near == nil || *j.Near != (mail.Near{Text: "contract", Subject: "Old contract"}) {
+		t.Errorf("read: %+v", j.Near)
+	}
+	var saved struct{ To []string }
+	if text, failed := c.mail("draft_mail", map[string]any{"mailbox_id": boxes["one"], "reply_to_id": id, "reply_all": true, "text": "Yes"}, &saved); failed || !slices.Equal(saved.To, []string{"ann@example.com"}) {
+		t.Errorf("answer: %s", text)
+	}
+	if j := <-jobs; j.Key == "" || !j.ReplyAll || j.Near == nil || j.Mail.Text != "Yes" || j.Mail.ReplyTo != "" {
+		t.Errorf("answer: %+v", j)
+	}
+	for tool, in := range map[string]map[string]any{
+		"send_mail":  {"mailbox_id": boxes["one"], "reply_to_id": id, "to": []string{"x@example.com"}, "subject": "Hi", "text": "Yes"},
+		"draft_mail": {"mailbox_id": boxes["two"], "reply_to_id": id, "text": "Yes"},
+		"list_mail":  {"folder": "somewhere"},
+	} {
+		if text, failed := c.mail(tool, in, nil); !failed {
+			t.Errorf("%s %v worked: %s", tool, in, text)
+		}
+	}
+
+	// In a mailbox of its own the core fills in who the answer is for.
+	if text, failed := c.mail("draft_mail", map[string]any{"mailbox_id": "mdemo-work", "reply_to_id": "edemo-mdemo-work-inbox-1", "text": "Yes"}, &saved); failed || len(saved.To) != 1 {
+		t.Errorf("answer: %s", text)
+	}
+	var drafts mailPage
+	call(t, ts, "GET", "/v1/mail/messages?role=drafts&mailbox=mdemo-work", nil, &drafts)
+	if len(drafts.Messages) == 0 || !strings.HasPrefix(drafts.Messages[0].Subject, "Re: ") {
+		t.Errorf("drafts: %+v", drafts.Messages)
+	}
+	if len(jobs) != 0 {
+		t.Errorf("%d jobs too many", len(jobs))
 	}
 }
 

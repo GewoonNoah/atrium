@@ -136,6 +136,7 @@ type Server struct {
 	appCalls      appCallbox
 	beeper        *beeper.Importer
 	mailSent      sendLimit
+	webPlaces     webPlaces
 }
 
 // New creates a Server; an empty token is refused so the API can never be

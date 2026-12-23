@@ -4,6 +4,7 @@ import {
   COMMANDS,
   bodyHas,
   countIn,
+  inboxKey,
   inboxTabs,
   notAsAsked,
   parseRow,
@@ -155,6 +156,30 @@ describe('commands', () => {
     expect(is('send', 'Send anyway')).toBe(false)
     expect(is('seen', 'Mark as unread')).toBe(false)
     expect(is('unread', 'Als ungelesen markieren')).toBe(true)
+  })
+})
+
+describe('answering and searching', () => {
+  const fits = (what: keyof typeof COMMANDS, name: string): boolean =>
+    new RegExp(COMMANDS[what], 'iu').test(name)
+  it('knows an answer to one from an answer to all', () => {
+    for (const name of ['Reply', 'Beantwoorden', 'Antworten']) {
+      expect([fits('reply', name), fits('replyAll', name)]).toEqual([true, false])
+    }
+    for (const name of ['Reply all', 'Allen beantwoorden', 'Allen antworten']) {
+      expect([fits('reply', name), fits('replyAll', name)]).toEqual([false, true])
+    }
+  })
+  it('knows the button to search in all folders, not the one with the filters', () => {
+    expect(fits('everywhere', 'Zoeken in alle mappen')).toBe(true)
+    expect(fits('everywhere', 'Search all folders')).toBe(true)
+    expect(fits('everywhere', 'Zoekfilters, Alle mappen, 0 andere filters toegepast')).toBe(false)
+    expect(fits('everywhere', 'Search filters, All folders, 0 filters')).toBe(false)
+  })
+  it('finds the inbox to go back to', () => {
+    const folders = [folder({ title: 'Archief' }), folder({ title: 'Postvak IN - 0 items' })]
+    expect(inboxKey(facts({ folders }))).toBe('1|Postvak IN - 0 items')
+    expect(inboxKey(facts({}))).toBeNull()
   })
 })
 

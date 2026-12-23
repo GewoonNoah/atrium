@@ -1,5 +1,5 @@
 /** Addresses of web mailboxes: where a page may go and how to open things. Pure, no electron. */
-import type { MailWebBounds, MailWebBox, MailWebJob } from '../../shared/ipc'
+import type { MailWebBounds, MailWebBox, MailWebJob, MailWebPlace } from '../../shared/ipc'
 import { hostWithin } from './loginScope'
 
 /** Microsoft moves mailboxes between these; the page redirects by itself. */
@@ -29,7 +29,6 @@ const SIGN_IN = [
 const MAX_BODY_IN_URL = 1500
 
 type Mail = NonNullable<MailWebJob['mail']>
-export type MailFolder = 'inbox' | 'sent' | 'drafts'
 type Box = Pick<MailWebBox, 'provider' | 'url'>
 
 function parse(url: string): URL | null {
@@ -111,13 +110,20 @@ function base(box: Box, current: string): URL {
   return url
 }
 
-const FOLDERS: Record<MailFolder, { outlook: string; gmail: string }> = {
-  inbox: { outlook: 'inbox', gmail: 'inbox' },
-  sent: { outlook: 'sentitems', gmail: 'sent' },
-  drafts: { outlook: 'drafts', gmail: 'drafts' },
+/** Gmail has no folder with what was archived, but it can search for that. */
+const FOLDERS: Record<MailWebPlace, { outlook: string; gmail: string; gmailWord: string }> = {
+  inbox: { outlook: 'inbox', gmail: 'inbox', gmailWord: 'in:inbox' },
+  sent: { outlook: 'sentitems', gmail: 'sent', gmailWord: 'in:sent' },
+  drafts: { outlook: 'drafts', gmail: 'drafts', gmailWord: 'in:drafts' },
+  archive: { outlook: 'archive', gmail: 'search/in%3Aarchive', gmailWord: 'in:archive' },
+  junk: { outlook: 'junkemail', gmail: 'spam', gmailWord: 'in:spam' },
+  trash: { outlook: 'deleteditems', gmail: 'trash', gmailWord: 'in:trash' },
 }
 
-export function folderUrl(box: Box, folder: MailFolder, current = ''): string {
+export const isPlace = (value: unknown): value is MailWebPlace =>
+  typeof value === 'string' && Object.hasOwn(FOLDERS, value)
+
+export function folderUrl(box: Box, folder: MailWebPlace, current = ''): string {
   const url = base(box, current)
   if (box.provider === 'gmail-web') return `${url.href}#${FOLDERS[folder].gmail}`
   const name = FOLDERS[folder].outlook
@@ -134,8 +140,15 @@ export function messageUrl(box: Box, key: string, current = ''): string | null {
   return `${url.href}inbox/id/${encodeURIComponent(key)}`
 }
 
-export const gmailSearchUrl = (box: Box, text: string, current = ''): string =>
-  `${base(box, current).href}#search/${encodeURIComponent(text)}`
+export const gmailSearchUrl = (
+  box: Box,
+  text: string,
+  current = '',
+  folder?: MailWebPlace,
+): string => {
+  const words = folder ? `${FOLDERS[folder].gmailWord} ${text}` : text
+  return `${base(box, current).href}#search/${encodeURIComponent(words)}`
+}
 
 /** The page to write a mail in, filled in. */
 export function composeUrl(box: Box, mail: Mail, current = ''): string {

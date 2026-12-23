@@ -32,10 +32,21 @@ type Job struct {
 	ID        string    `json:"id"`
 	MailboxID string    `json:"mailbox_id"`
 	Action    string    `json:"action"`
-	Text      string    `json:"text,omitempty"`  // what to search for
-	Key       string    `json:"key,omitempty"`   // which message, from an earlier list
-	Limit     int       `json:"limit,omitempty"` // how many messages
-	Mail      *Outgoing `json:"mail,omitempty"`
+	Text      string    `json:"text,omitempty"`   // what to search for
+	Key       string    `json:"key,omitempty"`    // which message, from an earlier list
+	Limit     int       `json:"limit,omitempty"`  // how many messages
+	Folder    string    `json:"folder,omitempty"` // the role of the folder to look in; a search without it goes through all
+	Near      *Near     `json:"near,omitempty"`   // where the message of Key was seen
+	ReplyAll  bool      `json:"reply_all,omitempty"`
+	Mail      *Outgoing `json:"mail,omitempty"` // with a Key it answers that message, as a draft
+}
+
+// Near tells where a message was seen. A page has no address for a message outside the inbox, so to
+// open it again the app looks there once more.
+type Near struct {
+	Text    string `json:"text,omitempty"` // the search that found it
+	Folder  string `json:"folder,omitempty"`
+	Subject string `json:"subject,omitempty"`
 }
 
 type answer struct {

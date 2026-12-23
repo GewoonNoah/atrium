@@ -1,13 +1,17 @@
-import type { MailWebBox, MailWebJob, MailWebRecent } from '../shared/ipc'
+import type { MailWebBox, MailWebJob, MailWebPlace, MailWebRecent } from '../shared/ipc'
 import { wait, type MailPage } from './mailWebPage'
 import {
   COMMANDS,
+  SAVED_WORDS,
+  bodyHas,
+  inboxKey,
   inboxTabs,
   notAsAsked,
   parseRow,
   readFacts,
   saysSaved,
   saysSent,
+  showsInbox,
   tidy,
   type ComposeFacts,
   type MailRow,
@@ -20,12 +24,15 @@ import {
   gmailSearchUrl,
   messageUrl,
   sharedAddress,
-  type MailFolder,
 } from './util/mailWebUrls'
 
 /** An empty list looks the same as one that is still on its way. */
 const EMPTY_MS = 6000
 const FIND_MS = 12_000
+/** How long a page may take to start searching, and then to find something. */
+const SEARCH_MS = 15_000
+/** Nothing found, once the page no longer says that it is searching. */
+const NONE_MS = 1500
 const EFFECT_MS = 8000
 const NOTICE_MS = 15_000
 /** Sending starts only with this much time left to see what comes of it. */
@@ -39,7 +46,7 @@ type Mail = NonNullable<MailWebJob['mail']>
 /** What Atrium did last in the page, so the next job knows where it is. */
 export interface JobPage {
   page: MailPage
-  at: 'new' | 'inbox' | 'elsewhere'
+  at: 'new' | 'inbox' | 'browsing' | 'elsewhere'
   /** Set right before Send is pressed: from then on nobody may say that nothing was sent. */
   pressedSend: boolean
   /** Somebody else needs the page now, so reading ends with what there is. */
@@ -61,14 +68,15 @@ export class MailJob {
   run(job: MailWebJob): Promise<unknown> {
     switch (job.action) {
       case 'list':
-        return this.list(job.limit ?? 25)
+        return this.list(job.limit ?? 25, job.folder)
       case 'search':
-        return this.search(job.text ?? '', job.limit ?? 25)
+        return this.search(job.text ?? '', job.limit ?? 25, job.folder)
       case 'read':
-        return this.read(job.key ?? '')
+        return this.read(job.key ?? '', job.near)
       case 'send':
       case 'draft':
         if (!job.mail) throw new Error('There is no mail to write.')
+        if (job.key) return this.reply(job.key, job.mail.text, !!job.reply_all, job.near)
         return this.write(job.mail, job.action)
       default:
         return this.change(job.key ?? '', job.action)
@@ -137,14 +145,42 @@ export class MailJob {
     return rows
   }
 
-  private async openFolder(folder: MailFolder): Promise<MailRow[]> {
-    if (folder !== 'inbox' || this.state.at !== 'inbox') {
-      this.go(folderUrl(this.box, folder, this.page.url), folder === 'inbox' ? 'inbox' : undefined)
+  /** Back in the inbox. From a search or another folder that takes no new page. */
+  async toInbox(): Promise<void> {
+    if (this.state.at === 'browsing' && this.page.kind === 'outlook') {
+      const facts = await this.page.facts()
+      const key = facts && inboxKey(facts)
+      if (key && (await this.page.call<boolean>('openFolder', key))) {
+        const there = await this.page.poll(async () => {
+          const now = await this.page.facts()
+          return !!now && showsInbox(this.box, now)
+        }, this.by(3000))
+        if (there) this.state.at = 'inbox'
+      }
+    }
+    if (this.state.at !== 'inbox') {
+      this.go(folderUrl(this.box, 'inbox', this.page.url), 'inbox')
       await this.leave()
-    } else await this.page.call('scroll', this.page.kind, true)
+    }
     await this.ready()
+  }
+
+  private async openFolder(folder: MailWebPlace): Promise<MailRow[]> {
+    if (folder !== 'inbox') {
+      this.go(folderUrl(this.box, folder, this.page.url), 'browsing')
+      await this.leave()
+      await this.ready()
+      const rows = await this.settledRows()
+      // Outlook opens the inbox for a folder that it does not have.
+      const facts = await this.page.facts()
+      if (!facts || showsInbox(this.box, facts)) {
+        throw new Error(`The page of ${this.box.name} did not open that folder.`)
+      }
+      return rows
+    }
+    await this.toInbox()
+    await this.page.call('scroll', this.page.kind, true)
     const rows = await this.settledRows()
-    if (folder !== 'inbox') return rows
     const tabs = await this.tabs()
     return tabs && tabs.selected !== 'focused' ? this.openTab(tabs.focused) : rows
   }
@@ -220,7 +256,8 @@ export class MailJob {
     return { messages: rows.slice(0, limit) }
   }
 
-  private async list(limit: number): Promise<{ messages: MailRow[] }> {
+  private async list(limit: number, folder?: MailWebPlace): Promise<{ messages: MailRow[] }> {
+    if (folder && folder !== 'inbox') return this.upTo(await this.openFolder(folder), limit)
     const parts = await this.recent(limit)
     const messages = parts.flatMap((part) => part.messages as MailRow[])
     // Two parts become one list, unless a time in it could not be read.
@@ -228,60 +265,129 @@ export class MailJob {
     return { messages: messages.slice(0, limit) }
   }
 
-  private async search(text: string, limit: number): Promise<{ messages: MailRow[] }> {
-    if (this.state.at === 'new') this.go(folderUrl(this.box, 'inbox', this.page.url), 'inbox')
-    await this.ready()
-    if (this.page.kind === 'gmail') {
-      await this.page.call('remember', 'gmail')
-      this.go(gmailSearchUrl(this.box, text, this.page.url))
-      await this.leave()
-      await this.ready()
-      return this.upTo(await this.settledRows(), limit)
-    }
-    await this.settledRows()
-    await this.page.call('remember', this.page.kind)
-    this.state.at = 'elsewhere'
-    if (!(await this.page.call<boolean>('search', text))) {
-      throw new Error(`Atrium did not find where to search in the page of ${this.box.name}.`)
-    }
-    // Rows of before must never pass for results: wait for new ones, or for none.
-    const rows = await this.settledRows(async () => {
-      const now = await this.rows()
-      return now?.length === 0 || !!(await this.page.call<boolean>('renewed', this.page.kind))
-    })
-    return this.upTo(rows, limit)
+  private async search(
+    text: string,
+    limit: number,
+    folder?: MailWebPlace,
+  ): Promise<{ messages: MailRow[] }> {
+    return this.upTo(await this.find(text, folder), limit)
   }
 
-  /** Finds a message in what the page shows, and else in the inbox. */
-  private async locate(key: string): Promise<MailRow | null> {
+  /** The first results. A search goes through all folders, unless it has to stay in one. */
+  private async find(text: string, folder?: MailWebPlace): Promise<MailRow[]> {
+    if (this.page.kind === 'gmail') {
+      if (this.state.at === 'new') await this.toInbox()
+      await this.page.call('remember', 'gmail')
+      this.go(gmailSearchUrl(this.box, text, this.page.url, folder))
+      await this.leave()
+      await this.ready()
+      return this.settledRows()
+    }
+    // Outlook searches in the folder that is open, and from the inbox in all of them.
+    if (folder && folder !== 'inbox') await this.openFolder(folder)
+    else await this.toInbox()
+    this.state.at = 'browsing'
+    await this.startSearch(text)
+    const rows = await this.results()
+    if (rows.length > 0 || folder) return rows
+    const wider = await this.page.call<boolean>('button', COMMANDS.everywhere)
+    return wider ? this.results() : rows
+  }
+
+  private goOn(): void {
+    if (this.state.stopped?.()) throw new Error('Somebody else needs this page now.')
+  }
+
+  /** The field does nothing for a while after the page opens, so press Enter until it searches. */
+  private async startSearch(text: string): Promise<void> {
+    const from = Date.now()
+    let field = false
+    const started = await this.page.poll(async () => {
+      this.goOn()
+      if (!(await this.page.call<boolean>('search', this.page.kind, text))) return false
+      field = true
+      return this.page.poll(async () => {
+        if ((await this.page.call<boolean>('inFolder')) === false) return true
+        // A page that does not show it this way: then only by what is in the list.
+        return Date.now() - from > 4000 && this.page.call<boolean>('replaced', this.page.kind)
+      }, this.by(800))
+    }, this.by(SEARCH_MS))
+    if (started) return
+    throw new Error(
+      field
+        ? `The page of ${this.box.name} did not start to search. Try again in a moment.`
+        : `Atrium did not find where to search in the page of ${this.box.name}.`,
+    )
+  }
+
+  /** What a search found. Nothing only counts when the page is done, never because it is slow. */
+  private async results(): Promise<MailRow[]> {
+    let before = ''
+    let emptySince = 0
+    const rows = await this.page.poll(async () => {
+      this.goOn()
+      const now = await this.rows()
+      if (!now) return null
+      if (now.length === 0) {
+        before = ''
+        if ((await this.page.call<boolean>('waiting')) !== false) emptySince = 0
+        else emptySince ||= Date.now()
+        return emptySince && Date.now() - emptySince > NONE_MS ? now : null
+      }
+      emptySince = 0
+      // Rows of before must never pass for results.
+      if (!(await this.page.call<boolean>('renewed', this.page.kind))) return null
+      const keys = now.map((row) => row.key).join()
+      const same = keys === before
+      before = keys
+      return same ? now : null
+    }, this.by(SEARCH_MS))
+    if (rows) return rows
+    throw new Error(`The page of ${this.box.name} took too long to search. Try again in a moment.`)
+  }
+
+  /** Finds a message in what the page shows, then where it was seen, and else in the inbox. */
+  private async locate(key: string, near?: MailWebJob['near']): Promise<MailRow | null> {
     if (this.state.at !== 'new') {
       const here = (await this.rows())?.find((row) => row.key === key)
       if (here) return here
     }
-    const rows = await this.openFolder('inbox')
     const look = async (first: MailRow[]): Promise<MailRow | null> => {
       const all = await this.collect(first, (found) => found.has(key), this.by(FIND_MS))
       return all.find((row) => row.key === key) ?? null
     }
-    const found = await look(rows)
-    const tabs = found ? null : await this.tabs()
-    return tabs ? look(await this.openTab(tabs.other)) : found
+    let found: MailRow | null
+    if (near?.text) found = await look(await this.find(near.text, near.folder))
+    else if (near?.folder && near.folder !== 'inbox') {
+      found = await look(await this.openFolder(near.folder))
+    } else {
+      found = await look(await this.openFolder('inbox'))
+      const tabs = found ? null : await this.tabs()
+      if (tabs) found = await look(await this.openTab(tabs.other))
+    }
+    // It may have been moved since.
+    return found || !near?.subject ? found : look(await this.find(near.subject))
   }
 
   private notFound(): Error {
     return new Error(`That mail is not in ${this.box.name} any more. List or search again.`)
   }
 
-  private async read(key: string): Promise<unknown> {
+  /** Opens a mail with a press on its row, and gives its text. */
+  private async openRow(key: string): Promise<{ subject: string; text: string }> {
+    const open = await this.page.call<{ here: boolean }>('message', this.page.kind, key)
+    if (!open?.here) {
+      await this.page.call('remember', this.page.kind)
+      await this.page.call('open', this.page.kind, key)
+    }
+    return this.message(key, !open?.here)
+  }
+
+  private async read(key: string, near?: MailWebJob['near']): Promise<unknown> {
     // Gmail has an address for every mail. Elsewhere a press on the row is what surely works.
-    const row = this.page.kind === 'gmail' ? null : await this.locate(key)
+    const row = this.page.kind === 'gmail' ? null : await this.locate(key, near)
     if (row) {
-      const open = await this.page.call<{ here: boolean }>('message', this.page.kind, key)
-      if (!open?.here) {
-        await this.page.call('remember', this.page.kind)
-        await this.page.call('open', this.page.kind, key)
-      }
-      const message = await this.message(key, !open?.here)
+      const message = await this.openRow(key)
       return {
         subject: message.subject || row.subject,
         from: row.from,
@@ -421,7 +527,7 @@ export class MailJob {
     )
   }
 
-  private async withSubject(folder: MailFolder, subject: string): Promise<Set<string>> {
+  private async withSubject(folder: MailWebPlace, subject: string): Promise<Set<string>> {
     const rows = await this.openFolder(folder)
     const same = rows.filter((row) => !subject || tidy(row.subject).endsWith(tidy(subject)))
     return new Set(same.map((row) => row.key))
@@ -437,9 +543,8 @@ export class MailJob {
     await this.fill(mail, action === 'draft')
 
     if (action === 'draft') {
-      await this.page.call('save')
-      const saved = await this.page.poll(() => this.sees(saysSaved), this.by(NOTICE_MS))
-      if (saved || (await this.appeared(folder, mail.subject, before))) return { done: true }
+      if ((await this.save()) || (await this.appeared(folder, mail.subject, before)))
+        return { done: true }
       throw new Error(`The page of ${this.box.name} did not show that the draft was saved.`)
     }
 
@@ -469,13 +574,76 @@ export class MailJob {
     )
   }
 
+  /**
+   * An answer to a mail, left with the drafts. The page fills in who gets it, the subject and the
+   * mail that it answers, as it does for a person. Tells who it is for, because that is the one
+   * thing nobody asked for in so many words.
+   */
+  private async reply(
+    key: string,
+    text: string,
+    everybody: boolean,
+    near?: MailWebJob['near'],
+  ): Promise<{ done: true; to: string[] }> {
+    const { kind } = this.page
+    if (kind === 'gmail') {
+      await this.openByAddress(key)
+      await this.message(key, false)
+    } else {
+      if (!(await this.locate(key, near))) throw this.notFound()
+      await this.openRow(key)
+    }
+    const look = (): Promise<ComposeFacts | null> => this.page.call<ComposeFacts>('compose')
+    if ((await look())?.open) {
+      throw new Error(`An answer to that mail is already open in ${this.box.name}. Look there.`)
+    }
+    const press = (pattern: string): Promise<boolean | null> =>
+      this.page.poll(() => this.page.call<boolean>('button', pattern), this.by(4000))
+    this.state.at = 'elsewhere'
+    // A mail to one person can have no button to answer everybody.
+    const pressed = (everybody && (await press(COMMANDS.replyAll))) || (await press(COMMANDS.reply))
+    if (!pressed) {
+      throw new Error(`Atrium did not find the button to answer in the page of ${this.box.name}.`)
+    }
+    const opened = await this.page.poll(async () => {
+      const page = await look()
+      return page?.open && (page.to.people > 0 || page.to.emails.length > 0) ? page : null
+    }, this.by(FIND_MS))
+    if (!opened) throw new Error(`${this.box.name} did not open an answer. Nothing was saved.`)
+    await this.page.call('setBody', text)
+    const filled = await this.page.poll(async () => {
+      const page = await look()
+      return page && bodyHas(page.body, text) ? page : null
+    }, this.by(5000))
+    if (!filled) {
+      throw new Error(`The page of ${this.box.name} did not take the text of the answer.`)
+    }
+    if (!(await this.save())) {
+      throw new Error(
+        `The page of ${this.box.name} did not show that the answer was saved. Look in the drafts.`,
+      )
+    }
+    return { done: true, to: [...new Set([...filled.to.emails, ...filled.cc.emails])] }
+  }
+
+  /** Saves the mail that is open. False when the page does not say that it did. */
+  private async save(): Promise<boolean> {
+    const says = async (): Promise<boolean> =>
+      (await this.sees(saysSaved)) || !!(await this.page.call<boolean>('says', SAVED_WORDS))
+    const before = await says()
+    await this.page.call('save')
+    // It can still say so of a moment ago, when the text was not there yet.
+    if (before) await wait(2500)
+    return !!(await this.page.poll(says, this.by(NOTICE_MS)))
+  }
+
   private async sees(says: (notices: Notices) => boolean): Promise<boolean> {
     const notices = await this.page.call<Notices>('notices')
     return !!notices && says(notices)
   }
 
   private async appeared(
-    folder: MailFolder,
+    folder: MailWebPlace,
     subject: string,
     before: Set<string>,
   ): Promise<boolean> {

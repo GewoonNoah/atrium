@@ -53,7 +53,8 @@
           el('div', {}, unread ? String(unread) : ''),
         )
         const main = el('div', { role: 'main' })
-        const m = view === 'all' && [...state.inbox, ...state.archive].find((x) => x.key === arg)
+        const every = [...state.inbox, ...state.archive, ...state.sent, ...state.trash]
+        const m = view === 'all' && every.find((x) => x.key === arg)
         if (m) {
           if (m.unread) {
             m.unread = false
@@ -77,6 +78,15 @@
             button('7', 'archive'),
             button('10', 'trash'),
             button('2', 'unread'),
+            el(
+              'div',
+              {
+                role: 'button',
+                'data-tooltip': nl ? 'Beantwoorden' : 'Reply',
+                onclick: () => compose({ to: m.email, su: `Re: ${m.subject}`, key: m.key }),
+              },
+              '',
+            ),
             el('h2', { 'data-legacy-thread-id': m.key }, m.subject),
             el(
               'div',
@@ -91,13 +101,17 @@
             ),
           )
         } else {
-          const from = view === 'sent' ? state.sent : view === 'drafts' ? state.drafts : state.inbox
+          const [, place, words] = /^(?:in:(\w+))? ?(.*)$/.exec(arg ?? '')
+          const from =
+            { sent: state.sent, drafts: state.drafts, trash: state.trash, spam: state.junk }[
+              view
+            ] ?? (view === 'search' ? (place ? state[place] : every) : state.inbox)
           main.append(
             el(
               'table',
               {},
               ...from
-                .filter((x) => view !== 'search' || x.subject.includes(arg))
+                .filter((x) => view !== 'search' || x.subject.includes(words))
                 .map((x) =>
                   el(
                     'tr',
@@ -121,7 +135,10 @@
         }
         document.body.replaceChildren(side, main)
       }
-      function compose() {
+      let writing = false
+      function compose(answer) {
+        const q = new URLSearchParams(answer ?? location.search)
+        writing = true
         const people = (k) => (q.get(k) ?? '').split(',').filter(Boolean)
         const well = (k, label) =>
           el(
@@ -148,6 +165,7 @@
           bcc: people('bcc'),
           subject: subject.value,
           body: body.innerText,
+          answers: answer?.key,
         })
         subject.oninput = body.oninput = async () => {
           await act({ op: 'draft', mail: mail() })
@@ -180,8 +198,11 @@
       if (q.get('view') === 'cm') compose()
       else {
         load().then(draw)
-        addEventListener('hashchange', draw)
-        setInterval(() => load().then(draw), 900)
+        addEventListener('hashchange', () => {
+          writing = false
+          void draw()
+        })
+        setInterval(() => writing || load().then(draw), 900)
       }
     </script>
   </body>

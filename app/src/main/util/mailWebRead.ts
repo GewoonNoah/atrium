@@ -122,6 +122,12 @@ export const COMMANDS = {
   unread:
     '^(mark as unread|markeren als ongelezen|als ongelezen markeren|als ungelesen markieren|marquer comme non lu|marcar como no leído|read ?/ ?unread|gelezen ?/ ?ongelezen|gelesen ?/ ?ungelesen)$',
   send: '^(send|verzenden|versturen|senden|envoyer|enviar|invia)$',
+  reply: '^(reply|beantwoorden|antwoorden|antworten|répondre|responder|rispondi)$',
+  replyAll:
+    '^(reply (to )?all|allen (be)?antwoorden|iedereen beantwoorden|allen antworten|répondre à tous|responder a todos|rispondi a tutti)$',
+  // Not the button with the filters: "Search filters, All folders, 0 filters applied".
+  everywhere:
+    '^(search|zoek(en)?|suchen?|rechercher|buscar|cerca|procurar|pesquisar)\\b[^,]*\\b(all|alle|allen|tous|todas|todos|tutte)\\b',
 } as const
 
 const SENT = [
@@ -140,6 +146,9 @@ const SAVED = [
   /\bbrouillon enregistré\b/i,
   /\bborrador guardado\b/i,
 ]
+
+/** The same as one pattern, for the page: it can say so in plain text next to the mail. */
+export const SAVED_WORDS = SAVED.map((pattern) => pattern.source).join('|')
 
 const TIME = /\b\d{1,2}[:.]\d{2}\b/
 const DAY = /\b\d{1,4}[-/.]\d{1,2}([-/.]\d{2,4})?\b/
@@ -200,6 +209,12 @@ export function tabsOf(facts: PageFacts): { all: string; selected: string } {
   const names = (tabs: PageFacts['tabs']): string =>
     JSON.stringify(tabs.map((tab) => tidy(tab.name.replace(/[\d.,()+]+/g, ' '))))
   return { all: names(facts.tabs), selected: names(facts.tabs.filter((tab) => tab.selected)) }
+}
+
+/** What opens the inbox in the tree of the page. */
+export function inboxKey(facts: PageFacts): string | null {
+  const inbox = inboxOf(facts.folders, facts.url)
+  return inbox ? `${facts.folders.indexOf(inbox)}|${tidy(inbox.title || inbox.label)}` : null
 }
 
 /** Whether the list in the page is the inbox, and not another folder or what a search found. */

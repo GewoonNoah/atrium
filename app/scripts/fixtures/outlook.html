@@ -70,6 +70,14 @@
           saved: 'Draft saved at 10:33',
           search: 'Search',
           tabs: ['Focused', 'Other'],
+          junk: 'Junk Email',
+          trash: 'Deleted Items',
+          reply: 'Reply',
+          replyAll: 'Reply all',
+          waiting: 'Searching...',
+          wider: 'Search in all folders',
+          filters: 'Search filters, All folders, 0 other filters applied',
+          none: "We couldn't find anything.",
         },
         nl: {
           inbox: 'Postvak IN',
@@ -90,6 +98,14 @@
           saved: 'Concept opgeslagen om 10:33',
           search: 'Zoeken',
           tabs: ['Prioriteit', 'Overige'],
+          junk: 'Ongewenste e-mail',
+          trash: 'Verwijderde items',
+          reply: 'Beantwoorden',
+          replyAll: 'Allen beantwoorden',
+          waiting: 'Zoeken...',
+          wider: 'Zoeken in alle mappen',
+          filters: 'Zoekfilters, Alle mappen, 0 andere filters toegepast',
+          none: 'Er is niets gevonden.',
         },
         de: {
           inbox: 'Posteingang',
@@ -110,6 +126,14 @@
           saved: 'Entwurf gespeichert um 10:33',
           search: 'Suchen',
           tabs: ['Relevant', 'Sonstige'],
+          junk: 'Junk-E-Mail',
+          trash: 'Gelöschte Elemente',
+          reply: 'Antworten',
+          replyAll: 'Allen antworten',
+          waiting: 'Suche läuft…',
+          wider: 'In allen Ordnern suchen',
+          filters: 'Suchfilter, Alle Ordner, 0 andere Filter',
+          none: 'Es wurde nichts gefunden.',
         },
       }
       const w = WORDS[settings.lang]
@@ -126,8 +150,9 @@
       const act = (body) => fetch('/fixture/act', { method: 'POST', body: JSON.stringify(body) })
       const shared = /\/mail\/([^/]+@[^/]+)\//.exec(decodeURIComponent(location.pathname))?.[1]
 
-      function compose() {
-        const q = new URLSearchParams(location.search)
+      /** A page of its own, or an answer below the mail in the reading pane. */
+      function compose(answer) {
+        const q = new URLSearchParams(answer ?? location.search)
         const pill = (email) => {
           const p = el(
             'div',
@@ -174,7 +199,8 @@
           'aria-label': w.body,
           class: 'big',
         })
-        const status = el('div', { role: 'status' })
+        // Below a mail it says so in plain text, which no screen reader is told of.
+        const status = el(answer ? 'span' : 'div', answer ? {} : { role: 'status' })
         const people = (kind) =>
           [...document.querySelectorAll(`[data-kind=${kind}] [contenteditable=false]`)].map(
             (p) => p.title || p.textContent,
@@ -186,6 +212,7 @@
           subject: subject.value,
           body: body.innerText,
           lost: settings.sent === 'lost',
+          answers: answer?.key,
         })
         const form = el(
           'div',
@@ -225,7 +252,7 @@
           body,
           status,
         )
-        document.body.append(form)
+        ;(answer?.pane ?? document.body).append(form)
         body.innerHTML = '<div><br></div><div>Kind regards, Me</div>'
         let timer
         const changed = () => {
@@ -256,12 +283,22 @@
       }
 
       function mail() {
-        const NAMES = { inbox: w.inbox, sentitems: w.sent, drafts: w.drafts }
-        const STORE = { inbox: 'inbox', sentitems: 'sent', drafts: 'drafts' }
-        let open = /\/(sentitems|drafts)/.exec(location.pathname)?.[1] ?? 'inbox'
+        const NAMES = {
+          ...{ inbox: w.inbox, sentitems: w.sent, drafts: w.drafts },
+          ...{ archive: w.archive, junkemail: w.junk, deleteditems: w.trash },
+        }
+        const STORE = {
+          ...{ inbox: 'inbox', sentitems: 'sent', drafts: 'drafts' },
+          ...{ archive: 'archive', junkemail: 'junk', deleteditems: 'trash' },
+        }
+        // A folder that it does not have opens the inbox.
+        const asked = /\/(sentitems|drafts|archive|junkemail|deleteditems)/.exec(location.pathname)
+        let open = asked && asked[1] !== settings.without ? asked[1] : 'inbox'
         let state,
           selected,
           query = '',
+          searching = false,
+          everywhere = false,
           part = 0,
           reading = decodeURIComponent(/\/id\/(.+)$/.exec(location.pathname)?.[1] ?? '')
         const tree = el('div', { role: 'tree' })
@@ -278,14 +315,36 @@
           role: 'combobox',
           'aria-label': w.search,
         })
+        // Like the real one: Enter does nothing for a while after the page is there. Then no folder
+        // is selected any more, the list says that it searches, and what it finds comes later.
+        const find = (wanted) => {
+          setTimeout(() => {
+            query = wanted
+            searching = true
+            list.replaceChildren(el('div', { class: 'note' }, w.waiting))
+            rows.clear()
+            draw()
+          }, 150)
+          setTimeout(() => {
+            if (query !== wanted) return
+            searching = false
+            const wider = () => {
+              everywhere = true
+              find(wanted)
+            }
+            const none = [
+              el('div', { class: 'note' }, w.none),
+              el('button', { onclick: wider }, w.wider),
+            ]
+            list.replaceChildren(...(visible().length ? [] : none))
+            draw()
+          }, settings.slowSearch ?? 800)
+        }
+        const listensFrom = Date.now() + (settings.deaf ?? 1200)
         search.onkeydown = (e) => {
-          if (e.key === 'Enter')
-            setTimeout(() => {
-              query = search.value
-              list.replaceChildren()
-              rows.clear()
-              draw()
-            }, 500)
+          if (e.key !== 'Enter' || Date.now() < listensFrom) return
+          everywhere = false
+          find(search.value)
         }
         // The two parts of the inbox. The rows of the other one come a moment later.
         const tabs = w.tabs.map((name, i) =>
@@ -312,7 +371,13 @@
           el(
             'div',
             {},
+            el(
+              'button',
+              { onclick: () => document.body.replaceChildren('The filters opened') },
+              w.filters,
+            ),
             el('div', { role: 'search' }, search),
+            el('div', { role: 'heading', 'aria-level': '1' }, 'List'),
             el(
               'div',
               { role: 'toolbar' },
@@ -332,12 +397,19 @@
           if (op === 'archive' || op === 'trash') selected = visible()[0]?.key
           draw()
         }
-        const visible = () =>
-          state[STORE[open]].filter(
-            (m) =>
-              (query && (m.subject + m.body).toLowerCase().includes(query.toLowerCase())) ||
-              (!query && (!split || !!m.other === (part === 1))),
-          )
+        // From the inbox it searches in all folders, and from another one only in that.
+        const visible = () => {
+          if (searching) return []
+          if (!query) {
+            const parts = split && open === 'inbox'
+            return state[STORE[open]].filter((m) => !parts || !!m.other === (part === 1))
+          }
+          const wide = everywhere || (open === 'inbox' && !settings.narrow)
+          const places = wide ? Object.values(STORE) : [STORE[open]]
+          return places
+            .flatMap((place) => state[place])
+            .filter((m) => (m.subject + m.body).toLowerCase().includes(query.toLowerCase()))
+        }
         function row(m) {
           const label = `${m.unread ? w.unread + ' ' : ''}Collapsed ${m.from} ${m.subject} Tue 10:33 ${m.snippet}`
           return el(
@@ -440,49 +512,84 @@
         function draw() {
           const count = (m) => m.filter((x) => x.unread).length
           tree.replaceChildren(
-            ...Object.keys(NAMES).map((f) => {
-              const n = count(state[STORE[f]])
-              const all = state[STORE[f]].length
-              return el(
-                'div',
-                {
-                  role: 'treeitem',
-                  'aria-level': '2',
-                  'aria-selected': String(f === open),
-                  // Like Outlook: a click opens the folder and changes the address.
-                  onclick: () => {
-                    open = f
-                    history.pushState(
-                      {},
-                      '',
-                      location.pathname.replace(/(\/mail\/(?:[^/]+@[^/]+\/)?).*/, '$1' + f),
-                    )
-                    draw()
+            ...Object.keys(NAMES)
+              .filter((f) => f !== settings.without)
+              .map((f) => {
+                const n = count(state[STORE[f]])
+                const all = state[STORE[f]].length
+                return el(
+                  'div',
+                  {
+                    role: 'treeitem',
+                    'aria-level': '2',
+                    'aria-selected': String(f === open && !query),
+                    // Like Outlook: a click opens the folder and changes the address.
+                    onclick: () => {
+                      open = f
+                      query = search.value = ''
+                      searching = false
+                      list.replaceChildren()
+                      rows.clear()
+                      history.pushState(
+                        {},
+                        '',
+                        location.pathname.replace(/(\/mail\/(?:[^/]+@[^/]+\/)?).*/, '$1' + f),
+                      )
+                      draw()
+                    },
+                    ...(settings.bare
+                      ? {}
+                      : {
+                          'data-folder-name': NAMES[f].toLowerCase(),
+                          title: `${NAMES[f]} - ${all} ${w.items}${n ? ` (${n} ${w.n})` : ''}`,
+                        }),
                   },
-                  ...(settings.bare
-                    ? {}
-                    : {
-                        'data-folder-name': NAMES[f].toLowerCase(),
-                        title: `${NAMES[f]} - ${all} ${w.items}${n ? ` (${n} ${w.n})` : ''}`,
-                      }),
-                },
-                el('span', {}, NAMES[f]),
-                ...(n ? [el('span', {}, String(n)), el('span', { class: 'q3' }, w.n)] : []),
-              )
-            }),
+                  el('span', {}, NAMES[f]),
+                  ...(n ? [el('span', {}, String(n)), el('span', { class: 'q3' }, w.n)] : []),
+                )
+              }),
           )
           drawRows()
-          const m = [...state.inbox, ...state.archive, ...state.sent].find((x) => x.key === reading)
+          const m = Object.values(STORE)
+            .flatMap((place) => state[place])
+            .find((x) => x.key === reading)
           if (m && pane.dataset.key !== m.key) {
             pane.dataset.key = m.key
             pane.replaceChildren()
             setTimeout(
               () =>
                 pane.replaceChildren(
-                  el('div', { role: 'heading', 'aria-level': '2' }, m.subject),
                   el(
                     'div',
-                    { id: 'UniqueMessageBody_1', role: 'document' },
+                    { role: 'heading', 'aria-level': '2', id: 'CONV_1_SUBJECT' },
+                    m.subject,
+                  ),
+                  ...[
+                    [w.reply, [m.email]],
+                    [w.replyAll, [m.email, 'colleague@example.com']],
+                  ].map(([label, to]) =>
+                    el(
+                      'div',
+                      {
+                        role: 'menuitem',
+                        'aria-label': label,
+                        onclick: () =>
+                          compose({
+                            to: to.join(','),
+                            subject: `Re: ${m.subject}`,
+                            key: m.key,
+                            pane,
+                          }),
+                      },
+                      '\uE97A',
+                    ),
+                  ),
+                  el(
+                    'div',
+                    // A draft opens in the editor.
+                    state.drafts.includes(m)
+                      ? { contenteditable: 'true', 'aria-label': w.body, class: 'big' }
+                      : { id: 'UniqueMessageBody_1', role: 'document' },
                     ...m.body.split('\n').map((t) => el('div', {}, t || el('br'))),
                   ),
                 ),

@@ -534,7 +534,8 @@ const testLists = jobPart(
   {
     en: { lang: 'en' },
     nl: { lang: 'nl', menuOnly: true, tabs: true },
-    de: { lang: 'de', hover: true },
+    de: { lang: 'de', hover: true, without: 'junkemail' },
+    tight: { lang: 'nl', count: 12, narrow: true },
   },
   [box('nobody')],
   async ({ page, server, step }) => {
@@ -608,6 +609,70 @@ const testLists = jobPart(
       same((await page.run('en', 'search', { text: 'no such words' })).messages, [], 'nothing')
       await page.run('en', 'read', { key: messages[4].key })
     })
+    await step('the archive: list, search, and read what was found before', async () => {
+      const { archive, inbox } = server.user('en')
+      for (let i = 0; i < 30; i += 1) {
+        archive.push({
+          ...{ ...inbox[9], key: `AAQkADarchived${String(i).padStart(6, '0')}`, unread: false },
+          ...{ subject: `Old plan ${i}`, body: `Text of old plan ${i}` },
+        })
+      }
+      const keys = (list) => list.map((m) => m.key)
+      const { messages } = await page.run('en', 'list', { folder: 'archive', limit: 30 })
+      same(keys(messages), keys(archive.slice(0, 30)), 'archive')
+      const only = await page.run('en', 'search', { text: 'mail', folder: 'archive' })
+      same(keys(only.messages), keys(archive.slice(0, 1)), 'only there')
+      const all = await page.run('en', 'search', { text: 'old plan 1', limit: 50 })
+      same(all.messages.length, 11, 'in all folders')
+      await page.run('en', 'list', { limit: 1 })
+      const near = { text: 'old plan 1', subject: 'Old plan 17' }
+      const read = (more) => page.run('en', 'read', { key: archive[18].key, ...more })
+      const want = ['Old plan 17', 'Text of old plan 17']
+      for (const place of [near, { folder: 'archive' }, { subject: near.subject }]) {
+        await page.run('en', 'list', { limit: 1 })
+        const { subject, text } = await read({ near: place })
+        same([subject, text], want, JSON.stringify(place))
+      }
+    })
+    await step('a page that searches in one folder goes on to all of them', async () => {
+      const { inbox, archive } = server.user('tight')
+      archive.push(...inbox.splice(6, 1))
+      const { messages } = await page.run('tight', 'search', { text: 'mail 6' })
+      same(
+        messages.map((m) => m.key),
+        [archive[0].key],
+        'results',
+      )
+    })
+    await step('a folder that is not there is not the inbox', async () => {
+      await page.refused(page.run('de', 'list', { folder: 'junk' }), /did not open that folder/)
+    })
+    await step('an empty inbox does not make a search empty', async () => {
+      const user = server.user('nl')
+      user.archive.push(...user.inbox.splice(0))
+      const { messages } = await page.run('nl', 'search', { text: 'mail 3', limit: 5 })
+      same(messages.length, 5, 'results')
+    })
+    await step('an answer goes to the drafts, and nothing is sent', async () => {
+      for (const [who, all, to] of [
+        ['nl', false, ['sender9@example.com']],
+        ['de', true, ['sender9@example.com', 'colleague@example.com']],
+      ]) {
+        const { inbox, archive, drafts } = server.user(who)
+        const { key, subject } = [...inbox, ...archive].find(
+          (m) => m.email === 'sender9@example.com',
+        )
+        const answer = mail(0, { to: [], subject: '' }).mail
+        const job = { key, mail: answer, reply_all: all, near: { subject } }
+        same(await page.run(who, 'draft', job), { done: true, to }, 'answer')
+        same([drafts[0].answers, drafts[0].subject], [key, `Re: ${subject}`], 'draft')
+        asWritten(drafts[0].body)
+        const saved = { key: drafts[0].key, near: { folder: 'drafts' } }
+        asWritten((await page.run(who, 'read', saved)).text)
+        await page.refused(page.run(who, 'send', job), /cannot do this/)
+      }
+      same(server.sends.length, 0, 'sent')
+    })
     await step('wrong jobs and a mailbox without a sign-in are refused', async () => {
       await page.refused(page.run('nobody', 'list'), /signed out of Box nobody/)
       await page.refused(page.run('en', 'explode'), /cannot do this/)
@@ -667,6 +732,16 @@ const testGmail = jobPart(
       await page.run('gmail', 'send', mail(10, people))
       same([last().subject, last().cc], ['Plan & <b> 10', ['c@example.com']], 'sent')
       const sent = server.sends.length
+      const old = await page.run('gmail', 'list', { folder: 'archive' })
+      same(
+        old.messages.map((m) => m.key),
+        archive.map((m) => m.key),
+        'the archive',
+      )
+      const answer = mail(0, { to: [], subject: '' }).mail
+      const to = await page.run('gmail', 'draft', { key: archive[0].key, mail: answer })
+      same(to, { done: true, to: [archive[0].email] }, 'answer')
+      same(drafts[0].answers, archive[0].key, 'the mail it answers')
       await page.run('gmail', 'draft', mail(11))
       assert(
         drafts.some((d) => d.subject === 'Plan & <b> 11'),
@@ -823,6 +898,32 @@ async function testAhead(display) {
       await page.evaluate('window.atrium.mailWebHide()')
       assert(warm < 1000, `${warm} ms`)
       return `${warm} ms`
+    })
+    await step('a search there needs no other page, and leaves the inbox as it was', async () => {
+      let most = 0
+      let busy = true
+      const watch = (async () => {
+        while (busy) {
+          most = Math.max(most, (await targets(port)).length)
+          await sleep(50)
+        }
+      })()
+      let found
+      const ms = await timed(async () => {
+        found = await page.run('b', 'search', { text: 'mail 1' })
+      })
+      busy = false
+      await watch
+      same([found.messages.length, most], [3, 2], 'results and pages')
+      for (const target of await targets(port)) {
+        const [at, field] = await inTarget(
+          target,
+          `[document.querySelector('[role=treeitem][aria-selected=true]')?.title ?? '', document.querySelector('#topSearchInput').value]`,
+        )
+        assert(/^Inbox/.test(at) && !field, `it shows ${at} and ${field}`)
+        assert(!(await inTarget(target, 'document.hasFocus()')), 'the page took the keyboard')
+      }
+      return `${ms} ms`
     })
     await step('a mail goes to the trash there without another page', async () => {
       const { inbox, trash } = server.user('b')

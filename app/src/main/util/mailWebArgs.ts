@@ -1,6 +1,6 @@
 /** Checks what the window asks for a web mailbox. Pure, no electron imports. */
 import type { MailWebBounds, MailWebBox, MailWebJob, MailWebSettings } from '../../shared/ipc'
-import { onProvider } from './mailWebUrls'
+import { isPlace, onProvider } from './mailWebUrls'
 
 const MAX_BOXES = 100
 const MAX_RECIPIENTS = 100
@@ -93,6 +93,21 @@ function parseMail(value: unknown): MailWebJob['mail'] | null {
   return { to, cc, bcc, subject: value.subject, text: value.text }
 }
 
+function parseNear(value: unknown): MailWebJob['near'] | null {
+  if (!isObject(value)) return null
+  const near: NonNullable<MailWebJob['near']> = {}
+  for (const name of ['text', 'subject'] as const) {
+    if (!value[name]) continue
+    if (!isText(value[name], 500)) return null
+    near[name] = value[name].trim()
+  }
+  if (value.folder) {
+    if (!isPlace(value.folder)) return null
+    near.folder = value.folder
+  }
+  return near
+}
+
 export function parseJob(value: unknown): MailWebJob | null {
   if (!isObject(value) || !isText(value.id, 100) || !value.id || !isMailId(value.mailbox_id)) {
     return null
@@ -100,10 +115,21 @@ export function parseJob(value: unknown): MailWebJob | null {
   if (!ACTIONS.includes(value.action as string)) return null
   const action = value.action as MailWebJob['action']
   const job: MailWebJob = { id: value.id, mailbox_id: value.mailbox_id, action }
+  if (value.near) {
+    const near = parseNear(value.near)
+    if (!near) return null
+    job.near = near
+  }
   if (action === 'send' || action === 'draft') {
     const mail = parseMail(value.mail)
     if (!mail) return null
     const people = mail.to.length + mail.cc.length + mail.bcc.length
+    if (value.key) {
+      // An answer is only ever a draft, and the page says who gets it and what it is about.
+      if (action === 'send' || people > 0 || mail.subject || !mail.text.trim()) return null
+      if (!isText(value.key, 2048)) return null
+      return { ...job, mail, key: value.key, reply_all: value.reply_all === true }
+    }
     if (people > MAX_RECIPIENTS || (action === 'send' && people === 0)) return null
     return { ...job, mail }
   }
@@ -111,6 +137,10 @@ export function parseJob(value: unknown): MailWebJob | null {
     const limit = value.limit ?? 25
     if (!Number.isInteger(limit) || (limit as number) < 1) return null
     job.limit = Math.min(limit as number, 100)
+    if (value.folder) {
+      if (!isPlace(value.folder)) return null
+      job.folder = value.folder
+    }
     if (action === 'list') return job
     if (!isText(value.text, 500) || !value.text.trim()) return null
     return { ...job, text: value.text.trim() }

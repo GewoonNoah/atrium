@@ -63,14 +63,20 @@ const RECENT = 30
 const RECENT_MS = 25_000
 /** The core waits 60 s for a job. Later than that nobody hears the answer, so nothing may start. */
 const JOB_MS = 55_000
-/** One job often follows another, so the page of a job stays for a moment. */
-const LINGER_MS = 45_000
+/** One job often follows another: reading after a search, an answer after reading. */
+const LINGER_MS = 3 * 60_000
 /** Outlook can hold a mail back for 10 s after Send, and needs its page for that. */
 const AFTER_SEND_MS = 12_000
 /** A change in a page that is awake: longer than this and the hidden page would have been as fast. */
 const QUICK_MS = 15_000
 const QUICK = ['archive', 'trash', 'seen', 'unread'] as const
+/** A search in a page that is awake, before the hidden page tries it. */
+const AWAKE_SEARCH_MS = 15_000
+/** How long a person must have been away from a page before Atrium searches in it. */
+const LEFT_MS = 60_000
 const PAGE_SIZE = { width: 1280, height: 900 }
+/** The page for jobs is higher: a list only has the rows that fit, so this saves scrolling. */
+const HELPER_SIZE = { width: 1280, height: 1800 }
 const HELPER_FPS = 8
 
 interface Awake {
@@ -339,7 +345,8 @@ export class MailWeb {
     if (known) return known
 
     const until = Date.now() + JOB_MS
-    const answer = this.quick(box, job).then((done) => done ?? this.runHidden(box, job, until))
+    const awake = job.action === 'search' ? this.searchAwake(box, job) : this.quick(box, job)
+    const answer = awake.then((done) => done ?? this.runHidden(box, job, until))
     this.jobs.set(job.id, answer)
     if (this.jobs.size > 200) this.jobs.delete(this.jobs.keys().next().value ?? '')
     return answer
@@ -364,6 +371,57 @@ export class MailWeb {
     } finally {
       this.drawn(page)
     }
+  }
+
+  /**
+   * Searches in the page that is awake and that nobody is looking at, which then goes back to the
+   * inbox. Much faster than a page that has to load first. No mail opens: that would load pictures,
+   * and tell the sender. null when the hidden page has to do it.
+   */
+  private async searchAwake(box: MailWebBox, job: MailWebJob): Promise<unknown> {
+    const page = this.awake.get(box.id)
+    if (!page || page.page.kind === 'gmail' || job.folder) return null
+    const taken = (): boolean => this.visible?.id === box.id || this.awake.get(box.id) !== page
+    // Reading the inbox stops for a job.
+    this.jobsWaiting += 1
+    try {
+      for (let i = 0; page.reading && i < 20; i += 1) await wait(100)
+      if (taken() || page.reading || page.composing || page.windows.size > 0) return null
+      if (this.state(box.id).status !== 'ready' || !this.draw(page)) return null
+      page.reading = true
+      try {
+        if (!(await this.isLeft(page))) return null
+        const state: JobPage = {
+          ...{ page: page.page, at: 'browsing', pressedSend: false },
+          stopped: taken,
+        }
+        const work = new MailJob(box, state, Date.now() + AWAKE_SEARCH_MS)
+        const found = await work.run(job).catch(() => null)
+        const back = new MailJob(box, state, Date.now() + AWAKE_SEARCH_MS)
+        if (this.awake.get(box.id) === page) await back.toInbox().catch(() => undefined)
+        return taken() ? null : found
+      } finally {
+        page.reading = false
+        this.drawn(page)
+      }
+    } finally {
+      this.jobsWaiting -= 1
+    }
+  }
+
+  /** Whether a page shows only the top of the inbox, so that a search there takes nothing away. */
+  private async isLeft(page: Awake): Promise<boolean> {
+    if (page.used && Date.now() - page.lastUsed < LEFT_MS) return false
+    const facts = await page.page.facts()
+    if (!facts || facts.composing || !showsInbox(page.box, facts)) return false
+    if (!page.used) return true
+    if (inboxTabs(facts)?.selected === 'other') return false
+    const { kind } = page.page
+    const [top, rows] = await Promise.all([
+      page.page.call<boolean>('atTop', kind),
+      page.page.call<RawRow[]>('rows', kind),
+    ])
+    return top === true && !!rows && !rows.some((row) => row.selected)
   }
 
   private runHidden(box: MailWebBox, job: MailWebJob, until: number): Promise<unknown> {
@@ -701,7 +759,7 @@ export class MailWeb {
     // which is lighter and tells no sender that a mail was read.
     const win = new BrowserWindow({
       show: false,
-      ...PAGE_SIZE,
+      ...HELPER_SIZE,
       webPreferences: {
         ...pagePreferences(ses),
         offscreen: true,

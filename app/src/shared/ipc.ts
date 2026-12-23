@@ -173,6 +173,9 @@ export interface MailWebBounds {
 }
 
 /** Something to do in the page of a web mailbox, from the core ("mail.job"). */
+/** The folders that a job can look in, whatever the page calls them. */
+export type MailWebPlace = 'inbox' | 'sent' | 'drafts' | 'archive' | 'junk' | 'trash'
+
 export interface MailWebJob {
   id: string
   mailbox_id: string
@@ -180,6 +183,12 @@ export interface MailWebJob {
   text?: string
   key?: string
   limit?: number
+  /** Where to list or search. Without it: the inbox, and a search goes through all folders. */
+  folder?: MailWebPlace
+  /** Where the message of `key` was seen, to find it again when it is not in the inbox. */
+  near?: { text?: string; folder?: MailWebPlace; subject?: string }
+  /** For a draft that answers the message of `key`: to everybody, not only to the sender. */
+  reply_all?: boolean
   mail?: {
     to: { name?: string; email: string }[]
     cc: { name?: string; email: string }[]

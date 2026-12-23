@@ -37,6 +37,7 @@ function mailbox(name, count) {
     drafts: old('AAQkADolddraft'),
     archive: [],
     trash: [],
+    junk: [],
   }
 }
 
@@ -74,7 +75,12 @@ export async function startMailServer(options = {}) {
     if (op === 'send' || op === 'draft') {
       const made = {
         ...{ key: `AAQkADnewmail${Date.now()}00000`, from: 'Me', email: 'me@example.com' },
-        ...{ subject: mail.subject, snippet: mail.body.slice(0, 40), body: mail.body },
+        ...{
+          subject: mail.subject,
+          snippet: mail.body.slice(0, 40),
+          body: mail.body,
+          answers: mail.answers,
+        },
         unread: false,
       }
       if (op === 'send') sends.push(mail)

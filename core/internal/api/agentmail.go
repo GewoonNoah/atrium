@@ -1,9 +1,12 @@
 package api
 
 import (
+	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -85,35 +88,117 @@ func (s *Server) agentMailRoutes(route func(string, handlerFunc)) {
 	s.agentMailExtra(route, needs)
 }
 
+// webTogether is how long the pages of web mailboxes may take together. The agent waits 75 seconds.
+const webTogether = 65 * time.Second
+
+// inWeb is the job that gives this part of a web mailbox. A page has one search for all folders, so
+// the inbox only counts without words.
+func inWeb(q mail.Query) mail.Job {
+	j := mail.Job{Action: mail.JobList, Text: strings.TrimSpace(q.Text), Limit: q.Limit}
+	if j.Text != "" {
+		j.Action = mail.JobSearch
+	}
+	if q.Role != mail.RoleInbox {
+		j.Folder = q.Role
+	}
+	return j
+}
+
 func (s *Server) agentListMail(_ http.ResponseWriter, r *http.Request) (any, error) {
-	q := mailQuery(r)
+	ctx, q := r.Context(), mailQuery(r)
 	if q.Limit <= 0 || q.Limit > 100 {
 		q.Limit = 25
 	}
-	list, err := s.Mail.Mailboxes(r.Context())
+	if q.Role != "" && !slices.Contains([]string{mail.RoleInbox, mail.RoleSent, mail.RoleDrafts, mail.RoleArchive, mail.RoleJunk, mail.RoleTrash}, q.Role) {
+		return nil, badRequest("The folder is inbox, sent, drafts, archive, junk or trash")
+	}
+	list, err := s.Mail.Mailboxes(ctx)
 	if err != nil {
 		return nil, err
 	}
-	seen, err := s.Mail.WebSeen(r.Context())
-	if err != nil {
-		return nil, err
-	}
-	var included, skipped []map[string]any
+	var web []mail.Mailbox
 	for _, m := range list {
 		if m.Kind != mail.KindWeb {
 			continue
 		}
-		if m.ID == q.MailboxID {
-			j := mail.Job{MailboxID: m.ID, Action: mail.JobList, Limit: q.Limit, Text: q.Text}
-			if q.Text != "" {
-				j.Action = mail.JobSearch
+		if m.ID != q.MailboxID {
+			web = append(web, m)
+			continue
+		}
+		if q.FolderID != "" {
+			return nil, badRequest("A web mailbox has no folder_id. Use folder, or search: that goes through all folders")
+		}
+		j := inWeb(q)
+		j.MailboxID = m.ID
+		raw, _, err := s.webRows(ctx, j)
+		if err != nil {
+			return nil, err
+		}
+		out := map[string]any{}
+		if err = json.Unmarshal(raw, &out); err != nil {
+			return nil, err
+		}
+		return withWebIDs(out, m.ID, q.Unread), nil
+	}
+	if q.MailboxID != "" {
+		if _, err = s.Mail.Mailbox(ctx, q.MailboxID); err != nil {
+			return nil, err
+		}
+	}
+	if q.MailboxID != "" || q.FolderID != "" || q.Starred || q.Before > 0 {
+		web = nil // not of a web mailbox, or something that its page cannot give
+	}
+	if q.Text == "" && (q.Role != "" || q.FolderID != "") {
+		// Other folders than the inbox are not kept up to date all the time.
+		if err = s.Mail.Refresh(ctx, q); err != nil && !errors.Is(err, mail.ErrOffline) {
+			return nil, err
+		}
+	}
+	page, err := s.Mail.List(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	// Here is only the start of the inbox of a web mailbox, and IMAP mail of the last while.
+	inbox := q.Text == "" && (q.Role == "" || q.Role == mail.RoleInbox)
+	further := q.Text != "" && (r.URL.Query().Get("server") == "1" || len(page.Messages) == 0 && q.Before == 0)
+	var problems []webProblem
+	var found []mail.Message
+	if further || !inbox && q.Text == "" && len(web) > 0 {
+		var wg sync.WaitGroup
+		var ownErr error
+		if further && (len(list) > len(web) || len(web) == 0) {
+			wg.Go(func() { ownErr = s.Mail.SearchServer(ctx, q) })
+		}
+		limited, cancel := context.WithTimeout(ctx, webTogether)
+		defer cancel()
+		found, problems = s.askWeb(limited, web, inWeb(q))
+		wg.Wait()
+		if ownErr != nil {
+			if len(web) == 0 && r.URL.Query().Get("server") == "1" {
+				return nil, ownErr
 			}
-			out, err := s.webJob(r.Context(), j)
-			if err != nil {
+			problems = append(problems, webProblem{Name: "Gmail and IMAP mailboxes", Error: sentence(firstLine(ownErr))})
+		}
+		if further {
+			if page, err = s.Mail.List(ctx, q); err != nil {
 				return nil, err
 			}
-			return withWebIDs(out, m.ID, q.Unread), nil
 		}
+		addFound(page, found, q)
+	}
+	out := map[string]any{"messages": page.Messages, "more": page.More}
+	if len(problems) > 0 {
+		out["not_searched"] = problems // without this, an empty answer would look like there is nothing
+	}
+	if !inbox || len(web) == 0 {
+		return out, nil
+	}
+	seen, err := s.Mail.WebSeen(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var included, skipped []map[string]any
+	for _, m := range web {
 		entry := map[string]any{"mailbox_id": m.ID, "name": m.Name}
 		if at, ok := seen[m.ID]; ok {
 			entry["checked_at"] = at
@@ -122,36 +207,30 @@ func (s *Server) agentListMail(_ http.ResponseWriter, r *http.Request) (any, err
 			skipped = append(skipped, entry)
 		}
 	}
-	if q.MailboxID != "" {
-		if _, err = s.Mail.Mailbox(r.Context(), q.MailboxID); err != nil {
-			return nil, err
-		}
+	if len(included) > 0 {
+		out["web_mailboxes"] = included // as they were at that time
 	}
-	if q.Text == "" && (q.Role != "" || q.FolderID != "") {
-		// Other folders than the inbox are not kept up to date all the time.
-		if err = s.Mail.Refresh(r.Context(), q); err != nil && !errors.Is(err, mail.ErrOffline) {
-			return nil, err
-		}
-	}
-	if q.Text != "" && r.URL.Query().Get("server") == "1" {
-		if err = s.Mail.SearchServer(r.Context(), q); err != nil {
-			return nil, err
-		}
-	}
-	page, err := s.Mail.List(r.Context(), q)
-	if err != nil {
-		return nil, err
-	}
-	out := map[string]any{"messages": page.Messages, "more": page.More}
-	if q.MailboxID == "" && (q.Role == "" || q.Role == mail.RoleInbox) && q.FolderID == "" {
-		if len(included) > 0 {
-			out["web_mailboxes"] = included // as they were at that time
-		}
-		if len(skipped) > 0 {
-			out["not_included"] = skipped // nobody opened these yet, so only their page knows
-		}
+	if len(skipped) > 0 {
+		out["not_included"] = skipped // nobody opened these yet, so only their page knows
 	}
 	return out, nil
+}
+
+// addFound puts what the pages gave between the messages that were here.
+func addFound(page *mail.Page, found []mail.Message, q mail.Query) {
+	have := map[string]bool{}
+	for _, m := range page.Messages {
+		have[m.ID] = true
+	}
+	for _, m := range found {
+		if !have[m.ID] && (m.Unread || !q.Unread) {
+			page.Messages = append(page.Messages, m)
+		}
+	}
+	slices.SortStableFunc(page.Messages, func(a, b mail.Message) int { return cmp.Compare(b.Date, a.Date) })
+	if len(page.Messages) > q.Limit {
+		page.Messages, page.More = page.Messages[:q.Limit], true
+	}
 }
 
 // withWebIDs turns the keys of the page into ids that say which mailbox they are from.
@@ -178,7 +257,7 @@ func withWebIDs(out map[string]any, mailboxID string, unreadOnly bool) map[strin
 func (s *Server) agentReadMail(_ http.ResponseWriter, r *http.Request) (any, error) {
 	id := r.PathValue("id")
 	if box, key, ok := mail.SplitWebID(id); ok {
-		return s.webJob(r.Context(), mail.Job{MailboxID: box, Action: mail.JobRead, Key: key})
+		return s.webJob(r.Context(), mail.Job{MailboxID: box, Action: mail.JobRead, Key: key, Near: s.near(r.Context(), box, key)})
 	}
 	m, err := s.Mail.Get(r.Context(), id)
 	if err != nil {
@@ -240,26 +319,113 @@ func (s *Server) agentChangeMail(w http.ResponseWriter, r *http.Request) (any, e
 }
 
 func (s *Server) agentDraft(w http.ResponseWriter, r *http.Request) (any, error) {
-	out, box, err := s.agentMail(w, r, true)
+	var in struct {
+		mail.Outgoing
+		ReplyAll bool `json:"reply_all"`
+	}
+	if err := decode(w, r, &in); err != nil {
+		return nil, err
+	}
+	ctx, out := r.Context(), in.Outgoing
+	if box, key, ok := mail.SplitWebID(out.ReplyTo); ok {
+		return s.draftWebAnswer(ctx, out, box, key, in.ReplyAll)
+	}
+	if out.ReplyTo != "" && len(out.To)+len(out.Cc)+len(out.Bcc) == 0 {
+		if err := s.addressAnswer(ctx, &out, in.ReplyAll); err != nil {
+			return nil, err
+		}
+	}
+	out, box, err := s.checkAgentMail(ctx, out, true)
 	if err != nil {
 		return nil, err
 	}
 	if box.Kind == mail.KindWeb {
-		_, err = s.webJob(r.Context(), mail.Job{MailboxID: box.ID, Action: mail.JobDraft, Mail: &out})
+		_, err = s.webJob(ctx, mail.Job{MailboxID: box.ID, Action: mail.JobDraft, Mail: &out})
 	} else {
-		err = s.Mail.SaveDraft(r.Context(), out)
+		err = s.Mail.SaveDraft(ctx, out)
 	}
-	return map[string]any{"status": "draft saved"}, err
+	return draftSaved(out), err
+}
+
+func draftSaved(out mail.Outgoing) map[string]any {
+	to := []string{}
+	for _, a := range slices.Concat(out.To, out.Cc) {
+		to = append(to, a.Email)
+	}
+	return map[string]any{"status": "draft saved", "to": to}
+}
+
+// draftWebAnswer answers a mail in the page of its mailbox, which fills in the people and the subject.
+func (s *Server) draftWebAnswer(ctx context.Context, out mail.Outgoing, boxID, key string, all bool) (any, error) {
+	if out.MailboxID != "" && out.MailboxID != boxID {
+		return nil, badRequest("That message is in another mailbox. An answer goes out from the mailbox that the message is in")
+	}
+	if len(out.To)+len(out.Cc)+len(out.Bcc) > 0 || out.Subject != "" {
+		return nil, badRequest("For an answer in a web mailbox, leave out to, cc, bcc and subject: the page fills them in. Use reply_all to answer everybody")
+	}
+	if strings.TrimSpace(out.Text) == "" {
+		return nil, badRequest("Give the text of the answer")
+	}
+	out.MailboxID, out.ReplyTo = boxID, ""
+	out, _, err := s.checkAgentMail(ctx, out, true)
+	if err != nil {
+		return nil, err
+	}
+	done, err := s.webJob(ctx, mail.Job{MailboxID: boxID, Action: mail.JobDraft, Key: key, Near: s.near(ctx, boxID, key), ReplyAll: all, Mail: &out})
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"status": "draft saved", "to": done["to"]}, nil
+}
+
+// addressAnswer fills in who gets an answer and what it is about, like a mail program does.
+func (s *Server) addressAnswer(ctx context.Context, out *mail.Outgoing, all bool) error {
+	m, err := s.Mail.Get(ctx, out.ReplyTo)
+	if err != nil {
+		return err
+	}
+	box, err := s.Mail.Mailbox(ctx, m.MailboxID)
+	if err != nil {
+		return err
+	}
+	taken := map[string]bool{}
+	add := func(to *[]mail.Address, list []mail.Address) {
+		for _, a := range list {
+			if key := strings.ToLower(a.Email); key != "" && !taken[key] {
+				taken[key] = true
+				*to = append(*to, a)
+			}
+		}
+	}
+	switch {
+	case strings.EqualFold(m.From.Email, box.Email):
+		add(&out.To, m.To) // an own mail: more to the same people
+	case len(m.ReplyTo) > 0:
+		add(&out.To, m.ReplyTo)
+	default:
+		add(&out.To, []mail.Address{m.From})
+	}
+	if all {
+		taken[strings.ToLower(box.Email)] = true
+		add(&out.Cc, slices.Concat(m.To, m.Cc))
+	}
+	if out.Subject == "" {
+		out.Subject = m.Subject
+		if !strings.HasPrefix(strings.ToLower(m.Subject), "re:") {
+			out.Subject = "Re: " + m.Subject
+		}
+	}
+	return nil
 }
 
 // agentMail reads and checks a mail of an agent. Files are left out: an agent could be talked into
 // sending any file on the computer.
-func (s *Server) agentMail(w http.ResponseWriter, r *http.Request, draft bool) (mail.Outgoing, mail.Mailbox, error) {
+func (s *Server) agentMail(w http.ResponseWriter, r *http.Request) (mail.Outgoing, mail.Mailbox, error) {
 	var out mail.Outgoing
 	if err := decode(w, r, &out); err != nil {
 		return out, mail.Mailbox{}, err
 	}
-	return s.checkAgentMail(r.Context(), out, draft)
+	return s.checkAgentMail(r.Context(), out, false)
 }
 
 func (s *Server) checkAgentMail(ctx context.Context, out mail.Outgoing, draft bool) (mail.Outgoing, mail.Mailbox, error) {
@@ -269,8 +435,8 @@ func (s *Server) checkAgentMail(ctx context.Context, out mail.Outgoing, draft bo
 	if out.Forward != "" {
 		return out, mail.Mailbox{}, badRequest("An agent cannot forward the files of a mail. Make a draft with the text, or ask the user to forward it")
 	}
-	if box, _, ok := mail.SplitWebID(out.ReplyTo); ok {
-		return out, mail.Mailbox{}, badRequest("A reply in the web mailbox " + box + " is not possible from here. Send a new mail to the sender, or ask the user to answer it")
+	if _, _, ok := mail.SplitWebID(out.ReplyTo); ok {
+		return out, mail.Mailbox{}, badRequest("In a web mailbox an answer can only be a draft. Use draft_mail with reply_to_id, and ask the user to send it")
 	}
 	out, err := s.Mail.Validate(ctx, out, draft)
 	if err != nil {
@@ -281,7 +447,7 @@ func (s *Server) checkAgentMail(ctx context.Context, out mail.Outgoing, draft bo
 }
 
 func (s *Server) agentSend(w http.ResponseWriter, r *http.Request) (any, error) {
-	out, box, err := s.agentMail(w, r, false)
+	out, box, err := s.agentMail(w, r)
 	if err != nil {
 		return nil, err
 	}

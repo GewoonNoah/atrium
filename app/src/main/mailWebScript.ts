@@ -22,6 +22,22 @@ const names = (el) =>
     .map((s) => clean(s).replace(/\s*\([^)]*\)$/, ''))
     .filter(Boolean)
 const known = new WeakSet()
+/** Visible pieces of text outside of messages, buttons and fields. */
+function pieces() {
+  const out = []
+  const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+  while (walk.nextNode()) {
+    const text = clean(walk.currentNode.data)
+    const el = walk.currentNode.parentElement
+    if (text.length < 3 || text.length > 80 || !shown(el)) continue
+    if (el.closest('button,[role=button],[role=option],[role=tree],[role=menu],[role=toolbar],[role=search],[role=document],[contenteditable=true],style,script')) continue
+    out.push({ text, el })
+  }
+  return out
+}
+/** "Searching…": the page has no other sign that it is busy with that. */
+const waitingTexts = () => pieces().filter(({ text }) => text.length <= 40 && /(…|\.\.\.)$/.test(text))
+let waitedBefore = new Set()
 
 function press(el) {
   el.scrollIntoView({ block: 'nearest' })
@@ -259,11 +275,24 @@ return {
     return true
   },
   busy: () => all('[role=progressbar],[aria-busy=true]').some(shown),
+  /** Whether a search is still on its way. Asked while there are no messages in the list. */
+  waiting: () => all('[role=progressbar],[aria-busy=true]').some(shown) || waitingTexts().some(({ text }) => !waitedBefore.has(text)),
+  /** Whether the list is a folder. What a search found belongs to none. null when there is no tree. */
+  inFolder() {
+    const items = all('[role=treeitem]')
+    return items.length ? items.some((el) => attr(el, 'aria-selected') === 'true') : null
+  },
+  says: (pattern) => pieces().some(({ text }) => new RegExp(pattern, 'i').test(text)),
   /** What is there now is old: used to see that the page made something new. */
   remember(kind) {
-    ;[...rowElements(kind), ...bodies(kind)].forEach((el) => known.add(el))
+    ;[...rowElements(kind), ...bodies(kind), ...editors()].forEach((el) => known.add(el))
   },
   renewed: (kind) => rowElements(kind).some((el) => !known.has(el)),
+  /** Not one message of before is left. */
+  replaced(kind) {
+    const list = rowElements(kind)
+    return list.length > 0 && !list.some((el) => known.has(el))
+  },
   scroll(kind, toTop) {
     const el = listBox(kind)
     if (!el) return false
@@ -279,10 +308,14 @@ return {
     return true
   },
   message(kind, id) {
-    const list = bodies(kind)
+    let list = bodies(kind)
+    // A draft opens to go on writing, so its text is in the editor.
+    if (!list.length && kind !== 'gmail') list = [bodyEditor()].filter(Boolean)
     const selected = rowElements(kind).filter((el) => attr(el, 'aria-selected') === 'true')
     const heading = all('h1,h2,h3,[role=heading]').filter((el) => shown(el) && clean(el.textContent) && !el.closest('[role=tree],[role=listbox],[role=banner],[role=navigation]'))
-    const title = kind === 'gmail' ? heading.find((el) => attr(el, 'data-legacy-thread-id') || attr(el, 'data-thread-perm-id')) : heading[0]
+    const title = kind === 'gmail'
+      ? heading.find((el) => attr(el, 'data-legacy-thread-id') || attr(el, 'data-thread-perm-id'))
+      : all('[id^=CONV_][id$=_SUBJECT]').find(shown) || heading[0]
     const senders = all('[data-message-id] [email]').filter(shown)
     const dates = all('[data-message-id] [title]').filter((el) => shown(el) && /\d[:.]\d\d/.test(el.title))
     return {
@@ -315,10 +348,14 @@ return {
     row.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, clientX: r.x + 40, clientY: r.y + r.height / 2 }))
     return true
   },
+  /** A button of the page itself or of the open mail, not of a message in the list. */
+  button: (pattern) => pressNamed(all('button,[role=button],[role=link],[role=menuitem]').filter((el) => !el.closest('[role=option],[role=tree],[role=menu],[role=dialog],[role=document]')), pattern),
   menuCommand: (pattern) => pressNamed(all('[role=menu] [role=menuitem],[role=menu] button'), pattern),
-  search(text) {
+  search(kind, text) {
     const field = searchField()
     if (!field) return false
+    rowElements(kind).forEach((el) => known.add(el))
+    waitedBefore = new Set(waitingTexts().map((t) => t.text))
     press(field)
     setValue(field, text)
     key(field, 'Enter', 13)
@@ -419,15 +456,20 @@ export type MailCall =
   | 'facts'
   | 'rows'
   | 'busy'
+  | 'waiting'
+  | 'inFolder'
+  | 'says'
   | 'atTop'
   | 'pressTab'
   | 'openFolder'
   | 'remember'
   | 'renewed'
+  | 'replaced'
   | 'scroll'
   | 'open'
   | 'message'
   | 'command'
+  | 'button'
   | 'menu'
   | 'menuCommand'
   | 'search'

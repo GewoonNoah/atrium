@@ -70,6 +70,27 @@ describe('parseJob', () => {
     }
     expect(parseJob({ ...send, mail: { ...mail, subject: 'a\nb' } })).toBeNull()
   })
+  it('takes an answer only as a draft, and leaves the people to the page', () => {
+    const answer = { ...mail, to: [], subject: '' }
+    const job = { ...send, action: 'draft', key: 'k', mail: answer }
+    expect(parseJob({ ...job, reply_all: true })).toMatchObject({ key: 'k', reply_all: true })
+    expect(parseJob(job)).toMatchObject({ reply_all: false })
+    expect(parseJob({ ...job, action: 'send' })).toBeNull()
+    expect(parseJob({ ...job, mail })).toBeNull()
+    expect(parseJob({ ...job, mail: { ...answer, text: ' ' } })).toBeNull()
+  })
+  it('knows the folders and where a message was seen', () => {
+    const job = { id: 'j', mailbox_id: 'm1' }
+    expect(parseJob({ ...job, action: 'list', folder: 'archive' })?.folder).toBe('archive')
+    expect(parseJob({ ...job, action: 'list', folder: 'toString' })).toBeNull()
+    const near = { text: ' plan ', folder: 'archive', subject: '' }
+    expect(parseJob({ ...job, action: 'read', key: 'k', near })?.near).toEqual({
+      ...{ text: 'plan', folder: 'archive' },
+    })
+    expect(
+      parseJob({ ...job, action: 'read', key: 'k', near: { folder: '../calendar' } }),
+    ).toBeNull()
+  })
   it('needs a key or a text where there must be one', () => {
     const job = { id: 'j', mailbox_id: 'm1' }
     expect(parseJob({ ...job, action: 'read' })).toBeNull()

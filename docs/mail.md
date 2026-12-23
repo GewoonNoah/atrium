@@ -34,7 +34,7 @@ Many organisations do not let people connect mail programs: IMAP is off and an a
 - **Faster still.** The lightning button above the page adds the same mailbox with the sign-in of Microsoft (or an app password of Gmail), so that the mail is in Atrium itself. When that works, Atrium asks whether the web page can go. When your organisation says no, nothing changes.
 - **The rules of your organisation still count.** If it only lets managed computers in, or asks you to sign in every day, that is also so in Atrium. Atrium does not go around that.
 
-Agents and the command line work in web mailboxes too, by doing in the page what you would do there. That is slower than IMAP, needs Atrium to be open, and can break for a while when Microsoft or Google change their page. If your organisation has rules for automatic tools or AI, they apply here as well.
+Agents and the command line work in web mailboxes too, by doing in the page what you would do there: list a folder, also the archive, search in all folders, read what they found, and leave a new mail or an answer with your drafts. An answer is always a draft there; you send it. A search takes a second or two when the page is awake and you are not using it, and up to about ten when it has to open first. That is slower than IMAP, needs Atrium to be open, and can break for a while when Microsoft or Google change their page. If your organisation has rules for automatic tools or AI, they apply here as well.
 
 ## Gmail
 
