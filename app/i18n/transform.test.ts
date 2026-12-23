@@ -1,9 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { sources } from './list.mts'
+import { dictionaries, sources } from './list.mts'
 import { jsxText, transform } from './transform.mts'
-import de from '../src/renderer/src/locales/de.json'
-import nl from '../src/renderer/src/locales/nl.json'
+import { languages } from '../src/shared/languages'
 
 const run = (code: string, ...keys: string[]): string =>
   transform(code, 'x.tsx', (k) => keys.includes(k)).code.replace(/^import .*\n/, '')
@@ -68,27 +67,32 @@ describe('transform', () => {
   })
 })
 
-describe.each([
-  ['Dutch', nl],
-  ['German', de],
-])('the %s dictionary', (_, dictionary: Record<string, string>) => {
-  const holes = (s: string): string[] => [...new Set(s.match(/\{\d+\}/g) ?? [])].sort()
-  it.each(Object.entries(dictionary))('%s keeps its values', (key, text) => {
-    expect(text.trim()).not.toBe('')
-    expect(holes(text)).toEqual(holes(key))
-    expect(/^\s/.test(text)).toBe(/^\s/.test(key))
+describe('the dictionaries', () => {
+  const nl = dictionaries.nl ?? {}
+
+  it('are there for every language, with the same texts', () => {
+    expect(Object.keys(dictionaries).sort()).toEqual(languages.filter((l) => l !== 'en').sort())
+    for (const [language, texts] of Object.entries(dictionaries))
+      expect({ language, keys: Object.keys(texts).sort() }).toEqual({
+        language,
+        keys: Object.keys(nl).sort(),
+      })
   })
 
-  it('has every text the other one has', () => {
-    expect(Object.keys(nl).filter((k) => !(k in dictionary))).toEqual([])
-    expect(Object.keys(de).filter((k) => !(k in dictionary))).toEqual([])
+  const holes = (s: string): string[] => [...new Set(s.match(/\{\d+\}/g) ?? [])].sort()
+  it.each(Object.entries(dictionaries))('%s keeps the values in every text', (_, texts) => {
+    for (const [key, text] of Object.entries(texts)) {
+      expect(text.trim(), key).not.toBe('')
+      expect(holes(text), key).toEqual(holes(key))
+      expect(/^\s/.test(text), key).toBe(/^\s/.test(key))
+    }
   })
 })
 
 describe('the sources', () => {
   // Reads every source file, which takes longer than the default 5 seconds on a busy computer.
   it('every file can still be read after the step', { timeout: 30_000 }, () => {
-    const known = new Set(Object.keys(nl))
+    const known = new Set(Object.values(dictionaries).flatMap((d) => Object.keys(d)))
     for (const file of sources()) {
       const code = readFileSync(file, 'utf8')
       const once = transform(code, file, (k) => known.has(k))

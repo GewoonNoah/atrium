@@ -647,16 +647,16 @@
   :root:root .inbox-head .tabs button {
     padding-inline: 7px;
   }
+
+  .tab-more span {
+    display: none;
+  }
 }
 
 @container inbox-head (max-width: 268px) {
   :root:root .inbox-head .tabs button {
     padding-inline: 5px;
     font-size: var(--fs-sm);
-  }
-
-  .tab-more span {
-    display: none;
   }
 }
 
@@ -693,8 +693,25 @@
   color: var(--bg);
 }
 
+/* The name of a filter gives way first: the title above the list says it too. */
 .tabs .popover {
+  flex-shrink: 1000;
+  min-width: 30px;
   margin-left: auto;
+}
+
+.tabs .tab-more {
+  max-width: 100%;
+}
+
+.tab-more > svg {
+  flex-shrink: 0;
+}
+
+.tab-more > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .menu-sep {

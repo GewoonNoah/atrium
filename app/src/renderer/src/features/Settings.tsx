@@ -406,7 +406,8 @@ const INDEX: SettingEntry[] = [
     id: 'ui-language',
     section: 'system',
     title: 'Interface language',
-    words: 'dutch nederlands german deutsch english taal sprache translation',
+    words:
+      'english dutch nederlands german deutsch french français spanish español taal sprache langue idioma translation',
   },
   {
     id: 'backup',

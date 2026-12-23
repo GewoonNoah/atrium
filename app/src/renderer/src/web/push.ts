@@ -1,4 +1,5 @@
 import { getClient } from '@/api/session'
+import { uiLanguage } from '@/lib/i18n'
 import { useStore } from '@/store'
 import { loadSession, staysSignedIn } from './session'
 
@@ -65,7 +66,21 @@ export async function pushOn(preview: boolean): Promise<void> {
     sub = null
   }
   sub ??= await pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key })
-  await getClient().setPushDevice({ ...sub.toJSON(), session: session.deviceId, preview })
+  await tell(sub, session.deviceId, preview)
+}
+
+const tell = (sub: PushSubscription, session: string, preview: boolean): Promise<void> =>
+  getClient().setPushDevice({ ...sub.toJSON(), session, preview, lang: uiLanguage })
+
+/** After another language was chosen: Atrium writes "New message" while this page is closed. */
+async function followLanguage(): Promise<void> {
+  const session = loadSession()
+  const sub = await subscription()
+  if (!session || !sub) return
+  const { on, preview, lang } = await getClient().pushDevice(sub.endpoint)
+  // An older Atrium knows no languages and tells none.
+  if (on && lang !== undefined && (lang || 'en') !== uiLanguage)
+    await tell(sub, session.deviceId, preview)
 }
 
 /** Turns it off here, and says so to the computer when that can be reached. */
@@ -91,6 +106,7 @@ export async function testPush(): Promise<void> {
 
 /** Opens the chat of a notification that was pressed, also one that started this page. */
 export function followNotifications(): () => void {
+  followLanguage().catch(() => undefined) // the next start tries again
   const open = (chat: unknown): void => {
     if (typeof chat === 'string' && chat) useStore.getState().openChat(chat)
   }

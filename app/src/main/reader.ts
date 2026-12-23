@@ -93,7 +93,7 @@ async function pageOf(path: string, name: string): Promise<string | null> {
     return (await readFile(path)).subarray(0, 1024).includes('%PDF-') ? path : null
   }
   if ((await stat(path)).size > MAX_OFFICE) return null
-  const html = documentPage(kind, await readFile(path), name, locale() ?? app.getLocale(), readZip)
+  const html = documentPage(kind, await readFile(path), name, locale(), readZip)
   const page = `${path}.page.html`
   await writeFile(page, html, { mode: 0o600 })
   return page

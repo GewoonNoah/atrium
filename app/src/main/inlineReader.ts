@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { app, net } from 'electron'
+import { net } from 'electron'
 import { READER_ORIGIN } from '../shared/csp'
 import type { CoreConnection } from '../shared/ipc'
 import { locale } from './lang'
@@ -34,7 +34,7 @@ export async function showFile(file: unknown, core: CoreConnection | null): Prom
       throw new Error('This file is too large to show here.')
     }
     const data = Buffer.from(await response.arrayBuffer())
-    let html = documentPage(kind, data, item.name, locale() ?? app.getLocale(), readZip)
+    let html = documentPage(kind, data, item.name, locale(), readZip)
     // A link opens in the browser. A sheet only has links to its own tabs.
     if (kind === 'word') html = html.replace('<title>', '<base target="_blank"><title>')
     page = { html }

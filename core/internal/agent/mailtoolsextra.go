@@ -335,7 +335,7 @@ var mailToolsExtra = []tool{
 		"Gives the subject and text of a template with its fields filled in. Fields in \"missing\" are still in the text: ask the user or change them.",
 		object([]string{"template_id"}, props{
 			"template_id": typed("string", "The id from list_mail_templates."), "mailbox_id": typed("string", mailboxHelp), "to": listOf("string", "The address it goes to."),
-			"name": typed("string", "The name of that person, when you know it."), "language": choice("For dates.", "en", "nl"),
+			"name": typed("string", "The name of that person, when you know it."), "language": choice("For dates.", "en", "nl", "de", "fr", "es"),
 		}), hints(true, false),
 		func(ctx context.Context, c *client, in extraInput) (any, error) {
 			id, err := needID("template_id", in.TemplateID)

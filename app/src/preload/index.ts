@@ -1,7 +1,7 @@
 import { contextBridge, ipcRenderer, webFrame, type IpcRendererEvent } from 'electron'
+import type { Language } from '../shared/languages'
 import {
   IPC,
-  type AppLanguage,
   type AtriumBridge,
   type CoreStatus,
   type LoginWindowParams,
@@ -29,7 +29,7 @@ const bridge: AtriumBridge = {
   openLoginWindow: (params: LoginWindowParams) => ipcRenderer.invoke(IPC.openLoginWindow, params),
   setBadgeCount: (count: number) => ipcRenderer.send(IPC.setBadgeCount, count),
   setTheme: (mode: ThemeMode) => ipcRenderer.send(IPC.setTheme, mode),
-  setLanguage: (language: AppLanguage) => ipcRenderer.send(IPC.setLanguage, language),
+  setLanguage: (language: Language) => ipcRenderer.send(IPC.setLanguage, language),
   notify: (payload: NotifyPayload) => ipcRenderer.send(IPC.notify, payload),
   copyText: (text: string) => ipcRenderer.send(IPC.copyText, text),
   onNotificationClick: (listener) => subscribe<string>(IPC.notificationClick, listener),

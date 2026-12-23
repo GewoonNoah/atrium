@@ -672,6 +672,8 @@ var answerWords = map[string]map[string][2]string{
 	"en": {SayYes: {"Accepted", "%s accepted the invitation “%s”."}, SayMaybe: {"Tentative", "%s may come to “%s”."}, SayNo: {"Declined", "%s declined the invitation “%s”."}},
 	"nl": {SayYes: {"Geaccepteerd", "%s heeft de uitnodiging “%s” geaccepteerd."}, SayMaybe: {"Misschien", "%s komt misschien naar “%s”."}, SayNo: {"Afgewezen", "%s heeft de uitnodiging “%s” afgewezen."}},
 	"de": {SayYes: {"Zugesagt", "%s hat die Einladung „%s“ angenommen."}, SayMaybe: {"Vielleicht", "%s kommt vielleicht zu „%s“."}, SayNo: {"Abgesagt", "%s hat die Einladung „%s“ abgelehnt."}},
+	"fr": {SayYes: {"Accepté", "%s a accepté l’invitation « %s »."}, SayMaybe: {"Peut-être", "%s viendra peut-être à « %s »."}, SayNo: {"Refusé", "%s a refusé l’invitation « %s »."}},
+	"es": {SayYes: {"Aceptada", "%s ha aceptado la invitación «%s»."}, SayMaybe: {"Quizás", "%s quizás asista a «%s»."}, SayNo: {"Rechazada", "%s ha rechazado la invitación «%s»."}},
 }
 
 // reply makes the mail with an answer. Only the own attendee is in it, as RFC 5546 asks: who else

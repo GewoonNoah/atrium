@@ -63,7 +63,10 @@ func (s *Server) pushRoutes(route func(string, handlerFunc)) {
 	route("PUT /v1/push/devices", s.putPushDevice)
 	route("POST /v1/push/devices/find", s.aboutDevice(func(ctx context.Context, e string) (any, error) {
 		d, err := s.Push.Has(ctx, e)
-		return map[string]bool{"on": d != nil, "preview": d != nil && d.Preview}, err
+		if d == nil {
+			return map[string]any{"on": false, "preview": false, "lang": ""}, err
+		}
+		return map[string]any{"on": true, "preview": d.Preview, "lang": d.Lang}, err
 	}))
 	route("POST /v1/push/devices/remove", s.aboutDevice(func(ctx context.Context, e string) (any, error) {
 		return nil, s.Push.Remove(ctx, e)

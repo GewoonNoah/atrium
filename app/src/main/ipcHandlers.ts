@@ -9,6 +9,7 @@ import {
   type IpcMainEvent,
   type IpcMainInvokeEvent,
 } from 'electron'
+import { isLanguage } from '../shared/languages'
 import { IPC, type CoreConnection, type LoginWindowParams } from '../shared/ipc'
 import { aiChat, aiHear, aiTranscribe } from './ai'
 import { makeBackup, restoreBackup } from './backup'
@@ -130,7 +131,7 @@ export function registerIpc(deps: IpcDeps): void {
     if (mode === 'system' || mode === 'light' || mode === 'dark') nativeTheme.themeSource = mode
   })
   listen(IPC.setLanguage, (_event, language: unknown) => {
-    if (language === 'en' || language === 'nl' || language === 'de') setLanguage(language)
+    if (isLanguage(language)) void setLanguage(language)
   })
   listen(IPC.openChatWindow, (_event, key: unknown) => {
     if (isString(key, 500) && key) windows.openChat(key)

@@ -27,7 +27,7 @@ export function PanelShell({ title, subtitle, actions, className = '', children 
         {actions}
         <button
           className="icon-btn small"
-          aria-label={`Close ${title.toLowerCase()}`}
+          aria-label={`Close ${title}`}
           title="Close (Esc)"
           onClick={() => useStore.getState().setSide(null)}
         >

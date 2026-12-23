@@ -1,36 +1,59 @@
+import '@/web/early'
 import { Fragment, createElement, isValidElement, type ReactNode } from 'react'
-import de from '@/locales/de.json'
-import nl from '@/locales/nl.json'
+import { LANGUAGES, isLanguage, languageOf, type Language } from '@shared/languages'
 
 /**
  * Texts are written in English where they are used; the build (app/i18n) turns the ones in the
- * dictionary into calls of `t` and `tx`. A text without a translation shows in English.
+ * dictionaries into calls of `t` and `tx`. A text without a translation shows in English.
  */
-export type UiLanguage = 'system' | 'en' | 'nl' | 'de'
+export type UiLanguage = 'system' | Language
 
-const DICTIONARIES: { nl: Record<string, string>; de: Record<string, string> } = { nl, de }
+/** Before version 4 "system" was the default and stored as if chosen; now the default is English. */
+export function storedLanguage(value: unknown, version: number): UiLanguage {
+  if (value === 'system') return version < 4 ? 'en' : 'system'
+  return isLanguage(value) ? value : 'en'
+}
 
-function choose(): 'en' | 'nl' | 'de' {
-  let wanted: unknown = 'system'
+function choose(): Language {
   try {
-    wanted = (JSON.parse(localStorage.getItem('atrium.prefs') ?? '{}') as { uiLanguage?: unknown })
-      .uiLanguage
+    const stored = JSON.parse(localStorage.getItem('atrium.prefs') ?? '{}') as {
+      uiLanguage?: unknown
+      defaultsVersion?: number
+    }
+    const wanted = storedLanguage(stored.uiLanguage, stored.defaultsVersion ?? 1)
+    return wanted === 'system' ? languageOf(globalThis.navigator?.language ?? '') : wanted
   } catch {
-    // Damaged or no storage: follow the system.
+    return 'en' // Damaged or no storage.
   }
-  if (wanted === 'en' || wanted === 'nl' || wanted === 'de') return wanted
-  // Outside a window (tests) it is always English, whatever the computer speaks.
-  const system = typeof window === 'undefined' ? '' : (window.navigator?.language ?? '')
-  return /^nl\b/i.test(system) ? 'nl' : /^de\b/i.test(system) ? 'de' : 'en'
 }
 
 /** Fixed while the window lives: texts in constants are read once, so a change reloads the window. */
 export const uiLanguage = choose()
-const dictionary = uiLanguage === 'en' ? null : new Map(Object.entries(DICTIONARIES[uiLanguage]))
-if (dictionary && globalThis.document?.documentElement) document.documentElement.lang = uiLanguage
+/** How dates and numbers are written, whatever the computer does. */
+export const dateLocale = LANGUAGES[uiLanguage].dates
+/** Hands-free only knows Dutch and English. */
+export const voiceLanguage = uiLanguage === 'nl' ? 'nl' : 'en'
 
-/** For what only knows Dutch and English, such as hands-free: the own language, or English. */
-export const voiceLanguage: 'en' | 'nl' = uiLanguage === 'nl' ? 'nl' : 'en'
+type Dictionary = Record<string, string>
+const load: Record<Exclude<Language, 'en'>, () => Promise<{ default: Dictionary }>> = {
+  nl: () => import('@/locales/nl.json'),
+  de: () => import('@/locales/de.json'),
+  fr: () => import('@/locales/fr.json'),
+  es: () => import('@/locales/es.json'),
+}
+let dictionary: Map<string, string> | null = null
+
+/** Reads the dictionary. The rest of the app only loads after this, see main.tsx. */
+export async function loadLanguage(): Promise<void> {
+  if (uiLanguage === 'en') return
+  try {
+    dictionary = new Map(Object.entries((await load[uiLanguage]()).default))
+    if (globalThis.document?.documentElement) document.documentElement.lang = uiLanguage
+  } catch (error) {
+    // For example without a connection in the browser: English is better than no app.
+    console.error('The translation could not be loaded', error)
+  }
+}
 
 const fill = (text: string, args: readonly unknown[]): string =>
   args.length === 0

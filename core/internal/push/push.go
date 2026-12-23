@@ -52,6 +52,8 @@ type Device struct {
 	Session string `json:"session"`
 	// Preview puts the text in the notification. Without it, it only says who wrote.
 	Preview bool `json:"preview"`
+	// Lang is the language of Atrium in that browser, such as "nl". Empty is English.
+	Lang string `json:"lang,omitempty"`
 }
 
 // ErrDevice says that a browser gave something that is no address for notifications.
@@ -77,7 +79,7 @@ func (d Device) check() (*url.URL, error) {
 	}
 	key, err1 := unb64(d.Keys.P256dh)
 	auth, err2 := unb64(d.Keys.Auth)
-	if err1 != nil || err2 != nil || len(key) != 65 || len(auth) != 16 || d.Session == "" || len(d.Session) > 200 {
+	if err1 != nil || err2 != nil || len(key) != 65 || len(auth) != 16 || d.Session == "" || len(d.Session) > 200 || len(d.Lang) > 20 {
 		return nil, ErrDevice
 	}
 	return u, nil
@@ -228,7 +230,7 @@ func (s *Service) Test(ctx context.Context, endpoint string) error {
 	if d == nil {
 		return store.ErrNotFound
 	}
-	return s.send(ctx, *d, note{Title: "Atrium", Body: "Notifications work on this device."}, "test")
+	return s.send(ctx, *d, note{Title: "Atrium", Body: wordsIn(d.Lang).works}, "test")
 }
 
 // Incoming hears of every new message of somebody else (store.OnIncoming).
@@ -301,7 +303,7 @@ func (s *Service) tell(chatID string) {
 			defer func() { <-s.slots }()
 			ctx, cancel := context.WithTimeout(s.ctx, time.Minute)
 			defer cancel()
-			if err := s.send(ctx, d, noteFor(w, chat, d.Preview), chatID); err != nil {
+			if err := s.send(ctx, d, noteFor(w, chat, d.Preview, wordsIn(d.Lang)), chatID); err != nil {
 				s.Log.Debug().Err(err).Msg("A notification was not sent")
 			}
 		}()
@@ -362,26 +364,45 @@ func clip(s string, most int) string {
 	return string([]rune(s)[:most]) + "…"
 }
 
-func noteFor(w *waiting, c *model.Chat, preview bool) note {
+// words are the texts that Atrium itself puts in a notification. The other texts are translated in
+// the app, but it is closed when these are shown.
+type words struct{ one, more, voice, file, works string }
+
+var languages = map[string]words{
+	"en": {"New message", "%d new messages", "Voice message", "Sent an attachment", "Notifications work on this device."},
+	"nl": {"Nieuw bericht", "%d nieuwe berichten", "Spraakbericht", "Stuurde een bijlage", "Meldingen werken op dit apparaat."},
+	"de": {"Neue Nachricht", "%d neue Nachrichten", "Sprachnachricht", "Hat einen Anhang gesendet", "Benachrichtigungen funktionieren auf diesem Gerät."},
+	"fr": {"Nouveau message", "%d nouveaux messages", "Message vocal", "A envoyé une pièce jointe", "Les notifications fonctionnent sur cet appareil."},
+	"es": {"Nuevo mensaje", "%d mensajes nuevos", "Mensaje de voz", "Ha enviado un adjunto", "Las notificaciones funcionan en este dispositivo."},
+}
+
+func wordsIn(lang string) words {
+	if t, ok := languages[lang]; ok {
+		return t
+	}
+	return languages["en"]
+}
+
+func noteFor(w *waiting, c *model.Chat, preview bool, t words) note {
 	n := note{Title: clip(c.Title, 100), Chat: c.ID}
 	if a := w.msg.Alert; a != nil && a.Word != "" && preview {
 		n.Title += " · " + clip(a.Word, 40)
 	}
 	switch {
 	case !preview && w.count > 1:
-		n.Body = fmt.Sprintf("%d new messages", w.count)
+		n.Body = fmt.Sprintf(t.more, w.count)
 		return n
 	case !preview:
-		n.Body = "New message"
+		n.Body = t.one
 		return n
 	case w.msg.Text != "":
 		n.Body = clip(w.msg.Text, 300)
 	case len(w.msg.Attachments) > 0 && w.msg.Attachments[0].Voice:
-		n.Body = "Voice message"
+		n.Body = t.voice
 	case len(w.msg.Attachments) > 0:
-		n.Body = "Sent an attachment"
+		n.Body = t.file
 	default:
-		n.Body = "New message"
+		n.Body = t.one
 	}
 	if name := w.msg.Sender.Name; c.Kind != "dm" && name != "" && name != c.Title {
 		n.Body = clip(name, 60) + ": " + n.Body

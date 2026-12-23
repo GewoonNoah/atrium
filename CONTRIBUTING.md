@@ -85,12 +85,21 @@ To work on the UI without the core, run `cd app && npm run dev:web` for the mock
 
 ## Translations
 
-Write texts in English where they are used; do not wrap them. While the app is built, `app/i18n` replaces every text that is in a file of `app/src/renderer/src/locales` (`nl.json`, `de.json`) by a lookup. A text that is in none of them shows in English. The files must have the same texts, so add a new one to all of them.
+Write texts in English where they are used; do not wrap them. While the app is built, `app/i18n` replaces every text that is in the dictionaries of `app/src/renderer/src/locales/` (`nl.json`, `de.json`, `fr.json` and `es.json`) by a lookup. A text without a translation shows in English. All dictionaries have the same texts, which a test checks: add a new text to each of them.
 
 - `npm run i18n` (in `app/`; `npm run i18n -- de` for German) lists what has no translation yet, including things that are not texts, such as class names. Leave those out.
 - `{0}` stands for a value: `` `Archived ${title}` `` is the key `Archived {0}`.
-- A new language is a new file there, plus its code in `lib/i18n.ts`, `src/main/lang.ts`, `AppLanguage` in `src/shared/ipc.ts` and the choice in `settings-parts/System.tsx`. Typed times are in `lib/when.ts`, words for mail in `core/internal/mail`.
+- Write a sentence as one text. Do not build it from pieces, and give one and many a text of their own: other languages have another order of words.
 - Text from the core or a network goes through `td()` in `lib/i18n.ts` where it is shown.
+
+To add a language:
+
+1. Put it in `app/src/shared/languages.ts`, with its own name and the locale for dates.
+2. Copy a dictionary to `locales/<code>.json`, translate the values, and let `lib/i18n.ts` and `src/main/lang.ts` load it. `npm run typecheck` and `npm test` tell what is missing.
+3. In the core: the dates of mail templates (`internal/mail/templates.go`), the answer to an invitation (`internal/mail/invite.go`) and the notifications (`internal/push/push.go`).
+4. Optional: times that people type (`lib/when.ts`) and the filters of the mail search (`internal/mail/find.go`).
+
+Atrium starts in English; people choose another language in Settings, System.
 
 ## Commits and pull requests
 

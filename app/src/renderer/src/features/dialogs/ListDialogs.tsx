@@ -343,7 +343,11 @@ export function EditsDialog({ message }: { message: Message }) {
     <Modal
       label="Edit history"
       title="Edit history"
-      sub={`${message.sender.is_me ? 'Your' : `${message.sender.name}’s`} message, newest first.`}
+      sub={
+        message.sender.is_me
+          ? 'Your message, newest first.'
+          : `Message from ${message.sender.name}, newest first.`
+      }
       width={460}
       onClose={closeDialog}
       onSubmit={closeDialog}

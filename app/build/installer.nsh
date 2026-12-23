@@ -699,6 +699,15 @@ ManifestDPIAware true
 
 # ---- Texts ----
 
+# English for everybody, as in the app, whatever language Windows has. Without these two macros
+# the wizard follows Windows, in the languages below.
+!macro customInit
+  StrCpy $LANGUAGE ${LANG_ENGLISH}
+!macroend
+!macro customUnInit
+  StrCpy $LANGUAGE ${LANG_ENGLISH}
+!macroend
+
 # One text in every language of installerLanguages in electron-builder.yml.
 !macro AtText NAME EN NL DE FR ES
   LangString ${NAME} ${LANG_ENGLISH} "${EN}"

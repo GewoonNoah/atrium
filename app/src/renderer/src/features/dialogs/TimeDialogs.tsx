@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { getClient } from '@/api/session'
 import type { Message } from '@/api/types'
 import { newTxnId } from '@/lib/id'
+import { td } from '@/lib/i18n'
 import { useStore } from '@/store'
 import { useConversationByKey, Buttons, Empty, Modal, clip, closeDialog, useAction } from './kit'
 import { WhenPicker, describeWhen } from './When'
@@ -254,7 +255,7 @@ export function RescheduleDialog({ id }: { id: string }) {
       onClose={closeDialog}
       onSubmit={removing ? remove : save}
       busy={busy}
-      error={error ?? (item.error ? `It could not be sent: ${item.error}` : null)}
+      error={error ?? (item.error ? `It could not be sent: ${td(item.error)}` : null)}
       foot={
         removing ? (
           <>

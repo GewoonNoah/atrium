@@ -2,6 +2,7 @@ package mail
 
 import (
 	"context"
+	"fmt"
 	"regexp"
 	"slices"
 	"strings"
@@ -200,29 +201,27 @@ func splitName(a Address) (full, first, last string) {
 	return full, first, strings.TrimSpace(last)
 }
 
-var (
-	dutchDays    = []string{"zondag", "maandag", "dinsdag", "woensdag", "donderdag", "vrijdag", "zaterdag"}
-	dutchMonths  = []string{"januari", "februari", "maart", "april", "mei", "juni", "juli", "augustus", "september", "oktober", "november", "december"}
-	germanDays   = []string{"Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"}
-	germanMonths = []string{"Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"}
-)
+// calendars has the days, the months and the date with %s for the month; English comes from Go.
+var calendars = map[string]struct {
+	days, months []string
+	date         string
+}{
+	"nl": {[]string{"zondag", "maandag", "dinsdag", "woensdag", "donderdag", "vrijdag", "zaterdag"}, []string{"januari", "februari", "maart", "april", "mei", "juni", "juli", "augustus", "september", "oktober", "november", "december"}, "%d %s %d"},
+	"de": {[]string{"Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"}, []string{"Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"}, "%d. %s %d"},
+	"fr": {[]string{"dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"}, []string{"janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"}, "%d %s %d"},
+	"es": {[]string{"domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"}, []string{"enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"}, "%d de %s de %d"},
+}
 
 func dayIn(t time.Time, lang string) string {
-	switch lang {
-	case "nl":
-		return dutchDays[t.Weekday()]
-	case "de":
-		return germanDays[t.Weekday()]
+	if c, ok := calendars[lang]; ok {
+		return c.days[t.Weekday()]
 	}
 	return t.Weekday().String()
 }
 
 func dateIn(t time.Time, lang string) string {
-	switch lang {
-	case "nl":
-		return t.Format("2 ") + dutchMonths[t.Month()-1] + t.Format(" 2006")
-	case "de":
-		return t.Format("2. ") + germanMonths[t.Month()-1] + t.Format(" 2006")
+	if c, ok := calendars[lang]; ok {
+		return fmt.Sprintf(c.date, t.Day(), c.months[t.Month()-1], t.Year())
 	}
 	return t.Format("2 January 2006")
 }

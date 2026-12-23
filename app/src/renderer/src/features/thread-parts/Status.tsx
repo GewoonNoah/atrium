@@ -4,6 +4,7 @@ import type { Message, Receipt } from '@/api/types'
 import { Avatar } from '@/components/Avatar'
 import { firstNames } from '@/lib/people'
 import { formatClock, formatMoment } from '@/lib/time'
+import { td } from '@/lib/i18n'
 import { useStore } from '@/store'
 import { HoverCard, useHoverCard } from './HoverCard'
 import { useReads } from './useReads'
@@ -172,7 +173,7 @@ export function FailedLine({ message }: { message: Message }) {
   return (
     <span className="msg-failed" role="alert">
       <CircleAlert size={13} aria-hidden="true" />
-      <span>Not sent{message.error ? `: ${message.error}` : ''}</span>
+      <span>Not sent{message.error ? `: ${td(message.error)}` : ''}</span>
       {(message.client_txn_id || !message.id.startsWith('pending:')) && (
         <button
           type="button"

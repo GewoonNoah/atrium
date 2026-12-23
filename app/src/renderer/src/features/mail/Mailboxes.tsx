@@ -189,15 +189,15 @@ function PlaceRow({
   icon: Icon,
   label,
   count = 0,
-  what = '',
+  counted = '',
   warn,
 }: {
   page: MailPageId
   icon: LucideIcon
   label: string
   count?: number
-  /** What the number counts, for a screen reader. */
-  what?: string
+  /** The number with what it counts, for a screen reader. */
+  counted?: string
   warn?: boolean
 }) {
   const current = useStore((s) => s.mail.page === page)
@@ -215,7 +215,7 @@ function PlaceRow({
       {count > 0 && (
         <span className="mail-count">
           <span aria-hidden="true">{countText(count)}</span>
-          <span className="sr-only">{`${count} ${what}`}</span>
+          <span className="sr-only">{counted}</span>
         </span>
       )}
     </button>
@@ -234,7 +234,7 @@ function ReadyRow() {
       icon={Sparkles}
       label="Answers ready"
       count={count}
-      what="answers to read"
+      counted={count === 1 ? '1 answer to read' : `${count} answers to read`}
     />
   )
 }
@@ -256,14 +256,20 @@ function Places({ full }: { full: boolean }) {
   return (
     <div className="box-places">
       {full && (
-        <PlaceRow page="snoozed" icon={Clock} label="Snoozed" count={snoozed} what="mails" />
+        <PlaceRow
+          page="snoozed"
+          icon={Clock}
+          label="Snoozed"
+          count={snoozed}
+          counted={snoozed === 1 ? '1 mail' : `${snoozed} mails`}
+        />
       )}
       <PlaceRow
         page="outbox"
         icon={SendHorizontal}
         label="Outbox"
         count={planned}
-        what="mails"
+        counted={planned === 1 ? '1 mail' : `${planned} mails`}
         warn={stuck}
       />
       {full && (
@@ -273,7 +279,7 @@ function Places({ full }: { full: boolean }) {
             icon={BellRing}
             label="No answer yet"
             count={due}
-            what="without an answer"
+            counted={`${due} without an answer`}
           />
           <PlaceRow page="files" icon={Files} label="Files" />
           <PlaceRow page="newsletters" icon={Newspaper} label="Newsletters" />

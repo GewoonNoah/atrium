@@ -1,3 +1,5 @@
+import { dateLocale } from './i18n'
+
 const MINUTE = 60_000
 const HOUR = 60 * MINUTE
 const DAY = 24 * HOUR
@@ -100,10 +102,16 @@ export function formatQuiet(ms: number): string {
   return days === 1 ? '1 day' : `${days} days`
 }
 
+const oneDigit = new Intl.NumberFormat(dateLocale, {
+  minimumFractionDigits: 1,
+  maximumFractionDigits: 1,
+  useGrouping: false,
+})
+
 export function formatFileSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} kB`
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+  return `${oneDigit.format(bytes / (1024 * 1024))} MB`
 }
 
 export interface SnoozePreset {
@@ -136,10 +144,24 @@ export function snoozePresets(now: number): SnoozePreset[] {
 
   return [
     { id: 'later-today', label: 'Later today', at: laterToday, hint: formatClock(laterToday) },
-    { id: 'tomorrow', label: 'Tomorrow', at: atHour(tomorrow, 9), hint: '09:00' },
-    { id: 'next-week', label: 'Next week', at: atHour(nextWeek, 9), hint: 'Mon 09:00' },
+    {
+      id: 'tomorrow',
+      label: 'Tomorrow',
+      at: atHour(tomorrow, 9),
+      hint: formatClock(atHour(tomorrow, 9)),
+    },
+    {
+      id: 'next-week',
+      label: 'Next week',
+      at: atHour(nextWeek, 9),
+      hint: `${weekdayShort.format(atHour(nextWeek, 9))} ${formatClock(atHour(nextWeek, 9))}`,
+    },
   ]
 }
+
+/** The same, to stand after "until": "15:30", "tomorrow at 09:00". */
+export const formatUntil = (ts: number, now: number): string =>
+  dayDiff(ts, now) >= 0 ? formatClock(ts) : formatWake(ts, now)
 
 /** "at 15:30", "tomorrow at 09:00", "Monday at 09:00", "on 12 March at 09:00". */
 export function formatWake(ts: number, now: number): string {

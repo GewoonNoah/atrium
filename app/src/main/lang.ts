@@ -1,32 +1,36 @@
-import { app } from 'electron'
-import de from '../renderer/src/locales/de.json'
-import nl from '../renderer/src/locales/nl.json'
-import type { AppLanguage } from '../shared/ipc'
+import { LANGUAGES, type Language } from '../shared/languages'
+
+type Dictionary = Record<string, string>
+const load: Record<Exclude<Language, 'en'>, () => Promise<{ default: Dictionary }>> = {
+  nl: () => import('../renderer/src/locales/nl.json'),
+  de: () => import('../renderer/src/locales/de.json'),
+  fr: () => import('../renderer/src/locales/fr.json'),
+  es: () => import('../renderer/src/locales/es.json'),
+}
 
 /** The few texts the main process shows itself: the tray, the Mac menu and native dialogs. */
-const dictionaries: Record<AppLanguage, Record<string, string>> = { en: {}, nl, de }
-let current: AppLanguage | null = null
+let current: Language = 'en'
+let wanted: Language = 'en'
+let dictionary: Dictionary = {}
 const listeners: (() => void)[] = []
 
-/** The window says which language it shows; until then it is the one of the computer. */
-export function setLanguage(language: AppLanguage): void {
-  const before = own()
+/** The window says which language it shows; until then it is English. */
+export async function setLanguage(language: Language): Promise<void> {
+  wanted = language
+  const next = language === 'en' ? {} : (await load[language]()).default
+  // Another choice may have come in while this one was read.
+  if (wanted !== language || current === language) return
   current = language
-  if (before !== language) for (const listener of listeners) listener()
+  dictionary = next
+  for (const listener of listeners) listener()
 }
 
 export const onLanguage = (listener: () => void): void => void listeners.push(listener)
 
-function own(): AppLanguage {
-  const system = app.getLocale().toLowerCase().split('-')[0]
-  current ??= system === 'nl' || system === 'de' ? system : 'en'
-  return current
-}
-
-export const locale = (): string | undefined => (own() === 'en' ? undefined : own())
+/** How dates and numbers are written. */
+export const locale = (): string => LANGUAGES[current].dates
 
 /** Errors are not translated here: the window does that where it shows them. */
 export function mt(text: string, ...args: string[]): string {
-  const found = dictionaries[own()][text] ?? text
-  return found.replace(/\{(\d)\}/g, (_, n: string) => args[Number(n)] ?? '')
+  return (dictionary[text] ?? text).replace(/\{(\d)\}/g, (_, n: string) => args[Number(n)] ?? '')
 }

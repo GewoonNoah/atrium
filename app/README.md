@@ -100,7 +100,7 @@ The icons come from the logo in `src/renderer/src/components/Logo.tsx`. After ch
 
 **The installers.** The pages of the Windows wizard (and of the uninstaller) are in
 [build/installer.nsh](build/installer.nsh), with their texts in English, Dutch, German, French and
-Spanish. `installer-progress.nsh` is the percentage and the list of steps, `installer-extract.nsh` replaces
+Spanish; the wizard is always in English, whatever language Windows has. `installer-progress.nsh` is the percentage and the list of steps, `installer-extract.nsh` replaces
 the unpacking of electron-builder to count the bytes; after an update of electron-builder compare it with
 `extractUsing7za` there. electron-builder does the rest of the installing itself. The Mac disk image is set up under `dmg` in
 `electron-builder.yml`; the places of the icons there must match the picture. To try the wizard without

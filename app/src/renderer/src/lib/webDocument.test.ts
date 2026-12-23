@@ -1,8 +1,6 @@
 import { deflateRawSync } from 'node:zlib'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { readDocument, unpack } from './webDocument'
-
-vi.stubGlobal('document', { documentElement: { lang: 'nl' } })
 
 /** A small zip, as office.test.ts makes it. */
 function zip(files: Record<string, string>): Uint8Array<ArrayBuffer> {

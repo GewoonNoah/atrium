@@ -4,6 +4,7 @@ import { ApiError } from '@/api/client'
 import { getClient } from '@/api/session'
 import type { SyncPairStatus } from '@/api/types'
 import { Logo } from '@/components/Logo'
+import { td } from '@/lib/i18n'
 import { useStore } from '@/store'
 import { syncError } from './forms'
 import { refreshSyncStatus } from './syncState'
@@ -59,7 +60,7 @@ export function Field({
 export function Problem({ text }: { text: string }) {
   return (
     <p className="sproblem" role="alert">
-      <CircleAlert size={14} aria-hidden="true" /> {text}
+      <CircleAlert size={14} aria-hidden="true" /> {td(text)}
     </p>
   )
 }

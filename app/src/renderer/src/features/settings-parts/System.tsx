@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { DesktopSettings } from '@shared/ipc'
+import { LANGUAGES, languages } from '@shared/languages'
 import { getClient } from '@/api/session'
 import type { Chat, Storage } from '@/api/types'
 import type { UiLanguage } from '@/lib/i18n'
@@ -7,7 +8,7 @@ import { formatFileSize } from '@/lib/time'
 import { useStore } from '@/store'
 import { matches } from '../commands'
 import { BackupGroup } from './Backup'
-import { Group, Problem, Row, Segmented, Switch, TextSetting, hasBridge } from './kit'
+import { Group, Problem, Row, Switch, TextSetting, hasBridge } from './kit'
 
 const checkProxy = (v: string): string | null => {
   if (!v) return null
@@ -99,23 +100,25 @@ function LanguageGroup() {
       <Row
         id="ui-language"
         title="Interface language"
-        hint="System follows your computer. Account and sync is in English for now."
+        hint="Atrium opens again in the language you choose."
       >
-        <Segmented<UiLanguage>
-          label="Interface language"
+        <select
+          className="input field"
+          aria-label="Interface language"
           value={value}
-          options={[
-            { value: 'system', label: 'System' },
-            { value: 'nl', label: 'Nederlands' },
-            { value: 'de', label: 'Deutsch' },
-            { value: 'en', label: 'English' },
-          ]}
-          onChange={(v) => {
-            useStore.getState().setPref('uiLanguage', v)
+          onChange={(e) => {
+            useStore.getState().setPref('uiLanguage', e.target.value as UiLanguage)
             useStore.getState().flushHeld()
             setTimeout(() => location.reload(), 400)
           }}
-        />
+        >
+          {languages.map((l) => (
+            <option key={l} value={l} lang={l}>
+              {LANGUAGES[l].name}
+            </option>
+          ))}
+          <option value="system">The same as my computer</option>
+        </select>
       </Row>
     </Group>
   )

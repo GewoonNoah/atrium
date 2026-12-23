@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { getClient } from '@/api/session'
+import { dateLocale } from '@/lib/i18n'
 import { useStore } from '@/store'
 import { AuthCard, Field, PairWait, Problem, useSubmit } from './authKit'
 import {
@@ -369,8 +370,8 @@ function ForgotPassword({
           {over.after > now ? (
             <>
               A start over is waiting. It can be finished after{' '}
-              <b>{new Date(over.after).toLocaleString()}</b>. If you sign in or a signed-in computer
-              comes online before then, it is cancelled.
+              <b>{new Date(over.after).toLocaleString(dateLocale)}</b>. If you sign in or a
+              signed-in computer comes online before then, it is cancelled.
             </>
           ) : (
             <>The waiting time is over. Finish the start over to clear the server data.</>

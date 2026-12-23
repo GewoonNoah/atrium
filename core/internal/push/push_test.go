@@ -289,6 +289,13 @@ func TestNotifications(t *testing.T) {
 	w.says("secret")
 	w.expect(note{"Friends", "New message", chat})
 
+	dutch := w.phone.device("phone", false)
+	dutch.Lang = "nl"
+	w.add(dutch)
+	w.says("secret")
+	w.expect(note{"Friends", "Nieuw bericht", chat})
+	w.add(w.phone.device("phone", false))
+
 	forever := int64(-1)
 	if _, err := w.Store.PatchChat(ctx, chat, store.ChatPatch{MutedUntil: &forever}); err != nil {
 		t.Fatal(err)

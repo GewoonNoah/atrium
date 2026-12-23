@@ -5,22 +5,20 @@ import de from '../renderer/src/locales/de.json'
 import nl from '../renderer/src/locales/nl.json'
 import { mt, onLanguage, setLanguage } from './lang'
 
-vi.mock('electron', () => ({ app: { getLocale: () => 'en-US' } }))
-
 describe('the texts of the main process', () => {
-  it('follow the language of the window', () => {
+  it('follow the language of the window', async () => {
     const changed = vi.fn()
     onLanguage(changed)
     expect(mt('Open Atrium')).toBe('Open Atrium')
-    setLanguage('nl')
+    await setLanguage('nl')
     expect(mt('Open Atrium')).toBe('Atrium openen')
     expect(mt('Send all Atrium traffic through the proxy {0}.', 'a:1')).toContain('proxy a:1')
-    setLanguage('nl')
+    await setLanguage('nl')
     expect(changed).toHaveBeenCalledTimes(1)
-    setLanguage('de')
+    await setLanguage('de')
     expect(mt('Open Atrium')).toBe('Atrium öffnen')
-    expect(changed).toHaveBeenCalledTimes(2)
-    setLanguage('en')
+    // The last choice wins, also when an earlier one is still being read.
+    await Promise.all([setLanguage('fr'), setLanguage('en')])
     expect(mt('Open Atrium')).toBe('Open Atrium')
   })
 

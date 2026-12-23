@@ -6,7 +6,7 @@ import { useNow } from '@/hooks/useNow'
 import { isMuted } from '@/lib/chats'
 import { isQuiet } from '@/lib/prefs'
 import { SOUNDS, playSound, type SoundId } from '@/lib/sound'
-import { formatWake } from '@/lib/time'
+import { formatUntil } from '@/lib/time'
 import { useStore } from '@/store'
 import { isWebVersion } from '@/lib/web'
 import { AlertWords } from './AlertWords'
@@ -136,7 +136,7 @@ export function NotificationSettings() {
             quiet
               ? prefs.quietUntil === -1
                 ? 'No sounds or notifications until you turn them on.'
-                : `No sounds or notifications until ${formatWake(prefs.quietUntil, now).replace(/^(at|om|um) /, '')}.`
+                : `No sounds or notifications until ${formatUntil(prefs.quietUntil, now)}.`
               : 'Nothing is shown or played while paused. Messages still arrive.'
           }
           stacked

@@ -3,6 +3,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { ApiError } from '@/api/client'
 import { getClient } from '@/api/session'
 import type { SyncCodeSent } from '@/api/types'
+import { dateLocale } from '@/lib/i18n'
 import { useStore } from '@/store'
 import { CodeInput } from './CodeInput'
 import { AuthCard, Field, PairWait, Problem, useSubmit } from './authKit'
@@ -401,8 +402,8 @@ function StartOver({
           'You can clear it from the server and begin again. There is a waiting time of up to 30 days, and signing in on any computer cancels it. Your networks and messages are not touched.'}
         {waiting && (
           <>
-            Requested. Come back after <b>{new Date(note.after).toLocaleString()}</b> to finish.
-            Signing in on any computer cancels it.
+            Requested. Come back after <b>{new Date(note.after).toLocaleString(dateLocale)}</b> to
+            finish. Signing in on any computer cancels it.
           </>
         )}
         {note && !waiting && 'The waiting time is over. This clears your synced data for good.'}

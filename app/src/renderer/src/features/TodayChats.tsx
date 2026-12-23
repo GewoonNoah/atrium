@@ -6,7 +6,7 @@ import { Avatar } from '@/components/Avatar'
 import { useAllConversations } from '@/hooks/useConversations'
 import { useNow } from '@/hooks/useNow'
 import { displayName } from '@/lib/files'
-import { td } from '@/lib/i18n'
+import { tcore, td } from '@/lib/i18n'
 import { filterConversations, type Conversation } from '@/lib/merge'
 import { formatClock, formatRelative, startOfDay } from '@/lib/time'
 import { todayOf, type TodayChats } from '@/lib/today'
@@ -161,8 +161,8 @@ function ChatLines({
             title={<bdi>{displayName(c.title)}</bdi>}
             sub={
               c.kind === 'dm' || !c.lastMessage
-                ? c.lastMessage?.text
-                : `${displayName(c.lastMessage.sender_name)}: ${c.lastMessage.text}`
+                ? tcore(c.lastMessage?.text ?? '')
+                : `${displayName(c.lastMessage.sender_name)}: ${tcore(c.lastMessage.text)}`
             }
             time={time(c)}
             onOpen={() => useStore.getState().openConversation(c.key)}

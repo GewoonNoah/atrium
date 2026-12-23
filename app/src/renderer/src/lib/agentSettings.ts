@@ -1,4 +1,5 @@
 import type { DesktopSettings } from '@shared/ipc'
+import { languages } from '@shared/languages'
 import { INBOX_WIDTH } from './appearance'
 import { HOTKEYS } from './hotkeys'
 import { newTxnId } from './id'
@@ -255,13 +256,7 @@ const APP: Record<AppName, Setting<any>> = {
   transcribeModel: words('The model that turns voice messages into text.', 100),
   voiceText: onOff('Turn new voice messages into text, with the speech model on this computer.'),
   language: words('The language of summaries and translations, such as English.', 40),
-  uiLanguage: oneOf(
-    'The language of Atrium. A change reloads the window.',
-    'system',
-    'en',
-    'nl',
-    'de',
-  ),
+  uiLanguage: oneOf('The language of Atrium. A change reloads the window.', ...languages, 'system'),
 }
 
 const DESKTOP: Record<DesktopName, Setting<any>> = {

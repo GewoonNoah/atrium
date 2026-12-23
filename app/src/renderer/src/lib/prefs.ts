@@ -1,6 +1,6 @@
 import type { ThemeMode } from '@shared/ipc'
 import { DEFAULT_ACCENT } from './palette'
-import type { UiLanguage } from './i18n'
+import { storedLanguage, type UiLanguage } from './i18n'
 import {
   cleanReactions,
   type ChatAction,
@@ -154,9 +154,10 @@ export interface Prefs {
 const KEY = 'atrium.prefs'
 /**
  * Stored next to the settings, because defaults are saved as if chosen. Before 2 the default accent
- * was indigo; before 3 the network logos were quiet by default.
+ * was indigo; before 3 the network logos were quiet by default; before 4 the language was the one
+ * of the computer.
  */
-const DEFAULTS_VERSION = 3
+const DEFAULTS_VERSION = 4
 
 export const defaultPrefs: Prefs = {
   theme: 'system',
@@ -220,7 +221,7 @@ export const defaultPrefs: Prefs = {
   transcribeModel: 'whisper-1',
   voiceText: true,
   language: 'English',
-  uiLanguage: 'system',
+  uiLanguage: 'en',
 }
 
 export interface Privacy {
@@ -321,6 +322,7 @@ export function loadPrefs(): Prefs {
   const version = typeof stored.defaultsVersion === 'number' ? stored.defaultsVersion : 1
   if (version < 2 && prefs.accent === 'indigo') prefs.accent = DEFAULT_ACCENT
   if (version < 3) prefs.logoTone = defaultPrefs.logoTone
+  prefs.uiLanguage = storedLanguage(prefs.uiLanguage, version)
   const loaded = prefs as unknown as Prefs
   return { ...loaded, chats: joinAccounts(loaded.chats, joinChatPrefs) }
 }

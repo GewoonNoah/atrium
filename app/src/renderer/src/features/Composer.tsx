@@ -174,7 +174,13 @@ export function Composer(props: Props) {
         : 'Not now'
     return (
       <GateBar
-        text={`${conversation.title} is not in your contacts yet. Accept to reply, or ${declineLabel === 'Not now' ? 'archive this chat' : declineLabel.toLowerCase() + ' it'}.`}
+        text={
+          chat.capabilities.delete_chat
+            ? `${conversation.title} is not in your contacts yet. Accept to reply, or decline it.`
+            : chat.capabilities.block
+              ? `${conversation.title} is not in your contacts yet. Accept to reply, or block it.`
+              : `${conversation.title} is not in your contacts yet. Accept to reply, or archive this chat.`
+        }
         actions={[
           {
             label: 'Accept',

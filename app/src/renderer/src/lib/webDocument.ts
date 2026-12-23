@@ -1,3 +1,4 @@
+import { dateLocale } from './i18n'
 import { documentPage, kindOf } from '@shared/office/page'
 import { entriesOf, MAX_FILE, type Zip } from '@shared/office/zip'
 
@@ -67,7 +68,7 @@ export async function readDocument(blob: Blob, name: string): Promise<WebDocumen
   if (blob.size > MAX_OFFICE) throw new Error('This file is too large to show here.')
   const data = new Uint8Array(await blob.arrayBuffer())
   const zip = kind === 'word' || kind === 'sheet' ? await unpack(data) : null
-  const html = documentPage(kind, data, name, document.documentElement.lang || 'en', () => zip!)
+  const html = documentPage(kind, data, name, dateLocale, () => zip!)
   // A link opens in a new tab. A sheet only has links to its own tabs.
   return { html: kind === 'word' ? html.replace('<title>', '<base target="_blank"><title>') : html }
 }

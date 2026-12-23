@@ -4,7 +4,7 @@ import { getClient } from '@/api/session'
 import type { SyncDevice, SyncNetwork, SyncSource, SyncStatus, SyncWarning } from '@/api/types'
 import { NetworkBadge } from '@/components/NetworkBadge'
 import { useNow } from '@/hooks/useNow'
-import { td } from '@/lib/i18n'
+import { dateLocale, td } from '@/lib/i18n'
 import { networkInfo } from '@/lib/networks'
 import { isWebVersion } from '@/lib/web'
 import { useStore } from '@/store'
@@ -33,7 +33,7 @@ function ago(ts: number, now: number): string {
   if (d < MINUTE) return 'just now'
   if (d < 60 * MINUTE) return `${Math.floor(d / MINUTE)} min ago`
   if (d < 24 * 60 * MINUTE) return `${Math.floor(d / (60 * MINUTE))} h ago`
-  return new Date(ts).toLocaleDateString()
+  return new Date(ts).toLocaleDateString(dateLocale)
 }
 
 function statusLine(s: SyncStatus, now: number): { text: string; hint: string; tone?: 'warn' } {
@@ -70,7 +70,7 @@ function statusLine(s: SyncStatus, now: number): { text: string; hint: string; t
         return { text: 'Syncing is paused', hint: 'Read the notice below.', tone: 'warn' }
       return {
         text: 'Something went wrong',
-        hint: s.error ?? 'Try again in a moment.',
+        hint: s.error ? td(s.error) : 'Try again in a moment.',
         tone: 'warn',
       }
     default:

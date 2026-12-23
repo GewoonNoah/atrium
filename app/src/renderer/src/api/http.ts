@@ -383,9 +383,10 @@ export function createHttpClient(
       get<{ messages: Message[]; next_cursor: string }>('/v1/shared', { ...query }),
     pushKey: () => get<{ key: string }>('/v1/push').then((r) => r.key),
     pushDevice: (endpoint: string) =>
-      post<{ on: boolean; preview: boolean }>('/v1/push/devices/find', { endpoint }),
-    setPushDevice: (device: PushSubscriptionJSON & { session: string; preview: boolean }) =>
-      put<void>('/v1/push/devices', device),
+      post<{ on: boolean; preview: boolean; lang?: string }>('/v1/push/devices/find', { endpoint }),
+    setPushDevice: (
+      device: PushSubscriptionJSON & { session: string; preview: boolean; lang: string },
+    ) => put<void>('/v1/push/devices', device),
     removePushDevice: (endpoint: string) => post<void>('/v1/push/devices/remove', { endpoint }),
     testPush: (endpoint: string) => post<void>('/v1/push/test', { endpoint }),
     bookmarks: () => get<Message[]>('/v1/bookmarks'),

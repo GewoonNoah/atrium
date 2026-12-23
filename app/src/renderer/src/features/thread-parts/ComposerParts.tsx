@@ -13,6 +13,7 @@ import { getClient } from '@/api/session'
 import type { Scheduled } from '@/api/types'
 import { useNow } from '@/hooks/useNow'
 import { formatFileSize } from '@/lib/time'
+import { td } from '@/lib/i18n'
 import { useStore } from '@/store'
 import { omit } from '@/store/reducers'
 import { Floating } from './Floating'
@@ -112,7 +113,7 @@ function ScheduledItem({
           : sending
             ? 'Sending…'
             : item.error
-              ? `Could not send: ${item.error}`
+              ? `Could not send: ${td(item.error)}`
               : whenShort(item.send_at, now)}
       </span>
       <span className="sched-actions">

@@ -2,17 +2,19 @@ import { useRef, useState } from 'react'
 import { getClient } from '@/api/session'
 import type { MailTemplate } from '@/api/mail'
 import { uiLanguage } from '@/lib/i18n'
+import type { Language } from '@shared/languages'
 import { useStore } from '@/store'
 import { insertText } from '../thread-parts/typing'
 import { Buttons, Modal, closeDialog, useAction } from '../dialogs/kit'
 import { mailTextsChanged } from './templates'
 
-/** The fields as somebody writes them; the core knows all three languages. */
-const FIELDS = {
+/** The fields as somebody writes them; the core knows them in English, Dutch and German. */
+const NAMES: Partial<Record<Language, string[]>> & { en: string[] } = {
   en: ['{first name}', '{name}', '{date}', '{day}', '{my name}'],
   nl: ['{voornaam}', '{naam}', '{datum}', '{dag}', '{mijn naam}'],
   de: ['{Vorname}', '{Name}', '{Datum}', '{Tag}', '{mein Name}'],
-}[uiLanguage]
+}
+const FIELDS = NAMES[uiLanguage] ?? NAMES.en
 
 export function TemplateDialog({ start }: { start: Partial<MailTemplate> }) {
   const [name, setName] = useState(start.name ?? '')

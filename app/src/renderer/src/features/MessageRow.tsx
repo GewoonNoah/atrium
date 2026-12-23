@@ -22,6 +22,7 @@ import { avatarColor } from '@/lib/colors'
 import { isBigEmoji } from '@/lib/emoji'
 import { codeIn } from '@/lib/facts'
 import { keysOf, showCombo } from '@/lib/hotkeys'
+import { tcore } from '@/lib/i18n'
 import { firstNames } from '@/lib/people'
 import { favourites } from '@/lib/prefs'
 import { createSwipe, known, MESSAGE_ACTIONS, SWIPE_AT, type MessageGesture } from '@/lib/quick'
@@ -550,7 +551,7 @@ function Quote({ message, standalone = false }: { message: Message; standalone?:
         <bdi>{displayName(quoted.sender_name)}</bdi>
       </b>
       <span className="truncate">
-        <bdi>{displayName(quoted.text) || 'Attachment'}</bdi>
+        <bdi>{tcore(displayName(quoted.text)) || 'Attachment'}</bdi>
       </span>
     </button>
   )

@@ -1,9 +1,15 @@
-// Lists the texts of the interface that have no translation yet: npm run i18n, or npm run i18n -- de
+// Lists what has no translation yet, for each language and in the code: npm run i18n
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { transform } from './transform.mts'
 
 const root = resolve(import.meta.dirname, '../src/renderer/src')
+export const dictionaries = Object.fromEntries(
+  readdirSync(join(root, 'locales')).map((name) => [
+    name.replace('.json', ''),
+    JSON.parse(readFileSync(join(root, 'locales', name), 'utf8')) as Record<string, string>,
+  ]),
+)
 
 export function sources(dir = root): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
@@ -16,16 +22,14 @@ export function sources(dir = root): string[] {
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === import.meta.filename) {
-  const language = process.argv[2] ?? 'nl'
-  const read = (name: string): Record<string, string> =>
-    JSON.parse(readFileSync(join(root, `locales/${name}.json`), 'utf8')) as Record<string, string>
-  const have = read(language)
+  const all = new Set(Object.values(dictionaries).flatMap((d) => Object.keys(d)))
+  for (const [language, texts] of Object.entries(dictionaries)) {
+    const missing = [...all].filter((k) => !(k in texts))
+    if (missing.length > 0) console.log(`\n# Not in ${language}.json\n${missing.join('\n')}`)
+  }
   for (const file of sources()) {
     const { found } = transform(readFileSync(file, 'utf8'), file, () => false)
-    const missing = [...found].filter((k) => !(k in have))
+    const missing = [...found].filter((k) => !all.has(k))
     if (missing.length > 0) console.log(`\n# ${file.slice(root.length + 1)}\n${missing.join('\n')}`)
   }
-  // Texts of the core and the main process are not in those files, but Dutch has them.
-  const rest = Object.keys(read('nl')).filter((k) => !(k in have))
-  if (rest.length > 0) console.log(`\n# In Dutch, not in ${language}\n${rest.join('\n')}`)
 }

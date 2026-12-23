@@ -1,3 +1,6 @@
+import type { Language } from '@shared/languages'
+import { uiLanguage } from './i18n'
+
 const EMOJI_ONLY = /^(?:\p{Extended_Pictographic}|\p{Emoji_Component}|\p{Regional_Indicator}|\s)+$/u
 
 /** True for one to three emoji and nothing else; those are shown large. */
@@ -55,14 +58,42 @@ interface RawEmoji {
   skins?: { hexcode: string; unicode: string }[]
 }
 
+/** The names, the words to search with and the groups, in the language of the interface. */
+const NAMES: Record<Language, () => Promise<[{ default: unknown }, { default: unknown }]>> = {
+  en: () =>
+    Promise.all([
+      import('emojibase-data/en/compact.json'),
+      import('emojibase-data/en/messages.json'),
+    ]),
+  nl: () =>
+    Promise.all([
+      import('emojibase-data/nl/compact.json'),
+      import('emojibase-data/nl/messages.json'),
+    ]),
+  de: () =>
+    Promise.all([
+      import('emojibase-data/de/compact.json'),
+      import('emojibase-data/de/messages.json'),
+    ]),
+  fr: () =>
+    Promise.all([
+      import('emojibase-data/fr/compact.json'),
+      import('emojibase-data/fr/messages.json'),
+    ]),
+  es: () =>
+    Promise.all([
+      import('emojibase-data/es/compact.json'),
+      import('emojibase-data/es/messages.json'),
+    ]),
+}
+
 let loading: Promise<EmojiData> | null = null
 
 /** The emoji list is large, so it is a separate chunk that loads when a picker first opens. */
 export function loadEmoji(): Promise<EmojiData> {
   loading ??= (async () => {
-    const [compact, messages, shortcodes] = await Promise.all([
-      import('emojibase-data/en/compact.json'),
-      import('emojibase-data/en/messages.json'),
+    const [[compact, messages], shortcodes] = await Promise.all([
+      NAMES[uiLanguage](),
       import('emojibase-data/en/shortcodes/github.json'),
     ])
     const raw = compact.default as unknown as RawEmoji[]
@@ -73,7 +104,10 @@ export function loadEmoji(): Promise<EmojiData> {
       .filter((g) => g.key !== 'component')
       .map<EmojiGroup & { order: number }>((g) => ({
         key: g.key,
-        name: g.message.replace(/&/g, 'and').replace(/^./, (c) => c.toUpperCase()),
+        name: (uiLanguage === 'en' ? g.message.replace(/&/g, 'and') : g.message).replace(
+          /^./,
+          (c) => c.toUpperCase(),
+        ),
         icon: GROUP_ICONS[g.key] ?? '🙂',
         entries: [],
         order: g.order,
