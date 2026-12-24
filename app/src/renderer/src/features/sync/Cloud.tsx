@@ -7,6 +7,8 @@ import { useSubmit } from './authKit'
 import { syncError } from './forms'
 
 const LOOK_AGAIN = 4000
+/** Moving accounts and choosing which chats to show are only in the app. */
+const IN_BROWSER = import.meta.env.VITE_ATRIUM_WEB === true
 
 /** What somebody has to know before their chats are kept in the cloud. */
 export function CloudTerms() {
@@ -83,7 +85,9 @@ export function CloudSettings({
   // Without an answer there is nothing to say, unless it was there a moment ago.
   if (!cloud?.available) return null
   const hint = {
-    on: 'Your chats work while your computers are off. Move your accounts there below, or connect them there: choose it under “Which chats this app shows”, or open Atrium in the browser.',
+    on: IN_BROWSER
+      ? 'Your chats work while your computers are off. Connect your networks under Accounts while this browser shows the cloud, or move your accounts there from the app on your computer.'
+      : 'Your chats work while your computers are off. Move your accounts there below, or connect them there: choose it under “Which chats this app shows”, or open Atrium in the browser.',
     locked: cloud.paused
       ? 'You locked it. Your chats are still there, encrypted. No messages come in until you unlock it.'
       : 'The server started again and waits for the key. An open Atrium gives it by itself within a few minutes.',
@@ -117,17 +121,21 @@ export function CloudSettings({
             {unlocking.busy ? 'Unlocking…' : 'Unlock'}
           </button>
         )}
-        {cloud.state === 'on' && (
+      </Row>
+      {cloud.state === 'on' && (
+        <Row id="cloud-lock" title="Lock it for a while" hint={QUESTIONS.lock.sub}>
           <button className="btn" type="button" onClick={() => setAsking('lock')}>
             Lock…
           </button>
-        )}
-        {(cloud.state === 'on' || cloud.state === 'locked' || cloud.state === 'stopped') && (
+        </Row>
+      )}
+      {(cloud.state === 'on' || cloud.state === 'locked' || cloud.state === 'stopped') && (
+        <Row id="cloud-off" title="Turn it off" hint={QUESTIONS.off.sub}>
           <button className="btn" type="button" onClick={() => setAsking('off')}>
             Turn off…
           </button>
-        )}
-      </Row>
+        </Row>
+      )}
       {(problem ?? unlocking.error) && (
         <p className="sproblem" role="alert">
           <CircleAlert size={14} aria-hidden="true" /> {problem ?? unlocking.error}
@@ -157,7 +165,7 @@ const QUESTIONS: Record<Question, { title: string; sub?: string; yes: string }> 
   },
   lock: {
     title: 'Lock Atrium in the cloud?',
-    sub: 'The server forgets the key. Your chats stay there, encrypted, but no device can show them, no messages come in and nothing you planned is sent until you unlock it.',
+    sub: 'Pauses it and removes nothing. The server forgets the key to your chats, so nobody can read them there. Until you unlock it, your own devices cannot show them either, no messages come in and nothing you planned is sent.',
     yes: 'Lock',
   },
 }

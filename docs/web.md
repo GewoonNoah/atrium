@@ -28,7 +28,7 @@ computer again with **Use another computer** under Settings, Cloud and browser.
 
 ## The chat list right away
 
-Settings, Account and sync, **Show the chat list right away** makes the page open with the list of
+Settings, Cloud and browser, **Show the chat list right away** makes the page open with the list of
 last time, while it connects behind it. It is off until you turn it on in that browser, and only
 works with **Stay signed in**.
 

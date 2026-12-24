@@ -17,50 +17,54 @@ import {
 export default function WebAccount() {
   const [session] = useState(loadSession)
   const [busy, setBusy] = useState(false)
-  const [copy, setCopy] = useState(keepsCopy)
-  const [stays] = useState(staysSignedIn)
   return (
-    <>
-      <Group title="Account">
-        <Row
-          title={session?.name ?? 'Signed in'}
-          hint="Passwords, recovery keys and signed-in devices are managed in the Atrium app on your computer."
-        >
-          <button
-            className="btn"
-            type="button"
-            disabled={busy}
-            onClick={() => {
-              setBusy(true)
-              void signOutOfBrowser()
-            }}
-          >
-            Sign out
-          </button>
-        </Row>
-      </Group>
-      <Group title="This browser">
-        <Switch
-          id="copy"
-          title="Show the chat list right away"
-          hint={
-            stays
-              ? 'Keeps a copy of your newest chats in this browser, encrypted: names and the last message of each. Whoever can use this browser could see it, also while your computer is off. Only for a phone or computer that is yours.'
-              : 'Sign in with “Stay signed in” first. Without it nothing is kept here.'
-          }
-          checked={copy}
-          disabled={!stays}
-          onChange={(on) => {
-            setKeepsCopy(on)
-            setCopy(on)
+    <Group title="Account">
+      <Row
+        title={session?.name ?? 'Signed in'}
+        hint="Passwords, recovery keys and signed-in devices are managed in the Atrium app on your computer."
+      >
+        <button
+          className="btn"
+          type="button"
+          disabled={busy}
+          onClick={() => {
+            setBusy(true)
+            void signOutOfBrowser()
           }}
-        />
-      </Group>
-    </>
+        >
+          Sign out
+        </button>
+      </Row>
+    </Group>
   )
 }
 
-/** The settings page "Cloud and browser" in the browser: where its chats come from. */
+/** What this browser keeps for itself. */
+function ThisBrowser() {
+  const [copy, setCopy] = useState(keepsCopy)
+  const [stays] = useState(staysSignedIn)
+  return (
+    <Group title="This browser">
+      <Switch
+        id="copy"
+        title="Show the chat list right away"
+        hint={
+          stays
+            ? 'Keeps a copy of your newest chats in this browser, encrypted: names and the last message of each. Whoever can use this browser could see it, also while your computer is off. Only for a phone or computer that is yours.'
+            : 'Sign in with “Stay signed in” first. Without it nothing is kept here.'
+        }
+        checked={copy}
+        disabled={!stays}
+        onChange={(on) => {
+          setKeepsCopy(on)
+          setCopy(on)
+        }}
+      />
+    </Group>
+  )
+}
+
+/** The settings page "Cloud and browser" in the browser: where its chats come from, and what it keeps. */
 export function WebCloud() {
   const [session] = useState(loadSession)
   const [list, setList] = useState<Computer[]>([])
@@ -105,6 +109,7 @@ export function WebCloud() {
           )}
         </Row>
       </Group>
+      <ThisBrowser />
       {session && (
         <CloudSettings
           load={() => cloudStatus(session)}
