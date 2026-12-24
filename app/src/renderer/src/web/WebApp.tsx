@@ -22,6 +22,7 @@ import {
   type AuthInfo,
   type Computer,
 } from './account'
+import { followAhead } from './ahead'
 import { followCopy, startFromCopy } from './copy'
 import { Home } from './home'
 import { Arcade } from './Arcade'
@@ -58,6 +59,7 @@ export function WebApp() {
   useEffect(watchWebUpdate, [])
   useEffect(() => (ready ? followBackButton() : undefined), [ready])
   useEffect(() => (ready ? followNotifications() : undefined), [ready])
+  useEffect(() => (ready ? followAhead() : undefined), [ready])
   useEffect(() => (ready ? followMoved(picked.current) : undefined), [ready])
   if (ready) return <App />
   return (

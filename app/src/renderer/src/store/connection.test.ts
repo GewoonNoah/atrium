@@ -107,6 +107,21 @@ describe('loadAll', () => {
     expect(useStore.getState().chats.c3000?.title).toBe('Renamed')
   })
 
+  it('lets go of what the other chats had loaded when events were missed', async () => {
+    const messages = vi.fn(async () => ({ messages: [], has_more: false }))
+    setClient({ ...fakeClient(), messages } as unknown as AtriumClient)
+    await useStore.getState().loadAll()
+    const ready = (chats: string) =>
+      ({ status: 'ready', hasMore: true, loadingMore: false, chats }) as const
+    useStore.setState({
+      activeKey: 'chat:c1',
+      timelines: { 'chat:c1': ready('c1'), 'chat:c2': ready('c2') },
+    })
+    await useStore.getState().loadAll()
+    expect(Object.keys(useStore.getState().timelines)).toEqual(['chat:c1'])
+    expect(messages.mock.calls).toEqual([[{ chatIds: ['c1'], limit: 50 }]])
+  })
+
   it('replaces the list in one go when it was already on screen', async () => {
     setClient(fakeClient())
     await useStore.getState().loadAll()

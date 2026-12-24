@@ -410,12 +410,19 @@ export function createConnectionActions(set: Set, get: Get): ConnectionActions {
         })
         set((s) => applyEvents(s, duringLoad))
         const key = get().activeKey ?? get().soloKey
-        if (key) {
-          void get().loadTimeline(key)
-          // And of each account that was shown on its own.
-          for (const id of conversationByKey(get(), key, Date.now())?.chatIds ?? [])
-            if (get().timelines[chatKey(id)]) void get().loadTimeline(chatKey(id))
-        }
+        const lanes = key
+          ? (conversationByKey(get(), key, Date.now())?.chatIds ?? [])
+              .map(chatKey)
+              .filter((k) => get().timelines[k])
+          : []
+        // What came in meanwhile is not in the other chats. They load again when they open, and
+        // start from what is loaded then, so nothing in between is skipped.
+        const open = new Set([key, ...lanes])
+        set((s) => ({
+          timelines: Object.fromEntries(Object.entries(s.timelines).filter(([k]) => open.has(k))),
+        }))
+        // The open one, and each of its accounts that was shown on its own.
+        for (const k of open) if (k) void get().loadTimeline(k)
       } catch (error) {
         set({ loadError: error instanceof Error ? error.message : 'Could not load your data' })
       } finally {

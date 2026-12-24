@@ -26,6 +26,8 @@ import { Moments } from './thread-parts/Moments'
 
 const NEAR_BOTTOM = 80
 const LOAD_OLDER_AT = 600
+/** Rows that are always drawn where a chat opens: more than a phone shows. */
+const START_ROWS = 16
 
 interface Props {
   conversation: Conversation
@@ -165,6 +167,10 @@ export function Timeline({ conversation, messages, merged, choiceKey }: Props) {
     const el = scroller.current
     if (!el) return
     atBottom.current = true
+    // The list has not measured its rows yet and calls onResize when it has. Moving before that
+    // counts as scrolling, and on an iPhone it then draws the rows in the wrong place until the
+    // scrolling is over.
+    if (list.current?.viewportSize === 0) return
     el.scrollTo({ top: el.scrollHeight, behavior: smooth ? 'smooth' : 'auto' })
   }, [])
 
@@ -184,10 +190,22 @@ export function Timeline({ conversation, messages, merged, choiceKey }: Props) {
   // is repeated for a moment (until the reader scrolls) instead of made once.
   const dividerIndexRef = useRef(-1)
   dividerIndexRef.current = divider?.count ? items.findIndex((i) => i.type === 'unread') : -1
+  // The list draws the rows around the scroll position it last heard of. Opening moves to the end
+  // before it hears anything, and Safari on a phone can leave out the event that says so: the chat
+  // was then empty for a moment, or until somebody scrolled. These rows do not wait for that.
+  const dividerIndex = dividerIndexRef.current
+  const always = useMemo(() => {
+    const rows = new Set<number>()
+    for (let i = Math.max(0, items.length - START_ROWS); i < items.length; i += 1) rows.add(i)
+    if (dividerIndex >= 0)
+      for (let i = dividerIndex; i < Math.min(items.length, dividerIndex + START_ROWS); i += 1)
+        rows.add(i)
+    return [...rows]
+  }, [items.length, dividerIndex])
   const unreadCount = divider?.count ?? 0
   const place = useCallback(() => {
     const handle = list.current
-    if (!handle || !opening.current) return
+    if (!handle || !opening.current || handle.viewportSize === 0) return
     const index = dividerIndexRef.current
     if (index >= 0 && handle.scrollSize - handle.getItemOffset(index) > handle.viewportSize - 24) {
       atBottom.current = false
@@ -428,6 +446,7 @@ export function Timeline({ conversation, messages, merged, choiceKey }: Props) {
             scrollRef={scroller}
             shift={prepended}
             bufferSize={600}
+            keepMounted={always}
             onResize={onResize}
           >
             {items.map((item) => (

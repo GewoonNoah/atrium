@@ -40,7 +40,7 @@ const HIGH_WATER = 256 << 10
 /** A connection that was quiet for this long can have died while the page was away. */
 const QUIET = 5000
 /** Without an answer within this time a new connection is made next to the old one. */
-const ANSWER_WITHIN = 1000
+const ANSWER_WITHIN = 400
 /** How often to say that the other side cannot be reached. */
 const SAY_AGAIN = 60_000
 

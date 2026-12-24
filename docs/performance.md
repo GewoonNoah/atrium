@@ -235,8 +235,19 @@ Sending has 300 ms in it that the demo core always waits.
 - Photos have eight places of their own and a window of 384 KB instead of 1 MB. What is on its way is
   in front of an answer, whatever its place. Many photos at once therefore take longer to come in.
 - Where the browser can (`addRoutes`), the page and its files do not wait for the service worker.
-- After five quiet seconds, coming back to the page checks the connection. Without an answer in a
-  second a new one is made next to it; that took up to 8 s.
+- After five quiet seconds, coming back to the page checks the connection. Without an answer in
+  0.4 s a new one is made next to it; that took up to 8 s.
+
+### Opening a chat on a phone
+
+WebKit as an iPhone 14, the sample chats, a line of 200 ms there and back, from the tap to the first
+frame with messages, eight chats: 285 to 362 ms before, 39 to 105 ms after.
+
+- The page fetches the messages of the 20 chats at the top of the list before one is opened, three at
+  a time (`web/ahead.ts`). They stay in memory only.
+- The list of messages scrolled to the end before it had measured its rows. On an iPhone that delays
+  every correction until the scrolling is over, and sometimes the event it waits for never comes: the
+  chat stayed empty with its messages loaded. It now measures first, and always draws the last rows.
 
 ## Searching mail
 

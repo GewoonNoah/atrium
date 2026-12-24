@@ -179,7 +179,7 @@ describe('the connection to the computer', () => {
     await connected()
     await vi.advanceTimersByTimeAsync(20_000)
     page.dispatchEvent(new Event('visibilitychange'))
-    await vi.advanceTimersByTimeAsync(1000)
+    await vi.advanceTimersByTimeAsync(400)
     at(0).answer('/v1/health')
     await vi.advanceTimersByTimeAsync(50)
     expect(at(0).closed).toBe(false)
