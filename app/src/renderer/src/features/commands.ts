@@ -95,14 +95,20 @@ const showTab =
     s.setTab(tab)
   }
 
+/** Whoever was writing goes on writing in the chat that this opens. */
+export function goOnWriting(open: () => void): void {
+  const writing = document.activeElement?.matches('[data-composer]')
+  open()
+  if (writing) setTimeout(focusComposer, 0)
+}
+
 function openStep(s: AppState, by: 1 | -1): void {
   // From the chat that is open, not from where the cursor was left.
   if (s.activeKey) s.setCursor(s.activeKey)
-  const writing = document.activeElement?.matches('[data-composer]')
-  s.moveCursor(by)
-  s.openCursor()
-  // Whoever was writing goes on writing in the next chat.
-  if (writing) setTimeout(focusComposer, 0)
+  goOnWriting(() => {
+    s.moveCursor(by)
+    s.openCursor()
+  })
 }
 
 function confirmReadAll(s: AppState): void {
@@ -137,7 +143,7 @@ export const hotkeyActions: Record<HotkeyId, (s: AppState) => void> = {
   },
   next: (s) => s.moveCursor(1),
   previous: (s) => s.moveCursor(-1),
-  nextUnread: (s) => s.openNextUnread(),
+  nextUnread: (s) => goOnWriting(() => s.openNextUnread()),
   nextOpen: (s) => openStep(s, 1),
   previousOpen: (s) => openStep(s, -1),
   showAll: showTab('all'),
@@ -151,8 +157,8 @@ export const hotkeyActions: Record<HotkeyId, (s: AppState) => void> = {
   files: (s) => {
     if (s.activeKey) s.setSide(s.side?.type === 'files' ? null : { type: 'files' })
   },
-  back: (s) => s.goBack(),
-  forward: (s) => s.goForward(),
+  back: (s) => goOnWriting(() => s.goBack()),
+  forward: (s) => goOnWriting(() => s.goForward()),
   mail: (s) => (s.view === 'mail' ? s.setView('inbox') : s.openMail()),
   newChat: (s) => s.openDialog({ type: 'new-chat' }),
   reply: focusComposer,

@@ -1,10 +1,11 @@
 import { useEffect } from 'react'
-import { hotkeyActions } from '@/features/commands'
+import { focusComposer, goOnWriting, hotkeyActions } from '@/features/commands'
 import { mailBack, onInboxMailKey, onMailKey } from '@/features/mail/keys'
 import { askRow, pointedRow } from '@/features/messageActions'
 import { comboOf, findHotkey } from '@/lib/hotkeys'
 import { NARROW_QUERY } from '@/hooks/useNarrow'
 import { hasMod, isMac, isTypingTarget } from '@/lib/keys'
+import { isText, isWritingIn, markWriting } from '@/lib/writing'
 import { visibleConversations } from '@/store/selectors'
 import { useStore } from '@/store'
 
@@ -28,6 +29,7 @@ const textIn = (target: EventTarget | null): string =>
 function onKeyDown(event: KeyboardEvent): void {
   if (event.defaultPrevented || event.isComposing) return
   const s = useStore.getState()
+  const writing = isWritingIn(s.activeKey) && s.view === 'inbox' && s.selected.length === 0
   if (s.coreStatus !== 'ready') return
   const done = (): void => event.preventDefault()
 
@@ -59,6 +61,16 @@ function onKeyDown(event: KeyboardEvent): void {
   const overlay = s.paletteOpen || !!s.dialog || !!s.lightbox
   const typing = isTypingTarget(event.target)
 
+  if (writing && !overlay && !typing && !event.altKey && !event.ctrlKey && !event.metaKey) {
+    if (isText(event.key, findHotkey(combo, s.prefs.hotkeys), !!pointedRow())) {
+      // The key itself lands in the field that has the focus now. Without a field, such as during
+      // a recording, it does nothing.
+      if (!(event.target instanceof Element && event.target.closest('[role="menu"]')))
+        focusComposer()
+      return
+    }
+  }
+
   if (s.view === 'mail' && !overlay && (!typing || hasModifier(combo))) {
     if (onMailKey(combo, event.target)) return done()
   }
@@ -86,7 +98,7 @@ function onKeyDown(event: KeyboardEvent): void {
     const target = visibleConversations(s, Date.now())[Number(event.key) - 1]
     if (!target) return
     done()
-    s.openConversation(target.key)
+    goOnWriting(() => s.openConversation(target.key))
     return
   }
   if (event.altKey || hasMod(event) || overlay || typing) return
@@ -102,7 +114,8 @@ function onKeyDown(event: KeyboardEvent): void {
   } else if (s.view === 'inbox') {
     // Arrows move through the list, but only from the list or from nowhere; the timeline scrolls.
     const target = event.target instanceof HTMLElement ? event.target : null
-    const inList = !target || target === document.body || !!target.closest('.inbox')
+    const nowhere = !target || target === document.body
+    const inList = nowhere ? !writing : !!target.closest('.inbox')
     const onButton = !!target?.closest('button, a')
     if (event.key === 'ArrowDown' && inList) {
       done()
@@ -117,9 +130,27 @@ function onKeyDown(event: KeyboardEvent): void {
   }
 }
 
+/** Follows whether the user is busy in the open chat or in the list. */
+function onPlace(event: Event): void {
+  if (!(event.target instanceof Element)) return
+  if (event.target.closest('.inbox')) markWriting(null)
+  else if (
+    event.target.closest(event.type === 'focusin' ? '[data-composer]' : '.thread') &&
+    // In a chat where you cannot write the letters stay shortcuts.
+    document.querySelector('[data-composer]')
+  )
+    markWriting(useStore.getState().activeKey)
+}
+
 export function useShortcuts(): void {
   useEffect(() => {
     window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
+    window.addEventListener('focusin', onPlace)
+    window.addEventListener('pointerdown', onPlace, true)
+    return () => {
+      window.removeEventListener('keydown', onKeyDown)
+      window.removeEventListener('focusin', onPlace)
+      window.removeEventListener('pointerdown', onPlace, true)
+    }
   }, [])
 }
