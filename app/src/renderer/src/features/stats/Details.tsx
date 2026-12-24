@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react'
 import type { Stats } from '@/api/types'
 import { t } from '@/lib/i18n'
-import { dayText, lengthText, num, replyText } from '@/lib/stats'
+import { atLeast, dayText, lengthText, num, replyText } from '@/lib/stats'
+import { formatMoment } from '@/lib/time'
 import { HourBars, MonthBars, SplitBar } from './Charts'
 
 /** Everything the messages of one conversation say. */
@@ -23,6 +24,11 @@ export function Details({
   if (!group && s.my_reply > 0) facts.push(['You answer in about', replyText(s.my_reply)])
   if (!group && s.their_reply > 0)
     facts.push([t('{0} answers in about', title), replyText(s.their_reply)])
+  if (s.visits) {
+    facts.push([t('{0} opened this chat', title), atLeast(s.visits)])
+    if (s.visits_week) facts.push(['In the last 7 days', atLeast(s.visits_week)])
+    if (s.last_visit) facts.push(['Last time', formatMoment(s.last_visit, Date.now())])
+  }
   if (s.starts > 4)
     facts.push(['You start the talk', t('{0} of {1} times', num(s.my_starts), num(s.starts))])
   facts.push(['Words', t('{0}, of which you {1}', num(s.words), num(s.my_words))])
@@ -51,6 +57,12 @@ export function Details({
           </div>
         ))}
       </dl>
+      {!!s.visits && (
+        <p className="stat-note">
+          Opening the chat counts when somebody does something in it: read something new, write or
+          react. No network tells when they only look.
+        </p>
+      )}
       {group && s.people && s.people.length > 0 && (
         <ol className="stat-senders">
           {s.people.slice(0, 5).map((p) => (

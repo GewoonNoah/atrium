@@ -11,6 +11,9 @@ const dayLong = new Intl.DateTimeFormat(dateLocale, {
 })
 
 export const num = (n: number): string => whole.format(n)
+/** For a count that can only be higher. */
+export const atLeast = (n: number): string =>
+  n === 1 ? 'at least once' : `at least ${num(n)} times`
 export const dayText = (day: string): string => (day ? dayLong.format(new Date(day)) : '')
 export const monthText = (month: string): string => monthLong.format(new Date(`${month}-01`))
 export const share = (part: number, total: number): number =>

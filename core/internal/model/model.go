@@ -733,6 +733,12 @@ type Stats struct {
 	People []NameCount `json:"people,omitempty"`
 	// Typed is how often others began to write and sent nothing, as far as Atrium remembers.
 	Typed int `json:"typed,omitempty"`
+	// Visits is how often the other person was in a direct chat, at the least: what they do there
+	// shows, that they only look does not. VisitsWeek has those of the last seven days, LastVisit when
+	// they were there last; both only for one conversation of all years.
+	Visits     int   `json:"visits,omitempty"`
+	VisitsWeek int   `json:"visits_week,omitempty"`
+	LastVisit  int64 `json:"last_visit,omitempty"`
 }
 
 type MonthStats struct {

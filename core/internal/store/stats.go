@@ -21,6 +21,9 @@ const (
 	// talkGap is how long it is quiet before the next message starts a new talk. An answer after
 	// more than that is no answer either.
 	talkGap = 6 * time.Hour
+	// visitGap is how long without a sign of somebody ends their visit to a chat. A phone does not
+	// stay on that long by itself, so one visit does not count as two.
+	visitGap = 30 * time.Minute
 )
 
 type statRow struct {
@@ -74,7 +77,8 @@ type tally struct {
 	emojis  map[string]int
 	mine    map[string]int
 	senders map[string]int
-	replies [2][]int64 // the user's own, the others'
+	replies [2][]int64         // the user's own, the others'
+	signs   map[string][]int64 // by direct chat, when the other person did something there
 
 	chat     string // of the message that came last
 	last     statRow
@@ -82,7 +86,7 @@ type tally struct {
 }
 
 func newTally() *tally {
-	return &tally{months: map[string]*model.MonthStats{}, days: map[string]int{}, emojis: map[string]int{}, mine: map[string]int{}, senders: map[string]int{}}
+	return &tally{months: map[string]*model.MonthStats{}, days: map[string]int{}, emojis: map[string]int{}, mine: map[string]int{}, senders: map[string]int{}, signs: map[string][]int64{}}
 }
 
 // add counts one message.
@@ -148,6 +152,9 @@ func readFiles(raw string) (f statFiles) {
 // follow looks at what came before in the same chat: a new talk, or an answer to the other side.
 // It needs the messages of a chat in order.
 func (t *tally) follow(chatID string, r *statRow, dm bool) {
+	if dm && !r.mine {
+		t.sign(chatID, r.ts)
+	}
 	gap := time.Duration(r.ts-t.last.ts) * time.Millisecond
 	switch {
 	case t.chat != chatID || gap > talkGap:
@@ -167,6 +174,27 @@ func (t *tally) follow(chatID string, r *statRow, dm bool) {
 		t.runStart = r.ts
 	}
 	t.chat, t.last.ts, t.last.mine = chatID, r.ts, r.mine
+}
+
+func (t *tally) sign(chatID string, at int64) { t.signs[chatID] = append(t.signs[chatID], at) }
+
+// visits counts how often the other person was in their chats, in all and since a moment, and says
+// when they were there last. What they do shortly after each other is one visit.
+func (t *tally) visits(since int64) (all, recent int, last int64) {
+	for _, signs := range t.signs {
+		slices.Sort(signs)
+		for i, at := range signs {
+			if i > 0 && at-signs[i-1] <= visitGap.Milliseconds() {
+				continue
+			}
+			all++
+			if at >= since {
+				recent++
+			}
+		}
+		last = max(last, signs[len(signs)-1])
+	}
+	return all, recent, last
 }
 
 func (t *tally) result(group bool) model.Stats {
@@ -323,6 +351,33 @@ func (s *Store) eachStat(ctx context.Context, loc *time.Location, where string, 
 	return rows.Err()
 }
 
+// eachSign gives the other moments at which somebody else was in a chat: they read something new,
+// reacted, voted, changed a message, or began to write and sent nothing. where is about chat_id and
+// at. The small tables come first in a join, so that it does not look at every message.
+func (s *Store) eachSign(ctx context.Context, where string, args []any, do func(chatID string, at int64)) error {
+	rows, err := s.r.QueryContext(ctx, `SELECT chat_id, at FROM (
+			SELECT chat_id, read_at AS at FROM read_times
+			UNION ALL SELECT chat_id, ts FROM reactions WHERE is_me = 0
+			UNION ALL SELECT m.chat_id, v.ts FROM poll_votes v CROSS JOIN messages m ON m.id = v.message_id WHERE v.is_me = 0
+			UNION ALL SELECT m.chat_id, e.replaced_at FROM message_edits e CROSS JOIN messages m ON m.id = e.message_id WHERE m.is_me = 0
+			UNION ALL SELECT chat_id, started_at FROM typed
+			UNION ALL SELECT chat_id, ended_at FROM typed
+		) WHERE `+where, args...)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var chatID string
+		var at int64
+		if err = rows.Scan(&chatID, &at); err != nil {
+			return err
+		}
+		do(chatID, at)
+	}
+	return rows.Err()
+}
+
 // nameSenders puts names in place of the IDs of the people who wrote most.
 func (s *Store) nameSenders(ctx context.Context, chatID string, people []model.NameCount) {
 	for i := range people {
@@ -354,8 +409,8 @@ func (s *Store) ChatStats(ctx context.Context, chatIDs []string, loc *time.Locat
 			group = true
 		}
 	}
-	where := ` AND chat_id IN (?` + strings.Repeat(",?", len(chatIDs)-1) + `)`
-	if err := s.eachStat(ctx, loc, where, args, func(chatID string, r *statRow) {
+	where := `chat_id IN (?` + strings.Repeat(",?", len(chatIDs)-1) + `)`
+	if err := s.eachStat(ctx, loc, ` AND `+where, args, func(chatID string, r *statRow) {
 		t.add(r)
 		t.follow(chatID, r, !group)
 	}); err != nil {
@@ -363,6 +418,12 @@ func (s *Store) ChatStats(ctx context.Context, chatIDs []string, loc *time.Locat
 	}
 	out = t.result(group)
 	s.nameSenders(ctx, chatIDs[0], out.People)
+	if !group {
+		if err := s.eachSign(ctx, where, args, t.sign); err != nil {
+			return nil, err
+		}
+		out.Visits, out.VisitsWeek, out.LastVisit = t.visits(now() - (7 * 24 * time.Hour).Milliseconds())
+	}
 	var err error
 	out.Typed, err = s.countTyped(ctx, chatIDs)
 	return &out, err
@@ -465,6 +526,13 @@ func (s *Store) countYear(ctx context.Context, year int, loc *time.Location) (*m
 	if err != nil {
 		return nil, err
 	}
+	if err = s.eachSign(ctx, `at >= ? AND at < ?`, []any{from, to}, func(chatID string, at int64) {
+		if k := byChat[chatID]; k != nil && !k.Group && each[k] != nil {
+			each[k].sign(chatID, at)
+		}
+	}); err != nil {
+		return nil, err
+	}
 	out.All = all.result(false)
 	var replies [2][]int64
 	for k, t := range each {
@@ -475,6 +543,7 @@ func (s *Store) countYear(ctx context.Context, year int, loc *time.Location) (*m
 			out.GroupCount++
 			out.Groups = append(out.Groups, k.TalkStats)
 		} else {
+			k.Visits, _, _ = t.visits(0)
 			replies[0], replies[1] = append(replies[0], t.replies[0]...), append(replies[1], t.replies[1]...)
 			out.PeopleCount++
 			out.People = append(out.People, k.TalkStats)

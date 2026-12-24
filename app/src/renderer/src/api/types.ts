@@ -1037,6 +1037,11 @@ export interface Stats {
   people?: NameCount[]
   /** How often others began to write and sent nothing, as far as Atrium remembers. */
   typed?: number
+  /** How often the other person was in a direct chat, at the least. */
+  visits?: number
+  /** Those of the last seven days, and when they were there last. Only for one conversation. */
+  visits_week?: number
+  last_visit?: number
 }
 
 export interface TalkStats extends Stats {
