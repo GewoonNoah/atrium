@@ -190,6 +190,32 @@ UPDATE messages SET indexed = 1 WHERE indexed = 0 AND has_body = 1;
 UPDATE outbox SET state = 'unsure' WHERE state = 'sending';
 `
 
+// freshSnippets makes the first words again of invitations that show the note of Exchange there.
+func freshSnippets(ctx context.Context, tx *sql.Tx) error {
+	rows, err := tx.QueryContext(ctx, `SELECT x.n, COALESCE(b.text, '') FROM messages x LEFT JOIN bodies b ON b.n = x.n WHERE x.snippet LIKE 'Microsoft Outlook Web Access: %'`)
+	if err != nil {
+		return err
+	}
+	texts := map[int64]string{}
+	for rows.Next() {
+		var n int64
+		var text string
+		if err = rows.Scan(&n, &text); err != nil {
+			break
+		}
+		texts[n] = snippet(text)
+	}
+	if err = errors.Join(err, rows.Err(), rows.Close()); err != nil {
+		return err
+	}
+	for n, text := range texts {
+		if _, err = tx.ExecContext(ctx, `UPDATE messages SET snippet = ? WHERE n = ?`, text, n); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // upgrade brings a database of an older version up to date, and does nothing to a new one. An older
 // version can still open the result.
 func upgrade(ctx context.Context, w *sql.DB) error {
@@ -204,6 +230,9 @@ func upgrade(ctx context.Context, w *sql.DB) error {
 		}
 	}
 	if _, err = tx.ExecContext(ctx, extraSchema+archiveSchema); err != nil {
+		return err
+	}
+	if err = freshSnippets(ctx, tx); err != nil {
 		return err
 	}
 	for _, table := range []string{"web_messages", "web_lines"} {

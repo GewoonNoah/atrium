@@ -1035,7 +1035,13 @@ func (p *parsed) body(id string) bodyOf {
 	if text == "" && p.html != "" {
 		text = htmlText(p.html)
 	}
-	return bodyOf{id: id, text: text, html: p.html, snippet: snippet(text), refs: p.refs}
+	short := snippet(text)
+	if short == "" && p.calendar != nil {
+		if inv := readInvite(p.calendar); inv != nil {
+			short = inv.line()
+		}
+	}
+	return bodyOf{id: id, text: text, html: p.html, snippet: short, refs: p.refs}
 }
 
 // load downloads the text of one message. Of a large one only the text comes in; its files follow

@@ -219,6 +219,30 @@ func readInvite(raw []byte) *Invite {
 	return inv
 }
 
+// line says when and where in a few characters that every language reads, for the list of mail.
+func (inv *Invite) line() string {
+	const day, clock = "2006-01-02", "15:04"
+	var when string
+	switch {
+	case inv.Day != "" && inv.LastDay != inv.Day:
+		when = inv.Day + " – " + inv.LastDay
+	case inv.Day != "":
+		when = inv.Day
+	case inv.Start != 0:
+		start, end := time.UnixMilli(inv.Start), time.UnixMilli(inv.End)
+		when = start.Format(day + " " + clock)
+		if inv.End == 0 {
+			break
+		}
+		if end.Format(day) == start.Format(day) {
+			when += "–" + end.Format(clock)
+		} else {
+			when += " – " + end.Format(day+" "+clock)
+		}
+	}
+	return clip(oneLine(strings.Join(slices.DeleteFunc([]string{when, inv.Place}, func(s string) bool { return s == "" }), " · ")), 160)
+}
+
 func (inv *Invite) readTimes(cal *icalPart) {
 	e := inv.event
 	inv.start, inv.end = cal.moment(e.get("DTSTART")), cal.moment(e.get("DTEND"))

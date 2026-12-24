@@ -151,11 +151,14 @@ func TestAnOlderDatabase(t *testing.T) {
 			t.Fatalf("%s: %v", q, err)
 		}
 	}
+	if _, err = d.w.Exec(`UPDATE bodies SET text = ?; UPDATE messages SET snippet = 'Microsoft Outlook Web Access: https://outlook.office365.com/owa/ex'`, exchangeAbove+"\n\nSale on Monday"); err != nil {
+		t.Fatal(err)
+	}
 	_ = d.close()
 
 	s = open(t, dir)
 	l := s.mustList(t, Query{MailboxID: m.ID})
-	if len(l) != 1 || l[0].Subject != "Sale" || l[0].Date == 0 || l[0].ReturnedAt != 0 {
+	if len(l) != 1 || l[0].Snippet != "Sale on Monday" || l[0].Subject != "Sale" || l[0].Date == 0 || l[0].ReturnedAt != 0 {
 		t.Fatalf("after the upgrade: %+v", l)
 	}
 	eventually(t, "the headers", func() bool {

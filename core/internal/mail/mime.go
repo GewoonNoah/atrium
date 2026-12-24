@@ -35,6 +35,7 @@ type parsed struct {
 	text, html string
 	files      []Attachment
 	refs       []string
+	calendar   []byte // the first calendar file, for a mail that says nothing itself
 }
 
 // parse reads a whole message. Mail is full of mistakes, so it takes what it can and never fails.
@@ -80,8 +81,14 @@ func (p *parsed) walk(e *message.Entity, at []int, depth int, left *int) {
 		p.addText(kind, string(b))
 		return
 	}
-	size, _ := io.Copy(io.Discard, e.Body)
-	p.files = append(p.files, attachment(at, kind, disposition, name, e.Header.Get("Content-Id"), size))
+	a := attachment(at, kind, disposition, name, e.Header.Get("Content-Id"), 0)
+	if p.calendar == nil && calendarFile([]Attachment{a}) != nil {
+		p.calendar, _ = io.ReadAll(io.LimitReader(e.Body, icalMax))
+		a.Size = int64(len(p.calendar))
+	}
+	rest, _ := io.Copy(io.Discard, e.Body)
+	a.Size += rest
+	p.files = append(p.files, a)
 }
 
 func (p *parsed) isText(kind, disposition, name string) bool {
@@ -203,8 +210,13 @@ func clean(text string) string {
 	return strings.TrimSpace(blankLines.ReplaceAllString(text, "\n\n"))
 }
 
+// exchangeNote is what Exchange puts above every invitation that a program reads with IMAP: a link to
+// its own page, and how to get the calendar file.
+var exchangeNote = regexp.MustCompile(`(?s)^\s*Microsoft Outlook Web Access:\s+https?://[^\s/]+/owa/.*?/options/popandimap[^\n]*`)
+
 // snippet is the first bit of what somebody wrote, without what they quote.
 func snippet(text string) string {
+	text = exchangeNote.ReplaceAllString(text, "")
 	var b strings.Builder
 	for line := range strings.SplitSeq(text, "\n") {
 		line = strings.TrimSpace(line)

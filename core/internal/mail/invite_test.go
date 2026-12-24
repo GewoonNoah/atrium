@@ -525,3 +525,35 @@ func TestWhoAnInvitationIsFrom(t *testing.T) {
 		t.Error("addresses")
 	}
 }
+
+// What Exchange puts above an invitation that is read with IMAP.
+const exchangeAbove = "Microsoft Outlook Web Access: https://outlook.office365.com/owa/example.com/?itemid=AAMk%2BbAAA%3D&exvsurl=1&path=/calendar/item\n\n" +
+	"To receive meeting invitations as .iCalendar attachments instead of Outlook Web App links, go to https://outlook.office365.com/owa/example.com/?path=/options/popandimap and select Send meeting invitations in iCalendar format."
+
+func TestTheListSaysWhenAMeetingIs(t *testing.T) {
+	was := time.Local
+	time.Local = time.FixedZone("here", 2*3600)
+	defer func() { time.Local = was }()
+	mail := func(text, calendar string) string {
+		raw := "Content-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\nContent-Type: text/plain\r\n\r\n" + text + "\r\n"
+		if calendar != "" {
+			raw += "--b\r\nContent-Type: application/ics; name=invite.ics\r\nContent-Disposition: attachment; filename=invite.ics\r\n\r\n" + calendar + "\r\n"
+		}
+		p := parse([]byte(raw + "--b--\r\n"))
+		if calendar != "" && (len(p.files) != 1 || p.files[0].Size < int64(len(calendar))) {
+			t.Errorf("the file: %+v", p.files)
+		}
+		return p.body("x").snippet
+	}
+	for _, c := range []struct{ text, calendar, want string }{
+		{exchangeAbove, outlookInvite, "2026-07-07 10:00–11:30 · Zaal 3, eerste verdieping"},
+		{exchangeAbove, event("DTSTART;VALUE=DATE:20260707", "DTEND;VALUE=DATE:20260709"), "2026-07-07 – 2026-07-08"},
+		{exchangeAbove + "\n\nDemo on Monday", outlookInvite, "Demo on Monday"},
+		{exchangeAbove, "", ""},
+		{"See you there", outlookInvite, "See you there"},
+	} {
+		if got := mail(c.text, c.calendar); got != c.want {
+			t.Errorf("%q, want %q", got, c.want)
+		}
+	}
+}
