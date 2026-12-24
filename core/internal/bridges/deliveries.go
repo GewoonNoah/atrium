@@ -12,6 +12,8 @@ import (
 	"maunium.net/go/mautrix/bridgev2/networkid"
 	"maunium.net/go/mautrix/bridgev2/simplevent"
 	"maunium.net/go/mautrix/event"
+
+	"github.com/IAMichan/atrium/core/internal/store"
 )
 
 // WhatsApp tells of every member of a group when a message reached them. The bridge library only
@@ -19,8 +21,11 @@ import (
 //
 // A device that nobody is using, like a phone in a pocket, says "inactive" instead of "delivered".
 // The message did arrive, but the bridge library drops that everywhere, also in direct chats.
+//
+// It only passes on that somebody read something when that is news about a message it knows. That a
+// voice message was played it drops. Both say that the chat was open then, which Atrium counts.
 
-// waConnector is the WhatsApp connector, with an ear for deliveries on every account.
+// waConnector is the WhatsApp connector, with an ear for receipts on every account.
 type waConnector struct {
 	*whatsapp.WhatsAppConnector
 	m *Manager
@@ -47,6 +52,11 @@ func (c *waConnector) LoadUserLogin(ctx context.Context, login *bridgev2.UserLog
 	wa.Client.AddEventHandler(func(evt any) {
 		r, ok := evt.(*events.Receipt)
 		if !ok {
+			return
+		}
+		if isLook(r) {
+			alt, _ := wa.GetStore().LIDs.GetLIDForPN(c.m.ctx, r.Chat.ToNonAD())
+			c.m.queueLook(login, waid.MakePortalID(directChats(r, alt)[0]), r.Timestamp)
 			return
 		}
 		if isQuietDelivery(r) {
@@ -83,17 +93,32 @@ func arrived(r *events.Receipt) bool {
 // isQuietDelivery tells whether a message of the user reached a device in a direct chat that nobody
 // is using. The bridge library handles the other deliveries there.
 func isQuietDelivery(r *events.Receipt) bool {
-	direct := r.Chat.Server == types.DefaultUserServer || r.Chat.Server == types.HiddenUserServer
-	return r.Type == types.ReceiptTypeInactive && direct && !r.IsFromMe
+	return r.Type == types.ReceiptTypeInactive && isDirect(r)
 }
 
-// quietDelivery is the event the bridge library makes of a normal delivery in a direct chat. The
-// chat goes by the hidden ID of the other person when there is one; hidden is that of a number.
-func quietDelivery(r *events.Receipt, login networkid.UserLoginID, own []types.JID, hidden types.JID) *simplevent.Receipt {
-	chats := []types.JID{r.Chat.ToNonAD()}
-	if chats[0].Server == types.DefaultUserServer && !hidden.IsEmpty() {
-		chats = []types.JID{hidden.ToNonAD(), chats[0]}
+// isLook tells whether a receipt says that the other person of a direct chat has it open.
+func isLook(r *events.Receipt) bool {
+	return (r.Type == types.ReceiptTypeRead || r.Type == types.ReceiptTypePlayed) && isDirect(r)
+}
+
+// isDirect tells whether a receipt comes from the other person of a direct chat.
+func isDirect(r *events.Receipt) bool {
+	return (r.Chat.Server == types.DefaultUserServer || r.Chat.Server == types.HiddenUserServer) && !r.IsFromMe
+}
+
+// directChats are the names a direct chat can have. It goes by the hidden ID of the other person when
+// there is one, which comes first; hidden is that of a number.
+func directChats(r *events.Receipt, hidden types.JID) []types.JID {
+	chat := r.Chat.ToNonAD()
+	if chat.Server == types.DefaultUserServer && !hidden.IsEmpty() {
+		return []types.JID{hidden.ToNonAD(), chat}
 	}
+	return []types.JID{chat}
+}
+
+// quietDelivery is the event the bridge library makes of a normal delivery in a direct chat.
+func quietDelivery(r *events.Receipt, login networkid.UserLoginID, own []types.JID, hidden types.JID) *simplevent.Receipt {
+	chats := directChats(r, hidden)
 	var targets []networkid.MessageID
 	for _, id := range r.MessageIDs {
 		for _, chat := range chats {
@@ -160,6 +185,23 @@ func (m *Manager) queueDelivery(login *bridgev2.UserLogin, chat networkid.Portal
 			},
 		},
 		Targets: targets,
+	})
+}
+
+// queueLook notes, in the queue of the chat, that the other person had it open.
+func (m *Manager) queueLook(login *bridgev2.UserLogin, chat networkid.PortalID, at time.Time) {
+	login.QueueRemoteEvent(&simplevent.Receipt{
+		EventMeta: simplevent.EventMeta{
+			Type: bridgev2.RemoteEventReadReceipt, OnlyExisting: true, Timestamp: at,
+			PortalKey: networkid.PortalKey{ID: chat, Receiver: login.ID},
+			PreHandleWithResultFunc: func(ctx context.Context, portal *bridgev2.Portal) *bridgev2.EventHandlingResult {
+				res := bridgev2.EventHandlingResultSuccess
+				if err := m.store.NoteLook(ctx, store.ChatIDFromRoom(string(portal.MXID)), readTime(at)); err != nil {
+					res = bridgev2.EventHandlingResultFailed.WithError(err)
+				}
+				return &res
+			},
+		},
 	})
 }
 

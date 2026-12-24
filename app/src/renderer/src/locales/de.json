@@ -607,7 +607,7 @@
   "at least {0} times": "mindestens {0}-mal",
   "In the last 7 days": "In den letzten 7 Tagen",
   "Last time": "Zuletzt",
-  "Opening the chat counts when somebody does something in it: read something new, write or react. No network tells when they only look.": "Das Öffnen zählt, wenn jemand im Chat etwas tut: Neues lesen, schreiben oder reagieren. Kein Netzwerk verrät, wenn jemand nur schaut.",
+  "Opening the chat counts when somebody does something in it, such as reading something new, writing or reacting. A network says only once that a message was read, so opening the chat again to look does not show.": "Das Öffnen zählt, wenn jemand im Chat etwas tut, zum Beispiel Neues lesen, schreiben oder reagieren. Ein Netzwerk meldet nur einmal, dass eine Nachricht gelesen wurde. Wer den Chat nur noch einmal öffnet, ist also nicht zu sehen.",
   "You can still open them after they are gone from the chat. Atrium encrypts them. The sender does not expect this. View-once photos and videos only work on Signal, Telegram and Instagram: on other networks Atrium does not get them.": "Du kannst sie noch öffnen, wenn sie aus dem Chat verschwunden sind. Atrium verschlüsselt sie. Der Absender rechnet nicht damit. Fotos und Videos zur einmaligen Ansicht funktionieren nur bei Signal, Telegram und Instagram: In anderen Netzwerken bekommt Atrium sie nicht.",
   "Could not change this setting. Try again.": "Das Ändern hat nicht geklappt. Versuch es noch einmal.",
   "Delete for good": "Endgültig löschen",

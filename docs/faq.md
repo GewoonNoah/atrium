@@ -94,7 +94,9 @@ The same goes for several accounts of yours on one network: everything with one 
 
 ## Can I see how often somebody opens our chat?
 
-At the least, yes. No network tells when somebody only looks. But reading something new, writing, reacting, voting and changing a message all take an open chat, and Atrium already has the times of those. **Numbers**, in the details of a direct chat, counts them as visits: what happens within half an hour is one. So the real number can only be higher. For somebody who turned off read receipts it leaves out when they only read. With **Show who typed, but sent nothing** on in Settings, Privacy, those moments count too.
+At the least, yes. The app of the other person says once that a message was read, and nothing when they open the chat again to look. So no network can tell the exact number. But reading something new, writing, reacting, voting and changing a message all take an open chat, and Atrium has the times of those. **Numbers**, in the details of a direct chat, counts them as visits: what happens within half an hour is one. So the real number can only be higher. For somebody who turned off read receipts it leaves out when they only read.
+
+On WhatsApp every signal that they read or played something counts, also when there was nothing new, such as a voice message they play later. Other networks do not say when that was, or tell the last one again after every start, so there only something new counts. With **Show who typed, but sent nothing** on in Settings, Privacy, those moments count too.
 
 Atrium counts this on your own computer, from what the networks tell it anyway. It sends nothing to the other person to find out more.
 

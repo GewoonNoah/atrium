@@ -351,12 +351,22 @@ func (s *Store) eachStat(ctx context.Context, loc *time.Location, where string, 
 	return rows.Err()
 }
 
-// eachSign gives the other moments at which somebody else was in a chat: they read something new,
-// reacted, voted, changed a message, or began to write and sent nothing. where is about chat_id and
-// at. The small tables come first in a join, so that it does not look at every message.
+// NoteLook remembers that the other person of a direct chat had it open, because the network said
+// that they read or played something there, also when that was not new. Only for a network that says
+// when that was: some tell the last thing that was read again after every start.
+func (s *Store) NoteLook(ctx context.Context, chatID string, at int64) error {
+	const minute = int64(time.Minute / time.Millisecond) // enough to count visits
+	_, err := s.w.ExecContext(ctx, `INSERT OR IGNORE INTO looks (chat_id, at) SELECT id, ? FROM chats WHERE id = ? AND kind = 'dm'`, at/minute*minute, chatID)
+	return err
+}
+
+// eachSign gives the other moments at which somebody else was in a chat: they read or played
+// something, reacted, voted, changed a message, or began to write and sent nothing. where is about
+// chat_id and at. The small tables come first in a join, so that it does not look at every message.
 func (s *Store) eachSign(ctx context.Context, where string, args []any, do func(chatID string, at int64)) error {
 	rows, err := s.r.QueryContext(ctx, `SELECT chat_id, at FROM (
 			SELECT chat_id, read_at AS at FROM read_times
+			UNION ALL SELECT chat_id, at FROM looks
 			UNION ALL SELECT chat_id, ts FROM reactions WHERE is_me = 0
 			UNION ALL SELECT m.chat_id, v.ts FROM poll_votes v CROSS JOIN messages m ON m.id = v.message_id WHERE v.is_me = 0
 			UNION ALL SELECT m.chat_id, e.replaced_at FROM message_edits e CROSS JOIN messages m ON m.id = e.message_id WHERE m.is_me = 0
