@@ -113,7 +113,7 @@ func TestQueryPlans(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for i := 0; i < 200 && !s.tsIndex.Load(); i++ { // the slow indexes are part of the plans
+	for i := 0; i < 200 && !(s.tsIndex.Load() && s.sharedIndex.Load()); i++ { // the slow indexes are part of the plans
 		time.Sleep(50 * time.Millisecond)
 	}
 
@@ -145,7 +145,16 @@ func TestQueryPlans(t *testing.T) {
 		{"contacts", func() error { _, e := s.ListContacts(ctx, "Per", 50); return e }},
 		{"failed files", func() error { _, e := s.RetryFailedMedia(ctx, "whatsapp"); return e }},
 		{"photos of all chats", func() error { _, _, e := s.Shared(ctx, SharedQuery{Kind: SharedMedia}); return e }},
+		{"files of all chats", func() error { _, _, e := s.Shared(ctx, SharedQuery{Kind: SharedFiles}); return e }},
 		{"links of all chats", func() error { _, _, e := s.Shared(ctx, SharedQuery{Kind: SharedLinks}); return e }},
+		{"photos of one chat", func() error {
+			_, _, e := s.Shared(ctx, SharedQuery{Kind: SharedMedia, ChatIDs: []string{chats[3]}})
+			return e
+		}},
+		{"links of one chat", func() error {
+			_, _, e := s.Shared(ctx, SharedQuery{Kind: SharedLinks, ChatIDs: []string{chats[3]}})
+			return e
+		}},
 		{"get a chat", func() error { _, e := s.GetChat(ctx, chats[0]); return e }},
 	}
 
@@ -156,7 +165,8 @@ func TestQueryPlans(t *testing.T) {
 	badIdx := regexp.MustCompile(`(?m)\bSCAN (messages|m|chats|c)( AS \w+)? USING (COVERING )?INDEX (\w+)`)
 	// Walking the newest rows along an index is how big searches stay fast; they stop at the limit.
 	// messages_failed only has the few messages with a file that failed.
-	allowedWalk := map[string]bool{"messages_failed": true, "messages_ts": true, "chats_order": true, "messages_chat_ts": true}
+	allowedWalk := map[string]bool{"messages_failed": true, "messages_ts": true, "chats_order": true, "messages_chat_ts": true,
+		"messages_files": true, "messages_links": true}
 
 	for _, o := range ops {
 		spy.mu.Lock()
@@ -201,6 +211,10 @@ func TestQueryPlans(t *testing.T) {
 				if strings.Contains(text, "CO-ROUTINE "+alias+"\n") {
 					text = strings.Replace(text, "SCAN "+alias+"\n", "", 1)
 				}
+			}
+			// These have an index in the right order, so sorting means it is not used.
+			if strings.HasSuffix(o.name, "of all chats") && strings.Contains(q, "INDEXED BY") == strings.Contains(text, "TEMP B-TREE") {
+				t.Errorf("%s: sorts everything it reads\nplan:\n%s", o.name, text)
 			}
 			if bad.MatchString(text) {
 				t.Errorf("%s: full table scan\n%s\nplan:\n%s", o.name, strings.Join(strings.Fields(q), " "), text)

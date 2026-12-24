@@ -136,6 +136,8 @@ type Manager struct {
 	viewers viewers
 	// own lets what the user sends go before the import, see ownfirst.go.
 	own ownFirst
+	// docPages has the page count of documents that just came in, by WhatsApp message ID.
+	docPages sync.Map
 }
 
 func NewManager(log zerolog.Logger, st *store.Store, md *media.Store, dataDir string) *Manager {
@@ -297,6 +299,7 @@ func (m *Manager) startNetwork(ctx context.Context, dir string, c Connector) err
 	m.log.Info().Str("network", c.Network).Msg("Network started")
 	go m.restoreMedia(ctx, nb)
 	go m.restoreTexts(ctx, nb)
+	go m.tendFiles(ctx, nb)
 	go m.repairGroupReads(ctx, nb)
 	if c.Later {
 		go m.fetchLater(ctx, nb)

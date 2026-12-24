@@ -3,8 +3,11 @@ import { getClient } from '@/api/session'
 import type { Attachment } from '@/api/types'
 import { useStore } from '@/store'
 
-/** Saves media through the desktop bridge, or as browser downloads when there is none. */
-export async function saveAttachments(list: Pick<Attachment, 'url' | 'name'>[]): Promise<void> {
+/**
+ * Saves media through the desktop bridge, or as browser downloads when there is none. Answers false
+ * when it did not work, which it has then said.
+ */
+export async function saveAttachments(list: Pick<Attachment, 'url' | 'name'>[]): Promise<boolean> {
   const { showToast } = useStore.getState()
   // The desktop side only saves absolute media addresses of the core, not relative ones.
   const files = list.map((a) => ({ url: srcOf(a), name: a.name || 'file' }))
@@ -13,14 +16,14 @@ export async function saveAttachments(list: Pick<Attachment, 'url' | 'name'>[]):
     try {
       const saved = await bridge.saveMedia(files)
       if (saved !== null) showToast(saved === 1 ? 'Saved' : `Saved ${saved} files`)
-      return
+      return true
     } catch (error) {
       const reason =
         error instanceof Error
           ? error.message.replace(/^Error invoking remote method '[^']*': (Error: )?/, '')
           : ''
       showToast(td(reason) || 'Could not save the file', { tone: 'error' })
-      return
+      return false
     }
   }
   for (const file of files) {
@@ -35,9 +38,11 @@ export async function saveAttachments(list: Pick<Attachment, 'url' | 'name'>[]):
       link.click()
       setTimeout(() => URL.revokeObjectURL(url), 60_000)
     } catch {
-      return showToast('Could not save the file', { tone: 'error' })
+      showToast('Could not save the file', { tone: 'error' })
+      return false
     }
   }
+  return true
 }
 
 /** A picture that can go on the clipboard. */

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/IAMichan/atrium/core/internal/model"
@@ -243,7 +244,7 @@ func (s *Store) RetryFailedMedia(ctx context.Context, network string) (int, erro
 	}
 	for _, id := range ids {
 		if _, err = s.w.ExecContext(ctx, `
-			UPDATE messages SET attachments = replace(attachments, '"state":"failed"', '"state":"on_demand"')
+			UPDATE messages SET attachments = replace(replace(attachments, ',"why":"phone_silent"', ''), '"state":"failed"', '"state":"on_demand"')
 			WHERE id = ? AND `+isFailed, id); err != nil {
 			return 0, err
 		}
@@ -300,4 +301,95 @@ func (s *Store) ReplaceAttachment(ctx context.Context, id, ref string, a model.A
 		return nil, ErrNotFound
 	}
 	return s.emitMessage(ctx, id)
+}
+
+// SetAttachmentsQuietly is SetAttachments without telling the app, for work over many old messages.
+func (s *Store) SetAttachmentsQuietly(ctx context.Context, id string, atts []model.Attachment) error {
+	raw, err := json.Marshal(stripURLs(atts))
+	if err != nil {
+		return err
+	}
+	_, err = s.w.ExecContext(ctx, `UPDATE messages SET attachments = ? WHERE id = ? AND deleted = 0`, string(raw), id)
+	return err
+}
+
+// SetFileFacts adds what was learned later about the one file of a message, without telling the
+// app. It changes only these fields, so a download that ends meanwhile is not undone.
+func (s *Store) SetFileFacts(ctx context.Context, id string, pages int, gif bool) error {
+	if pages > 0 {
+		if _, err := s.w.ExecContext(ctx, `
+			UPDATE messages SET attachments = json_set(attachments, '$[0].pages', ?) WHERE id = ? AND deleted = 0`, pages, id); err != nil {
+			return err
+		}
+	}
+	if !gif {
+		return nil
+	}
+	_, err := s.w.ExecContext(ctx, `
+		UPDATE messages SET attachments = json_set(attachments, '$[0].gif', json('true')) WHERE id = ? AND deleted = 0`, id)
+	return err
+}
+
+// DropPreviewPictures takes the pictures of which lost says they are gone out of the link cards of a
+// network, and a card that has nothing left with them. It says how many, without telling the app.
+func (s *Store) DropPreviewPictures(ctx context.Context, network string, lost func(mediaID string) bool) (int, error) {
+	rows, err := s.r.QueryContext(ctx, `
+		SELECT m.id, m.extra FROM messages m JOIN chats c ON c.id = m.chat_id
+		WHERE c.network = ? AND m.extra <> '' AND json_extract(m.extra, '$.previews') IS NOT NULL`, network)
+	if err != nil {
+		return 0, err
+	}
+	type change struct{ id, was, now string }
+	var changes []change
+	dropped := 0
+	for rows.Next() {
+		var c change
+		if err = rows.Scan(&c.id, &c.was); err != nil {
+			break
+		}
+		var extra map[string]json.RawMessage
+		var previews []model.LinkPreview
+		if json.Unmarshal([]byte(c.was), &extra) != nil || json.Unmarshal(extra["previews"], &previews) != nil {
+			continue
+		}
+		kept, n := make([]model.LinkPreview, 0, len(previews)), 0
+		for _, p := range previews {
+			if mid, ok := strings.CutPrefix(p.ImageURL, "/v1/media/"); ok && lost(mid) {
+				p.ImageURL, p.Width, p.Height = "", 0, 0
+				n++
+			}
+			if p.ImageURL != "" || p.Title != "" {
+				kept = append(kept, p)
+			}
+		}
+		if n == 0 {
+			continue
+		}
+		if extra["previews"], err = json.Marshal(kept); err != nil {
+			break
+		}
+		if len(kept) == 0 {
+			delete(extra, "previews")
+		}
+		raw, err := json.Marshal(extra)
+		if err != nil {
+			continue
+		}
+		c.now = string(raw)
+		if len(extra) == 0 {
+			c.now = ""
+		}
+		changes = append(changes, c)
+		dropped += n
+	}
+	rows.Close()
+	if err = errors.Join(err, rows.Err()); err != nil {
+		return 0, err
+	}
+	for _, c := range changes {
+		if _, err = s.w.ExecContext(ctx, `UPDATE messages SET extra = ? WHERE id = ? AND extra = ?`, c.now, c.id, c.was); err != nil {
+			return 0, err
+		}
+	}
+	return dropped, nil
 }

@@ -85,6 +85,12 @@
   filter: blur(6px);
 }
 
+/* With the size known it takes the box of the photo: never larger than it, in the middle. */
+.lightbox-stage .lightbox-preview.sized {
+  max-width: calc(100% - 144px);
+  margin: auto;
+}
+
 .lightbox-stage.document {
   padding-bottom: 12px;
 }

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"go.mau.fi/mautrix-whatsapp/pkg/msgconv"
+	"go.mau.fi/mautrix-whatsapp/pkg/waid"
 	"go.mau.fi/whatsmeow"
 	"go.mau.fi/whatsmeow/proto/waHistorySync"
 	"go.mau.fi/whatsmeow/proto/waMmsRetry"
@@ -19,6 +20,7 @@ import (
 	"google.golang.org/protobuf/proto"
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/bridgev2"
+	"maunium.net/go/mautrix/bridgev2/networkid"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
@@ -58,45 +60,53 @@ func (m *Manager) oldFile(ctx context.Context, nb *netBridge, msg *model.Message
 	if err != nil {
 		return nil
 	}
+	raw := nb.sentRaw(ctx, portal, chat.RoomID, msg)
+	if raw == nil {
+		return nil
+	}
+	var hist waHistorySync.HistorySyncMsg
+	jid, err := types.ParseJID(string(portal.ID))
+	if err != nil || proto.Unmarshal(raw, &hist) != nil {
+		return nil
+	}
+	evt, err := p.ParseWebMessage(jid, hist.GetMessage())
+	if err != nil {
+		return nil
+	}
+	if child := evt.Message.GetAssociatedChildMessage().GetMessage(); child != nil {
+		evt.Message = child
+	}
+	file, mc, kind := fileIn(evt)
+	if file == nil || len(file.GetMediaKey()) == 0 {
+		return nil
+	}
+	return &oldFile{info: evt.Info, keys: keysIn(file), content: mc, kind: kind}
+}
+
+// sentRaw is a message as the phone sent it while linking, nil when it is not there.
+func (nb *netBridge) sentRaw(ctx context.Context, portal *bridgev2.Portal, roomID string, msg *model.Message) []byte {
 	want := EventIDFromMessage(msg.ID)
 	for _, ul := range nb.br.GetAllCachedUserLogins() {
 		if portal.Receiver != "" && ul.ID != portal.Receiver {
 			continue
 		}
-		raw := nb.rawMessage(ctx, ul, string(portal.ID), msg.Timestamp/1000, func(sender, msgID string) bool {
+		raw := nb.rawMessage(ctx, ul.ID, string(portal.ID), msg.Timestamp/1000, func(sender, msgID string) bool {
 			key := string(portal.ID) + ":" + sender + ":" + msgID
-			return id.EventID("$"+hashID(chat.RoomID, key, "")) == want
+			return id.EventID("$"+hashID(roomID, key, "")) == want
 		})
-		if raw == nil {
-			continue
+		if raw != nil {
+			return raw
 		}
-		var hist waHistorySync.HistorySyncMsg
-		jid, err := types.ParseJID(string(portal.ID))
-		if err != nil || proto.Unmarshal(raw, &hist) != nil {
-			return nil
-		}
-		evt, err := p.ParseWebMessage(jid, hist.GetMessage())
-		if err != nil {
-			return nil
-		}
-		if child := evt.Message.GetAssociatedChildMessage().GetMessage(); child != nil {
-			evt.Message = child
-		}
-		file, mc, kind := fileIn(evt)
-		if file == nil || len(file.GetMediaKey()) == 0 {
-			return nil
-		}
-		return &oldFile{info: evt.Info, keys: keysIn(file), content: mc, kind: kind}
 	}
 	return nil
 }
 
 // rawMessage reads one message as the phone sent it. The index is on the time, in seconds.
-func (nb *netBridge) rawMessage(ctx context.Context, ul *bridgev2.UserLogin, chat string, ts int64, is func(sender, msgID string) bool) []byte {
+func (nb *netBridge) rawMessage(ctx context.Context, login networkid.UserLoginID, chat string, ts int64, is func(sender, msgID string) bool) []byte {
 	rows, err := nb.db.Query(ctx, `
 		SELECT sender_jid, message_id, data FROM whatsapp_history_sync_message
 		WHERE bridge_id = $1 AND user_login_id = $2 AND chat_jid = $3 AND timestamp BETWEEN $4 AND $5`,
-		string(nb.br.ID), string(ul.ID), chat, ts-1, ts+1)
+		string(nb.br.ID), string(login), chat, ts-1, ts+1)
 	if err != nil {
 		return nil
 	}
@@ -355,4 +365,132 @@ func (m *Manager) fetchFile(ctx context.Context, nb *netBridge, msg *model.Messa
 		return a, err
 	}
 	return done(got), nil
+}
+
+// What a message says about its file and the connector does not pass on: the pages of a document,
+// and whether a video is a GIF.
+
+// pagesExtra carries the page count from fileIn to attachments.
+const pagesExtra = "atrium.pages"
+
+// factsState remembers that the files that were here already have been looked up.
+const factsState = "media:facts"
+
+// factsPause is a breath after every hundred messages of that, so it gets in nobody's way.
+var factsPause = 200 * time.Millisecond
+
+// noteDocument keeps the page count of a document that comes in, for when its message is stored.
+func (m *Manager) noteDocument(evt any) {
+	e, ok := evt.(*events.Message)
+	if !ok {
+		return
+	}
+	if pages := e.Message.GetDocumentMessage().GetPageCount(); pages > 0 {
+		m.docPages.Store(e.Info.ID, int(pages))
+	}
+}
+
+// documentPages gives a new WhatsApp document its page count: from the message that just came in, or
+// from what the phone sent while linking.
+func (m *Manager) documentPages(ctx context.Context, network string, a *model.Attachment, ts int64) {
+	mediaID, ok := parseLater(a.RetryRef)
+	if !ok || a.Kind != "file" || a.Pages > 0 {
+		return
+	}
+	parsed, err := waid.ParseMediaID(mediaID)
+	if err != nil || parsed.Message == nil {
+		return
+	}
+	if pages, ok := m.docPages.LoadAndDelete(parsed.Message.ID); ok {
+		a.Pages = pages.(int)
+		return
+	}
+	// Not m.net: this runs while a network may still be starting, which that waits for.
+	m.mu.RLock()
+	nb := m.nets[network]
+	m.mu.RUnlock()
+	if nb == nil {
+		return
+	}
+	raw := nb.rawMessage(ctx, parsed.UserLogin, parsed.Message.Chat.String(), ts/1000, func(_, msgID string) bool {
+		return msgID == parsed.Message.ID
+	})
+	a.Pages, _ = factsIn(raw)
+}
+
+// factsIn reads a message as the phone sent it.
+func factsIn(raw []byte) (pages int, gif bool) {
+	var hist waHistorySync.HistorySyncMsg
+	if len(raw) == 0 || proto.Unmarshal(raw, &hist) != nil {
+		return 0, false
+	}
+	evt := &events.Message{RawMessage: hist.GetMessage().GetMessage()}
+	evt.UnwrapRaw()
+	msg := evt.Message
+	if child := msg.GetAssociatedChildMessage().GetMessage(); child != nil {
+		msg = child
+	}
+	return int(msg.GetDocumentMessage().GetPageCount()), msg.GetVideoMessage().GetGifPlayback()
+}
+
+// backfillFileFacts looks up, once, the pages and GIFs of the messages that are here already.
+func (m *Manager) backfillFileFacts(ctx context.Context, nb *netBridge) {
+	if nb.network != "whatsapp" && nb.phone == nil {
+		return
+	}
+	if done, err := m.store.CoreState(ctx, factsState); err != nil || done != "" {
+		return
+	}
+	if len(nb.br.GetAllCachedUserLogins()) == 0 {
+		return // signed out: another time
+	}
+	files, err := m.store.MessageFiles(ctx, nb.network)
+	if err != nil {
+		m.log.Warn().Err(err).Msg("Could not look for documents and GIFs")
+		return
+	}
+	looked, found := 0, 0
+	for _, f := range files {
+		if len(f.Attachments) != 1 {
+			continue
+		}
+		if a := f.Attachments[0]; !(a.Kind == "file" && a.Pages == 0 || a.Kind == "video" && !a.GIF) {
+			continue
+		}
+		if looked++; looked%100 == 0 && !sleep(ctx, factsPause) {
+			return
+		}
+		pages, gif := m.sentFacts(ctx, nb, f.MessageID)
+		if pages == 0 && !gif {
+			continue
+		}
+		if err = m.store.SetFileFacts(ctx, f.MessageID, pages, gif); err != nil {
+			m.log.Warn().Err(err).Msg("Could not save what a file is")
+			return
+		}
+		found++
+	}
+	if ctx.Err() != nil {
+		return
+	}
+	if err = m.store.SetCoreState(ctx, factsState, "done"); err != nil {
+		m.log.Warn().Err(err).Msg("Could not note that documents and GIFs were looked up")
+	}
+	m.log.Info().Int("found", found).Int("looked_at", looked).Msg("Looked up pages of documents and GIFs")
+}
+
+func (m *Manager) sentFacts(ctx context.Context, nb *netBridge, msgID string) (pages int, gif bool) {
+	msg, err := m.store.GetMessage(ctx, msgID)
+	if err != nil {
+		return 0, false
+	}
+	chat, err := m.store.GetChat(ctx, msg.ChatID)
+	if err != nil {
+		return 0, false
+	}
+	portal, err := nb.br.GetPortalByMXID(ctx, id.RoomID(chat.RoomID))
+	if err != nil || portal == nil {
+		return 0, false
+	}
+	return factsIn(nb.sentRaw(ctx, portal, chat.RoomID, msg))
 }

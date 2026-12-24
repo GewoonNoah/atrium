@@ -29,19 +29,21 @@ import { useStore } from '@/store'
 import type { MediaItem, MediaLightbox } from '@/store/types'
 import { clamp } from './thread-parts/format'
 import { copyPicture, isPicture, saveAttachments, srcOf } from './thread-parts/save'
+import { VideoPoster } from './thread-parts/VideoPoster'
+import { useAhead } from './viewer/ahead'
 import { DocumentStage, OtherStage } from './viewer/FileStage'
 import { ImageStage } from './viewer/ImageStage'
 import { stageOf } from './viewer/kind'
+import { useLiveItems } from './viewer/live'
 import { PlayerStage } from './viewer/PlayerStage'
-import { WaitingStage, useFresh } from './viewer/WaitingStage'
+import { shownPicture } from './viewer/preview'
+import { WaitingStage } from './viewer/WaitingStage'
 
 const FOCUSABLE =
   'button:not(:disabled), a[href], video[controls], audio[controls], iframe, [tabindex="0"]'
 const THUMB_WINDOW = 30
-/** A video gives its own first picture this close to the current one; further away an icon does. */
+/** A video shows its picture this close to the current one; further away an icon does. */
 const THUMB_VIDEOS = 6
-/** The width of the photo in the chat, so it is cached and shows at once. */
-const PREVIEW_WIDTH = 420
 const THUMB_WIDTH = 64
 
 const close = (): void => useStore.getState().setLightbox(null)
@@ -135,19 +137,11 @@ function MediaViewer({ lightbox }: { lightbox: MediaLightbox }) {
 
   useEffect(() => window.atrium?.onLeaveFile?.(close), [])
 
-  const { items } = lightbox
-  const count = items.length
+  const count = lightbox.items.length
   const at = clamp(index, 0, Math.max(0, count - 1))
+  const items = useLiveItems(lightbox.items, at)
   const item = items[at]
-  const fresh = useFresh(item)
-
-  // Neighbours load in the background so the arrows feel instant.
-  useEffect(() => {
-    for (const offset of [1, -1, 2]) {
-      const near = items[at + offset]
-      if (near && stageOf(near.attachment) === 'image') new Image().src = srcOf(near.attachment)
-    }
-  }, [items, at])
+  useAhead(items, at)
 
   const go = useCallback(
     (delta: number) => setIndex((i) => clamp(i + delta, 0, Math.max(0, count - 1))),
@@ -157,11 +151,10 @@ function MediaViewer({ lightbox }: { lightbox: MediaLightbox }) {
   // A button that is gone, such as Next on the last one, takes the focus and so the keys with it.
   useEffect(() => {
     if (document.activeElement === document.body) ref.current?.focus()
-  }, [at, fresh, ref])
+  }, [at, item?.attachment, ref])
 
   if (!item) return null
-  const { message } = item
-  const attachment = fresh ?? item.attachment
+  const { message, attachment } = item
   const stage = stageOf(attachment)
   const file = attachment.kind === 'file'
   const name =
@@ -323,7 +316,14 @@ function MediaViewer({ lightbox }: { lightbox: MediaLightbox }) {
         <ImageStage
           key={key}
           src={srcOf(attachment)}
-          preview={attachment.kind === 'image' ? srcOf(attachment, PREVIEW_WIDTH) : undefined}
+          preview={
+            attachment.kind === 'image'
+              ? // Else the one the strip below shows.
+                (shownPicture(document.images, attachment.url) ?? srcOf(attachment, THUMB_WIDTH))
+              : undefined
+          }
+          width={attachment.width}
+          height={attachment.height}
           name={name}
           onBackdrop={close}
           onSwipe={go}
@@ -370,7 +370,7 @@ function MediaViewer({ lightbox }: { lightbox: MediaLightbox }) {
           {items.map((it, i) =>
             Math.abs(i - at) > THUMB_WINDOW ? null : (
               <Thumb
-                key={`${it.message.id}:${it.attachment.id || (it.attachment.retry_ref ?? i)}`}
+                key={thumbKey(it, i)}
                 item={it}
                 near={Math.abs(i - at) <= THUMB_VIDEOS}
                 current={i === at}
@@ -384,7 +384,13 @@ function MediaViewer({ lightbox }: { lightbox: MediaLightbox }) {
   )
 }
 
-function Thumb({
+/**
+ * The same for a file before and after it arrives: a new button in its place would lose the focus,
+ * and with it the keys of the viewer.
+ */
+export const thumbKey = (item: MediaItem, i: number): string => `${item.message.id}:${i}`
+
+export function Thumb({
   item,
   current,
   near,
@@ -429,16 +435,9 @@ function Thumb({
           draggable={false}
           onError={() => setBroken(true)}
         />
-      ) : stage === 'video' && near && !broken ? (
+      ) : stage === 'video' && near ? (
         <>
-          <video
-            src={`${srcOf(a)}#t=0.1`}
-            preload="metadata"
-            muted
-            playsInline
-            tabIndex={-1}
-            onError={() => setBroken(true)}
-          />
+          <VideoPoster attachment={a} width={THUMB_WIDTH} />
           <Play className="thumb-play" size={14} fill="currentColor" aria-hidden="true" />
         </>
       ) : (

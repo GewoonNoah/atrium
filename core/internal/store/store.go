@@ -37,9 +37,11 @@ type Store struct {
 	// tsIndex is set once messages_ts exists (see buildIndexes); searches
 	// that walk messages newest first need it.
 	tsIndex atomic.Bool
-	cancel  context.CancelFunc
-	bg      sync.WaitGroup
-	unwatch func() // see dbidle
+	// sharedIndex is set once messages_files and messages_links both exist; see Shared.
+	sharedIndex atomic.Bool
+	cancel      context.CancelFunc
+	bg          sync.WaitGroup
+	unwatch     func() // see dbidle
 	// known chats, so a message does not cost a write just to make sure its
 	// chat exists. Emptied whenever a chat can disappear.
 	chats sync.Map
@@ -333,6 +335,8 @@ func (s *Store) startBackground() {
 	var have int
 	_ = s.w.QueryRow(`SELECT count(*) FROM sqlite_master WHERE type = 'index' AND name = 'messages_ts'`).Scan(&have)
 	s.tsIndex.Store(have == 1)
+	_ = s.w.QueryRow(`SELECT count(*) FROM sqlite_master WHERE type = 'index' AND name IN ('messages_files', 'messages_links')`).Scan(&have)
+	s.sharedIndex.Store(have == 2)
 	ctx, cancel := context.WithCancel(context.Background())
 	s.cancel = cancel
 	s.bg.Add(1)
@@ -350,6 +354,7 @@ func (s *Store) startBackground() {
 				s.tsIndex.Store(true)
 			}
 		}
+		s.sharedIndex.Store(true)
 		_, _ = s.w.ExecContext(ctx, `PRAGMA optimize`)
 	}()
 }
@@ -659,10 +664,14 @@ type MediaMeta struct {
 	Size int64
 }
 
+// PutMediaMeta keeps what is known about a stored file. The same bytes can come again with less
+// known about them; what was known then stays.
 func (s *Store) PutMediaMeta(ctx context.Context, m MediaMeta) error {
 	_, err := s.w.ExecContext(ctx, `
 		INSERT INTO media (id, mime, name, size) VALUES (?, ?, ?, ?)
-		ON CONFLICT (id) DO UPDATE SET mime = excluded.mime,
+		ON CONFLICT (id) DO UPDATE SET
+			mime = CASE WHEN excluded.mime IN ('', 'application/octet-stream') AND media.mime <> ''
+				THEN media.mime ELSE excluded.mime END,
 			name = CASE WHEN excluded.name <> '' THEN excluded.name ELSE media.name END`,
 		m.ID, m.Mime, model.CleanFileName(m.Name), m.Size)
 	return err

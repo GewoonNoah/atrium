@@ -179,6 +179,10 @@ export interface Attachment {
   waveform?: number[]
   /** What is said in it, once it was turned into text; empty when nobody speaks. */
   transcript?: string
+  /** Pages of a document. */
+  pages?: number
+  /** A video that loops without sound. */
+  gif?: boolean
   /** Relative ("/v1/media/<id>"); resolve with the client's `mediaUrl`. */
   url: string
   /**
@@ -188,6 +192,8 @@ export interface Attachment {
   state?: 'queued' | 'on_demand' | 'failed' | 'gone' | 'too_large' | 'low_disk'
   /** Asks the core for the file. */
   retry_ref?: string
+  /** Why it failed: the phone did not answer. */
+  why?: 'phone_silent'
 }
 
 export interface LinkPreview {
@@ -1082,6 +1088,8 @@ export interface SharedQuery {
   kind: SharedKind
   q?: string
   network?: NetworkID
+  /** Only these chats, comma separated. */
+  chat_ids?: string
   cursor?: string
   limit?: number
 }

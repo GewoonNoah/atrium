@@ -254,6 +254,9 @@ const (
 	MediaGone = "gone"
 )
 
+// WhyPhoneSilent is the Why of a failed file when the phone did not answer.
+const WhyPhoneSilent = "phone_silent"
+
 type Attachment struct {
 	ID         string `json:"id"`
 	Kind       string `json:"kind"`
@@ -263,6 +266,10 @@ type Attachment struct {
 	Width      int    `json:"width,omitempty"`
 	Height     int    `json:"height,omitempty"`
 	DurationMS int    `json:"duration_ms,omitempty"`
+	// Pages is how many pages a document has, when the network said so. GIF marks a video that
+	// loops without sound.
+	Pages int  `json:"pages,omitempty"`
+	GIF   bool `json:"gif,omitempty"`
 	// Voice marks a recorded voice message; Waveform is 0 to 1024 per bar.
 	Voice    bool  `json:"voice,omitempty"`
 	Waveform []int `json:"waveform,omitempty"`
@@ -273,6 +280,8 @@ type Attachment struct {
 	// RetryRef asks for the file, see POST /v1/messages/{id}/retry-media.
 	State    string `json:"state,omitempty"`
 	RetryRef string `json:"retry_ref,omitempty"`
+	// Why says more about a failed file: WhyPhoneSilent, or empty.
+	Why string `json:"why,omitempty"`
 }
 
 // LinkPreview is the card under a message with a link.

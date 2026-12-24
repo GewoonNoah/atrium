@@ -47,6 +47,30 @@ func TestSharedOfAllChats(t *testing.T) {
 	}
 }
 
+func TestSharedOfOneChat(t *testing.T) {
+	ts := serve(t)
+	var page struct{ Messages []model.Message }
+	call(t, ts, "GET", "/v1/shared?kind=media", nil, &page)
+	chat, all := page.Messages[0].ChatID, len(page.Messages)
+	call(t, ts, "GET", "/v1/shared?kind=media&chat_ids="+chat, nil, &page)
+	for _, m := range page.Messages {
+		if m.ChatID != chat {
+			t.Errorf("a message of another chat: %+v", m)
+		}
+	}
+	if len(page.Messages) == 0 || len(page.Messages) > all {
+		t.Errorf("got %d of %d", len(page.Messages), all)
+	}
+	call(t, ts, "GET", "/v1/shared?kind=media&chat_ids=nothing", nil, &page)
+	if len(page.Messages) != 0 {
+		t.Errorf("an unknown chat has %d", len(page.Messages))
+	}
+	many := strings.Repeat("x,", 21)
+	if code := call(t, ts, "GET", "/v1/shared?kind=media&chat_ids="+many, nil, nil); code != http.StatusBadRequest {
+		t.Errorf("21 chats: %d", code)
+	}
+}
+
 func TestWrongRulesSayWhy(t *testing.T) {
 	ts := serve(t)
 	for path, body := range map[string]string{

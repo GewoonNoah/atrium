@@ -178,7 +178,7 @@ func TestFilesComeWhenThePhoneWakesUp(t *testing.T) {
 	t.Cleanup(func() { phoneBackWrite = old })
 	m, nb, p, id := forgottenPhoto(t, longGone, "")
 	silent()
-	if a := p.fetch(t, m, nb, id, askPrefix+id); a.State != model.MediaFailed {
+	if a := p.fetch(t, m, nb, id, askPrefix+id); a.State != model.MediaFailed || a.Why != model.WhyPhoneSilent {
 		t.Fatalf("got %+v", a)
 	}
 	eventually(t, "a listener", func() (bool, bool) { return true, p.handlers.Load() == 1 })
@@ -187,6 +187,9 @@ func TestFilesComeWhenThePhoneWakesUp(t *testing.T) {
 		_, a := attachmentOf(t, m, id)
 		return a.State, a.State == model.MediaOnDemand
 	})
+	if _, a := attachmentOf(t, m, id); a.Why != "" {
+		t.Errorf("still says why it failed: %+v", a)
+	}
 }
 
 func TestTheConnectorWaitedForThePhone(t *testing.T) {

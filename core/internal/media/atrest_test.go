@@ -8,6 +8,7 @@ import (
 	"image/png"
 	"io"
 	"io/fs"
+	"math/rand/v2"
 	"os"
 	"path/filepath"
 	"testing"
@@ -43,9 +44,7 @@ func TestSealed(t *testing.T) {
 		t.Fatal(err)
 	}
 	img := image.NewNRGBA(image.Rect(0, 0, 300, 200))
-	for i := range img.Pix {
-		img.Pix[i] = byte(i * i)
-	}
+	_, _ = rand.NewChaCha8([32]byte{}).Read(img.Pix) // noise: its thumbnail is smaller than it is
 	var photo bytes.Buffer
 	_ = png.Encode(&photo, img)
 	id, _, err := plain.Put(bytes.NewReader(photo.Bytes()))

@@ -166,6 +166,13 @@ func TestShared(t *testing.T) {
 	put(eve, "song", 300, "", model.Attachment{ID: "s", Kind: "audio"})
 	put(bob, "link", 400, "see https://example.com")
 	put(bob, "text", 500, "nothing here")
+	if _, err := s.w.ExecContext(ctx, "UPDATE chats SET custom_title = 'Holiday' WHERE id = ?", bob.ID); err != nil {
+		t.Fatal(err)
+	}
+	// Older than the rest: links that only the panel of a chat counts.
+	put(bob, "www", 60, "WWW.example.org")
+	add(t, s, NewMessage{ID: "preview", ChatID: bob.ID, SenderID: "bob", Timestamp: 70, Text: "look",
+		Previews: []model.LinkPreview{{URL: "https://example.net"}}})
 	ids := func(q SharedQuery) (out []string) {
 		t.Helper()
 		for {
@@ -189,15 +196,27 @@ func TestShared(t *testing.T) {
 		{"photos, also those that are not here yet", SharedQuery{Kind: "media"}, []string{"video", "photo"}},
 		{"page by page", SharedQuery{Kind: "media", Limit: 1}, []string{"video", "photo"}},
 		{"files without voice messages", SharedQuery{Kind: "files", Limit: 1}, []string{"song", "pdf"}},
-		{"links", SharedQuery{Kind: "links"}, []string{"link"}},
+		{"links of all chats", SharedQuery{Kind: "links"}, []string{"link"}},
 		{"one network", SharedQuery{Kind: "media", Networks: []string{"whatsapp"}}, []string{"photo"}},
 		{"by file name", SharedQuery{Kind: "files", Text: "contract 100%"}, []string{"pdf"}},
 		{"by person", SharedQuery{Kind: "files", Text: "eve"}, []string{"song"}},
 		{"no hits", SharedQuery{Kind: "files", Text: "1000%"}, nil},
+		{"one chat", SharedQuery{Kind: "files", ChatIDs: []string{eve.ID}}, []string{"song"}},
+		{"two chats, page by page", SharedQuery{Kind: "media", ChatIDs: []string{eve.ID, bob.ID}, Limit: 1}, []string{"video", "photo"}},
+		{"links of a chat", SharedQuery{Kind: "links", ChatIDs: []string{bob.ID}}, []string{"link", "preview", "www"}},
+		{"the name of the chat matches nothing in it", SharedQuery{Kind: "media", ChatIDs: []string{bob.ID}, Text: "holiday"}, nil},
+		{"by file name in a chat", SharedQuery{Kind: "files", ChatIDs: []string{bob.ID}, Text: "contract"}, []string{"pdf"}},
 	} {
 		if got := ids(tc.q); !slices.Equal(got, tc.want) {
 			t.Errorf("%s: got %v, want %v", tc.name, got, tc.want)
 		}
+	}
+	// A chat that the list does not show still has its own panel.
+	if _, err := s.w.ExecContext(ctx, "UPDATE chats SET hidden = 1 WHERE id = ?", eve.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got := ids(SharedQuery{Kind: "files", ChatIDs: []string{eve.ID}}); !slices.Equal(got, []string{"song"}) {
+		t.Errorf("a hidden chat: %v", got)
 	}
 	if _, _, err := s.Shared(ctx, SharedQuery{Kind: "media", Cursor: "x"}); err == nil {
 		t.Error("took a wrong cursor")

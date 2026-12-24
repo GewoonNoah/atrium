@@ -101,14 +101,27 @@ func (s *Server) serveMedia(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found", "Not found")
 		return
 	}
+	if meta.Mime == "" {
+		meta.Mime = s.healMime(r.Context(), meta)
+	}
 	base, _, _ := mime.ParseMediaType(meta.Mime)
+	// A video in the app is read into a canvas, which needs the CORS answer of the guard. A copy
+	// that was cached for a plain request must not be used for that.
+	if r.Header.Get("Origin") == "" {
+		w.Header().Add("Vary", "Origin")
+	}
+	want, _ := strconv.Atoi(r.URL.Query().Get("w"))
+	if want > 0 && strings.HasPrefix(base, "video/") {
+		s.servePoster(w, r, id, want)
+		return
+	}
 	// ?w=N asks for a thumbnail of a photo: made once, cached on disk. Anything
 	// that cannot be thumbnailed gets the original.
 	var f io.ReadSeekCloser
 	var thumbType string
 	cache := "private, max-age=31536000, immutable"
 	etag := `"` + id + `"`
-	if want, _ := strconv.Atoi(r.URL.Query().Get("w")); want > 0 && (base == "image/jpeg" || base == "image/png") {
+	if want > 0 && (base == "image/jpeg" || base == "image/png") {
 		if tf, ct, terr := s.Media.OpenThumb(id, want); terr == nil {
 			f, thumbType = tf, ct
 			etag = `"` + id + "-" + strconv.Itoa(media.ThumbWidth(want)) + `"`

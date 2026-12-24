@@ -53,6 +53,9 @@ func (s *Store) Seal(id string) error {
 		}
 	}
 	s.removeThumbs(id)
+	if err = s.sealPoster(id); err != nil {
+		return err
+	}
 	return os.Remove(p)
 }
 

@@ -122,6 +122,7 @@ var remoteRoutes = map[string]bool{
 	"GET /v1/keep":                               true,
 	"GET /v1/storage":                            true,
 	"GET /v1/media/{id}":                         true,
+	"PUT /v1/media/{id}/poster":                  true,
 	"GET /v1/sync/status":                        true,
 	"POST /v1/sync/now":                          true,
 	"GET /v1/sync/chat-keys":                     true,

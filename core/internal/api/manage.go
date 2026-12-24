@@ -330,9 +330,10 @@ func (s *Server) storage(_ http.ResponseWriter, r *http.Request) (any, error) {
 	var free int64
 	for _, m := range unused {
 		if s.Media.OlderThan(m.ID, justSaved) {
-			free += m.Size
+			free += m.Size + s.Media.PosterSize(m.ID)
 		}
 	}
+	total += s.Media.PostersSize()
 	return map[string]int64{"media_bytes": total, "unused_bytes": free}, nil
 }
 
@@ -347,13 +348,14 @@ func (s *Server) cleanStorage(_ http.ResponseWriter, r *http.Request) (any, erro
 		if !s.Media.OlderThan(m.ID, justSaved) {
 			continue
 		}
+		poster := s.Media.PosterSize(m.ID)
 		if err = s.Media.Remove(m.ID); err != nil {
 			return nil, err
 		}
 		if err = s.Store.DeleteMediaMeta(r.Context(), m.ID); err != nil {
 			return nil, err
 		}
-		freed += m.Size
+		freed += m.Size + poster
 	}
 	return map[string]int64{"freed_bytes": freed}, nil
 }

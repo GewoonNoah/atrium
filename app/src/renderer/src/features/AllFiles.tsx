@@ -1,106 +1,25 @@
 import { Link2, MessageSquare, Search } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { getClient } from '@/api/session'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Message, NetworkID, SharedKind } from '@/api/types'
-import { onMessageChange } from '@/lib/arrivals'
 import { displayName } from '@/lib/files'
 import { linkify } from '@/lib/links'
 import { networkInfo } from '@/lib/networks'
 import { useStore } from '@/store'
 import type { MediaItem } from '@/store/types'
-import { errorMessage } from './dialogs/kit'
 import { FileLine } from './FilesPanel'
 import { MediaTile } from './MediaTile'
 import { isVisual } from './viewer/kind'
+import { useShared } from './viewer/shared'
 
 const KINDS: { id: SharedKind; label: string }[] = [
   { id: 'media', label: 'Photos and videos' },
   { id: 'files', label: 'Files' },
   { id: 'links', label: 'Links' },
 ]
-const PAGE = 90
 const SEARCH_MS = 200
 
 const month = new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric' })
 const day = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
-
-interface Found {
-  /** What was asked, so an answer to an earlier question is not shown under a new one. */
-  key: string
-  messages: Message[]
-  cursor: string
-}
-
-/** The pages that came in for one question, and a way to get the next one. */
-function useShared(kind: SharedKind, q: string, network: NetworkID | '') {
-  const key = JSON.stringify([kind, q, network])
-  const [found, setFound] = useState<Found | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [again, setAgain] = useState(0)
-  const busy = useRef(false)
-
-  useEffect(() => {
-    let live = true
-    busy.current = true
-    setError(null)
-    getClient()
-      .shared({ kind, q, network: network || undefined, limit: PAGE })
-      .then(
-        (page) => live && setFound({ key, messages: page.messages, cursor: page.next_cursor }),
-        (e: unknown) => live && setError(errorMessage(e, 'This could not be loaded')),
-      )
-      .finally(() => {
-        if (live) busy.current = false
-      })
-    return () => {
-      live = false
-    }
-  }, [key, kind, q, network, again])
-
-  // An old photo that comes in is in none of the open chats, so it is changed here.
-  useEffect(
-    () =>
-      onMessageChange((message) =>
-        setFound((f) =>
-          f?.messages.some((m) => m.id === message.id)
-            ? {
-                ...f,
-                messages: message.deleted
-                  ? f.messages.filter((m) => m.id !== message.id)
-                  : f.messages.map((m) => (m.id === message.id ? message : m)),
-              }
-            : f,
-        ),
-      ),
-    [],
-  )
-
-  const next = useCallback((): void => {
-    if (busy.current || !found?.cursor || found.key !== key) return
-    busy.current = true
-    getClient()
-      .shared({ kind, q, network: network || undefined, limit: PAGE, cursor: found.cursor })
-      .then(
-        (page) =>
-          setFound((f) =>
-            f?.key === key && f.cursor === found.cursor
-              ? { key, messages: [...f.messages, ...page.messages], cursor: page.next_cursor }
-              : f,
-          ),
-        (e: unknown) => setError(errorMessage(e, 'This could not be loaded')),
-      )
-      .finally(() => {
-        busy.current = false
-      })
-  }, [found, key, kind, q, network])
-
-  return {
-    found: found?.key === key ? found : null,
-    error,
-    next,
-    retry: () => (found?.key === key ? (setError(null), next()) : setAgain((n) => n + 1)),
-  }
-}
 
 /** Items of one month under its name, newest first. */
 function byMonth<T>(items: T[], at: (item: T) => number): { label: string; items: T[] }[] {

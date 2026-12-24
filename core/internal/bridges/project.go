@@ -116,6 +116,9 @@ func (mx *localMX) project(ctx context.Context, sender *intent, roomID id.RoomID
 		if cards := telegramContact(content.Raw); len(cards) > 0 && evtType == event.EventMessage {
 			n.SetContacts(cards)
 		}
+		if mx.network == "whatsapp" && len(n.Attachments) == 1 {
+			mx.m.documentPages(ctx, mx.network, &n.Attachments[0], ts)
+		}
 		was := n
 		if mc.BeeperViewLimited != nil {
 			n.Kind, n.Text, n.HTML, n.Contacts = model.KindViewOnce, model.ViewOnceText, "", nil
@@ -381,6 +384,8 @@ func (mx *localMX) attachments(ctx context.Context, mc *event.MessageEventConten
 		a.Mime = mc.Info.MimeType
 		a.Size = int64(mc.Info.Size)
 		a.Width, a.Height, a.DurationMS = mc.Info.Width, mc.Info.Height, mc.Info.Duration
+		a.GIF = kind == "video" && mc.Info.MauGIF
+		a.Pages, _ = mc.Info.Extra[pagesExtra].(int)
 	}
 	a.Voice = mc.MSC3245Voice != nil
 	if audio := mc.MSC1767Audio; audio != nil {

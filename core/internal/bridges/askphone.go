@@ -250,6 +250,7 @@ func fileIn(evt *events.Message) (msgconv.MediaMessage, *event.MessageEventConte
 		file, kind, mc.FileName = video, "video", "video"
 		size(video.GetWidth(), video.GetHeight())
 		mc.Info.Duration = int(video.GetSeconds()) * 1000
+		mc.Info.MauGIF = video.GetGifPlayback()
 	case msg.GetAudioMessage() != nil && !msg.GetAudioMessage().GetViewOnce():
 		v := msg.GetAudioMessage()
 		file, kind, mc.FileName = v, "audio", "audio"
@@ -265,6 +266,9 @@ func fileIn(evt *events.Message) (msgconv.MediaMessage, *event.MessageEventConte
 		file, kind, mc.FileName = msg.GetStickerMessage(), "sticker", "sticker"
 	case msg.GetDocumentMessage() != nil:
 		file, mc.FileName = msg.GetDocumentMessage(), msg.GetDocumentMessage().GetFileName()
+		if pages := msg.GetDocumentMessage().GetPageCount(); pages > 0 {
+			mc.Info.Extra = map[string]any{pagesExtra: int(pages)}
+		}
 	default:
 		return nil, nil, ""
 	}

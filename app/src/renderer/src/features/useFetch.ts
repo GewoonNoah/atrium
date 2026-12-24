@@ -7,14 +7,21 @@ import { comesWhenSeen } from './thread-parts/missing'
 export function useFetch(message: Message, a: Attachment) {
   const [asking, setAsking] = useState(false)
   const [error, setError] = useState('')
+  // Being seen and a press can come together: one request is enough.
+  const busy = useRef(false)
   const fetchIt = (): void => {
-    if (!a.retry_ref) return
+    if (!a.retry_ref || busy.current) return
+    busy.current = true
     setAsking(true)
     setError('')
     getClient()
       .retryMedia(message.id, a.retry_ref)
-      .catch((e: unknown) => setError(e instanceof Error ? e.message : 'Could not download it'))
-      .finally(() => setAsking(false))
+      // What the core answers is meant for programs.
+      .catch(() => setError('Could not download it'))
+      .finally(() => {
+        busy.current = false
+        setAsking(false)
+      })
   }
   return { asking, error, fetchIt }
 }
@@ -38,7 +45,7 @@ export function whenSeen(el: Element, run: () => void): () => void {
   }
 }
 
-/** An old photo or sticker comes when someone looks at it, which is longer than scrolling past. */
+/** An old photo or voice message comes when someone looks at it, which is longer than scrolling past. */
 export function useFetchWhenSeen<T extends HTMLElement>(
   a: Attachment,
   { error, fetchIt }: { error: string; fetchIt: () => void },

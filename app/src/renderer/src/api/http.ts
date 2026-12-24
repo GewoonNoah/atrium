@@ -350,6 +350,9 @@ export function createHttpClient(
     /** Sends your own message again that failed. */
     retry: (id: string) => post<Message>(message(id, '/retry')),
     retryMedia: (id: string, ref: string) => post<Message>(message(id, '/retry-media'), { ref }),
+    /** Keeps a picture of a video, drawn here because the core cannot read videos. */
+    setPoster: (mediaId: string, jpeg: Blob) =>
+      request<void>('PUT', `/v1/media/${enc(mediaId)}/poster`, { bytes: jpeg }),
     /** Keeps what is said in a recording; empty when nobody speaks. */
     setTranscript: (id: string, mediaId: string, text: string) =>
       put<Message>(message(id, `/transcripts/${enc(mediaId)}`), { text }),

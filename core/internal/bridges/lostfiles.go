@@ -2,6 +2,9 @@ package bridges
 
 import (
 	"context"
+	"errors"
+	"slices"
+	"strings"
 	"time"
 
 	"go.mau.fi/mautrix-whatsapp/pkg/msgconv"
@@ -240,7 +243,12 @@ func (m *Manager) reviveLostFiles(ctx context.Context, nb *netBridge) {
 		if err != nil {
 			continue
 		}
-		a := f.Attachments[0]
+		// Read again, so what was added to it meanwhile stays, such as its pages.
+		msg, err := m.store.GetMessage(ctx, f.MessageID)
+		if err != nil || len(msg.Attachments) != 1 || !lost[msg.Attachments[0].ID] {
+			continue
+		}
+		a := msg.Attachments[0]
 		a.ID, a.State, a.RetryRef = "", model.MediaOnDemand, askPrefix+f.MessageID
 		if k := r.keys(); k != nil {
 			a.RetryRef = mediaIDFromURI(laterURI(r.mediaID(k)))
@@ -262,4 +270,245 @@ func (r *waRow) mediaID(k *msgconv.FailedMediaKeys) networkid.MediaID {
 	}
 	info := &types.MessageInfo{ID: r.id.ID, MessageSource: types.MessageSource{Chat: r.id.Chat, Sender: r.id.Sender}}
 	return waid.MakeMediaID(info, "", r.receiver, version, r.part)
+}
+
+// A file of another network can be gone too. Its connector keeps nothing to fetch it with again.
+// Instagram can give the page of history that has the message, which downloads its files once
+// more, so that is done when someone looks at one. On other networks the message says it is gone.
+// Either way the attachment keeps the ID of the file, so it is back as soon as the file is.
+
+const pagePrefix = "page-"
+
+var (
+	// pageNetworks are the networks that give a file again with its page of history.
+	pageNetworks = map[string]bool{"instagram": true}
+	// pagePause is between two pages: a network takes many questions at once for abuse.
+	pagePause = 5 * time.Second
+)
+
+var (
+	errNotOnPage = errors.New("the message is not on the page of history")
+	// errNoFile is for a message that is there while its file did not come: the connector puts a
+	// notice in its place when a download fails, which the next try may not.
+	errNoFile = errors.New("the page of history did not give the file")
+)
+
+// isPage says that a file comes back with the page of history of its message.
+func isPage(ref string) bool { return strings.HasPrefix(ref, pagePrefix) }
+
+// tendFiles puts right what is wrong with the files of a network, when it starts.
+func (m *Manager) tendFiles(ctx context.Context, nb *netBridge) {
+	m.markLostFiles(ctx, nb)
+	m.backfillFileFacts(ctx, nb)
+}
+
+// mediaFolderFine says that the media folder is there with something in it. When nothing at all is,
+// it is more likely not mounted or not readable than that every file is gone.
+func (m *Manager) mediaFolderFine(ctx context.Context) bool {
+	ids, err := m.store.MediaIDs(ctx)
+	return err == nil && slices.ContainsFunc(ids, m.media.Has)
+}
+
+// markLostFiles says which stored files are gone, drops the pictures of link cards that are, and
+// takes the mark from files that are back.
+func (m *Manager) markLostFiles(ctx context.Context, nb *netBridge) {
+	if !m.mediaFolderFine(ctx) {
+		return
+	}
+	pictures, err := m.store.DropPreviewPictures(ctx, nb.network, m.media.Lost)
+	if err != nil {
+		m.log.Warn().Err(err).Msg("Could not look for lost link pictures")
+	}
+	marked := 0
+	// WhatsApp can send any file again, see reviveLostFiles.
+	if nb.network != "whatsapp" {
+		marked, err = m.changeFiles(ctx, nb.network, m.lostMark, m.store.SetAttachmentsQuietly)
+		if err != nil {
+			m.log.Warn().Err(err).Msg("Could not look for lost files")
+		}
+	}
+	if marked+pictures > 0 {
+		m.log.Info().Str("network", nb.network).Int("messages", marked).Int("link_pictures", pictures).Msg("Sorted out files that are gone or back")
+	}
+}
+
+// changeFiles saves the messages of a network of which change altered a file, and says how many.
+func (m *Manager) changeFiles(ctx context.Context, network string, change func(string, *model.Attachment) bool,
+	save func(context.Context, string, []model.Attachment) error,
+) (n int, err error) {
+	files, err := m.store.MessageFiles(ctx, network)
+	if err != nil {
+		return 0, err
+	}
+	apply := func(atts []model.Attachment) (changed bool) {
+		for i := range atts {
+			changed = change(network, &atts[i]) || changed
+		}
+		return changed
+	}
+	for _, f := range files {
+		if !apply(f.Attachments) {
+			continue
+		}
+		// Read again: the list takes a while, and a download may have ended meanwhile.
+		msg, err := m.store.GetMessage(ctx, f.MessageID)
+		if errors.Is(err, store.ErrNotFound) || (err == nil && !apply(msg.Attachments)) {
+			continue
+		} else if err != nil {
+			return n, err
+		}
+		if err = save(ctx, msg.ID, msg.Attachments); err != nil && !errors.Is(err, store.ErrNotFound) {
+			return n, err
+		}
+		n++
+	}
+	return n, nil
+}
+
+// foundMark takes the mark from a file that is here again.
+func (m *Manager) foundMark(_ string, a *model.Attachment) bool {
+	if a.ID == "" || (a.State != model.MediaGone && !isPage(a.RetryRef)) || !m.media.Has(a.ID) {
+		return false
+	}
+	a.State, a.RetryRef, a.Why = "", "", ""
+	return true
+}
+
+// lostMark brings the mark of one file up to date, at the start.
+func (m *Manager) lostMark(network string, a *model.Attachment) bool {
+	switch {
+	case m.foundMark(network, a):
+	case isPage(a.RetryRef) && a.State == model.MediaQueued:
+		a.State = model.MediaOnDemand // Atrium stopped while it was being fetched
+	case a.ID == "" || a.State != "" || !m.media.Lost(a.ID):
+		return false
+	case pageNetworks[network]:
+		a.State, a.RetryRef = model.MediaOnDemand, pagePrefix+a.ID
+	default:
+		a.State = model.MediaGone
+	}
+	return true
+}
+
+// askPage fetches a lost file because a person looks at it.
+func (m *Manager) askPage(ctx context.Context, msg *model.Message, a model.Attachment) (*model.Message, error) {
+	if a.State == model.MediaQueued {
+		return msg, nil // on its way
+	}
+	nb, err := m.net(msg.Network)
+	if err != nil {
+		return nil, err
+	}
+	a.State, a.Why = model.MediaQueued, ""
+	out, err := m.store.ReplaceAttachment(ctx, msg.ID, a.RetryRef, a)
+	if err == nil {
+		go m.fetchPage(m.ctx, nb, msg.ID, a.RetryRef)
+	}
+	return out, err
+}
+
+// fetchPage gets one lost file back. One at a time: the page of one message often has the files of
+// the next ones too, which then need no question of their own.
+func (m *Manager) fetchPage(ctx context.Context, nb *netBridge, msgID, ref string) {
+	nb.mx.later.paging.Lock()
+	defer nb.mx.later.paging.Unlock()
+	msg, err := m.store.GetMessage(ctx, msgID)
+	if err != nil {
+		return
+	}
+	at := slices.IndexFunc(msg.Attachments, func(a model.Attachment) bool { return a.RetryRef == ref && a.State == model.MediaQueued })
+	if at < 0 {
+		return
+	}
+	a := msg.Attachments[at]
+	asked, got := !m.media.Has(a.ID), a.ID
+	if asked {
+		got, err = m.pageFile(ctx, nb, msg)
+	}
+	switch {
+	case ctx.Err() != nil:
+		return
+	case m.media.Has(a.ID):
+		a.State, a.RetryRef = "", ""
+	case err == nil: // the network gave other bytes for the same file
+		a.ID, a.State, a.RetryRef = got, "", ""
+	case errors.Is(err, errNotAFile), errors.Is(err, errNotOnPage) && nb.mx.later.failed(ref) >= laterSure:
+		a.State, a.RetryRef = model.MediaGone, ""
+	default:
+		a.State = model.MediaFailed
+	}
+	if err != nil {
+		m.log.Debug().Err(err).Str("network", nb.network).Str("state", a.State).Msg("A lost file did not come back")
+	}
+	if _, err = m.store.ReplaceAttachment(ctx, msgID, ref, a); err != nil && !errors.Is(err, store.ErrNotFound) {
+		m.log.Warn().Err(err).Msg("Could not save a file that was fetched again")
+	}
+	if !asked {
+		return
+	}
+	save := func(ctx context.Context, id string, atts []model.Attachment) error {
+		_, err := m.store.SetAttachments(ctx, id, atts)
+		return err
+	}
+	if _, err = m.changeFiles(ctx, nb.network, m.foundMark, save); err != nil {
+		m.log.Warn().Err(err).Msg("Could not look for files that came back")
+	}
+	sleep(ctx, pagePause)
+}
+
+// pageFile asks for the page of history that has a message, which stores its files, and answers the
+// one of this message. errNotAFile means that the connector cannot ask for it at all.
+func (m *Manager) pageFile(ctx context.Context, nb *netBridge, msg *model.Message) (string, error) {
+	chat, err := m.store.GetChat(ctx, msg.ChatID)
+	if err != nil {
+		return "", err
+	}
+	_, ul, err := m.connectedLogin(ctx, chat.AccountID)
+	if err != nil {
+		return "", err
+	}
+	api, ok := ul.Client.(bridgev2.BackfillingNetworkAPI)
+	if !ok {
+		return "", errNotAFile
+	}
+	portal, err := nb.br.GetPortalByMXID(ctx, id.RoomID(chat.RoomID))
+	if err != nil || portal == nil {
+		return "", errors.Join(store.ErrNotFound, err)
+	}
+	part, err := nb.br.DB.Message.GetPartByMXID(ctx, EventIDFromMessage(msg.ID))
+	if err != nil {
+		return "", err
+	} else if part == nil {
+		return "", errNotAFile
+	}
+	// The page before the next message; the newest ones when there is none.
+	newer, err := nb.br.DB.Message.GetFirstNonFakePartAfterTime(ctx, portal.PortalKey, part.Timestamp.Add(time.Second))
+	if err != nil {
+		return "", err
+	}
+	ctx, cancel := context.WithTimeout(nb.mx.log.WithContext(ctx), historyTimeout)
+	defer cancel()
+	resp, err := api.FetchMessages(ctx, bridgev2.FetchMessagesParams{Portal: portal, AnchorMessage: newer, Forward: newer == nil, Count: 20})
+	if err != nil || resp == nil {
+		return "", errors.Join(errors.New("no page of history"), err)
+	}
+	for _, sent := range resp.Messages {
+		if sent.ID != part.ID || sent.ConvertedMessage == nil {
+			continue
+		}
+		for _, p := range sent.Parts {
+			if p.ID != part.PartID || p.Content == nil {
+				continue
+			}
+			uri := p.Content.URL
+			if uri == "" && p.Content.File != nil {
+				uri = p.Content.File.URL
+			}
+			if mid := mediaIDFromURI(uri); m.media.Has(mid) {
+				return mid, nil
+			}
+		}
+		return "", errNoFile
+	}
+	return "", errNotOnPage
 }

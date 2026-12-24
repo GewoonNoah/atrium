@@ -2,41 +2,9 @@ import { CloudDownload } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { getClient } from '@/api/session'
 import type { Attachment, Message } from '@/api/types'
-import { useStore } from '@/store'
-import type { MediaItem } from '@/store/types'
 import { formatFileSize } from '@/lib/time'
-import { LARGE, whyNotHere } from '../thread-parts/missing'
-
-const LOOK_AGAIN = 1500
-
-/**
- * The attachment as it is now. A file that was not here when the viewer opened comes in while you
- * look at it; a message from far back is not in the store, so that one is asked for.
- */
-export function useFresh(item: MediaItem | undefined): Attachment | undefined {
-  const message = item?.message
-  const at = item ? message!.attachments.indexOf(item.attachment) : -1
-  const live = useStore((s) =>
-    message && item?.attachment.state
-      ? s.messages[message.chat_id]?.find((m) => m.id === message.id)
-      : undefined,
-  )
-  const [asked, setAsked] = useState<Message | null>(null)
-  const mine = asked && asked.id === message?.id ? asked : undefined
-  const now = (at >= 0 && (live ?? mine)?.attachments[at]) || item?.attachment
-  const poll = !!message && !live && now?.state !== undefined
-  const id = message?.id
-  useEffect(() => {
-    if (!poll || !id) return
-    const timer = setInterval(() => {
-      getClient()
-        .message(id)
-        .then(setAsked, () => undefined)
-    }, LOOK_AGAIN)
-    return () => clearInterval(timer)
-  }, [poll, id])
-  return now
-}
+import { whyNotHere } from '../thread-parts/missing'
+import { DWELL, isSmall, stillComing } from './ahead'
 
 /** A file that is still on the servers or on the phone. A small one is fetched right away. */
 export function WaitingStage({
@@ -48,7 +16,7 @@ export function WaitingStage({
 }) {
   const [asking, setAsking] = useState(false)
   const [error, setError] = useState('')
-  const why = whyNotHere(a, message.network)
+  const why = whyNotHere(a)
   const coming = a.state === 'queued' || asking
   const fetchIt = (): void => {
     if (!a.retry_ref) return
@@ -63,11 +31,12 @@ export function WaitingStage({
   useEffect(() => {
     latest.current = fetchIt
   })
-  const byItself = a.state === 'on_demand' && (a.size ?? 0) <= LARGE
+  // One that waits in the queue already, fetched ahead, is asked again: that moves it to the front.
+  const byItself = stillComing(a) && isSmall(a) && !!a.retry_ref
   useEffect(() => {
     if (!byItself) return
     // Not for one that is only passed on the way to another.
-    const timer = setTimeout(() => latest.current(), 250)
+    const timer = setTimeout(() => latest.current(), DWELL)
     return () => clearTimeout(timer)
   }, [byItself])
 

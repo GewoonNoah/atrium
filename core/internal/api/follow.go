@@ -80,6 +80,11 @@ func (c *checked) WriteHeader(status int) {
 	if c.media && status < 300 {
 		h.Set("Cache-Control", "private, max-age=31536000, immutable")
 	}
+	// As serveMedia does: a cached plain copy must not be used for a video that is read with CORS.
+	// The headers of the other side do not say so, and the guard here only does with an Origin.
+	if c.media && h.Get("Vary") == "" {
+		h.Set("Vary", "Origin")
+	}
 	base, _, _ := mime.ParseMediaType(h.Get("Content-Type"))
 	disposition, _, _ := mime.ParseMediaType(h.Get("Content-Disposition"))
 	if h.Get("Content-Type") != "" && base != "application/json" && !inlineSafe(base) && disposition != "attachment" {

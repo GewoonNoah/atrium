@@ -957,7 +957,7 @@ button.msg-sender:hover {
 }
 
 /* Gapless layouts: 2 side by side, 3 one large plus two, 4 as 2x2, 5 two plus three, 6 as 3x2. */
-.media-grid {
+.album-grid {
   display: grid;
   grid-template-columns: repeat(6, 1fr);
   gap: 2px;
@@ -967,49 +967,117 @@ button.msg-sender:hover {
   border-radius: var(--r-lg);
 }
 
-/* The files panel has a grid of its own with the same name. */
-.msg .media-grid {
-  gap: 2px;
-}
-
-.msg .media-grid button {
-  border-radius: 0;
-}
-
-.media-grid .cell {
+.album-grid .cell {
   grid-column: span 2;
   aspect-ratio: 1;
   min-width: 0;
   min-height: 0;
 }
 
-.media-grid .cell > * {
+.album-grid .cell > * {
   width: 100% !important;
   height: 100%;
   aspect-ratio: auto !important;
   border-radius: 0;
 }
 
-.media-grid.n2 .cell,
-.media-grid.n4 .cell,
-.media-grid.n5 .cell:nth-child(-n + 2) {
+.album-grid.n2 .cell,
+.album-grid.n4 .cell,
+.album-grid.n5 .cell:nth-child(-n + 2) {
   grid-column: span 3;
 }
 
-.media-grid.n3 {
+.album-grid.n3 {
   grid-template-columns: 2fr 1fr;
   grid-template-rows: 1fr 1fr;
 }
 
-.media-grid.n3 .cell {
+.album-grid.n3 .cell {
   grid-column: auto;
   aspect-ratio: auto;
   min-height: 0;
 }
 
-.media-grid.n3 .cell:first-child {
+.album-grid.n3 .cell:first-child {
   grid-row: span 2;
   aspect-ratio: 1;
+}
+
+/* The place of a picture that is not there yet: quiet, and busy only when it takes a while. */
+.media-waiting {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: color-mix(in srgb, var(--muted) 45%, transparent);
+}
+
+.media-waiting .late {
+  position: absolute;
+}
+
+.media-waiting:has(.late) > svg {
+  animation: late-gone 1ms linear 300ms forwards;
+}
+
+.late {
+  display: inline-flex;
+  animation: late-shown 1ms linear 300ms both;
+}
+
+@keyframes late-shown {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes late-gone {
+  to {
+    opacity: 0;
+  }
+}
+
+/* A picture fades in once, the first time it loads. */
+.media img.arriving {
+  opacity: 0;
+}
+
+.media img.appear {
+  animation: fade 200ms var(--ease);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .media img.appear {
+    animation: none;
+  }
+}
+
+/* A photo or video that is nowhere anymore. */
+.media-gone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 96px;
+  padding: 8px;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  text-align: center;
+}
+
+.sticker-moving {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-radius: var(--r-lg);
+  background: var(--field);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  text-align: center;
 }
 
 .media-play {
@@ -1180,6 +1248,31 @@ button.msg-sender:hover {
   background: color-mix(in srgb, currentColor 30%, transparent);
 }
 
+.voice-play:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.voice-play .spinner {
+  width: 16px;
+  height: 16px;
+  border-color: color-mix(in srgb, currentColor 35%, transparent);
+  border-top-color: currentColor;
+}
+
+.voice-why {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  font-size: var(--fs-sm);
+}
+
+.voice-again {
+  font-weight: var(--fw-medium);
+  text-decoration: underline;
+}
+
 .voice-text {
   font-size: var(--fs-base);
   white-space: pre-wrap;
@@ -1206,29 +1299,44 @@ button.msg-sender:hover {
   background: var(--hover);
 }
 
-.file-icon {
-  position: relative;
+/* The type of a file in its colour: white on these reads on a light and on a dark page. */
+.file-type {
   display: inline-flex;
   flex-shrink: 0;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 36px;
+  width: 38px;
+  height: 42px;
   border-radius: var(--r-md);
   background: var(--field);
   color: var(--soft);
+  font-size: calc(10px * var(--text-scale));
+  font-weight: 700;
 }
 
-.file-icon i {
-  position: absolute;
-  bottom: -4px;
-  padding: 0 3px;
-  border-radius: 3px;
-  background: var(--soft);
-  color: var(--bg);
-  font-size: 8px;
-  font-style: normal;
-  font-weight: 700;
+.file-type[data-type] {
+  background: #5b6270;
+  color: #fff;
+}
+
+.file-type[data-type='pdf'] {
+  background: #c62828;
+}
+
+.file-type[data-type='doc'] {
+  background: #1e5fbf;
+}
+
+.file-type[data-type='xls'] {
+  background: #18794e;
+}
+
+.file-type[data-type='ppt'] {
+  background: #b4480c;
+}
+
+.file-type[data-type='zip'] {
+  background: #7a5c12;
 }
 
 .file-text {
@@ -1239,9 +1347,40 @@ button.msg-sender:hover {
   font-size: var(--fs-base);
 }
 
-.file-text span + span {
+/* The start of a long name is cut off, its end stays. */
+.file-name {
+  display: flex;
+  min-width: 0;
+  white-space: pre;
+}
+
+.file-head {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.file-tail {
+  flex-shrink: 0;
+}
+
+.file-facts,
+.file-error {
   color: var(--muted);
   font-size: var(--fs-sm);
+}
+
+.file-again {
+  font-size: var(--fs-sm);
+  text-decoration: underline;
+}
+
+.file-end {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
 }
 
 .link-card {
@@ -1265,6 +1404,24 @@ button.msg-sender:hover {
   width: 100%;
   max-height: 170px;
   object-fit: cover;
+}
+
+/* A small picture beside the text, at a size it stays sharp at. */
+.link-card.side {
+  flex-direction: row;
+  align-items: center;
+}
+
+.link-card.side img {
+  flex-shrink: 0;
+  width: 72px;
+  height: 72px;
+  margin-left: 8px;
+  border-radius: var(--r-sm);
+}
+
+.link-card.side .link-card-text {
+  min-width: 0;
 }
 
 .link-card-text {
@@ -1586,29 +1743,20 @@ button.msg-sender:hover {
   background: transparent;
 }
 
-.file-missing [role='alert'] {
+.file-missing [role='alert'],
+.file-error {
   color: var(--danger);
 }
 
 /* A photo that is here in a moment. */
 .tile-coming {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
   max-width: 100%;
   border-radius: var(--r-lg);
   background: var(--field);
-}
-
-/* A reason needs the full width: the button goes below it. */
-.file-missing[data-state='failed'],
-.file-missing[data-state='low_disk'] {
-  flex-wrap: wrap;
-}
-
-.file-missing[data-state='failed'] .file-text,
-.file-missing[data-state='low_disk'] .file-text {
-  flex: 1 1 180px;
 }
 
 /* A PDF opens; next to it is saving it. */
@@ -1878,4 +2026,38 @@ button.msg-sender:hover {
 
 .thread:has(> .selection-bar) > .composer-wrap {
   display: none;
+}
+
+/* A file among photos fills its cell, one below the other so that it fits a narrow one. */
+.album-grid .cell .file-row .file {
+  flex-direction: column;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  padding: 6px;
+  text-align: center;
+}
+
+.album-grid .cell .file-text {
+  flex: none;
+  width: 100%;
+}
+
+/* There is no room for more than what it is and what to do. */
+.album-grid .cell .file {
+  gap: 4px;
+  overflow: hidden;
+}
+
+.album-grid .cell .file-facts,
+.album-grid .cell .file-end {
+  display: none;
+}
+
+.album-grid .cell .file[aria-busy] .file-end {
+  display: inline-flex;
+}
+
+.album-grid .cell .file-name {
+  justify-content: center;
 }

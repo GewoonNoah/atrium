@@ -243,7 +243,11 @@ func (in *intent) UploadMediaStream(ctx context.Context, _ id.RoomID, size int64
 		}
 		return "", nil, err
 	}
-	if err = in.mx.m.store.PutMediaMeta(ctx, store.MediaMeta{ID: mid, Mime: res.MimeType, Name: res.FileName, Size: n}); err != nil {
+	mimeType := res.MimeType
+	if mimeType == "" {
+		mimeType = in.mx.m.media.Sniff(mid)
+	}
+	if err = in.mx.m.store.PutMediaMeta(ctx, store.MediaMeta{ID: mid, Mime: mimeType, Name: res.FileName, Size: n}); err != nil {
 		return "", nil, err
 	}
 	return contentURI(mid), nil, nil

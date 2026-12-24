@@ -14,6 +14,8 @@ import { autoText, jobKey, makeText, useVoiceText } from '@/lib/voiceText'
 import { useStore } from '@/store'
 import { Foldable } from './Foldable'
 import { clamp, formatDuration } from './format'
+import { createPending, type Line } from './pending'
+import { LateSpinner } from './Placeholder'
 import { useSpeech } from '@/lib/helper'
 
 const BARS = 44
@@ -21,6 +23,8 @@ const SPEEDS = [1, 1.5, 2]
 
 /** Only one voice message plays at a time. */
 let playing: HTMLAudioElement | null = null
+/** Nor does one that was waited for cut off what was asked for after it. */
+const waited: Line = {}
 
 /** The voice message that comes right after this one: in the same message, or in the next. */
 function voiceAfter(el: HTMLAudioElement): HTMLAudioElement | null {
@@ -48,8 +52,25 @@ export function barsOf(waveform: number[] | undefined): number[] {
   })
 }
 
+/** A recording that is not here yet, shown in the same shape. */
+export interface Away {
+  /** It is on its way. */
+  coming: boolean
+  /** It is nowhere anymore. */
+  gone: boolean
+  /** It did not come, with the reason in `note`. */
+  failed: boolean
+  note: string
+  /** A press just failed, which is news to say out loud; the rest is only read. */
+  alert?: boolean
+  fetch: () => void
+  retry?: () => void
+}
+
 interface Props {
+  /** Empty while it is not here. */
   src: string
+  away?: Away
   waveform?: number[]
   durationMs?: number
   label?: string
@@ -64,6 +85,7 @@ interface Props {
 
 export function VoicePlayer({
   src,
+  away,
   waveform,
   durationMs,
   label = 'Voice message',
@@ -76,7 +98,14 @@ export function VoicePlayer({
   const track = useRef<HTMLDivElement>(null)
   const [on, setOn] = useState(false)
   const [time, setTime] = useState(0)
-  const [length, setLength] = useState(durationMs ? durationMs / 1000 : 0)
+  const [measured, setMeasured] = useState(0)
+  const length = durationMs ? durationMs / 1000 : measured
+  const [pressed, setPressed] = useState(false)
+  const [pending] = useState(() => createPending(waited))
+  const failed = away?.failed
+  useEffect(() => {
+    if (failed) pending.drop()
+  }, [failed, pending])
   const [speed, setSpeed] = useState(0)
   const bars = useMemo(() => barsOf(waveform), [waveform])
   const progress = length > 0 ? clamp(time / length, 0, 1) : 0
@@ -88,14 +117,24 @@ export function VoicePlayer({
     [],
   )
 
+  const start = (el: HTMLAudioElement, failure: () => void): void => {
+    if (playing && playing !== el) playing.pause()
+    playing = el
+    el.playbackRate = SPEEDS[speed] ?? 1
+    el.play().catch(failure)
+  }
+
   const toggle = (): void => {
+    if (away) {
+      pending.press()
+      setPressed(true)
+      if (!away.coming) away.fetch()
+      return
+    }
     const el = audio.current
     if (!el) return
     if (el.paused) {
-      if (playing && playing !== el) playing.pause()
-      playing = el
-      el.playbackRate = SPEEDS[speed] ?? 1
-      el.play().catch(() =>
+      start(el, () =>
         useStore.getState().showToast('Could not play this recording', { tone: 'error' }),
       )
     } else {
@@ -133,50 +172,67 @@ export function VoicePlayer({
   const text = useText(message, attachment, open)
   const shown = on || time > 0 ? time : length
 
+  const loading = !!away?.coming && pressed
+
   return (
     <div className="voice">
-      <audio
-        ref={audio}
-        src={src}
-        preload="metadata"
-        data-voice={voice || undefined}
-        onPlay={(e) => {
-          playing = e.currentTarget
-          setOn(true)
-        }}
-        onRateChange={(e) => setSpeed(Math.max(0, SPEEDS.indexOf(e.currentTarget.playbackRate)))}
-        onPause={() => setOn(false)}
-        onEnded={() => {
-          setOn(false)
-          setTime(0)
-          const el = audio.current
-          if (!el) return
-          el.currentTime = 0
-          const next = voice && useStore.getState().prefs.playNextVoice ? voiceAfter(el) : null
-          if (!next) return
-          next.playbackRate = el.playbackRate
-          next.play().catch(() => undefined) // the user can still press play
-        }}
-        onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)}
-        onLoadedMetadata={(e) => {
-          const d = e.currentTarget.duration
-          if (Number.isFinite(d) && d > 0 && !durationMs) setLength(d)
-        }}
-      />
+      {!away && (
+        <audio
+          ref={audio}
+          src={src}
+          preload="metadata"
+          data-voice={voice || undefined}
+          onPlay={(e) => {
+            playing = e.currentTarget
+            waited.latest = undefined
+            setOn(true)
+          }}
+          onRateChange={(e) => setSpeed(Math.max(0, SPEEDS.indexOf(e.currentTarget.playbackRate)))}
+          onPause={() => setOn(false)}
+          onEnded={() => {
+            setOn(false)
+            setTime(0)
+            const el = audio.current
+            if (!el) return
+            el.currentTime = 0
+            const next = voice && useStore.getState().prefs.playNextVoice ? voiceAfter(el) : null
+            if (!next) return
+            next.playbackRate = el.playbackRate
+            next.play().catch(() => undefined) // the user can still press play
+          }}
+          onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)}
+          onLoadedMetadata={(e) => {
+            const d = e.currentTarget.duration
+            if (Number.isFinite(d) && d > 0) setMeasured(d)
+            // Pressed before it was here. A phone browser may refuse: then a second press plays it.
+            if (pending.take()) start(e.currentTarget, () => undefined)
+          }}
+        />
+      )}
       <div className="voice-row">
         <button
           type="button"
           className="voice-play"
           aria-label={on ? `Pause ${label.toLowerCase()}` : `Play ${label.toLowerCase()}`}
+          aria-busy={loading || undefined}
+          disabled={away?.gone}
           onClick={toggle}
         >
-          {on ? <Pause size={16} fill="currentColor" /> : <Play size={16} fill="currentColor" />}
+          {loading ? (
+            <LateSpinner />
+          ) : on ? (
+            <Pause size={16} fill="currentColor" />
+          ) : (
+            <Play size={16} fill="currentColor" />
+          )}
         </button>
         <div
           ref={track}
           className={`voice-track ${bars.length === 0 ? 'plain' : ''}`}
-          role="slider"
-          tabIndex={0}
+          // Nothing to seek in yet.
+          role={away ? undefined : 'slider'}
+          tabIndex={away ? undefined : 0}
+          aria-hidden={away ? true : undefined}
           aria-label="Seek"
           aria-valuemin={0}
           aria-valuemax={Math.round(length)}
@@ -203,7 +259,7 @@ export function VoicePlayer({
             </span>
           )}
         </div>
-        <span className="voice-time">{formatDuration(shown * 1000)}</span>
+        <span className="voice-time">{away && !shown ? '' : formatDuration(shown * 1000)}</span>
         <button
           type="button"
           className="voice-speed"
@@ -214,6 +270,16 @@ export function VoicePlayer({
         </button>
         {text.button}
       </div>
+      {away && (away.note || away.retry) && (
+        <p className="voice-why">
+          {away.note && <span role={away.alert ? 'alert' : undefined}>{away.note}</span>}
+          {away.retry && (
+            <button type="button" className="voice-again" onClick={away.retry}>
+              Try again
+            </button>
+          )}
+        </p>
+      )}
       {text.shown}
     </div>
   )

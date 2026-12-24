@@ -1,9 +1,12 @@
 import { Film, Image as ImageIcon, ImageOff, Play } from 'lucide-react'
+import { useState } from 'react'
 import { getClient } from '@/api/session'
 import { td } from '@/lib/i18n'
 import type { MediaItem } from '@/store/types'
 import { formatDuration } from './thread-parts/format'
 import { whyNotHere } from './thread-parts/missing'
+import { LateSpinner } from './thread-parts/Placeholder'
+import { VideoPoster } from './thread-parts/VideoPoster'
 import { useFetch, useFetchWhenSeen } from './useFetch'
 
 /**
@@ -22,7 +25,11 @@ export function MediaTile({
   const get = useFetch(message, a)
   const { place, waits } = useFetchWhenSeen<HTMLButtonElement>(a, get)
   const coming = waits || a.state === 'queued' || get.asking
-  const why = a.state ? td(get.error || whyNotHere(a, message.network)) : ''
+  // The address that would not load: another one gets its own chance.
+  const [broken, setBroken] = useState('')
+  const lost = !a.state && broken === a.url
+  const why = a.state ? td(get.error || whyNotHere(a)) : lost ? td('Not available') : ''
+  const length = a.kind === 'video' && a.duration_ms ? formatDuration(a.duration_ms) : ''
   return (
     <button
       ref={place}
@@ -34,9 +41,9 @@ export function MediaTile({
     >
       {coming ? (
         <span className="files-waiting">
-          <span className="spinner" aria-hidden="true" />
+          <LateSpinner />
         </span>
-      ) : a.state ? (
+      ) : a.state || lost ? (
         <span className="files-waiting">
           {a.state !== 'on_demand' ? (
             <ImageOff size={18} aria-hidden="true" />
@@ -47,12 +54,21 @@ export function MediaTile({
           )}
         </span>
       ) : a.kind === 'video' ? (
-        <span className="files-video">
-          <Play size={18} aria-hidden="true" />
-          {a.duration_ms ? <span>{formatDuration(a.duration_ms)}</span> : null}
-        </span>
+        <VideoPoster attachment={a} width={160} onError={() => setBroken(a.url)} />
       ) : (
-        <img src={getClient().mediaUrl(a.url, 160)} alt="" loading="lazy" draggable={false} />
+        <img
+          src={getClient().mediaUrl(a.url, 160)}
+          alt=""
+          loading="lazy"
+          draggable={false}
+          onError={() => setBroken(a.url)}
+        />
+      )}
+      {a.kind === 'video' && (length || (!a.state && !lost)) && (
+        <span className="files-video">
+          {!a.state && <Play size={18} aria-hidden="true" />}
+          {length && <span>{length}</span>}
+        </span>
       )}
     </button>
   )

@@ -144,6 +144,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- Voice messages that are not downloaded yet look like voice messages. They come in when you see them, and a press on play starts them as soon as they are here.
+- Files show what they are, with a coloured badge, pages and size. One press downloads and opens them. In Shared and Files you also see which files are not here yet, and can fetch them there.
+- Videos show a still picture and their length everywhere, and GIFs that were sent as a video play in the chat, without sound and only while you see them.
+- Photos show sooner: small versions are made faster, and ahead of time for new photos. While one loads there is a calm placeholder, and a small link picture sits beside its text instead of being stretched.
+- The viewer fetches the photos next to the one you look at, opens without a flash, and shows files the moment they arrive.
+- Shared, in the details of a chat, opens at once instead of reading the whole chat first, loads older items as you scroll, and can be searched. Files finds the files and links of all chats many times faster.
 - The menu to choose which account you send from is clearer: each account has your own photo with the logo of its network, its coloured name as in the chat list, and its number below it. The button in the message field and the filters above a merged chat show that photo too, instead of a coloured dot.
 - Chats open at once in Atrium in the browser and on your phone: the newest messages of the 20 chats at the top of the list are fetched before you open one. Coming back to the page reconnects sooner too.
 - Outlook on the web is read faster and more exactly. Atrium takes the lists that Outlook already loads for its own page, instead of only the rows that are in view. A long folder is read in fewer steps, and mail in All inboxes has the exact time, the address of the sender and a paperclip when there are files. When Outlook changes this, Atrium reads the page as before ([docs/mail.md](docs/mail.md#outlook-without-an-app-registration)).
@@ -194,6 +200,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- Albums of 2, 4, 5 or more photos stacked their photos far too large, one below the other. They are side by side again, and a photo that is not here yet keeps its place among the others.
+- Photos and files that are gone from this computer no longer load for ever. Instagram photos and videos are fetched again when you look at them, other files when you press Download. When a network cannot send a file again, Atrium says that it is no longer available. Fetching from Instagram is not yet tested with a real account.
+- Your phone is only blamed for a WhatsApp file that did not come when it really did not answer.
+- Profile photos and files that arrived without a type show as pictures.
 - All of WhatsApp (Numbers page) could stay at “This takes a few minutes” for days, while everything that could come in was in already. Messages of a chat that you deleted were enough to keep it going. Asking your phone did not end either once a chat had begun after you linked WhatsApp. Both end now. While Atrium adds what is on your computer, the bar shows how many messages are left, and it says so when WhatsApp is not connected.
 - WhatsApp photos and files that are not on this computer come in much faster. Atrium gets them from WhatsApp directly when it can, instead of asking your phone first, uses the copy that is here already when the same file was sent before, fetches twice as many at once, and starts just before you scroll to them.
 - Photos and files in old WhatsApp chats that never came in after linking WhatsApp again can be fetched. For the ones that left the servers of WhatsApp your phone must be online.

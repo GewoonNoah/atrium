@@ -83,7 +83,7 @@ func (s *Server) setAlertWords(w http.ResponseWriter, r *http.Request) (any, err
 	return map[string]any{"words": words}, ruleError(err)
 }
 
-// shared lists the photos and videos, files or links of all chats.
+// shared lists the photos and videos, files or links of all chats, or of the ones asked for.
 func (s *Server) shared(_ http.ResponseWriter, r *http.Request) (any, error) {
 	q := r.URL.Query()
 	in := store.SharedQuery{Kind: q.Get("kind"), Text: q.Get("q"), AccountID: q.Get("account_id"), Cursor: q.Get("cursor"), Limit: queryInt(r, "limit")}
@@ -92,6 +92,10 @@ func (s *Server) shared(_ http.ResponseWriter, r *http.Request) (any, error) {
 	}
 	if n := q.Get("network"); n != "" {
 		in.Networks = strings.Split(n, ",")
+	}
+	in.ChatIDs = strings.FieldsFunc(q.Get("chat_ids"), func(c rune) bool { return c == ',' })
+	if len(in.ChatIDs) > 20 {
+		return nil, badRequest("chat_ids holds at most 20 chats")
 	}
 	if len(in.Text) > 200 || len(in.Networks) > 50 {
 		return nil, badRequest("That is too long to look for")

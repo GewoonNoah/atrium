@@ -367,6 +367,7 @@ func run(o options) error {
 	}
 	handler := srv.Handler()
 	voice.Start(ctx)
+	go srv.WarmThumbs(ctx) // thumbnails of new photos, before a chat shows them
 	starts.Start(ctx)
 	hs := &http.Server{
 		Handler:           handler,

@@ -1,24 +1,30 @@
-import { Download, File as FileIcon, Link2 } from 'lucide-react'
+import { CloudDownload, Download, Link2, Search } from 'lucide-react'
 import { displayName } from '@/lib/files'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type KeyboardEvent } from 'react'
 import { VList } from 'virtua'
 import { getClient } from '@/api/session'
 import type { Attachment, Message } from '@/api/types'
 import { useStore } from '@/store'
 import type { MediaItem } from '@/store/types'
+import { td } from '@/lib/i18n'
 import { linkify } from '@/lib/links'
 import type { Conversation } from '@/lib/merge'
 import { formatFileSize } from '@/lib/time'
 import { PanelShell } from './SidePanel'
+import { Badge } from './thread-parts/FileCard'
+import { whyNotHere } from './thread-parts/missing'
+import { LateSpinner } from './thread-parts/Placeholder'
 import { saveAttachments } from './thread-parts/save'
+import { useFetch } from './useFetch'
 import { isVisual, stageOf } from './viewer/kind'
-import { onMessageChange } from '@/lib/arrivals'
+import { allShared, useShared } from './viewer/shared'
 import { MediaTile } from './MediaTile'
 
 type Tab = 'media' | 'links' | 'files'
 
-const PAGE = 200
-const MAX_PAGES = 1000
+const SEARCH_MS = 200
+/** What the desktop saves in one go, see main/saveMedia.ts. */
+const SAVE_AT_ONCE = 500
 const month = new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric' })
 const day = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
 const COLUMNS = 3
@@ -32,87 +38,6 @@ interface LinkItem {
   message: Message
 }
 
-const worthKeeping = (m: Message): boolean =>
-  !m.deleted &&
-  (m.attachments.length > 0 || (m.previews?.length ?? 0) > 0 || /https?:\/\/|www\./i.test(m.text))
-
-/** Reads the whole history page by page and keeps only the messages that carry something. */
-function useHistory(conversation: Conversation) {
-  const idsKey = conversation.chatIds.join(',')
-  const [kept, setKept] = useState<Message[]>([])
-  const [done, setDone] = useState(false)
-  const [failed, setFailed] = useState(false)
-  const [checked, setChecked] = useState(0)
-
-  useEffect(() => {
-    let live = true
-    setKept([])
-    setDone(false)
-    setFailed(false)
-    setChecked(0)
-    void (async () => {
-      let before: number | undefined
-      let total = 0
-      try {
-        for (let page = 0; page < MAX_PAGES && live; page += 1) {
-          const result = await getClient().messages({
-            chatIds: idsKey.split(','),
-            before,
-            limit: PAGE,
-          })
-          if (!live) return
-          total += result.messages.length
-          const found = result.messages.filter(worthKeeping)
-          setChecked(total)
-          if (found.length > 0) {
-            setKept((prev) => {
-              const known = new Set(prev.map((m) => m.id))
-              return [...prev, ...found.filter((m) => !known.has(m.id))]
-            })
-          }
-          before = result.messages[0]?.timestamp
-          if (!result.has_more || before === undefined) break
-        }
-        if (live) setDone(true)
-      } catch {
-        if (live) setFailed(true)
-      }
-    })()
-    return () => {
-      live = false
-    }
-  }, [idsKey])
-
-  // An old photo that comes in is in none of the open chats, so it is changed here.
-  useEffect(
-    () =>
-      onMessageChange((message) =>
-        setKept((prev) =>
-          prev.some((m) => m.id === message.id)
-            ? prev.map((m) => (m.id === message.id ? message : m))
-            : prev,
-        ),
-      ),
-    [],
-  )
-
-  // Messages that arrive while the panel is open show up as well.
-  const fresh = useStore((s) => s.messages)
-  const messages = useMemo(() => {
-    const byId = new Map<string, Message>()
-    for (const m of kept) byId.set(m.id, m)
-    for (const id of idsKey.split(',')) {
-      for (const m of fresh[id] ?? []) {
-        if (worthKeeping(m) && m.status !== 'pending') byId.set(m.id, m)
-        else if (m.deleted) byId.delete(m.id)
-      }
-    }
-    return [...byId.values()].sort((a, b) => b.timestamp - a.timestamp)
-  }, [kept, fresh, idsKey])
-
-  return { messages, done, failed, checked }
-}
-
 function extension(a: Attachment): string {
   const fromName = /\.([a-z0-9]{1,5})$/i.exec(a.name)?.[1]
   return fromName ?? a.mime.split('/')[1]?.split(';')[0] ?? 'bin'
@@ -123,6 +48,7 @@ type Row =
   | { type: 'grid'; id: string; cells: { item: MediaItem; index: number }[] }
   | { type: 'link'; id: string; link: LinkItem }
   | { type: 'file'; id: string; item: MediaItem }
+  | { type: 'more'; id: string }
 
 function monthRows<T>(
   entries: { at: number; entry: T }[],
@@ -141,34 +67,116 @@ function monthRows<T>(
   return rows
 }
 
-export function FilesPanel({ conversation }: { conversation: Conversation }) {
-  const [tab, setTab] = useState<Tab>('media')
-  const { messages, done, failed, checked } = useHistory(conversation)
-
-  const { media, files, links } = useMemo(() => {
-    const media: MediaItem[] = []
-    const files: MediaItem[] = []
-    const links: LinkItem[] = []
-    for (const message of messages) {
-      for (const attachment of message.attachments) {
-        if (isVisual(attachment)) media.push({ attachment, message })
-        else if (attachment.kind === 'file' || (attachment.kind === 'audio' && !attachment.voice))
-          files.push({ attachment, message })
-      }
-      const seen = new Set<string>()
-      for (const p of message.previews ?? []) {
-        seen.add(p.url)
-        links.push({ url: p.url, title: p.title, site: p.site_name, message })
-      }
-      for (const part of linkify(message.text)) {
-        if (part.type === 'link' && !seen.has(part.href)) {
-          seen.add(part.href)
-          links.push({ url: part.href, message })
-        }
+/** The photos, files and links that these messages hold, newest first. */
+export function itemsOf(messages: Message[]) {
+  const media: MediaItem[] = []
+  const files: MediaItem[] = []
+  const links: LinkItem[] = []
+  for (const message of messages) {
+    for (const attachment of message.attachments) {
+      if (isVisual(attachment)) media.push({ attachment, message })
+      else if (attachment.kind === 'file' || (attachment.kind === 'audio' && !attachment.voice))
+        files.push({ attachment, message })
+    }
+    const seen = new Set<string>()
+    for (const p of message.previews ?? []) {
+      seen.add(p.url)
+      links.push({ url: p.url, title: p.title, site: p.site_name, message })
+    }
+    for (const part of linkify(message.text)) {
+      if (part.type === 'link' && !seen.has(part.href)) {
+        seen.add(part.href)
+        links.push({ url: part.href, message })
       }
     }
-    return { media, files, links }
-  }, [messages])
+  }
+  return { media, files, links }
+}
+
+/** What "Save all" saves, and how many there are in all; the rest is not here or too many. */
+export function savable(messages: Message[], tab: 'media' | 'files', most = SAVE_AT_ONCE) {
+  const all = itemsOf(messages)[tab]
+  return { list: all.filter(isHere).slice(0, most), total: all.length }
+}
+
+export const savedText = (count: number, total: number): string =>
+  count === 1 && total === 1 ? 'Saved' : `Saved ${count} of ${total} files`
+
+/** Escape first empties a search; only the next one closes the panel. */
+export function onSearchKey(e: KeyboardEvent, text: string, clear: () => void): void {
+  if (e.key !== 'Escape' || !text) return
+  e.stopPropagation()
+  clear()
+}
+
+async function saveAll(chatIds: string[], tab: 'media' | 'files', q: string): Promise<void> {
+  const { showToast } = useStore.getState()
+  let messages: Message[]
+  try {
+    messages = await allShared({ kind: tab, q, chatIds })
+  } catch {
+    return showToast('Could not load older messages', { tone: 'error' })
+  }
+  // A browser downloads them one by one, so only the desktop has a most.
+  const { list, total } = savable(messages, tab, window.atrium ? SAVE_AT_ONCE : Infinity)
+  const files = list.map(({ attachment, message }) => ({
+    url: getClient().mediaUrl(attachment.url),
+    name: attachment.name || `${message.id}-${attachment.id}.${extension(attachment)}`,
+  }))
+  const tell = (count: number): void => showToast(savedText(count, total))
+  if (files.length === 0) return tell(0)
+  if (!window.atrium) {
+    if (await saveAttachments(files)) tell(files.length)
+    return
+  }
+  await window.atrium.saveMedia(files).then(
+    (count) => {
+      if (count !== null) tell(count)
+    },
+    () => showToast('Could not save the files', { tone: 'error' }),
+  )
+}
+
+/** The end of the list: coming into view, it asks for what is older. */
+function More({ next }: { next: () => void }) {
+  useEffect(() => next(), [next])
+  return (
+    <div className="side-note" role="status">
+      <span className="spinner" aria-hidden="true" /> Loading older messages
+    </div>
+  )
+}
+
+/**
+ * One kind of what was shared in this chat, page by page. Every kind is asked for at once, so each
+ * tab has its number.
+ */
+function useChatShared(chats: string, kind: Tab, q: string) {
+  const shared = useShared(kind, q, '', chats)
+  const items = useMemo(() => itemsOf(shared.found?.messages ?? []), [shared.found])
+  const count = items[kind].length
+  // With more to come the number is only what is loaded.
+  const label = count ? `${count}${shared.found?.cursor ? '+' : ''}` : ''
+  return { ...shared, items, label }
+}
+
+export function FilesPanel({ conversation }: { conversation: Conversation }) {
+  const [tab, setTab] = useState<Tab>('media')
+  const [text, setText] = useState('')
+  const [asked, setAsked] = useState('')
+  const [saving, setSaving] = useState(false)
+  useEffect(() => {
+    const timer = setTimeout(() => setAsked(text.trim()), text.trim() ? SEARCH_MS : 0)
+    return () => clearTimeout(timer)
+  }, [text])
+  const chats = conversation.chatIds.join(',')
+  const shared = {
+    media: useChatShared(chats, 'media', asked),
+    links: useChatShared(chats, 'links', asked),
+    files: useChatShared(chats, 'files', asked),
+  }
+  const { found, error, next, retry, items } = shared[tab]
+  const { media, files, links } = items
 
   const rows = useMemo<Row[]>(() => {
     if (tab === 'media') {
@@ -219,36 +227,30 @@ export function FilesPanel({ conversation }: { conversation: Conversation }) {
     )
   }, [tab, media, links, files])
 
-  const saveAll = (): void => {
-    const list = (tab === 'files' ? files : media)
-      .filter(isHere)
-      .map(({ attachment, message }) => ({
-        url: getClient().mediaUrl(attachment.url),
-        name: attachment.name || `${message.id}-${attachment.id}.${extension(attachment)}`,
-      }))
-    const { showToast } = useStore.getState()
-    if (!window.atrium) return void saveAttachments(list)
-    window.atrium.saveMedia(list).then(
-      (count) => count !== null && showToast(`Saved ${count} ${count === 1 ? 'file' : 'files'}`),
-      () => showToast('Could not save the files', { tone: 'error' }),
-    )
+  const save = (): void => {
+    if (tab === 'links') return
+    setSaving(true)
+    void saveAll(conversation.chatIds, tab, asked).finally(() => setSaving(false))
   }
 
-  const tabs: { id: Tab; label: string; count: number }[] = [
-    { id: 'media', label: 'Photos and videos', count: media.length },
-    { id: 'links', label: 'Links', count: links.length },
-    { id: 'files', label: 'Files', count: files.length },
+  const tabs: { id: Tab; label: string }[] = [
+    { id: 'media', label: 'Photos and videos' },
+    { id: 'links', label: 'Links' },
+    { id: 'files', label: 'Files' },
   ]
-  const savable = tab === 'links' ? 0 : (tab === 'files' ? files : media).filter(isHere).length
+  const canSave =
+    tab !== 'links' && ((tab === 'files' ? files : media).some(isHere) || !!found?.cursor)
   const noun = { media: 'photos or videos', links: 'links', files: 'files' }[tab]
+  const more = !!found?.cursor && !error
+  const listed: Row[] = more ? [...rows, { type: 'more', id: 'more' }] : rows
 
   return (
     <PanelShell
       title="Shared"
       subtitle={conversation.title}
       actions={
-        savable > 0 ? (
-          <button className="btn small-btn" onClick={saveAll}>
+        canSave ? (
+          <button className="btn small-btn" disabled={saving} onClick={save}>
             <Download size={14} aria-hidden="true" /> Save all
           </button>
         ) : undefined
@@ -258,48 +260,83 @@ export function FilesPanel({ conversation }: { conversation: Conversation }) {
         {tabs.map((t) => (
           <button key={t.id} role="tab" aria-selected={tab === t.id} onClick={() => setTab(t.id)}>
             {t.label}
-            {t.count > 0 && <span>{t.count}</span>}
+            {shared[t.id].label && <span>{shared[t.id].label}</span>}
           </button>
         ))}
       </div>
-      {rows.length === 0 ? (
+      <div className="side-search">
+        <label className="side-field">
+          <Search size={15} aria-hidden="true" />
+          <input
+            type="text"
+            value={text}
+            placeholder="Search by person or name"
+            aria-label="Search files"
+            spellCheck={false}
+            autoComplete="off"
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => onSearchKey(e, text, () => setText(''))}
+          />
+        </label>
+      </div>
+      {listed.length === 0 ? (
         <div className="empty side-empty">
-          {failed ? (
+          {error ? (
             <>
               <h2>Could not load older messages</h2>
-              <p>Close this panel and open it again.</p>
+              <button type="button" className="btn" onClick={retry}>
+                Try again
+              </button>
             </>
-          ) : done ? (
+          ) : !found ? (
+            <span className="spinner" role="status" aria-label="Loading" />
+          ) : asked ? (
+            <h2>Nothing found</h2>
+          ) : (
             <>
               <h2>No {noun} yet</h2>
               <p>Anything shared in this chat shows up here.</p>
             </>
-          ) : (
-            <>
-              <span className="spinner" role="status" aria-label="Loading" />
-              <p>Looking through older messages…</p>
-            </>
           )}
         </div>
       ) : (
-        <VList className="side-body scroll files-list" data={rows} itemSize={64}>
-          {(row) => <FileRow key={row.id} row={row} media={media} files={files} />}
+        <VList className="side-body scroll files-list" data={listed} itemSize={64}>
+          {(row) =>
+            row.type === 'more' ? (
+              <More key={row.id} next={next} />
+            ) : (
+              <FileRow key={row.id} row={row} media={media} files={files} />
+            )
+          }
         </VList>
       )}
-      {rows.length > 0 && (
+      {rows.length > 0 && !more && (
         <p className="side-foot" role="status">
-          {failed
-            ? 'Older messages could not be loaded.'
-            : done
-              ? 'That is everything.'
-              : `Loading older messages… ${checked} checked`}
+          {error ? (
+            <>
+              Older messages could not be loaded.{' '}
+              <button type="button" className="btn small-btn" onClick={retry}>
+                Try again
+              </button>
+            </>
+          ) : (
+            'That is everything.'
+          )}
         </p>
       )}
     </PanelShell>
   )
 }
 
-function FileRow({ row, media, files }: { row: Row; media: MediaItem[]; files: MediaItem[] }) {
+function FileRow({
+  row,
+  media,
+  files,
+}: {
+  row: Exclude<Row, { type: 'more' }>
+  media: MediaItem[]
+  files: MediaItem[]
+}) {
   if (row.type === 'month') return <h3 className="section-label files-month">{row.label}</h3>
   if (row.type === 'grid') {
     return (
@@ -340,6 +377,10 @@ function FileRow({ row, media, files }: { row: Row; media: MediaItem[]; files: M
   return <FileLine item={row.item} items={files} />
 }
 
+/** Why a file in a list is not here, or nothing when it is. */
+export const lineState = (a: Attachment, error = ''): string =>
+  !a.state ? '' : error || whyNotHere(a) || 'Not downloaded yet'
+
 /** A shared file. The viewer goes through all `items` with its arrows; `from` names the chat. */
 export function FileLine({
   item,
@@ -351,6 +392,9 @@ export function FileLine({
   from?: string
 }) {
   const { attachment: a, message } = item
+  const get = useFetch(message, a)
+  const coming = !!a.state && (a.state === 'queued' || get.asking)
+  const state = coming ? 'Downloading…' : lineState(a, get.error)
   const name = displayName(a.name) || 'File'
   const open = (): void =>
     !a.state && stageOf(a) === 'other'
@@ -359,7 +403,7 @@ export function FileLine({
   return (
     <div className="files-item">
       <button type="button" className="files-open" aria-label={`Open ${name}`} onClick={open}>
-        <FileIcon size={18} aria-hidden="true" />
+        <Badge attachment={a} />
         <span className="files-text">
           <span className="truncate">
             <bdi>{name}</bdi>
@@ -370,12 +414,30 @@ export function FileLine({
                 <bdi>{from}</bdi> ·{' '}
               </>
             )}
+            {state && <>{td(state)} · </>}
             {a.size !== undefined && `${formatFileSize(a.size)} · `}
             {day.format(message.timestamp)}
           </span>
         </span>
       </button>
-      {!a.state && (
+      {coming ? (
+        <span className="file-end" role="status" aria-label="Downloading…">
+          <LateSpinner />
+        </span>
+      ) : a.state ? (
+        a.state !== 'gone' &&
+        a.retry_ref && (
+          <button
+            type="button"
+            className="icon-btn"
+            aria-label={`Download ${name}`}
+            title="Download"
+            onClick={get.fetchIt}
+          >
+            <CloudDownload size={15} />
+          </button>
+        )
+      ) : (
         <button
           type="button"
           className="icon-btn"

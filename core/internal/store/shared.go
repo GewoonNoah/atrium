@@ -30,22 +30,33 @@ type SharedQuery struct {
 	Text      string // in the name of the file, the text, or who sent it where
 	Networks  []string
 	AccountID string
+	// ChatIDs narrows it to these chats, also one that the chat list does not show.
+	ChatIDs []string
 	// Cursor is where the page before ended.
 	Cursor string
 	Limit  int
 }
 
-// Shared lists the messages with photos and videos, files or links, newest first, over all chats. A
-// message with several photos comes once, with all of them.
+// Shared lists the messages with photos and videos, files or links, newest first, over all chats or
+// those asked for. A message with several photos comes once, with all of them.
 func (s *Store) Shared(ctx context.Context, q SharedQuery) (msgs []*model.Message, next string, err error) {
 	if q.Limit <= 0 || q.Limit > 200 {
 		q.Limit = 60
 	}
-	where := []string{"m.deleted = 0", "c.hidden = 0", "c.kind <> 'status'"}
+	where := []string{"m.deleted = 0"}
 	var args []any
 	add := func(cond string, vals ...any) {
 		where = append(where, cond)
 		args = append(args, vals...)
+	}
+	oneChat := len(q.ChatIDs) > 0
+	if oneChat {
+		// messages_chat_ts finds the messages of a chat, newest first; several chats are sorted
+		// together, which takes milliseconds. So this needs no index of its own.
+		add("m.chat_id IN ("+placeholders(len(q.ChatIDs))+")", anySlice(q.ChatIDs)...)
+	} else {
+		add("c.hidden = 0")
+		add("c.kind <> 'status'")
 	}
 	switch q.Kind {
 	case SharedMedia:
@@ -55,8 +66,13 @@ func (s *Store) Shared(ctx context.Context, q SharedQuery) (msgs []*model.Messag
 		add(`m.` + hasFiles)
 		add(`(instr(m.attachments, '"kind":"file"') > 0 OR (instr(m.attachments, '"kind":"audio"') > 0 AND instr(m.attachments, '"voice":true') = 0))`)
 	case SharedLinks:
-		add(`instr(m.text, '://') > 0`)
-		add(`m.kind NOT IN ('system', 'notice')`)
+		if oneChat {
+			// The panel of a chat also shows an address without "://" and the link of a preview.
+			add(`(instr(m.text, '://') > 0 OR m.text LIKE '%www.%' OR instr(m.extra, '"previews":') > 0)`)
+		} else {
+			add(`instr(m.text, '://') > 0`)
+			add(`m.kind NOT IN ('system', 'notice')`)
+		}
 	default:
 		return nil, "", fmt.Errorf("there is no kind %q", q.Kind)
 	}
@@ -73,10 +89,17 @@ func (s *Store) Shared(ctx context.Context, q SharedQuery) (msgs []*model.Messag
 				LEFT JOIN identities o ON c.kind = 'dm' AND o.network = c.network AND o.remote_id = c.other_remote_id`
 		}
 		like := "%" + escapeLike(word) + "%"
-		cond := `(m.text LIKE ? ESCAPE '\' OR m.sender_name LIKE ? ESCAPE '\' OR i.name LIKE ? ESCAPE '\'
-			OR c.title LIKE ? ESCAPE '\' OR c.custom_title LIKE ? ESCAPE '\' OR o.name LIKE ? ESCAPE '\'
-			OR EXISTS (SELECT 1 FROM json_each(m.attachments) WHERE json_extract(value, '$.name') LIKE ? ESCAPE '\'))`
-		add(cond, like, like, like, like, like, like, like)
+		conds := []string{`m.text LIKE ? ESCAPE '\'`, `m.sender_name LIKE ? ESCAPE '\'`, `i.name LIKE ? ESCAPE '\'`,
+			`EXISTS (SELECT 1 FROM json_each(m.attachments) WHERE json_extract(value, '$.name') LIKE ? ESCAPE '\')`}
+		// Within one chat its name would match everything.
+		if !oneChat {
+			conds = append(conds, `c.title LIKE ? ESCAPE '\'`, `c.custom_title LIKE ? ESCAPE '\'`, `o.name LIKE ? ESCAPE '\'`)
+		}
+		vals := make([]any, len(conds))
+		for i := range vals {
+			vals[i] = like
+		}
+		add("("+strings.Join(conds, " OR ")+")", vals...)
 	}
 	if q.Cursor != "" {
 		ts, row, ok := strings.Cut(q.Cursor, ".")
@@ -87,7 +110,17 @@ func (s *Store) Shared(ctx context.Context, q SharedQuery) (msgs []*model.Messag
 		}
 		add("(m.ts, m.rowid) < (?, ?)", at, id)
 	}
-	rows, err := s.r.QueryContext(ctx, `SELECT m.rowid, m.ts FROM messages m JOIN chats c ON c.id = m.chat_id`+joins+
+	// Left to itself SQLite reads all messages of every chat and sorts them. These indexes have only
+	// what is asked for, newest first; CROSS JOIN keeps them first.
+	from := `messages m JOIN`
+	if !oneChat && s.sharedIndex.Load() {
+		index := "messages_files"
+		if q.Kind == SharedLinks {
+			index = "messages_links"
+		}
+		from = `messages m INDEXED BY ` + index + ` CROSS JOIN`
+	}
+	rows, err := s.r.QueryContext(ctx, `SELECT m.rowid, m.ts FROM `+from+` chats c ON c.id = m.chat_id`+joins+
 		` WHERE `+strings.Join(where, " AND ")+` ORDER BY m.ts DESC, m.rowid DESC LIMIT ?`, append(args, q.Limit+1)...)
 	if err != nil {
 		return nil, "", err

@@ -203,7 +203,8 @@
   background: var(--field);
 }
 
-.media-grid img {
+.media-grid img,
+.media-grid video {
   display: block;
   width: 100%;
   height: 100%;
@@ -634,17 +635,20 @@ mark {
   background: var(--hover);
 }
 
+/* Over the poster of a video: play and how long it is. */
 .files-video {
-  display: flex;
-  flex-direction: column;
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  display: inline-flex;
   align-items: center;
-  justify-content: center;
-  gap: 2px;
-  width: 100%;
-  height: 100%;
-  background: var(--border-strong);
-  color: var(--text);
+  gap: 4px;
+  padding: 2px 6px;
+  border-radius: var(--r-pill);
+  background: rgba(8, 9, 12, 0.6);
+  color: #fff;
   font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
 }
 
 /* A photo that is not here yet keeps its place in the grid. */
@@ -918,7 +922,13 @@ mark {
   background: var(--field);
 }
 
-.files-grid img {
+.files-grid button,
+.media-grid button {
+  position: relative;
+}
+
+.files-grid img,
+.files-grid video {
   display: block;
   width: 100%;
   height: 100%;

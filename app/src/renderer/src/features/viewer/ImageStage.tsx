@@ -2,6 +2,7 @@ import { Minus, Plus, RotateCw } from 'lucide-react'
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type PointerEvent as ReactPointerEvent,
@@ -13,11 +14,16 @@ import { FIT, MAX_ZOOM, MIN_ZOOM, hold, turnedScale, zoomAt, type Box, type View
 const STEP = 1.4
 /** How far a finger goes sideways before it means the next photo. */
 const SWIPE = 60
+/** A photo that is there within this time needs no spinner. */
+const SPINNER_AFTER = 150
 
 interface Props {
   src: string
-  /** A small version that is probably here already, to look at while the photo loads. */
+  /** A small version that is here already, to look at while the photo loads. */
   preview?: string
+  /** The size of the photo, so the preview stands exactly where the photo comes. */
+  width?: number
+  height?: number
   name: string
   onBackdrop: () => void
   onSwipe?: (delta: 1 | -1) => void
@@ -32,7 +38,8 @@ interface Gesture {
   spread: number
 }
 
-export function ImageStage({ src, preview, name, onBackdrop, onSwipe, onSave }: Props) {
+export function ImageStage(props: Props) {
+  const { src, preview, width, height, name, onBackdrop, onSwipe, onSave } = props
   const [view, setView] = useState<View>(FIT)
   const [turn, setTurn] = useState(0)
   const [fit, setFit] = useState(1)
@@ -44,6 +51,22 @@ export function ImageStage({ src, preview, name, onBackdrop, onSwipe, onSave }: 
   const fingers = useRef(new Map<number, { x: number; y: number }>())
   const gesture = useRef<Gesture | null>(null)
   const moved = useRef(false)
+  // The first one stays: swapping it while the photo loads would flash.
+  const [small] = useState(preview)
+  const [late, setLate] = useState(false)
+
+  // A photo that is in memory already is sharp from the first frame.
+  useLayoutEffect(() => {
+    if (img.current?.complete && img.current.naturalWidth > 0) setState('ready')
+  }, [attempt])
+  useEffect(() => {
+    if (state !== 'loading') return
+    const timer = setTimeout(() => setLate(true), SPINNER_AFTER)
+    return () => {
+      clearTimeout(timer)
+      setLate(false)
+    }
+  }, [state])
 
   const boxes = useCallback((): { picture: Box; stage: Box } => {
     const pic = img.current
@@ -201,10 +224,16 @@ export function ImageStage({ src, preview, name, onBackdrop, onSwipe, onSave }: 
       onPointerCancel={onPointerUp}
       onClick={(e) => e.target === e.currentTarget && !moved.current && onBackdrop()}
     >
-      {state === 'loading' && preview && (
-        <img className="lightbox-preview" src={preview} alt="" draggable={false} />
+      {state === 'loading' && small && (
+        <img
+          className={`lightbox-preview ${width && height ? 'sized' : ''}`}
+          src={small}
+          style={width && height ? { width, height } : undefined}
+          alt=""
+          draggable={false}
+        />
       )}
-      {state === 'loading' && (
+      {state === 'loading' && late && (
         <span className="spinner lightbox-spin" role="status" aria-label="Loading" />
       )}
       <img

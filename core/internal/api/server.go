@@ -306,6 +306,7 @@ func (s *Server) routes() *http.ServeMux {
 	s.mailRoutes(mux, route)
 	s.pushRoutes(route)
 	mux.HandleFunc("GET /v1/media/{id}", s.serveMedia)
+	route("PUT /v1/media/{id}/poster", s.putPoster)
 	mux.HandleFunc("GET /v1/stream", s.stream)
 	return mux
 }

@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -101,24 +102,55 @@ func (s *Store) SealAll(ctx context.Context) error {
 			if !validID.MatchString(id) {
 				continue
 			}
-			if err = s.sealOne(filepath.Join(from, f.Name()), id, kept); err != nil {
+			to, err := s.Path(id)
+			if err != nil {
+				return err
+			}
+			if kept {
+				to += sealedExt
+			}
+			if err = s.sealOne(filepath.Join(from, f.Name()), to, id, kept); err != nil {
 				return err
 			}
 		}
 		_ = os.Remove(from) // it is empty now
 	}
-	return nil
+	return s.sealPosters(ctx)
 }
 
-// sealOne seals one file. A kept one was encrypted with a key of its own, see sealed.go.
-func (s *Store) sealOne(path, id string, kept bool) error {
+// sealPosters is SealAll for the posters.
+func (s *Store) sealPosters(ctx context.Context) error {
+	from := filepath.Join(s.dir, postersDir)
+	err := filepath.WalkDir(from, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || ctx.Err() != nil {
+			return errors.Join(err, ctx.Err())
+		}
+		id, kept := strings.CutSuffix(d.Name(), sealedExt)
+		if !validID.MatchString(id) {
+			return nil
+		}
+		// Sealed at rest, the name of the video says that it is kept: its poster needs no mark.
+		return s.sealOne(path, s.posterPath(id), posterLabel(id), kept)
+	})
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return os.RemoveAll(from)
+}
+
+// sealOne seals one file into another place. A kept one was encrypted with a key of its own, see
+// sealed.go; label is what it was encrypted as.
+func (s *Store) sealOne(path, to, label string, kept bool) error {
 	var from io.ReadCloser
 	var err error
 	if kept {
 		if s.vault == nil {
 			return errors.New("there is no key for the kept files")
 		}
-		from, err = s.vault.OpenFile(path, id)
+		from, err = s.vault.OpenFile(path, label)
 	} else {
 		from, err = os.Open(path) // #nosec G304 -- listed above
 	}
@@ -139,13 +171,6 @@ func (s *Store) sealOne(path, id string, kept bool) error {
 	}
 	if err = errors.Join(err, tmp.Close(), from.Close()); err != nil {
 		return err
-	}
-	to, err := s.Path(id)
-	if err != nil {
-		return err
-	}
-	if kept {
-		to += sealedExt
 	}
 	if err = os.MkdirAll(filepath.Dir(to), 0o700); err != nil {
 		return err
@@ -274,6 +299,9 @@ func (s *Store) Remove(id string) error {
 		return err
 	}
 	s.removeThumbs(id)
+	if err = s.removePoster(id); err != nil {
+		return err
+	}
 	for _, name := range []string{p, p + sealedExt} {
 		if err = os.Remove(name); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err

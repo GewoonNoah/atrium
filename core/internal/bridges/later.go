@@ -107,6 +107,7 @@ type laterQueue struct {
 	missed    atomic.Bool // it did not answer once more after that
 
 	better chan struct{} // slots for the better version of a file that is here, see swapMedia
+	paging sync.Mutex    // one page of history at a time, see fetchPage
 }
 
 func newLaterQueue() *laterQueue {
@@ -391,7 +392,7 @@ func (m *Manager) fetchWaiting(ctx context.Context, nb *netBridge, msgID string)
 			wait = laterPauses[len(laterPauses)-1] // stays queued until the account is back
 			continue
 		case errors.Is(err, errPhoneSilent):
-			next.State = model.MediaFailed
+			next.State, next.Why = model.MediaFailed, model.WhyPhoneSilent
 			defer m.whenPhoneIsBack(nb) // after it is saved as failed
 		case errors.Is(err, errNotAFile):
 			next.State = model.MediaGone
@@ -465,7 +466,13 @@ func (m *Manager) ingestFile(ctx context.Context, size int64, cb bridgev2.FileSt
 		return nil, err
 	}
 	meta := store.MediaMeta{ID: mid, Mime: res.MimeType, Name: res.FileName, Size: n}
-	return &meta, m.store.PutMediaMeta(ctx, meta)
+	// Without a type a photo gets no thumbnail and is offered as a download. Only what is stored
+	// gets the one of the bytes: the caller may know better from the message.
+	kept := meta
+	if kept.Mime == "" {
+		kept.Mime = m.media.Sniff(mid)
+	}
+	return &meta, m.store.PutMediaMeta(ctx, kept)
 }
 
 // askLater puts a file in the queue because a person asked for it.
@@ -481,7 +488,10 @@ func (m *Manager) askLater(ctx context.Context, msg *model.Message, ref string) 
 		if a.State == model.MediaFailed || a.State == model.MediaGone {
 			nb.mx.later.askAgain(ref)
 		}
-		a.State = model.MediaQueued
+		if isPage(ref) {
+			return m.askPage(ctx, msg, a)
+		}
+		a.State, a.Why = model.MediaQueued, ""
 		out, err := m.store.ReplaceAttachment(ctx, msg.ID, ref, a)
 		if err == nil {
 			nb.mx.later.forget(ref)
