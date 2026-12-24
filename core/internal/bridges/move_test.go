@@ -57,6 +57,20 @@ func TestHoldAndMoveANetwork(t *testing.T) {
 		t.Fatal("the sign-in is still here")
 	}
 
+	// WhatsApp counts the changes of an account in a table whose name also ends in version. That
+	// says nothing about the program, and the other side has none of it yet.
+	copied, err := (&Manager{}).openDB("signal", filepath.Join(dir, "signal.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = copied.Exec(`CREATE TABLE whatsmeow_app_state_version (jid TEXT, name TEXT, version BIGINT NOT NULL, PRIMARY KEY (jid, name));
+		INSERT INTO whatsmeow_app_state_version VALUES ('a', 'regular', 81)`); err != nil {
+		t.Fatal(err)
+	}
+	if err = copied.Close(); err != nil {
+		t.Fatal(err)
+	}
+
 	// The other side takes it, and goes on with the same account and chat.
 	if err := m.CheckNetwork(ctx, "signal", dir); err != nil {
 		t.Fatal(err)

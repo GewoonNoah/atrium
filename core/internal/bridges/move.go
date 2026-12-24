@@ -217,9 +217,11 @@ func (m *Manager) CheckNetwork(ctx context.Context, network, dir string) error {
 }
 
 // versions reads the number of every group of tables. The library of a network can have its own.
+// Those tables have a column compat. Without it, it is something else that is counted, such as the
+// changes of an account in whatsmeow_app_state_version.
 func versions(ctx context.Context, db *sql.DB) (map[string]int, error) {
 	rows, err := db.QueryContext(ctx, `SELECT name FROM sqlite_master t WHERE type = 'table' AND name LIKE '%version'
-		AND EXISTS (SELECT 1 FROM pragma_table_info(t.name) c WHERE c.name = 'version')`)
+		AND EXISTS (SELECT 1 FROM pragma_table_info(t.name) c WHERE c.name = 'compat')`)
 	if err != nil {
 		return nil, err
 	}
