@@ -51,10 +51,23 @@ const initial = useStore.getState()
 
 beforeEach(() => {
   vi.stubGlobal('requestAnimationFrame', () => 0)
-  useStore.setState({ ...initial, chats: {}, loaded: false }, true)
+  useStore.setState({ ...initial, chats: {}, loaded: false, copied: null }, true)
 })
 
 describe('loadAll', () => {
+  it('replaces the list that a browser kept by how it is now', async () => {
+    const { showCopy, loadAll } = useStore.getState()
+    const old = (id: string): Chat => ({ ...chat(0), id, title: 'Old' })
+    showCopy({ accounts: [], contacts: [], labels: [], chats: ['c1', 'c2500', 'gone'].map(old) })
+    expect(useStore.getState().loaded).toBe(true)
+    setClient(fakeClient())
+    await loadAll()
+    const { chats, copied } = useStore.getState()
+    expect(copied).toBeNull()
+    expect(Object.keys(chats)).toHaveLength(TOTAL)
+    expect([chats.c1?.title, chats.c2500?.title]).toEqual(['Chat 1', 'Chat 2500'])
+  })
+
   it('loads every chat, however many there are', async () => {
     setClient(fakeClient())
     await useStore.getState().loadAll()

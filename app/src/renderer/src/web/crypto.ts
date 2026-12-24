@@ -63,6 +63,17 @@ function open(key: Uint8Array, blob: Uint8Array, aad: string): Bytes {
   }
 }
 
+function seal(key: Uint8Array, plain: Uint8Array, aad: string): Bytes {
+  const nonce = random(NONCE)
+  return concat(nonce, xchacha20poly1305(key, nonce, utf8(aad)).encrypt(plain))
+}
+
+/** What this browser keeps of the chats of one computer (copy.ts). */
+export const sealCopy = (dataKey: Uint8Array, host: string, plain: Uint8Array): Bytes =>
+  seal(derive(dataKey, 'browser-copy'), plain, `browser-copy|${host}`)
+export const openCopy = (dataKey: Uint8Array, host: string, blob: Uint8Array): Bytes =>
+  open(derive(dataKey, 'browser-copy'), blob, `browser-copy|${host}`)
+
 /** Shows the server that this browser has the data key: a signature over its challenge, for one action. */
 export function proofSign(dataKey: Uint8Array, challenge: Uint8Array, action: string): Bytes {
   const nothing = sha256(new Uint8Array(0)) // the action has no data of its own

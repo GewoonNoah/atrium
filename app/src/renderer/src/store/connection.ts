@@ -36,7 +36,10 @@ import { isWebVersion } from '@/lib/web'
 import type { Get, Set } from './slice'
 import type { Actions, AppState } from './types'
 
-type ConnectionActions = Pick<Actions, 'connect' | 'retryCore' | 'loadAll' | 'handleEvent'>
+type ConnectionActions = Pick<
+  Actions,
+  'connect' | 'retryCore' | 'loadAll' | 'showCopy' | 'handleEvent'
+>
 
 const TYPING_TTL_MS = 8000
 
@@ -121,6 +124,12 @@ async function fetchOtherChats(client: AtriumClient, rest: ChatSnapshot['rest'])
   return chats
 }
 
+function omitAll(chats: Record<string, Chat>, ids: string[]): Record<string, Chat> {
+  const out = { ...chats }
+  for (const id of ids) delete out[id]
+  return out
+}
+
 export function createConnectionActions(set: Set, get: Get): ConnectionActions {
   function flushEvents(): void {
     flushScheduled = false
@@ -192,6 +201,13 @@ export function createConnectionActions(set: Set, get: Get): ConnectionActions {
     if (first.next_cursor) rest.unshift({ filter: 'inbox', cursor: first.next_cursor })
     const older = await fetchOtherChats(client, rest)
     flushEvents()
+    const { copied } = get()
+    if (copied) {
+      // What was kept from last time makes room for how it is now, also when that is: gone.
+      const now = new Set(first.chats.map((c) => c.id))
+      const old = [...copied].filter((id) => !now.has(id))
+      set((s) => ({ chats: omitAll(s.chats, old), copied: null }))
+    }
     get().adoptChats(older)
     set((s) => applyEvents(s, duringLoad))
     openWanted() // a window for one chat can be waiting for an older one
@@ -329,6 +345,17 @@ export function createConnectionActions(set: Set, get: Get): ConnectionActions {
       await window.atrium?.restartCore()
     },
 
+    showCopy({ accounts, chats, contacts, labels }) {
+      set({
+        accounts: indexById(accounts),
+        chats: indexById(chats),
+        contacts: indexById(contacts),
+        labels: indexById(labels),
+        copied: new Set(chats.map((c) => c.id)),
+        loaded: true,
+      })
+    },
+
     async loadAll() {
       const client = getClient()
       loadsInFlight += 1
@@ -338,7 +365,7 @@ export function createConnectionActions(set: Set, get: Get): ConnectionActions {
         void get().loadMail()
       }
       try {
-        if (!get().loaded) {
+        if (!get().loaded || get().copied) {
           await firstLoad(client)
           return
         }

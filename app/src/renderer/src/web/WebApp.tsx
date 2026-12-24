@@ -22,6 +22,7 @@ import {
   type AuthInfo,
   type Computer,
 } from './account'
+import { followCopy, startFromCopy } from './copy'
 import { Home } from './home'
 import { Arcade } from './Arcade'
 import type { Line } from './line'
@@ -45,7 +46,8 @@ import { followKeyboard } from './viewport'
 /** Atrium in the browser: sign in, reach one of your computers, and then the app itself. */
 export function WebApp() {
   const [session, setSession] = useState(loadSession)
-  const [ready, setReady] = useState(false)
+  // With a list from last time the app is there at once, and connects behind it.
+  const [ready, setReady] = useState(() => !!session && startFromCopy(session))
   // Only for who has to sign in; it stays until the app is there, so that nothing jumps.
   const [arcade] = useState(!session)
   useEffect(followKeyboard, [])
@@ -347,6 +349,7 @@ function Computers({ session, onReady }: { session: WebSession; onReady: () => v
         home.transport,
       )
       await useStore.getState().connect(client)
+      followCopy(session, id)
       void home.look()
       reopen()
       ready.current = true

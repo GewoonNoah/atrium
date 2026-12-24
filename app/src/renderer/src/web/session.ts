@@ -15,6 +15,8 @@ const HOST = 'atrium.web.computer'
 const ASK = 'atrium.web.choose'
 const NOTICE = 'atrium.web.notice'
 const STASH = 'atrium.web.stash'
+/** The chat list of last time, sealed (copy.ts). Only there when the person wants it. */
+export const COPY = 'atrium.web.copy'
 
 type Stored = Omit<WebSession, 'dataKey'> & { dataKey: string }
 
@@ -62,6 +64,7 @@ export const chosenComputer = (): string | null =>
   sessionStorage.getItem(HOST) ?? localStorage.getItem(HOST)
 
 export function chooseComputer(id: string | null): void {
+  if (id !== chosenComputer()) localStorage.removeItem(COPY) // the chats of another computer
   localStorage.removeItem(HOST)
   sessionStorage.removeItem(HOST)
   sessionStorage.removeItem(ASK)

@@ -77,7 +77,8 @@ class NameBook implements Names {
  * back. It does nothing visible. Mounted once, by App.
  */
 export function SyncBridge() {
-  const loaded = useStore((s) => s.loaded)
+  // Not with the list a browser kept: names and labels in it can be old.
+  const loaded = useStore((s) => s.loaded && !s.copied)
   const epoch = useStore((s) => s.epoch)
   // Made-up chats have an empty document: compared with it, everything looks removed elsewhere.
   const sample = useStore((s) => s.sample)

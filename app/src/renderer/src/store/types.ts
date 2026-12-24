@@ -1,15 +1,17 @@
 import type { ThemeMode } from '@shared/ipc'
 import type { AtriumClient } from '@/api/client'
 import type {
-  HistoryImport,
+  Account,
   AgentRequest,
   Attachment,
   Chat,
   ChatPatch,
   ChatRule,
+  Contact,
   FileOptions,
   GeoLocation,
   Health,
+  HistoryImport,
   Label,
   LoginStep,
   Mention,
@@ -151,12 +153,22 @@ export type DialogState =
 /** What the side panel shows instead of the details of the chat. */
 export type SidePanel = { type: 'thread'; root: Message } | { type: 'find' } | { type: 'files' }
 
+/** What the chat list needs to be there before anything is loaded. */
+export interface ListCopy {
+  accounts: Account[]
+  chats: Chat[]
+  contacts: Contact[]
+  labels: Label[]
+}
+
 export interface UiState {
   coreStatus: CoreUiStatus
   coreMessage: string
   coreAttempt: number
   streamOpen: boolean
   loaded: boolean
+  /** The chats on the screen that a browser kept from last time, until the real ones are here. */
+  copied: ReadonlySet<string> | null
   loadError: string | null
   /** Bumped whenever the client is replaced; media URLs depend on it. */
   epoch: number
@@ -236,6 +248,8 @@ export interface Actions {
   connect(client?: AtriumClient): Promise<void>
   retryCore(): Promise<void>
   loadAll(): Promise<void>
+  /** Fills the screen with what a browser kept, before there is a connection. */
+  showCopy(copy: ListCopy): void
   handleEvent(event: StreamEvent): void
 
   setView(view: View): void

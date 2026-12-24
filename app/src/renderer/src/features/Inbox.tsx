@@ -969,6 +969,7 @@ function Health() {
   const streamOpen = useStore((s) => s.streamOpen)
   const hosted = useStore((s) => s.health?.always_on)
   const loaded = useStore((s) => s.loaded)
+  const copied = useStore((s) => s.copied !== null)
   const online = useOnline()
   const now = useNow()
   if (!loaded) return null
@@ -985,11 +986,13 @@ function Health() {
       {online && !streamOpen && (
         <span>
           <span className="status-dot syncing" />{' '}
-          {hosted
-            ? 'Your always-on Atrium cannot be reached. Trying again…'
-            : elsewhere
-              ? 'Your computer cannot be reached. Trying again…'
-              : 'Reconnecting…'}
+          {copied
+            ? 'Connecting…'
+            : hosted
+              ? 'Your always-on Atrium cannot be reached. Trying again…'
+              : elsewhere
+                ? 'Your computer cannot be reached. Trying again…'
+                : 'Reconnecting…'}
         </span>
       )}
       {lines.map((line) => {
