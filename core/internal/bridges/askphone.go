@@ -2,6 +2,8 @@ package bridges
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -22,6 +24,7 @@ import (
 	"maunium.net/go/mautrix/event"
 
 	"github.com/IAMichan/atrium/core/internal/model"
+	"github.com/IAMichan/atrium/core/internal/store"
 )
 
 // WhatsApp sends part of the older messages without the address of their file. The connector then
@@ -173,6 +176,43 @@ func (nb *netBridge) makeLater(ctx context.Context, r *waRow, k *msgconv.FailedM
 		return nil, errNotAFile
 	}
 	return &atts[0], nil
+}
+
+// knownFile is the address of a file that was going to be asked from the phone, while the connector
+// has its key by now. Empty when it does not.
+func (nb *netBridge) knownFile(ctx context.Context, msgID string) string {
+	r, err := nb.waRow(ctx, msgID)
+	if err != nil {
+		return ""
+	}
+	k := r.keys()
+	if k == nil || k.DirectPath == "" {
+		return ""
+	}
+	return mediaIDFromURI(laterURI(r.mediaID(k)))
+}
+
+// fileHere finds the file of a message among the ones that are here already, such as a document
+// that was sent twice: the connector knows its checksum, and that is what files are named by.
+func (m *Manager) fileHere(ctx context.Context, nb *netBridge, msgID string) *store.MediaMeta {
+	r, err := nb.waRow(ctx, msgID)
+	if err != nil {
+		return nil
+	}
+	k := r.keys()
+	if k == nil || len(k.SHA256) != sha256.Size {
+		return nil
+	}
+	mid := hex.EncodeToString(k.SHA256)
+	if !m.media.Plain(mid) {
+		return nil
+	}
+	meta, err := m.store.GetMediaMeta(ctx, mid)
+	if err != nil || (k.Length > 0 && uint64(max(meta.Size, 0)) != k.Length) {
+		return nil
+	}
+	meta.Mime = firstNonEmpty(k.MimeType, meta.Mime)
+	return &meta
 }
 
 // askMessage asks the phone for a copy of a message and answers the file in it, ready to fetch.

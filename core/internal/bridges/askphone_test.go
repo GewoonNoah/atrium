@@ -2,6 +2,7 @@ package bridges
 
 import (
 	"context"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -17,6 +18,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"github.com/IAMichan/atrium/core/internal/model"
+	"github.com/IAMichan/atrium/core/internal/store"
 )
 
 // fakePhone answers with one message, or says nothing.
@@ -224,6 +226,70 @@ func TestAFileWithAKeptKeyNeedsNoQuestion(t *testing.T) {
 	msg, a := attachmentOf(t, m, id)
 	if _, later := parseLater(a.RetryRef); !later || a.Kind != "image" || msg.Text != "Us" || a.State != model.MediaOnDemand || len(p.asked) != 0 {
 		t.Errorf("got %+v, asked %v", msg, p.asked)
+	}
+}
+
+// The connector often gets the key after all, for example with the history. Then a phone that is
+// asleep must not hold up the file.
+func TestAFileWithAKeyDoesNotWaitForThePhone(t *testing.T) {
+	m, nb, p, id := lostFile(t, `{"direct_media_meta":{"key":"a2V5","enc_sha256":"ZW5j","direct_path":"/v/file"}}`)
+	ctx := context.Background()
+	real, _ := m.net("signal")
+	real.phone = p // the queue of the network may be first
+	a := model.Attachment{Kind: "file", Name: "Programme.pdf", Size: 12, State: model.MediaQueued, RetryRef: askPrefix + id}
+	if _, err := m.store.FillNotice(ctx, id, "media", "", "", []model.Attachment{a}); err != nil {
+		t.Fatal(err)
+	}
+	if waits, slow := m.laterNeeds(ctx, nb, id); waits && slow {
+		t.Error("it stands in line for the phone")
+	}
+	nb.mx.later.kick(id)
+	got := eventually(t, "the file", func() (model.Attachment, bool) {
+		_, now := attachmentOf(t, m, id)
+		return now, now.State == ""
+	})
+	if got.ID == "" || got.Name != "Programme.pdf" || got.RetryRef != "" {
+		t.Errorf("got %+v", got)
+	}
+	if len(p.asked) != 0 {
+		t.Errorf("the phone was asked: %v", p.asked)
+	}
+}
+
+func TestAFileThatIsHereAlreadyIsNotFetched(t *testing.T) {
+	for _, ref := range []string{askPrefix, laterPrefix} {
+		m, nb, p, id := lostFile(t, `{}`)
+		ctx := context.Background()
+		mid, size, err := m.media.Put(strings.NewReader("the programme"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = m.store.PutMediaMeta(ctx, store.MediaMeta{ID: mid, Mime: "application/pdf", Size: size}); err != nil {
+			t.Fatal(err)
+		}
+		sum, _ := hex.DecodeString(mid)
+		put := func(length int64) {
+			t.Helper()
+			meta, _ := json.Marshal(map[string]any{"direct_media_meta": map[string]any{"key": []byte("key"), "sha256": sum, "length": length}})
+			if _, err := nb.db.Exec(ctx, `UPDATE message SET metadata = $1 WHERE mxid = $2`, string(meta), string(EventIDFromMessage(id))); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if put(size + 1); m.fileHere(ctx, nb, id) != nil {
+			t.Error("a file of another size was taken for it")
+		}
+		put(size)
+		a := model.Attachment{Kind: "file", Name: "Programme.pdf", State: model.MediaQueued, RetryRef: ref + id}
+		if _, err = m.store.FillNotice(ctx, id, "media", "", "", []model.Attachment{a}); err != nil {
+			t.Fatal(err)
+		}
+		m.fetchWaiting(ctx, nb, id)
+		if _, got := attachmentOf(t, m, id); got.ID != mid || got.State != "" || got.RetryRef != "" || got.Size != size || got.Mime != "application/pdf" {
+			t.Errorf("%s gave %+v", ref, got)
+		}
+		if len(p.asked) != 0 {
+			t.Errorf("the phone was asked: %v", p.asked)
+		}
 	}
 }
 

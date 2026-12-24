@@ -194,7 +194,7 @@ func (m *Manager) fetchLater(ctx context.Context, nb *netBridge) {
 			if until, ok := paused.Load(msgID); ok && time.Now().Before(until.(time.Time)) {
 				continue
 			}
-			waits, slow := m.laterNeeds(ctx, nb.network, msgID)
+			waits, slow := m.laterNeeds(ctx, nb, msgID)
 			if !waits {
 				asked = slices.DeleteFunc(asked, func(old string) bool { return old == msgID })
 				continue
@@ -336,15 +336,15 @@ func anyVersion(network string, mediaID networkid.MediaID) networkid.MediaID {
 
 // laterNeeds says whether a message still has a file to fetch, and whether that likely takes an
 // answer of the phone.
-func (m *Manager) laterNeeds(ctx context.Context, network, msgID string) (waits, slow bool) {
+func (m *Manager) laterNeeds(ctx context.Context, nb *netBridge, msgID string) (waits, slow bool) {
 	msg, err := m.store.GetMessage(ctx, msgID)
 	if err != nil {
 		return false, false
 	}
-	old := network == "whatsapp" && time.Since(time.UnixMilli(msg.Timestamp)) > laterOnServer
+	old := nb.network == "whatsapp" && time.Since(time.UnixMilli(msg.Timestamp)) > laterOnServer
 	for _, a := range msg.Attachments {
 		if a.State == model.MediaQueued {
-			waits, slow = true, slow || old || isAsk(a.RetryRef)
+			waits, slow = true, slow || old || (isAsk(a.RetryRef) && nb.knownFile(ctx, msgID) == "")
 		}
 	}
 	return waits, slow
@@ -364,7 +364,15 @@ func (m *Manager) fetchWaiting(ctx context.Context, nb *netBridge, msgID string)
 		next, found := a, false
 		var got *store.MediaMeta
 		var err error
+		known := ""
 		if isAsk(a.RetryRef) {
+			known = nb.knownFile(ctx, msgID)
+		}
+		if got = m.fileHere(ctx, nb, msgID); got != nil {
+			// Nothing to fetch.
+		} else if known != "" {
+			next.RetryRef, found = known, true
+		} else if isAsk(a.RetryRef) {
 			var file *model.Attachment
 			if file, err = m.askMessage(ctx, nb, msgID); err == nil {
 				next, found = *file, true
