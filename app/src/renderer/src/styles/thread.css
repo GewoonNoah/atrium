@@ -1793,18 +1793,7 @@ button.msg-sender:hover {
   border-top: 1px solid var(--border);
 }
 
-/* The colour of the account a chat is on, beside the network wherever that is shown. */
-.chat-title .account-dot {
-  margin-right: 5px;
-  vertical-align: 1px;
-}
-
-.lane .account-dot,
-.via .account-dot {
-  margin-left: 3px;
-}
-
-.menu-item .account-dot,
+/* The colour of the account a chat is on, beside the network. */
 .separator.net .account-dot {
   margin-right: 2px;
 }

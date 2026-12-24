@@ -1,4 +1,4 @@
-import { AccountTag } from '@/components/AccountTag'
+import { AccountAvatar } from '@/components/AccountAvatar'
 import {
   Archive,
   ArchiveRestore,
@@ -17,7 +17,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { Avatar } from '@/components/Avatar'
 import { Logo } from '@/components/Logo'
-import { NetworkBadge, useNetwork } from '@/components/NetworkBadge'
+import { useNetwork } from '@/components/NetworkBadge'
 import { Popover } from '@/components/Popover'
 import { useActiveConversation } from '@/hooks/useConversations'
 import { useOnline } from '@/hooks/useOnline'
@@ -387,12 +387,7 @@ function Header({ conversation, lane, onLane, agents }: HeaderProps) {
         />
         <span className="chat-title">
           <h2 className="truncate">{title}</h2>
-          <span className="truncate">
-            {[...new Set(conversation.chats.map((c) => c.account_id))].map((id) => (
-              <AccountTag key={id} accountId={id} dot />
-            ))}
-            {subtitle}
-          </span>
+          <span className="truncate">{subtitle}</span>
         </span>
       </button>
       {conversation.chats.length > 1 && (
@@ -516,8 +511,7 @@ function LaneButton(props: {
       title={name}
       onClick={props.onClick}
     >
-      <NetworkBadge id={props.network} size={16} />
-      <AccountTag accountId={props.accountId} dot />
+      <AccountAvatar accountId={props.accountId} size={22} />
     </button>
   )
 }

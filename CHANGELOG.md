@@ -144,6 +144,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- The menu to choose which account you send from is clearer: each account has your own photo with the logo of its network, its coloured name as in the chat list, and its number below it. The button in the message field and the filters above a merged chat show that photo too, instead of a coloured dot.
 - Chats open at once in Atrium in the browser and on your phone: the newest messages of the 20 chats at the top of the list are fetched before you open one. Coming back to the page reconnects sooner too.
 - Outlook on the web is read faster and more exactly. Atrium takes the lists that Outlook already loads for its own page, instead of only the rows that are in view. A long folder is read in fewer steps, and mail in All inboxes has the exact time, the address of the sender and a paperclip when there are files. When Outlook changes this, Atrium reads the page as before ([docs/mail.md](docs/mail.md#outlook-without-an-app-registration)).
 - The list of all versions in Settings, About shows ten at a time, with buttons to go further, so it does not get very long.

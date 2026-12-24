@@ -114,7 +114,8 @@
   display: inline-flex;
   flex-shrink: 0;
   align-items: center;
-  gap: 4px;
+  --ring: var(--field);
+  gap: 8px;
   height: 32px;
   padding: 0 8px;
   border-radius: var(--r-md);
@@ -122,7 +123,44 @@
 }
 
 .via:hover {
+  --ring: var(--border);
   background: var(--border);
+}
+
+.via-item {
+  gap: 12px;
+  min-width: 240px;
+  padding-block: 7px;
+}
+
+.via-item:hover,
+.via-item:focus-visible {
+  --ring: var(--hover);
+}
+
+.via-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  text-align: left;
+}
+
+.via-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.via-name .account-tag {
+  max-width: 160px;
+}
+
+.via-detail {
+  color: var(--muted);
+  font-size: var(--fs-sm);
 }
 
 .send {

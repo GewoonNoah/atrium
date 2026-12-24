@@ -910,9 +910,14 @@
 }
 
 .lanes .lane {
+  --ring: var(--field);
   display: flex;
   align-items: center;
-  padding: 4px 6px;
+  padding: 3px 10px 3px 7px;
+}
+
+.lanes .lane[aria-pressed='true'] {
+  --ring: var(--bg);
 }
 
 .icon-btn.incognito.on {

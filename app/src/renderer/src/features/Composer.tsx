@@ -1,5 +1,6 @@
+import { AccountAvatar } from '@/components/AccountAvatar'
 import { AccountTag } from '@/components/AccountTag'
-import { otherWays, viaName, type OtherWay } from '@/lib/accounts'
+import { accountLabel, otherWays, sharesNetwork, viaName, type OtherWay } from '@/lib/accounts'
 import {
   Bold,
   Camera,
@@ -29,7 +30,7 @@ import {
 } from 'react'
 import { getClient } from '@/api/session'
 import type { Chat, Mention, Message } from '@/api/types'
-import { NetworkBadge, useNetwork } from '@/components/NetworkBadge'
+import { useNetwork } from '@/components/NetworkBadge'
 import { Popover } from '@/components/Popover'
 import { useFileDrop } from '@/hooks/useFileDrop'
 import { usePhone } from '@/hooks/useNarrow'
@@ -935,8 +936,7 @@ function Writer({ conversation, chat, messages, canSwitch, onSwitch }: Props) {
                       disabled={starting}
                       {...p}
                     >
-                      <NetworkBadge id={chat.network} size={16} />
-                      <AccountTag accountId={chat.account_id} dot />
+                      <AccountAvatar accountId={chat.account_id} size={24} />
                       <ChevronDown size={13} aria-hidden="true" />
                     </button>
                   )}
@@ -1142,27 +1142,32 @@ function ViaItem(props: {
   isNew?: boolean
   onPick: () => void
 }) {
-  const { network, accountId, selected, onPick } = props
+  const { network, accountId, selected, isNew, onPick } = props
   const { name } = useNetwork(network)
   const account = useStore((s) => s.accounts[accountId])
-  const via = useStore((s) => viaName(s.accounts, accountId, name))
+  const shared = useStore((s) => sharesNetwork(s.accounts, s.accounts[accountId]))
+  const handle = account?.handle
+  // Without a name of its own an account is called by its handle, which the tag then shows already.
+  const detail = isNew
+    ? 'New chat'
+    : handle && (!shared || accountLabel(account) !== handle)
+      ? handle
+      : null
   return (
     <button
       type="button"
-      className="menu-item"
+      className="menu-item via-item"
       onClick={onPick}
       aria-current={selected || undefined}
     >
-      <NetworkBadge id={network} size={16} /> <AccountTag accountId={accountId} dot /> {via}
-      <span className="hint">
-        {selected ? (
-          <Check size={14} aria-label="Selected" />
-        ) : props.isNew ? (
-          'New chat'
-        ) : (
-          account?.handle
-        )}
+      <AccountAvatar accountId={accountId} size={32} />
+      <span className="via-text">
+        <span className="via-name">
+          {name} <AccountTag accountId={accountId} />
+        </span>
+        {detail && <span className="via-detail truncate">{detail}</span>}
       </span>
+      {selected && <Check className="menu-check" size={16} aria-label="Selected" />}
     </button>
   )
 }
