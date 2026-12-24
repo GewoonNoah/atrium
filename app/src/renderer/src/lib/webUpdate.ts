@@ -19,6 +19,8 @@ export interface Build {
 interface WebUpdate {
   status: 'idle' | 'checking' | 'current' | 'ready' | 'error'
   next: Build | null
+  /** Found while the page opened: the next visit starts with it by itself, so nobody is asked. */
+  quiet: boolean
 }
 
 const EVERY = 30 * 60_000
@@ -27,6 +29,8 @@ const AFTER = 2 * 60_000
 /** Time for what was held back to leave. */
 const LEAVE_MS = 800
 const REOPEN = 'atrium.web.reopen'
+/** Where the service worker keeps the page (web-public/sw.js). */
+const KEPT = 'atrium-app'
 
 /** The build that a page says it is (vite.browser.config.mts). */
 export function readBuild(html: string): Build | null {
@@ -36,12 +40,16 @@ export function readBuild(html: string): Build | null {
 
 export const ownBuild: Build | null = isWebVersion ? readBuild(document.head.innerHTML) : null
 
-export const useWebUpdate = create<WebUpdate>()(() => ({ status: 'idle', next: null }))
+export const useWebUpdate = create<WebUpdate>()(() => ({
+  status: 'idle',
+  next: null,
+  quiet: false,
+}))
 
 let busy: Promise<void> | null = null
 let last = 0
 
-async function look(): Promise<void> {
+async function look(quiet: boolean): Promise<void> {
   const { next } = useWebUpdate.getState()
   useWebUpdate.setState({ status: 'checking' })
   try {
@@ -50,18 +58,22 @@ async function look(): Promise<void> {
     if (!found) throw new Error('No version')
     last = Date.now()
     const newer = found.id !== ownBuild?.id
-    useWebUpdate.setState({ status: newer ? 'ready' : 'current', next: newer ? found : null })
+    useWebUpdate.setState({
+      status: newer ? 'ready' : 'current',
+      next: newer ? found : null,
+      quiet,
+    })
   } catch {
     useWebUpdate.setState({ status: next ? 'ready' : 'error' })
   }
 }
 
-export function checkWebUpdate(): Promise<void> {
+export function checkWebUpdate(quiet = false): Promise<void> {
   if (!ownBuild) {
     useWebUpdate.setState({ status: 'error' }) // the desktop app, which updates itself
     return Promise.resolve()
   }
-  return (busy ??= look().finally(() => (busy = null)))
+  return (busy ??= look(quiet).finally(() => (busy = null)))
 }
 
 /** Looks now and then, and when somebody comes back to the page. */
@@ -70,7 +82,7 @@ export function watchWebUpdate(): () => void {
   const back = (): void => {
     if (document.visibilityState === 'visible' && Date.now() - last > AFTER) check()
   }
-  check()
+  void checkWebUpdate(true)
   const timer = setInterval(check, EVERY)
   document.addEventListener('visibilitychange', back)
   // A part of this page is not on the server any more, which is how an update often shows.
@@ -82,13 +94,25 @@ export function watchWebUpdate(): () => void {
   }
 }
 
+/** The browser opens the page it kept. Unless that is the newest one, it has to ask the server. */
+async function dropOldPage(): Promise<void> {
+  try {
+    const cache = await caches.open(KEPT)
+    const page = await cache.match('/')
+    const { next } = useWebUpdate.getState()
+    if (page && readBuild(await page.text())?.id !== next?.id) await cache.delete('/')
+  } catch {
+    // Nothing is kept in this browser.
+  }
+}
+
 /** Starts the page again, which is the newest one then, and comes back to the same place. */
 export async function reloadPage(): Promise<void> {
   const { view, settingsSection } = useStore.getState()
   sessionStorage.setItem(REOPEN, JSON.stringify({ view, settingsSection }))
   // Drafts and held messages go now. A phone does not send this event by itself.
   window.dispatchEvent(new Event('beforeunload'))
-  await new Promise((done) => setTimeout(done, LEAVE_MS))
+  await Promise.all([dropOldPage(), new Promise((done) => setTimeout(done, LEAVE_MS))])
   location.reload()
 }
 

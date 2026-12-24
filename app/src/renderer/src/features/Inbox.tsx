@@ -76,15 +76,16 @@ import {
 } from '@/lib/quick'
 import { isTouch } from '@/lib/screen'
 import { formatRelative, formatWake } from '@/lib/time'
-import { createTouchSwipe, touchGesture } from '@/lib/touchSwipe'
+import { touchGesture, type Direction } from '@/lib/touchSwipe'
 import { useStore } from '@/store'
 import { mixedMail, mixedMore, mixedView } from '@/store/selectors'
 import { InboxMailMenu, InboxMailRow } from './mail/InboxMailRow'
 import { NetworkStrip } from './NetworkStrip'
-import { chatActionLook, hasOwnWindow, runChatAction } from './chatActions'
+import { chatActionLook, chatActionWord, hasOwnWindow, runChatAction } from './chatActions'
 import { LabelIcon } from './labelIcon'
 import { ChatMenu, ContextMenu } from './RowMenu'
 import { showPlace, useOtherComputer } from './sync/elsewhere'
+import { useSwipeActions, type SwipeAction, type SwipeSides } from './SwipeActions'
 
 const TABS: { id: InboxTab; label: string }[] = [
   { id: 'all', label: 'All' },
@@ -516,7 +517,7 @@ function FilterMenu({ counts }: { counts: { requests: number; low: number; draft
   const hiddenAccounts = useStore((s) => s.prefs.hiddenAccounts)
   const hasMail = useStore((s) => s.mail.boxes.length > 0)
   const mailInInbox = useStore((s) => s.prefs.mailInInbox)
-  const { setTab, archiveRead, toggleAccountHidden, setPref } = useStore.getState()
+  const { setTab, archiveRead, readAll, toggleAccountHidden, setPref } = useStore.getState()
   const inboxes = Object.values(accounts)
     .map((a) => ({
       id: a.id,
@@ -588,6 +589,16 @@ function FilterMenu({ counts }: { counts: { requests: number; low: number; draft
           >
             <Archive size={15} aria-hidden="true" />
             <span>Archive all read</span>
+          </button>
+          <button
+            className="menu-item"
+            onClick={() => {
+              close()
+              readAll()
+            }}
+          >
+            <CheckCheck size={15} aria-hidden="true" />
+            <span>Mark all as read</span>
           </button>
           {(inboxes.length > 0 || hasMail) && (
             <>
@@ -765,7 +776,13 @@ const Row = memo(function Row({ conversation: c, tabbable, jump, onMenu }: RowPr
   const gesture = (which: ChatGesture): void => {
     if (which !== 'none') runChatAction(c, which)
   }
-  const wrap = useRef<HTMLDivElement>(null)
+  const fingers = useSwipeActions(() =>
+    swipeSides(c, () => {
+      const box = wrap.current?.getBoundingClientRect()
+      openMenuAt((box?.right ?? 0) - 8, box?.bottom ?? 0)
+    }),
+  )
+  const wrap = fingers.props.ref
   const [swiped, setSwiped] = useState<Exclude<ChatGesture, 'none'> | null>(null)
   const [side, setSide] = useState<'left' | 'right'>('left')
   const latestGesture = useRef(gesture)
@@ -783,15 +800,6 @@ const Row = memo(function Row({ conversation: c, tabbable, jump, onMenu }: RowPr
   }
   const swipe = useRef<ReturnType<typeof createSwipe> | null>(null)
   useEffect(() => () => swipe.current?.stop(), [])
-  const [touch] = useState(() => {
-    const bound = (direction: 'left' | 'right'): ChatGesture =>
-      touchGesture(direction, useStore.getState().prefs)
-    return createTouchSwipe(
-      (direction) => useStore.getState().selected.length === 0 && bound(direction) !== 'none',
-      (offset) => showSwipe(offset, bound),
-      (direction) => latestGesture.current(bound(direction)),
-    )
-  })
   const onWheel = (event: WheelEvent): void => {
     const { rowSwipeLeft, rowSwipeRight } = useStore.getState().prefs
     if (event.shiftKey || event.ctrlKey) return
@@ -811,14 +819,10 @@ const Row = memo(function Row({ conversation: c, tabbable, jump, onMenu }: RowPr
 
   return (
     <div
-      ref={wrap}
+      {...fingers.props}
       className={`row-wrap ${compact ? 'compact' : ''} ${dropping ? 'dropping' : ''}`}
       onContextMenu={onContext}
       onWheel={onWheel}
-      onPointerDown={touch.down}
-      onPointerMove={touch.move}
-      onPointerUp={touch.up}
-      onPointerCancel={touch.cancel}
       onMouseDown={(event) => {
         if (middle(event)) event.preventDefault() // no scrolling with the mouse
       }}
@@ -841,6 +845,7 @@ const Row = memo(function Row({ conversation: c, tabbable, jump, onMenu }: RowPr
         useStore.getState().dropFiles(c.key, [...event.dataTransfer.files])
       }}
     >
+      {fingers.buttons}
       {swiped && <SwipeHint c={c} direction={side} action={swiped} />}
       <button
         className={`row ${active ? 'active' : ''} ${cursor ? 'cursor' : ''} ${c.unread > 0 ? 'unread' : ''} ${selected ? 'selected' : ''}`}
@@ -981,7 +986,28 @@ function RowButtons({ c }: { c: Conversation }) {
     })
 }
 
-/** What lets go of a swipe will do, in the space the row leaves. */
+/** The buttons that a finger swipes into view: the chosen action first, then what goes well with it. */
+function swipeSides(c: Conversation, more: () => void): SwipeSides | null {
+  const { prefs, selected } = useStore.getState()
+  if (selected.length > 0) return null
+  const button = (action: Exclude<ChatGesture, 'none'>): SwipeAction => ({
+    id: action,
+    label: chatActionWord(c, action),
+    icon: chatActionLook(c, action).icon,
+    run: () => runChatAction(c, action),
+    leaves: action === 'archive',
+  })
+  const side = (direction: Direction): SwipeAction[] => {
+    const first = touchGesture(direction, prefs)
+    if (first === 'none') return []
+    if (direction === 'left')
+      return [button(first), { id: 'more', label: 'More', icon: MoreHorizontal, run: more }]
+    return [button(first), button(first === 'pin' ? 'read' : 'pin')]
+  }
+  return { left: side('left'), right: side('right') }
+}
+
+/** What lets go of a swipe on a trackpad will do, in the space the row leaves. */
 function SwipeHint(props: {
   c: Conversation
   direction: 'left' | 'right'

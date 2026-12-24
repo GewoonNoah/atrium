@@ -1,6 +1,6 @@
 import type { Early } from './line'
 import { openLine } from './line'
-import { startWorker } from './media'
+import { refreshKept, startWorker } from './media'
 import { chosenComputer, loadSession } from './session'
 
 // A small script of its own next to the app (vite.browser.config.mts), so it shares no variables
@@ -21,4 +21,4 @@ try {
 } catch {
   // Storage is blocked. The app says so.
 }
-void startWorker()
+void startWorker().then(refreshKept)

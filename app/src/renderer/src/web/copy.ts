@@ -1,7 +1,8 @@
 import { createHttpClient } from '@/api/http'
-import { ownBuild, reopen } from '@/lib/webUpdate'
+import { reopen } from '@/lib/webUpdate'
 import { useStore } from '@/store'
 import type { AppState, ListCopy } from '@/store/types'
+import { ApiError } from '@/api/client'
 import { isSignedOut, keepCloud } from './account'
 import { fromBase64, openCopy, sealCopy, text, toBase64, utf8 } from './crypto'
 import { Home } from './home'
@@ -12,11 +13,12 @@ import { Tunnel } from './tunnel'
 
 /**
  * The top of the chat list, kept in this browser so that it is there before the connection is.
- * Off until the person turns it on, and only with "Stay signed in". It is in localStorage, so
+ * Only with "Stay signed in", and until the person turns it off. It is in localStorage, so
  * signing out clears it with everything else. The key comes from that of the account, which is in
  * the same browser: the seal keeps it from the server and from who gets the copy alone.
  */
 
+/** '0' once the person does not want it. */
 const ON = 'atrium.web.copy.on'
 /** Set when the computer was not there: the page then starts without the copy and says why. */
 const SKIP = 'atrium.web.copy.skip'
@@ -25,21 +27,25 @@ const DAY = 24 * 60 * 60_000
 /** After this long the list says little, and somebody may have forgotten this browser. */
 const KEEP = 7 * DAY
 const SAVE_AFTER = 10_000
+/**
+ * Raise it when an older copy would break the list. Not the build: an update of the page would then
+ * cost everybody the fast start, and chats from an older computer can miss new fields as well.
+ */
+const FORMAT = 1
+/** With a network but without an answer for this long, the page says that something is wrong. */
+const PATIENCE = 15_000
+const TRY_AGAIN = 1000
 
 interface Stored extends ListCopy {
-  /** The page that wrote it. Another version can have other fields. */
-  build: string
+  format: number
   at: number
 }
 
-export const keepsCopy = (): boolean => staysSignedIn() && localStorage.getItem(ON) !== null
+export const keepsCopy = (): boolean => staysSignedIn() && localStorage.getItem(ON) !== '0'
 
 export function setKeepsCopy(on: boolean): void {
-  if (on) localStorage.setItem(ON, '1')
-  else {
-    localStorage.removeItem(ON)
-    localStorage.removeItem(COPY)
-  }
+  localStorage.setItem(ON, on ? '1' : '0')
+  if (!on) localStorage.removeItem(COPY)
   saveNow() // when it is off, this only notes that there is nothing kept
 }
 
@@ -63,7 +69,7 @@ export function listOf(state: Pick<AppState, keyof ListCopy>): ListCopy {
 export function writeCopy(session: WebSession, host: string, list: ListCopy): void {
   if (!keepsCopy()) return
   try {
-    const stored: Stored = { ...list, build: ownBuild?.id ?? '', at: Date.now() }
+    const stored: Stored = { ...list, format: FORMAT, at: Date.now() }
     const sealed = sealCopy(session.dataKey, host, utf8(JSON.stringify(stored)))
     localStorage.setItem(COPY, toBase64(sealed))
   } catch {
@@ -77,8 +83,7 @@ export function readCopy(session: WebSession, host: string): ListCopy | null {
     if (!raw) return null
     const stored = JSON.parse(text(openCopy(session.dataKey, host, fromBase64(raw)))) as Stored
     const age = Date.now() - stored.at
-    if (stored.build === (ownBuild?.id ?? '') && age >= 0 && age < KEEP && stored.accounts.length)
-      return stored
+    if (stored.format === FORMAT && age >= 0 && age < KEEP && stored.accounts.length) return stored
   } catch {
     // Made with another key or for another computer.
   }
@@ -151,16 +156,33 @@ function start(session: WebSession): boolean {
   )
   followCopy(session, host)
   reopen()
-  tunnel.connect().then(
-    () => void home.look(),
-    (error: unknown) => {
-      if (isSignedOut(error)) return
+  void reach(tunnel).then((reached) => {
+    if (reached) return void home.look()
+    sessionStorage.setItem(SKIP, '1')
+    location.reload()
+  })
+  return true
+}
+
+/**
+ * A phone often opens the page before it has a network again, so the list stays while this tries.
+ * False when it has to go: the server says the computer is not there, or nobody answers.
+ */
+async function reach(tunnel: Tunnel): Promise<boolean> {
+  let until = Date.now() + PATIENCE
+  for (;;) {
+    try {
+      await tunnel.connect()
+      return true
+    } catch (error) {
+      if (isSignedOut(error)) return true // the page starts again by itself
       const { messages, held } = useStore.getState()
       // Something was sent already. It stays on the screen, and the app keeps trying.
-      if (Object.keys(messages).length > 0 || Object.keys(held).length > 0) return void home.look()
-      sessionStorage.setItem(SKIP, '1')
-      location.reload()
-    },
-  )
-  return true
+      if (Object.keys(messages).length > 0 || Object.keys(held).length > 0) return true
+      if (!navigator.onLine) until = Date.now() + PATIENCE
+      else if (Date.now() > until || (error instanceof ApiError && error.code !== 'offline'))
+        return false
+    }
+    await new Promise((r) => setTimeout(r, TRY_AGAIN))
+  }
 }

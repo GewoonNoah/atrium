@@ -110,6 +110,84 @@
   color: var(--link);
 }
 
+/* ---- Buttons beside a chat or mail that a finger swiped aside (features/SwipeActions.tsx) ---- */
+.row-wrap.swiping {
+  overflow: hidden;
+}
+
+.row-wrap.swiping > .row {
+  z-index: 1;
+  border-radius: 0;
+  background: var(--bg);
+  transform: translateX(var(--swipe, 0));
+  transition: transform var(--dur-slow) var(--ease);
+}
+
+.row-wrap.swiping > :not(.row, .swipe-actions) {
+  visibility: hidden;
+}
+
+/* As wide as the room that the row leaves, so the buttons grow with it. */
+.swipe-actions {
+  position: absolute;
+  inset-block: 0;
+  display: flex;
+  overflow: hidden;
+  transition: width var(--dur-slow) var(--ease);
+}
+
+.swipe-actions.right {
+  left: 0;
+  width: max(0px, var(--swipe, 0px));
+}
+
+.swipe-actions.left {
+  right: 0;
+  flex-direction: row-reverse;
+  width: max(0px, -1 * var(--swipe, 0px));
+}
+
+.row-wrap.swipe-held > .row,
+.row-wrap.swipe-held > .swipe-actions {
+  transition: none;
+}
+
+.swipe-actions button {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  overflow: hidden;
+  background: var(--border-strong);
+  color: var(--text);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-medium);
+  transition: flex-grow var(--dur) var(--ease);
+}
+
+.swipe-actions button:first-child {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.swipe-actions span {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: 76px;
+  padding-inline: 4px;
+  line-height: 1.15;
+  text-align: center;
+}
+
+/* Letting go now does the first one, so the others make room for it. */
+.swipe-full > .swipe-actions button:not(:first-child) {
+  flex-grow: 0;
+}
+
 /* ---- Formatting buttons above the message field ---- */
 .format-bar {
   position: absolute;

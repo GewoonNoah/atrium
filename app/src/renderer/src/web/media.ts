@@ -35,6 +35,19 @@ let starting: Promise<void> | null = null
 /** Resolves when the worker takes the requests of this page. Early, so nobody waits for it later. */
 export const startWorker = (): Promise<void> => (starting ??= start())
 
+/** The chats go first on a slow line; what this fetches is for the next visit. */
+const REFRESH_AFTER = 3000
+
+/** Lets the worker keep the newest version of the page. Not in the app, so a broken one heals too. */
+export function refreshKept(): void {
+  setTimeout(() => {
+    const workers = navigator.serviceWorker as ServiceWorkerContainer | undefined
+    void workers?.ready.then(({ active }) =>
+      active?.postMessage({ type: 'refresh', language: document.documentElement.lang }),
+    )
+  }, REFRESH_AFTER)
+}
+
 async function start(): Promise<void> {
   const workers = navigator.serviceWorker as ServiceWorkerContainer | undefined
   if (!workers) return

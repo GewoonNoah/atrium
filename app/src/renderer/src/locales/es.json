@@ -1,4 +1,5 @@
 {
+  "Mark all as read": "Marcar todo como leído",
   " (demo data)": " (datos de demostración)",
   " (optional)": " (opcional)",
   " Nothing changes on {0}, which has no read receipts.": " No cambia nada en {0}, que no tiene confirmaciones de lectura.",
@@ -1065,7 +1066,7 @@
   "Only admins can send messages here.": "Aquí solo los administradores pueden enviar mensajes.",
   "Only if nobody replies first": "Solo si nadie responde antes",
   "Only notify me when mentioned": "Notificarme solo cuando me mencionen",
-  "Only on a computer or phone that is yours.": "Solo en un ordenador o teléfono que sea tuyo.",
+  "Only on a computer or phone that is yours. Your chat list stays there, encrypted, so that Atrium opens right away.": "Solo en un ordenador o teléfono que sea tuyo. Tu lista de chats se guarda allí cifrada, para que Atrium se abra al instante.",
   "Only send if nobody replies first": "Enviar solo si nadie responde antes",
   "Only when I am mentioned": "Solo cuando me mencionen",
   "Only while Atrium is in the background. Muted chats stay quiet.": "Solo mientras Atrium está en segundo plano. Los chats silenciados no suenan.",
@@ -3104,7 +3105,7 @@
   "You reacted to a message": "Has reaccionado a un mensaje",
   "Reacted to a message": "Ha reaccionado a un mensaje",
   "Two fingers sideways over a message on a trackpad, or one finger to the right on a touch screen.": "Dos dedos hacia un lado sobre un mensaje en un panel táctil, o un dedo hacia la derecha en una pantalla táctil.",
-  "Two fingers on a trackpad, one on a touch screen. With nothing chosen for left and right, a finger archives to the left and marks as read to the right.": "Dos dedos en un panel táctil, uno en una pantalla táctil. Si no has elegido nada para izquierda y derecha, un dedo archiva hacia la izquierda y marca como leído hacia la derecha.",
+  "Two fingers on a trackpad, one on a touch screen. A short swipe with a finger shows buttons, a long one does this right away. With nothing chosen for left and right, a finger archives to the left and marks as read to the right.": "Dos dedos en un panel táctil, uno en una pantalla táctil. Un deslizamiento corto con el dedo muestra botones, uno largo lo hace al instante. Si no has elegido nada para izquierda y derecha, un dedo archiva hacia la izquierda y marca como leído hacia la derecha.",
   "Pages": "Páginas",
   "Stop hands-free": "Detener manos libres",
   "Everything that was shared in your chats, over all networks.": "Todo lo que se ha compartido en tus chats, de todas las redes.",

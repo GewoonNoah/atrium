@@ -19,6 +19,10 @@ ATRIUM_CORE=/path/to/atriumd node scripts/perf.mjs /path/to/heavy
 
 # app: from starting the program to the chat list; give two build folders to compare them
 ATRIUM_CORE=/path/to/atriumd node scripts/startup.mjs /path/to/heavy out out-base
+
+# browser: from opening it on a slow phone to the chat list, with sample chats
+cd app && npm run build:web
+ATRIUM_BIN=/path/to/folder/with/both node scripts/web-startup.mjs out-web out-web-base
 ```
 
 Without `ATRIUM_BENCH_DB` the benchmarks generate a small account. `perf.mjs` starts the app with
@@ -248,6 +252,27 @@ frame with messages, eight chats: 285 to 362 ms before, 39 to 105 ms after.
 - The list of messages scrolled to the end before it had measured its rows. On an iPhone that delays
   every correction until the scrolling is over, and sometimes the event it waits for never comes: the
   chat stayed empty with its messages loaded. It now measures first, and always draws the last rows.
+
+## Round 8: opening Atrium on a phone
+
+`scripts/web-startup.mjs`: headless Chrome with a processor four times as slow, 120 ms there and back
+and 10 Mbit, sample chats, signed in with "Stay signed in", no connections left from before. Before
+and after by turns, medians of 4 or 5 for each round. Not measured on a real phone.
+
+| From opening the page | Before | After |
+| --- | --- | --- |
+| First picture | 0.45 to 0.56 s | 0.38 to 0.65 s |
+| Chat list | 1.07 to 1.54 s | 0.49 to 0.89 s |
+| Chat list, 400 ms there and back | 2.99 s | 0.65 s |
+
+The rounds differ a lot. The chats from the computer itself did not get clearly faster: 0.90 to 1.16 s
+before and 0.87 to 1.27 s after. With 400 ms there and back one round was slower (2.7 to 3.7 s) and a
+shorter one faster (2.7 to 2.1 s).
+
+- The service worker keeps the page and its files, so nothing on the screen waits for the network.
+  Browsers with `addRoutes` read them without starting the worker.
+- The list of last time is on by default with "Stay signed in", and an update no longer throws it away.
+- A phone that has no network yet keeps the list and tries again, instead of loading the page anew.
 
 ## Searching mail
 

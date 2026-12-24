@@ -18,6 +18,7 @@ func TestWebFilesHaveTheirType(t *testing.T) {
 	(&Server{cfg: Config{WebDir: dir}}).webRoutes(mux)
 	for name, want := range map[string]string{
 		"atrium-1.webmanifest": "application/manifest+json",
+		"files-1.json":         "application/json",
 		"icon-1.png":           "image/png",
 		"index-1.js":           "text/javascript; charset=utf-8",
 	} {

@@ -70,11 +70,35 @@ async function startScript() {
   return named('start', 'js', built.output[0].code)
 }
 
+/** Texts and emoji names that only one language needs. */
+const ONE_LANGUAGE =
+  /\/(?:locales(?=\/\w+\.json)|emojibase-data(?=\/\w+\/(?:compact|messages)\.json))\/(\w+)/
+const languageOf = (file: Rollup.OutputAsset | Rollup.OutputChunk): string | undefined =>
+  file.type === 'chunk'
+    ? file.moduleIds.map((id) => ONE_LANGUAGE.exec(id.replaceAll('\\', '/'))?.[1]).find(Boolean)
+    : undefined
+
+/**
+ * What the service worker keeps so that the next visit opens without the network (sw.js), by the
+ * language that needs it. Letters of other alphabets and the icons stay out: few ever need those.
+ */
+function keptFiles(bundle: Rollup.OutputBundle) {
+  const files: Record<string, string[]> = { all: [start.fileName] }
+  for (const file of Object.values(bundle)) {
+    if (!/\.(js|css|svg)$|-latin-wght-normal-[\w-]+\.woff2$/.test(file.fileName)) continue
+    if (file.fileName === start.fileName) continue
+    ;(files[languageOf(file) ?? 'all'] ??= []).push(file.fileName)
+  }
+  for (const list of Object.values(files)) list.sort()
+  return named('files', 'json', JSON.stringify(files))
+}
+
 const alias = {
   '@shared': resolve(__dirname, 'src/shared'),
   '@': resolve(__dirname, 'src/renderer/src'),
 }
 let start: ReturnType<typeof named>
+let kept: ReturnType<typeof named>
 
 const HEAD = [
   '<meta name="robots" content="noindex" />',
@@ -116,27 +140,31 @@ export default defineConfig({
       // After Vite, which would look for these files in the source.
       transformIndexHtml: {
         order: 'post',
-        handler: (_html, { bundle }) => [
-          // Which build this is (src/lib/webUpdate.ts). The names have the content of the files in them.
-          {
-            tag: 'meta',
-            attrs: {
-              name: 'atrium-build',
-              content: `${buildId([start.fileName, ...Object.keys(bundle ?? {})])} ${Date.now()}`,
+        handler: (_html, { bundle }) => {
+          kept = keptFiles(bundle ?? {})
+          return [
+            // Which build this is (src/lib/webUpdate.ts). The names have the content of the files in them.
+            {
+              tag: 'meta',
+              attrs: {
+                name: 'atrium-build',
+                content: `${buildId([start.fileName, ...Object.keys(bundle ?? {})])} ${Date.now()}`,
+              },
             },
-          },
-          // Next to the app instead of after it: what connects, and the page around the app.
-          { tag: 'script', attrs: { async: true, src: `/${start.fileName}` } },
-          ...Object.values(bundle ?? {})
-            .filter((c) => c.type === 'chunk' && c.name === 'WebApp')
-            .flatMap((c) => [...needs(bundle ?? {}, c.fileName)])
-            .map((file) => ({
-              tag: 'link',
-              attrs: { rel: 'modulepreload', crossorigin: true, href: `/${file}` },
-            })),
-          { tag: 'link', attrs: { rel: 'manifest', href: `/${manifest.fileName}` } },
-          { tag: 'link', attrs: { rel: 'apple-touch-icon', href: `/${touchIcon.fileName}` } },
-        ],
+            { tag: 'meta', attrs: { name: 'atrium-files', content: `/${kept.fileName}` } },
+            // Next to the app instead of after it: what connects, and the page around the app.
+            { tag: 'script', attrs: { async: true, src: `/${start.fileName}` } },
+            ...Object.values(bundle ?? {})
+              .filter((c) => c.type === 'chunk' && c.name === 'WebApp')
+              .flatMap((c) => [...needs(bundle ?? {}, c.fileName)])
+              .map((file) => ({
+                tag: 'link',
+                attrs: { rel: 'modulepreload', crossorigin: true, href: `/${file}` },
+              })),
+            { tag: 'link', attrs: { rel: 'manifest', href: `/${manifest.fileName}` } },
+            { tag: 'link', attrs: { rel: 'apple-touch-icon', href: `/${touchIcon.fileName}` } },
+          ]
+        },
       },
     },
     {
@@ -144,6 +172,7 @@ export default defineConfig({
       apply: 'build',
       // The sync server gives these copies to every browser that takes them (syncserver/web.go).
       writeBundle({ dir }) {
+        writeFileSync(join(dir ?? '', kept.fileName), kept.source)
         const assets = join(dir ?? '', 'assets')
         for (const file of readdirSync(assets)) {
           if (!/\.(js|css|svg)$/.test(file)) continue

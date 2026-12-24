@@ -1,7 +1,10 @@
 import { webMailOf } from '@/lib/mail'
+import { Archive, Clock, Mail, MailOpen, Star } from 'lucide-react'
+import type { MailMessage } from '@/api/mail'
 import { mailKeyOf, type MailKey } from '@/lib/mailKeys'
 import { useStore, type AppState } from '@/store'
 import { inboxMail } from '@/store/selectors'
+import type { SwipeAction, SwipeSides } from '../SwipeActions'
 import { answerMail } from './compose'
 import { askSnooze } from './later'
 
@@ -33,6 +36,34 @@ export function toggleUnread(ids: readonly string[]): void {
 export function toggleStar(ids: readonly string[]): void {
   const s = useStore.getState()
   void s.markMail(ids, { starred: !ids.every((id) => s.mail.messages[id]?.starred) })
+}
+
+/** What a finger that swipes a mail aside brings up. */
+export function mailSwipe(m: MailMessage): SwipeSides {
+  const ids = [m.id]
+  const { moveMail } = useStore.getState()
+  const right: SwipeAction[] = [
+    {
+      id: 'unread',
+      label: m.unread ? 'Read' : 'Unread',
+      icon: m.unread ? MailOpen : Mail,
+      run: () => toggleUnread(ids),
+    },
+  ]
+  const left: SwipeAction[] = [
+    {
+      id: 'archive',
+      label: 'Archive',
+      icon: Archive,
+      run: () => void moveMail(ids, { role: 'archive' }),
+      leaves: true,
+    },
+  ]
+  if (!m.web) {
+    right.push({ id: 'star', label: 'Star', icon: Star, run: () => toggleStar(ids) })
+    left.push({ id: 'snooze', label: 'Snooze', icon: Clock, run: () => askSnooze(ids) })
+  }
+  return { left, right }
 }
 
 const single = (s: AppState): string | undefined =>

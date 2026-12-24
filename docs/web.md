@@ -32,20 +32,20 @@ computer again with **Use another computer** under Settings, Cloud and browser.
 
 ## The chat list right away
 
-Settings, Cloud and browser, **Show the chat list right away** makes the page open with the list of
-last time, while it connects behind it. It is off until you turn it on in that browser, and only
-works with **Stay signed in**.
+With **Stay signed in** the page opens with the list of last time, while it connects behind it. Turn
+it off in that browser with **Show the chat list right away** in Settings, Cloud and browser.
 
 - The browser then keeps a copy of your 100 newest chats: names, the last message of each, and your
   accounts and labels. Not the messages in the chats, no photos, no mail, no archived chats. Of a chat
   with disappearing messages the last message is left out.
-- What you do before the connection is there, such as opening a chat, waits for it. When your computer
-  cannot be reached the list goes away again and the page says so.
+- What you do before the connection is there, such as opening a chat, waits for it. Without a
+  network the list stays and Atrium keeps trying. When your computer is not there the list goes away
+  again and the page says so.
 - The copy is encrypted with a key made from the one of your account. That key is in the same browser,
   so this does not stop somebody who can use the browser: they could see the list, also while your
   computer is off.
-- It goes when you turn this off, sign out or choose another computer. After a week without use, or
-  after an update of the page, it is not shown any more and removed the next time the page opens. When
+- It goes when you turn this off, sign out or choose another computer. After a week without use
+  it is not shown any more and removed the next time the page opens. When
   you sign the browser out from another computer, it goes as soon as that browser opens Atrium with a
   connection; until then the list can show for a moment, and stays on that device.
 
@@ -130,8 +130,10 @@ in a bar along the bottom, and the networks and labels in a row above the chats.
 gesture of the phone goes back a step inside Atrium. Enter starts a new line; the button sends.
 
 - Hold a chat or message for its menu. It comes up from the bottom; pull it down to close it.
-- Swipe a chat to the left to archive it and to the right to mark it as read. Settings, Quick
-  actions has other choices.
+- Swipe a chat a little to the right for **Read** and **Pin**, or to the left for **Archive** and
+  **More**. Swipe it further and it is marked as read or archived at once, without a button.
+  Settings, Quick actions has other choices. Mail works the same way.
+- **Mark all as read** is in the filter menu above the chats.
 - Swipe a message to the right to answer it.
 
 Put Atrium on your home screen to open it like an app, without the bars of the browser: **Share, Add
@@ -144,7 +146,8 @@ has to be on at home, and networks can be connected from the browser.
 
 ## Updates
 
-The page comes from the sync server, so a new version is there as soon as the server has it. A page
+The browser keeps the page itself, so that Atrium opens without waiting for the network. While it is
+open it fetches the newest version from the sync server, and the next visit starts with that. A page
 that stays open, such as on a home screen, looks for one every half hour and when you come back to it.
 It then shows **Update now**. Settings, About says which version you have and has **Check for
 updates**. The app on your computer updates by itself, apart from this page.
@@ -178,6 +181,9 @@ browser  <== sealed ==>  sync server  <== sealed ==>  atriumd on your computer
 - The HTML of a mail or document goes into `/frame`, a page of the sync server in a sandbox with a
   policy of its own (`core/internal/syncserver/webframe.go`). The browser fills it; the server does
   not see what is in it.
+- The same service worker keeps the page, its scripts and the texts of your language in the cache of
+  the browser (`atrium-app`). The build makes the list of those files. A new version only takes the
+  place of the old one when all of its files are there.
 - Photos and videos go through a service worker (`app/src/renderer/web-public/sw.js`) that asks
   the page for them, so they use the same sealed connection.
 
@@ -209,8 +215,8 @@ server whose owner you trust, or use the app.
 While you are signed in, the browser keeps the session and the key of your account in its storage:
 for the tab, or until you sign out if you ticked **Stay signed in**. Anyone who can use that browser
 profile can read your chats, and your mail when you allowed it. Do not sign in on a computer that is not yours.
-Your chats themselves are not kept, unless you turn on
-[Show the chat list right away](#the-chat-list-right-away).
+Of your chats only [the list](#the-chat-list-right-away) is kept, and only with
+**Stay signed in**.
 
 ## Running it on your own server
 

@@ -161,6 +161,24 @@ export function chatActionLook(
   }
 }
 
+/** The same in one word, for a narrow button. */
+export function chatActionWord(c: Conversation, action: ChatAction): string {
+  switch (action) {
+    case 'read':
+      return c.unread > 0 ? 'Read' : 'Unread'
+    case 'archive':
+      return c.archived ? 'Move to inbox' : 'Archive'
+    case 'pin':
+      return c.pinned ? 'Unpin' : 'Pin'
+    case 'mute':
+      return c.muted || isMentionsOnly(c) ? 'Unmute' : 'Mute'
+    case 'later':
+      return 'Later'
+    case 'window':
+      return 'Window'
+  }
+}
+
 export function runChatAction(c: Conversation, action: ChatAction): void {
   const s = useStore.getState()
   switch (action) {

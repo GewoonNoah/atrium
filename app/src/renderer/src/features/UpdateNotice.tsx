@@ -47,7 +47,7 @@ function AppUpdateNotice() {
 
 /** The same for the browser version, which only has to start again. */
 function WebUpdateNotice() {
-  const next = useWebUpdate((s) => s.next)
+  const next = useWebUpdate((s) => (s.quiet ? null : s.next))
   const [dismissed, setDismissed] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   return (

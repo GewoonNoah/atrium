@@ -1,5 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { createTouchSwipe, touchGesture, type TouchSwipe } from './touchSwipe'
+import {
+  createRowSwipe,
+  createTouchSwipe,
+  touchGesture,
+  type RowSwipe,
+  type TouchSwipe,
+} from './touchSwipe'
 
 const at = (clientX: number, clientY = 100, more: object = {}) => ({
   pointerId: 1,
@@ -7,6 +13,7 @@ const at = (clientX: number, clientY = 100, more: object = {}) => ({
   isPrimary: true,
   clientX,
   clientY,
+  timeStamp: 0,
   ...more,
 })
 
@@ -72,6 +79,69 @@ describe('createTouchSwipe', () => {
     swipe.up(at(200))
     expect(done).toEqual([])
     expect(moves.at(-1)).toBe(0)
+  })
+})
+
+describe('createRowSwipe', () => {
+  let offset: number
+  let full: boolean
+  let row: RowSwipe
+  /** A finger that goes over these places, 100 ms apart unless said otherwise. */
+  const drag = (places: number[], step = 100): void => {
+    places.forEach((x, i) => row[i ? 'move' : 'down'](at(x, 100, { timeStamp: i * step })))
+    row.up(at(places.at(-1) ?? 0, 100, { timeStamp: places.length * step }))
+  }
+
+  beforeEach(() => {
+    offset = 0
+    full = false
+    row = createRowSwipe({
+      room: (direction) => (direction === 'left' ? 152 : 0),
+      width: () => 390,
+      move: (to, all) => {
+        offset = to
+        full = all
+      },
+      done: (direction) => done.push(direction),
+    })
+  })
+
+  it('opens the buttons with a short swipe or a flick, and closes them the same way', () => {
+    drag([300, 260, 200])
+    expect([offset, row.isOpen(), done]).toEqual([-152, true, []])
+    drag([200, 280, 330])
+    expect([offset, row.isOpen()]).toEqual([0, false])
+    drag([300, 280, 260], 10)
+    expect(row.isOpen()).toBe(true)
+    drag([200, 220, 240], 10)
+    expect(row.isOpen()).toBe(false)
+  })
+
+  it('stays shut when the finger hardly moved or went where nothing is', () => {
+    drag([300, 280, 260])
+    expect(row.isOpen()).toBe(false)
+    drag([100, 200, 380])
+    expect([offset, row.isOpen(), done]).toEqual([0, false, []])
+  })
+
+  it('does the first action after a long swipe, also when the buttons were open', () => {
+    row.down(at(350))
+    row.move(at(300))
+    expect(full).toBe(false)
+    row.move(at(60))
+    expect([full, done]).toEqual([true, []])
+    row.up(at(60))
+    expect([done, row.isOpen()]).toEqual([['left'], false])
+    drag([300, 200])
+    drag([300, 200])
+    expect(done).toEqual(['left', 'left'])
+  })
+
+  it('goes back to how it was when the list scrolls instead', () => {
+    row.down(at(300))
+    row.move(at(100))
+    row.cancel()
+    expect([offset, row.isOpen(), done]).toEqual([0, false, []])
   })
 })
 

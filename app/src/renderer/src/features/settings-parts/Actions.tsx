@@ -216,7 +216,7 @@ export function ActionSettings() {
         <Choice
           id="row-swipe-left"
           title="Swipe left"
-          hint="Two fingers on a trackpad, one on a touch screen. With nothing chosen for left and right, a finger archives to the left and marks as read to the right."
+          hint="Two fingers on a trackpad, one on a touch screen. A short swipe with a finger shows buttons, a long one does this right away. With nothing chosen for left and right, a finger archives to the left and marks as read to the right."
           value={chat(prefs.rowSwipeLeft)}
           options={chatGestures}
           names={CHAT_NAMES}

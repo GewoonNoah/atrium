@@ -1,4 +1,5 @@
 {
+  "Mark all as read": "Alles als gelesen markieren",
   " (demo data)": " (Demodaten)",
   " (optional)": " (optional)",
   " Nothing changes on {0}, which has no read receipts.": " Bei {0} ändert sich nichts, dort gibt es keine Lesebestätigungen.",
@@ -1067,7 +1068,7 @@
   "Only admins can send messages here.": "Nur Admins können hier Nachrichten senden.",
   "Only if nobody replies first": "Nur wenn vorher niemand antwortet",
   "Only notify me when mentioned": "Nur bei Erwähnungen benachrichtigen",
-  "Only on a computer or phone that is yours.": "Nur auf einem Computer oder Handy, das dir gehört.",
+  "Only on a computer or phone that is yours. Your chat list stays there, encrypted, so that Atrium opens right away.": "Nur auf einem Computer oder Handy, das dir gehört. Deine Chatliste bleibt dort verschlüsselt gespeichert, damit Atrium sofort öffnet.",
   "Only send if nobody replies first": "Nur senden, wenn vorher niemand antwortet",
   "Only when I am mentioned": "Nur wenn ich erwähnt werde",
   "Only while Atrium is in the background. Muted chats stay quiet.": "Nur wenn Atrium im Hintergrund ist. Stummgeschaltete Chats bleiben still.",
@@ -3104,7 +3105,7 @@
   "You reacted to a message": "Du hast auf eine Nachricht reagiert",
   "Reacted to a message": "Hat auf eine Nachricht reagiert",
   "Two fingers sideways over a message on a trackpad, or one finger to the right on a touch screen.": "Mit zwei Fingern auf dem Touchpad seitwärts über eine Nachricht oder mit einem Finger auf dem Touchscreen nach rechts.",
-  "Two fingers on a trackpad, one on a touch screen. With nothing chosen for left and right, a finger archives to the left and marks as read to the right.": "Zwei Finger auf dem Touchpad, einer auf dem Touchscreen. Ist für links und rechts nichts gewählt, archiviert ein Finger nach links und markiert nach rechts als gelesen.",
+  "Two fingers on a trackpad, one on a touch screen. A short swipe with a finger shows buttons, a long one does this right away. With nothing chosen for left and right, a finger archives to the left and marks as read to the right.": "Zwei Finger auf dem Touchpad, einer auf dem Touchscreen. Kurz wischen mit einem Finger zeigt Tasten, lang wischen macht es sofort. Ist für links und rechts nichts gewählt, archiviert ein Finger nach links und markiert nach rechts als gelesen.",
   "Pages": "Seiten",
   "Stop hands-free": "Freisprechen beenden",
   "Everything that was shared in your chats, over all networks.": "Alles, was in deinen Chats geteilt wurde, über alle Netzwerke.",

@@ -135,7 +135,10 @@ function Gate({ onSession }: { onSession: (session: WebSession) => void }) {
       <input type="checkbox" checked={stay} onChange={(e) => setStay(e.target.checked)} />
       <span>
         <b>Stay signed in</b>
-        <small>Only on a computer or phone that is yours.</small>
+        <small>
+          Only on a computer or phone that is yours. Your chat list stays there, encrypted, so that
+          Atrium opens right away.
+        </small>
       </span>
     </label>
   )

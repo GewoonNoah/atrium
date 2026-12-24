@@ -46,13 +46,12 @@ beforeEach(() => {
 })
 
 describe('the copy of the chat list', () => {
-  it('is only made when the person wants it', () => {
-    writeCopy(session, 'h1', list)
-    expect(localStorage.getItem(COPY)).toBeNull()
-    setKeepsCopy(true)
+  it('is there until the person turns it off, and stays off then', () => {
     writeCopy(session, 'h1', list)
     expect(readCopy(session, 'h1')).toMatchObject(list)
     setKeepsCopy(false)
+    expect(localStorage.getItem(COPY)).toBeNull()
+    writeCopy(session, 'h1', list)
     expect(localStorage.getItem(COPY)).toBeNull()
   })
 

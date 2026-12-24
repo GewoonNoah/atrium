@@ -887,64 +887,16 @@
     touch-action: pan-y pinch-zoom;
   }
 
-  .row-wrap .row,
   .msg .msg-body {
     transition: transform var(--dur) var(--ease);
   }
 
-  .row-wrap:has(> .swipe-hint) .row,
   .msg[data-swipe] .msg-body {
     transition: none;
   }
 
-  .swipe-hint.left {
-    right: 8px;
-  }
-
-  .swipe-hint.right {
-    left: 8px;
-  }
-
   .row-wrap .row {
     margin-bottom: 0;
-  }
-
-  .row-wrap:has(> .swipe-hint) {
-    overflow: hidden;
-    background: var(--field);
-  }
-
-  .row-wrap:has(> .swipe-hint) .row {
-    background: var(--bg);
-  }
-
-  .row-wrap.swipe-ready {
-    background: var(--accent);
-  }
-
-  .swipe-hint {
-    gap: 8px;
-    font-size: var(--fs-base);
-    font-weight: var(--fw-medium);
-  }
-
-  /* As soon as there is room for it. */
-  .swipe-ready > .swipe-hint {
-    flex-direction: column;
-    gap: 3px;
-    justify-content: center;
-    font-size: var(--fs-xs);
-  }
-
-  .swipe-ready > .swipe-hint > span {
-    display: block;
-    max-width: 68px;
-    text-align: center;
-    line-height: 1.15;
-  }
-
-  .row-wrap.swipe-ready .swipe-hint {
-    color: var(--on-accent);
   }
 
   .msg[data-swipe]::before {

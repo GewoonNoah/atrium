@@ -1,4 +1,5 @@
 {
+  "Mark all as read": "Alles als gelezen markeren",
   " (demo data)": " (demogegevens)",
   " (optional)": " (optioneel)",
   " Nothing changes on {0}, which has no read receipts.": " Op {0} verandert niets, daar bestaan geen leesbevestigingen.",
@@ -1068,7 +1069,7 @@
   "Only admins can send messages here.": "Alleen beheerders kunnen hier berichten sturen.",
   "Only if nobody replies first": "Alleen als niemand eerst antwoordt",
   "Only notify me when mentioned": "Meld me alleen als ik genoemd word",
-  "Only on a computer or phone that is yours.": "Alleen op een computer of telefoon van jezelf.",
+  "Only on a computer or phone that is yours. Your chat list stays there, encrypted, so that Atrium opens right away.": "Alleen op een computer of telefoon van jezelf. Je chatlijst blijft er versleuteld bewaard, zodat Atrium meteen opent.",
   "Only send if nobody replies first": "Alleen versturen als niemand eerst antwoordt",
   "Only when I am mentioned": "Alleen als ik genoemd word",
   "Only while Atrium is in the background. Muted chats stay quiet.": "Alleen als Atrium op de achtergrond staat. Gedempte chats blijven stil.",
@@ -3104,7 +3105,7 @@
   "You reacted to a message": "Je reageerde op een bericht",
   "Reacted to a message": "Reageerde op een bericht",
   "Two fingers sideways over a message on a trackpad, or one finger to the right on a touch screen.": "Twee vingers opzij over een bericht op een trackpad, of één vinger naar rechts op een touchscreen.",
-  "Two fingers on a trackpad, one on a touch screen. With nothing chosen for left and right, a finger archives to the left and marks as read to the right.": "Twee vingers op een trackpad, één op een touchscreen. Kies je voor links en rechts niets, dan archiveert een vinger naar links en markeert een vinger naar rechts als gelezen.",
+  "Two fingers on a trackpad, one on a touch screen. A short swipe with a finger shows buttons, a long one does this right away. With nothing chosen for left and right, a finger archives to the left and marks as read to the right.": "Twee vingers op een trackpad, één op een touchscreen. Een korte veeg met een vinger toont knoppen, een lange doet dit meteen. Kies je voor links en rechts niets, dan archiveert een vinger naar links en markeert een vinger naar rechts als gelezen.",
   "Pages": "Pagina’s",
   "Stop hands-free": "Handsfree stoppen",
   "Everything that was shared in your chats, over all networks.": "Alles wat in je chats is gedeeld, over alle netwerken.",

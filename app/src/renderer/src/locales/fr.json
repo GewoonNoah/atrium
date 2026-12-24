@@ -1,4 +1,5 @@
 {
+  "Mark all as read": "Tout marquer comme lu",
   " (demo data)": " (données de démonstration)",
   " (optional)": " (facultatif)",
   " Nothing changes on {0}, which has no read receipts.": " Rien ne change sur {0}, qui n’a pas de confirmations de lecture.",
@@ -1065,7 +1066,7 @@
   "Only admins can send messages here.": "Seuls les admins peuvent envoyer des messages ici.",
   "Only if nobody replies first": "Seulement si personne ne répond avant",
   "Only notify me when mentioned": "Me notifier seulement quand je suis mentionné",
-  "Only on a computer or phone that is yours.": "Seulement sur un ordinateur ou un téléphone qui vous appartient.",
+  "Only on a computer or phone that is yours. Your chat list stays there, encrypted, so that Atrium opens right away.": "Seulement sur un ordinateur ou un téléphone qui vous appartient. Votre liste de discussions y reste, chiffrée, pour qu’Atrium s’ouvre tout de suite.",
   "Only send if nobody replies first": "N’envoyer que si personne ne répond avant",
   "Only when I am mentioned": "Seulement quand je suis mentionné",
   "Only while Atrium is in the background. Muted chats stay quiet.": "Seulement quand Atrium est en arrière-plan. Les discussions en sourdine restent silencieuses.",
@@ -3104,7 +3105,7 @@
   "You reacted to a message": "Vous avez réagi à un message",
   "Reacted to a message": "A réagi à un message",
   "Two fingers sideways over a message on a trackpad, or one finger to the right on a touch screen.": "Deux doigts latéralement sur un message avec un pavé tactile, ou un doigt vers la droite sur un écran tactile.",
-  "Two fingers on a trackpad, one on a touch screen. With nothing chosen for left and right, a finger archives to the left and marks as read to the right.": "Deux doigts sur un pavé tactile, un seul sur un écran tactile. Si rien n’est choisi pour la gauche et la droite, un doigt archive vers la gauche et marque comme lu vers la droite.",
+  "Two fingers on a trackpad, one on a touch screen. A short swipe with a finger shows buttons, a long one does this right away. With nothing chosen for left and right, a finger archives to the left and marks as read to the right.": "Deux doigts sur un pavé tactile, un seul sur un écran tactile. Un petit glissement du doigt montre des boutons, un long le fait tout de suite. Si rien n’est choisi pour la gauche et la droite, un doigt archive vers la gauche et marque comme lu vers la droite.",
   "Pages": "Pages",
   "Stop hands-free": "Arrêter les mains libres",
   "Everything that was shared in your chats, over all networks.": "Tout ce qui a été partagé dans vos discussions, sur tous les réseaux.",

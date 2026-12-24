@@ -67,7 +67,7 @@ The app keeps its files in its data folder: `%APPDATA%\Atrium` on Windows, `~/Li
 | Logs                                                                                            | Printed by the core while the app runs       | Meant to hold no message text, tokens or phone numbers. Check before you share one.                                                                                                                                     |
 | Messages that took long to send | `core/slow-sends.log` | Only when sending took more than 3 seconds: the network, the kind of message, how long and what it waited for. No text, names or numbers. It stays on your computer and does not grow past 400 KB. |
 
-Atrium in the browser keeps your sign-in, settings and drafts in that browser, and no chats. Only when you turn on **Show the chat list right away** there, it keeps an encrypted copy of the names and last messages of your 100 newest chats. See [web.md](web.md#the-chat-list-right-away).
+Atrium in the browser keeps your sign-in, settings and drafts in that browser. With **Stay signed in** it also keeps an encrypted copy of the names and last messages of your 100 newest chats, until you turn off **Show the chat list right away** there. It keeps no other messages. See [web.md](web.md#the-chat-list-right-away).
 
 A downloaded update waits outside the data folder until it is installed: in `%LOCALAPPDATA%\atrium-app-updater` on Windows, in `~/.cache/atrium-app-updater` on Linux and beside the app on macOS. It holds no data of yours.
 

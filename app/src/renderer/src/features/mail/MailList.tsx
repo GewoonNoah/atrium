@@ -37,6 +37,8 @@ import { useFolders } from '@/store/mailFolders'
 import { BoxMark, BoxTag } from './BoxMark'
 import { CodeChip } from './CodeChip'
 import { toggleUnread } from './keys'
+import { useSwipeActions } from '../SwipeActions'
+import { mailSwipe } from './keys'
 import { askSnooze } from './later'
 import { MoveMenu } from './MoveMenu'
 import { MailFace } from './MailFace'
@@ -490,6 +492,9 @@ const Row = memo(function Row({ id, tabbable, mixed }: RowProps) {
   )
   const compact = useStore((s) => s.prefs.compact)
   const now = useNow()
+  const fingers = useSwipeActions(() =>
+    m && useStore.getState().mail.selected.length === 0 ? mailSwipe(m) : null,
+  )
   if (!m) return <div className="row-wrap mail-row-wrap" />
   const name = rowName(m, box)
   const subject = m.subject || 'No subject'
@@ -508,7 +513,8 @@ const Row = memo(function Row({ id, tabbable, mixed }: RowProps) {
   }
 
   return (
-    <div className={`row-wrap mail-row-wrap${compact ? ' mail-compact' : ''}`}>
+    <div {...fingers.props} className={`row-wrap mail-row-wrap${compact ? ' mail-compact' : ''}`}>
+      {fingers.buttons}
       <button
         className={`row mail-row${active ? ' active' : ''}${cursor ? ' cursor' : ''}${
           m.unread ? ' unread' : ''

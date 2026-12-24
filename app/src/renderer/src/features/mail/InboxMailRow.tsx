@@ -20,9 +20,10 @@ import { mailRowKey } from '@/lib/mixed'
 import { formatRelative } from '@/lib/time'
 import { useStore } from '@/store'
 import { mailBeside, readsHere } from '@/store/selectors'
+import { useSwipeActions } from '../SwipeActions'
 import { BoxTag } from './BoxMark'
 import { answerMail } from './compose'
-import { toggleStar, toggleUnread } from './keys'
+import { mailSwipe, toggleStar, toggleUnread } from './keys'
 import { askSnooze } from './later'
 import { MailFace } from './MailFace'
 
@@ -42,6 +43,18 @@ export const InboxMailRow = memo(function InboxMailRow({ id, tabbable, onMenu }:
   const cursor = useStore((s) => s.cursorKey === mailRowKey(id))
   const compact = useStore((s) => s.prefs.compact)
   const now = useNow()
+  const fingers = useSwipeActions(() => {
+    if (!m) return null
+    const { right, left } = mailSwipe(m)
+    const more = (): void => {
+      const box = fingers.props.ref.current?.getBoundingClientRect()
+      onMenu(id, (box?.right ?? 0) - 8, box?.bottom ?? 0)
+    }
+    return {
+      right,
+      left: [...left.slice(0, 1), { id: 'more', label: 'More', icon: MoreHorizontal, run: more }],
+    }
+  })
   if (!m) return <div className={`row-wrap${compact ? ' compact' : ''}`} />
   const name = personName(m.from)
   const { moveMail, openInboxMail, loadMailBody } = useStore.getState()
@@ -72,7 +85,12 @@ export const InboxMailRow = memo(function InboxMailRow({ id, tabbable, onMenu }:
   )
 
   return (
-    <div className={`row-wrap${compact ? ' compact' : ''}`} onContextMenu={onContext}>
+    <div
+      {...fingers.props}
+      className={`row-wrap${compact ? ' compact' : ''}`}
+      onContextMenu={onContext}
+    >
+      {fingers.buttons}
       <button
         className={`row${active ? ' active' : ''}${cursor ? ' cursor' : ''}${m.unread ? ' unread' : ''}`}
         data-key={mailRowKey(id)}

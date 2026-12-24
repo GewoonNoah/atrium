@@ -372,6 +372,8 @@ export interface Actions {
   toggleMute(key?: string): void
   toggleLowPriority(key?: string): void
   archiveRead(): void
+  /** Marks the chats in the list as read. */
+  readAll(): void
   /** Changes every selected chat that is still in the list, then ends the selection. */
   changeSelected(change: 'archive' | 'read' | 'mute'): void
   setLabels(key: string, labels: string[]): Promise<void>
