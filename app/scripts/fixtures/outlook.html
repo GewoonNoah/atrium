@@ -847,6 +847,17 @@
               }),
           )
         }
+        // Like the real one: an empty box stands in for a picture that is not there yet.
+        const lateLogo = () =>
+          el(
+            'a',
+            { href: 'https://example.com' },
+            el('div', { style: 'width: 34px; height: 9px;' }),
+            el('img', {
+              ...{ 'data-imagetype': 'External', originalsrc: 'https://example.com/late.png' },
+              ...{ src: 'data:,', style: 'width: 34px; display: none;' },
+            }),
+          )
         // Like the real one: the picture in a mail comes later, from the memory of the page.
         function inlineLogo() {
           const img = el('img', {
@@ -940,6 +951,7 @@
                       : { id: 'UniqueMessageBody_1', role: 'document' },
                     ...m.body.split('\n').map((t) => el('div', {}, t || el('br'))),
                     ...(settings.data ? [inlineLogo()] : []),
+                    ...(settings.late ? [lateLogo()] : []),
                   ),
                   ...(settings.data ? [attached(['report.pdf'], m)] : []),
                 ),

@@ -833,7 +833,7 @@ const testData = jobPart(
   'data',
   9362,
   {
-    plain: { lang: 'nl', count: 12, tree: true },
+    plain: { lang: 'nl', count: 12, tree: true, late: true },
     twice: { lang: 'en', count: 6, tree: true, data: true, twice: 'Subject 1 ', files: 'window' },
     data: { lang: 'nl', count: 60, tree: true, tabs: true, data: true, hover: true },
   },
@@ -1083,6 +1083,8 @@ const testData = jobPart(
         same(new Date(parts[0].date).getDate(), 22, 'the day')
         assert(parts[0].html.includes(`<div>${mail.body.split('\n').at(-1)}</div>`), parts[0].html)
         same(parts[0].text.replace(/\n+/g, '\n'), mail.body.replace(/\n+/g, '\n'), 'the text')
+        const late = parts[0].html.slice(parts[0].html.indexOf('<a '))
+        assert(late.includes('late.png') && !/<div|display/.test(late), `hidden: ${late}`)
       }
       await page.show('plain')
       await page.until('plain', 'ready')

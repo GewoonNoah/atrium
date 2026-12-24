@@ -261,6 +261,18 @@ function openText(kind) {
   const list = bodies(kind)
   return list.length || kind === 'gmail' ? list : [bodyEditor()].filter(Boolean)
 }
+/** A copy in which the pictures show that Outlook is still loading: it hides those behind an empty box of their size. */
+function withLatePictures(el) {
+  const copy = el.cloneNode(true)
+  for (const img of all('img[data-imagetype]', copy)) {
+    const box = img.previousElementSibling
+    if (img.style.display !== 'none' || !box || box.tagName !== 'DIV') continue
+    if (box.childNodes.length || !box.style.width || !box.style.height) continue
+    box.remove()
+    img.style.removeProperty('display')
+  }
+  return copy
+}
 function pressNamed(list, pattern, act) {
   const re = new RegExp(pattern, 'iu')
   const able = list.filter((el) => shown(el) && !el.disabled && attr(el, 'aria-disabled') !== 'true')
@@ -443,7 +455,7 @@ return {
   /** The open mail as its sender made it, as far as the page shows that. */
   html(kind) {
     const list = openText(kind)
-    const html = list.map((el) => el.innerHTML).join('<hr>')
+    const html = list.map((el) => withLatePictures(el).innerHTML).join('<hr>')
     return { html: html.length < 6000000 ? html : '', draft: list.some((el) => el.isContentEditable) }
   },
   /** A button of the row itself, or one of the toolbar while only this message is selected. */

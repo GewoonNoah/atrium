@@ -35,8 +35,10 @@ func (s *Service) SignatureFromMail(ctx context.Context, mailboxID, id, start st
 	if err != nil {
 		return err
 	}
-	// The page of a web mailbox does not always say who sent it.
-	if m.From.Email != "" && !strings.EqualFold(m.From.Email, from.Email) {
+	// The page of a web mailbox does not always say who sent it. Without receivers it is what the page
+	// shows, and in the list of sent mail that names who got it.
+	unsure := m.From.Email == "" || m.Web && len(m.To)+len(m.Cc) == 0
+	if !unsure && !strings.EqualFold(m.From.Email, from.Email) {
 		return invalid("Somebody else sent that mail. Choose one that was sent from %s", from.Email)
 	}
 	doc, err := html.Parse(strings.NewReader(m.html))

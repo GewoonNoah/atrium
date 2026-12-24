@@ -114,6 +114,28 @@ func TestTheSignatureOfAMailInAWebMailbox(t *testing.T) {
 	}
 }
 
+// Some pages load a conversation in a way that cannot be read. Then there is only what the page shows.
+func TestTheSignatureOfWhatThePageShows(t *testing.T) {
+	s := open(t, t.TempDir())
+	box := webBox(t, s)
+	parts := []any{map[string]any{
+		"id": "k1", "from": map[string]any{"name": "Ann", "email": "ann@example.com"}, "to": []any{}, "cc": []any{},
+		"html": `<div>Hello Ann</div><div>Kind regards,</div><div><b>Alex</b></div>`, "text": "Hello Ann",
+	}}
+	s.jobs.publish = func(j Job) {
+		raw, _ := json.Marshal(map[string]any{"subject": "Stand", "parts": parts})
+		go func() { _ = s.jobs.Finish(j.ID, raw, "", false) }()
+	}
+	// The list of sent mail names who got it, not who sent it.
+	if err := s.SignatureFromMail(t.Context(), box, WebID(box, "k1"), "Kind regards"); err != nil {
+		t.Fatal(err)
+	}
+	sig, err := s.Signature(t.Context(), box)
+	if err != nil || !strings.HasPrefix(sig.Text, "Kind regards,") || !strings.Contains(sig.HTML, "<b>Alex</b>") {
+		t.Errorf("%v %+v", err, sig)
+	}
+}
+
 func TestOnlyWhatShowsGoesInAPage(t *testing.T) {
 	sig := Signature{HTML: `<p style="color:red;background:url(https://x.example/y)" onclick="x()" width="5">Alex</p><form>no</form><svg><a>no</a></svg><span style="display:none">no</span><a href="javascript:x()">site</a><img src="https://x.example/y.png">`}
 	nodes, pictures := sig.Nodes()

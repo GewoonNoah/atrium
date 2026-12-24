@@ -208,6 +208,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- A logo that Outlook on the web was still loading is no longer missing from a mail in Atrium, or from a signature that you take over from it.
 - When an AI agent sends a mail from a mailbox without a signature, the answer now says that it went out without one, so the agent can tell you. Before, only drafts said so.
 - Opening an older message from search, saved messages, Files, a quote or a reminder did nothing when more than about 10,000 newer messages came after it. It now opens at once, however far back it is. From there you can scroll both ways, or go back with **To the latest messages**; new messages stay unread until you get to them. A message that is gone says so.
 - Searching with `in:` finds a chat by the name you gave it yourself.
