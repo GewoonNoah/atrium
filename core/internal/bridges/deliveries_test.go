@@ -134,6 +134,62 @@ func TestQuietDelivery(t *testing.T) {
 	}
 }
 
+// Reading and playing something take an open chat, whatever it was and whether it was new.
+func TestLook(t *testing.T) {
+	hidden, phone := types.NewJID("200", types.HiddenUserServer), types.NewJID("31600000002", types.DefaultUserServer)
+	receipt := func(chat types.JID, typ types.ReceiptType, mine bool) *events.Receipt {
+		return &events.Receipt{MessageSource: types.MessageSource{Chat: chat, Sender: chat, IsFromMe: mine}, MessageIDs: []string{"A"}, Type: typ}
+	}
+	for name, c := range map[string]struct {
+		r    *events.Receipt
+		want bool
+	}{
+		"read":       {receipt(hidden, types.ReceiptTypeRead, false), true},
+		"played":     {receipt(phone, types.ReceiptTypePlayed, false), true},
+		"delivered":  {receipt(hidden, types.ReceiptTypeDelivered, false), false},
+		"not in use": {receipt(hidden, types.ReceiptTypeInactive, false), false},
+		"own device": {receipt(hidden, types.ReceiptTypeRead, true), false},
+		"read-self":  {receipt(hidden, types.ReceiptTypeReadSelf, true), false},
+		"group":      {receipt(types.NewJID("1", types.GroupServer), types.ReceiptTypeRead, false), false},
+	} {
+		if got := isLook(c.r); got != c.want {
+			t.Errorf("%s: %v", name, got)
+		}
+	}
+	for _, chat := range []types.JID{hidden, phone} {
+		if got := directChats(receipt(chat, types.ReceiptTypeRead, false), hidden)[0]; got != hidden {
+			t.Errorf("%v goes by %v", chat, got)
+		}
+	}
+
+	m, st, client, _ := startFake(t)
+	ctx := t.Context()
+	client.receive("bob", "bob", "in-1", "Hello")
+	chat := eventually(t, "the chat", func() (*model.Chat, bool) {
+		chats, _, err := st.ListChats(ctx, store.ChatFilter{})
+		if err != nil || len(chats) != 1 {
+			return nil, false
+		}
+		return chats[0], true
+	})
+	visits := func() int {
+		s, err := st.ChatStats(ctx, []string{chat.ID}, time.UTC)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s.Visits
+	}
+	if n := visits(); n != 1 {
+		t.Fatalf("%d visits for one message", n)
+	}
+	// Nothing was sent since, and there is no message that the bridge could know this by.
+	for _, hours := range []int{5, 3, 3} {
+		m.queueLook(client.login, "bob", time.Now().Add(-time.Duration(hours)*time.Hour))
+	}
+	m.queueLook(client.login, "nobody", time.Now())
+	eventually(t, "every look to count", func() (bool, bool) { return true, visits() == 3 })
+}
+
 // The connector is wrapped, and must still do all that Atrium asks a connector for.
 func TestWhatsAppStillFetchesFilesLater(t *testing.T) {
 	var nc bridgev2.NetworkConnector = &waConnector{}

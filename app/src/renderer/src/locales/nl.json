@@ -612,7 +612,7 @@
   "at least {0} times": "minstens {0} keer",
   "In the last 7 days": "In de laatste 7 dagen",
   "Last time": "Laatste keer",
-  "Opening the chat counts when somebody does something in it: read something new, write or react. No network tells when they only look.": "Openen telt als iemand iets doet in de chat: iets nieuws lezen, schrijven of reageren. Dat iemand alleen kijkt, vertelt geen enkel netwerk.",
+  "Opening the chat counts when somebody does something in it, such as reading something new, writing or reacting. A network says only once that a message was read, so opening the chat again to look does not show.": "Openen telt als iemand iets doet in de chat, zoals iets nieuws lezen, schrijven of reageren. Een netwerk meldt maar één keer dat een bericht gelezen is, dus opnieuw openen om te kijken zie je niet.",
   "You can still open them after they are gone from the chat. Atrium encrypts them. The sender does not expect this. View-once photos and videos only work on Signal, Telegram and Instagram: on other networks Atrium does not get them.": "Je kunt ze nog openen als ze uit de chat verdwenen zijn. Atrium versleutelt ze. De afzender verwacht dit niet. Eenmalige foto's en video's werken alleen bij Signal, Telegram en Instagram: op andere netwerken krijgt Atrium ze niet.",
   "Could not change this setting. Try again.": "Deze instelling kon niet worden aangepast. Probeer het opnieuw.",
   "Delete for good": "Definitief verwijderen",

@@ -69,11 +69,23 @@ func TestVisits(t *testing.T) {
 	must[*model.Message](t)(s.SetPollVote(ctx, "3", "", "You", true, []string{"a"}, at(9, 0)))
 	check("the user", one, 5, 0, at(5, 1))
 
+	// A signal that says nothing new about a message, or is about something else, such as a voice
+	// message that is played later. The network can repeat it.
+	for range 2 {
+		if err := s.NoteLook(ctx, noor.ID, at(11, 0)+7_000); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check("looked again", one, 6, 0, at(11, 0))
+	if err := s.NoteLook(ctx, team.ID, at(11, 0)); err != nil {
+		t.Fatal(err)
+	}
+
 	// A chat on another network is another chat, also at the same moment.
 	say("4", other, false, at(5, 0))
 	recent := time.Now().Add(-time.Hour).UnixMilli()
 	say("5", other, false, recent)
-	check("both networks", []*model.Chat{noor, other}, 7, 1, recent)
+	check("both networks", []*model.Chat{noor, other}, 8, 1, recent)
 
 	say("6", team, false, at(6, 0))
 	check("a group", []*model.Chat{team}, 0, 0, 0)
@@ -85,8 +97,12 @@ func TestVisits(t *testing.T) {
 			visits[id] = p.Visits
 		}
 	}
-	if visits[noor.ID] != 5 || visits[other.ID] != 2 || visits[team.ID] != 0 {
+	if visits[noor.ID] != 6 || visits[other.ID] != 2 || visits[team.ID] != 0 {
 		t.Errorf("all years: %v", visits)
+	}
+	var looks int
+	if err := s.r.QueryRow(`SELECT count(*) FROM looks`).Scan(&looks); err != nil || looks != 1 {
+		t.Errorf("%d moments are kept, want only the one of the direct chat: %v", looks, err)
 	}
 	if y := must[*model.YearStats](t)(s.YearStats(ctx, day.Year()-1, time.UTC)); len(y.People) != 0 {
 		t.Errorf("the year before: %+v", y.People)

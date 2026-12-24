@@ -220,7 +220,8 @@ func (s *Store) Close() error {
 // said in voice messages, with a search index like that of the messages. deleted_messages is what
 // messages said that are gone, encrypted (see deleted.go); media lists the IDs of their files.
 //
-// typed is who began to write and sent nothing (see typed.go).
+// typed is who began to write and sent nothing (see typed.go). looks is when a network said that the
+// other person of a direct chat read or played something, by the minute (see NoteLook).
 //
 // chat_rules, chat_rule_log and chat_rule_kept are in rules.go: the rules, what they changed, and
 // the chats where a person took that back. push_devices are the browsers that get notifications.
@@ -281,6 +282,11 @@ CREATE TABLE IF NOT EXISTS typed (
 	ended_at   INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS typed_chat ON typed(chat_id, ended_at);
+CREATE TABLE IF NOT EXISTS looks (
+	chat_id TEXT NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
+	at      INTEGER NOT NULL,
+	PRIMARY KEY (chat_id, at)
+) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS deleted_messages (
 	message_id  TEXT PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE,
 	sealed      BLOB NOT NULL,

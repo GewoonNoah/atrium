@@ -59,8 +59,9 @@ export function Details({
       </dl>
       {!!s.visits && (
         <p className="stat-note">
-          Opening the chat counts when somebody does something in it: read something new, write or
-          react. No network tells when they only look.
+          Opening the chat counts when somebody does something in it, such as reading something new,
+          writing or reacting. A network says only once that a message was read, so opening the chat
+          again to look does not show.
         </p>
       )}
       {group && s.people && s.people.length > 0 && (
