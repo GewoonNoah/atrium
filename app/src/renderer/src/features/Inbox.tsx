@@ -1,4 +1,5 @@
-import { AccountTag } from '@/components/AccountTag'
+import { AccountAvatar } from '@/components/AccountAvatar'
+import { AccountTags } from '@/components/AccountTag'
 import { viaName } from '@/lib/accounts'
 import {
   Archive,
@@ -345,7 +346,13 @@ export function Inbox() {
               </button>
             )}
             {label && <LabelIcon label={label} size={18} />}
-            {!label && network && <NetworkBadge id={network.id} size={20} />}
+            {!label &&
+              network &&
+              (accountFilter ? (
+                <AccountAvatar accountId={accountFilter} size={24} />
+              ) : (
+                <NetworkBadge id={network.id} size={20} />
+              ))}
             <h1 className="truncate">{title}</h1>
             {phone && (
               <button
@@ -521,7 +528,6 @@ function FilterMenu({ counts }: { counts: { requests: number; low: number; draft
   const inboxes = Object.values(accounts)
     .map((a) => ({
       id: a.id,
-      network: a.network,
       name: viaName(accounts, a.id, networkInfo(networks, a.network).name),
     }))
     .sort((a, b) => a.name.localeCompare(b.name))
@@ -617,7 +623,7 @@ function FilterMenu({ counts }: { counts: { requests: number; low: number; draft
                     {mailInInbox && <Check size={14} className="menu-check" aria-hidden="true" />}
                   </button>
                 )}
-                {inboxes.map(({ id, network, name }) => {
+                {inboxes.map(({ id, name }) => {
                   const shown = !hiddenAccounts.includes(id)
                   return (
                     <button
@@ -627,7 +633,7 @@ function FilterMenu({ counts }: { counts: { requests: number; low: number; draft
                       aria-checked={shown}
                       onClick={() => toggleAccountHidden(id)}
                     >
-                      <NetworkBadge id={network} size={16} />
+                      <AccountAvatar accountId={id} size={22} />
                       <span className="truncate">{name}</span>
                       {shown && <Check size={14} className="menu-check" aria-hidden="true" />}
                     </button>
@@ -880,9 +886,7 @@ const Row = memo(function Row({ conversation: c, tabbable, jump, onMenu }: RowPr
             <span className="row-name truncate">
               <bdi>{displayName(title)}</bdi>
             </span>
-            {c.accountIds.map((id) => (
-              <AccountTag key={id} accountId={id} dot={compact} />
-            ))}
+            <AccountTags accountIds={c.accountIds} compact={compact} />
             {compact && (
               <span className="row-preview truncate">
                 {draftText ? (

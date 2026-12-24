@@ -24,6 +24,23 @@ func init() {
 	whatsmeow.KeepAliveMaxFailTime = time.Minute
 }
 
+// waOwnPhoto gets the user's own profile photo. The connector only tells an address for later.
+type waOwnPhoto struct{ cli *whatsmeow.Client }
+
+func (w waOwnPhoto) ownPhoto(ctx context.Context) ([]byte, error) {
+	own := w.cli.Store.GetJID().ToNonAD()
+	if own.IsEmpty() {
+		return nil, nil
+	}
+	info, err := w.cli.GetProfilePictureInfo(ctx, own, nil)
+	if errors.Is(err, whatsmeow.ErrProfilePictureNotSet) || err == nil && info == nil {
+		return nil, nil
+	} else if err != nil {
+		return nil, err
+	}
+	return w.cli.DownloadMediaWithOnlyPath(ctx, info.DirectPath)
+}
+
 // waLine looks after the connection to WhatsApp.
 type waLine struct{ cli *whatsmeow.Client }
 

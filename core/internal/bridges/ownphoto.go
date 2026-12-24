@@ -5,15 +5,28 @@ import (
 	"strings"
 	"time"
 
+	"go.mau.fi/mautrix-whatsapp/pkg/connector"
+	"maunium.net/go/mautrix/bridgev2"
 	"maunium.net/go/mautrix/bridgev2/networkid"
-
-	"github.com/IAMichan/atrium/core/internal/store"
 )
 
 // ownPhotoSource is a client whose connector does not tell the user's own profile photo in the state
 // of the account, but that can get it. No data means there is no photo.
 type ownPhotoSource interface {
 	ownPhoto(ctx context.Context) ([]byte, error)
+}
+
+// ownPhotoFrom is how to get the user's own photo from a client, nil when its connector tells it.
+func ownPhotoFrom(client bridgev2.NetworkAPI) ownPhotoSource {
+	switch c := client.(type) {
+	case ownPhotoSource:
+		return c
+	case *connector.WhatsAppClient:
+		if c.Client != nil {
+			return waOwnPhoto{c.Client}
+		}
+	}
+	return nil
 }
 
 const ownPhotoTimeout = time.Minute
@@ -24,8 +37,8 @@ func (mx *localMX) resolveOwnPhoto(receiver networkid.UserLoginID) {
 	if ul == nil {
 		return
 	}
-	src, ok := ul.Client.(ownPhotoSource)
-	if !ok {
+	src := ownPhotoFrom(ul.Client)
+	if src == nil {
 		return
 	}
 	go func() {
@@ -46,18 +59,29 @@ func (mx *localMX) saveOwnPhoto(ctx context.Context, receiver networkid.UserLogi
 	if err != nil {
 		return err
 	}
-	photo := mediaIDFromURI(uri)
-	if strings.HasPrefix(photo, refusedPrefix) {
+	return mx.setOwnPhoto(ctx, receiver, mediaIDFromURI(uri))
+}
+
+func (mx *localMX) setOwnPhoto(ctx context.Context, receiver networkid.UserLoginID, photo string) error {
+	if photo == "" || strings.HasPrefix(photo, refusedPrefix) {
 		return nil // too large, or no space left: the photo of before stays
 	}
-	mx.m.accountMu.Lock()
-	defer mx.m.accountMu.Unlock()
-	if mx.br.GetCachedUserLoginByID(receiver) == nil {
-		return nil // signed out in the meantime
+	return mx.m.store.SetAccountPhoto(ctx, AccountID(mx.network, receiver), photo)
+}
+
+// ownGhostPhoto gives the photo of a person to the account that is this person. Some connectors, such
+// as that of Instagram, only learn the user's own photo from a chat, after they said they connected.
+func (mx *localMX) ownGhostPhoto(ctx context.Context, ghostID networkid.UserID, photo string) {
+	user, err := mx.br.GetExistingUserByMXID(ctx, userMXID)
+	if err != nil || user == nil {
+		return
 	}
-	_, err = mx.m.store.UpsertAccount(ctx, AccountID(mx.network, receiver), store.AccountPatch{
-		Network:  mx.network,
-		AvatarID: photo,
-	})
-	return err
+	for _, ul := range user.GetUserLogins() {
+		if ul.Client == nil || !ul.Client.IsThisUser(ctx, ghostID) {
+			continue
+		}
+		if err = mx.setOwnPhoto(ctx, ul.ID, photo); err != nil {
+			mx.log.Warn().Err(err).Msg("Could not save the profile photo of an account")
+		}
+	}
 }

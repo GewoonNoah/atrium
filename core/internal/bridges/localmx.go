@@ -288,6 +288,10 @@ func (mx *localMX) SendBridgeStatus(ctx context.Context, st *status.BridgeState)
 		mx.addJoinedGroups(st.RemoteID)
 		go mx.retryFailed()
 	}
+	photo := mediaIDFromURI(st.RemoteProfile.Avatar)
+	if _, later := parseLater(photo); later {
+		photo = "" // an address, not a file: resolveOwnPhoto gets the photo itself
+	}
 	accountID := AccountID(mx.network, st.RemoteID)
 	mx.m.accountMu.Lock()
 	defer mx.m.accountMu.Unlock()
@@ -301,7 +305,7 @@ func (mx *localMX) SendBridgeStatus(ctx context.Context, st *status.BridgeState)
 		Network:      mx.network,
 		DisplayName:  firstNonEmpty(st.RemoteName, st.RemoteProfile.Name),
 		Handle:       handle,
-		AvatarID:     mediaIDFromURI(st.RemoteProfile.Avatar),
+		AvatarID:     photo,
 		State:        mapState(st.StateEvent),
 		StateMessage: &msg,
 	})
@@ -866,14 +870,18 @@ func bestHandle(identifiers []string) string {
 }
 
 func (mx *localMX) saveGhost(ctx context.Context, ghostID networkid.UserID, name string, avatar id.ContentURIString, accountID, handle string) {
+	photo, self := mx.avatarID(ctx, avatar), mx.isSelf(ctx, ghostID, "")
+	if self && photo != "" {
+		mx.ownGhostPhoto(ctx, ghostID, photo)
+	}
 	_, err := mx.m.store.UpsertIdentity(ctx, store.IdentityInput{
 		Network:   mx.network,
 		RemoteID:  string(ghostID),
 		AccountID: accountID,
 		Name:      name,
 		Handle:    handle,
-		AvatarID:  mx.avatarID(ctx, avatar),
-		IsSelf:    mx.isSelf(ctx, ghostID, ""),
+		AvatarID:  photo,
+		IsSelf:    self,
 	})
 	if err != nil {
 		mx.log.Warn().Err(err).Msg("Failed to save contact")

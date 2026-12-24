@@ -187,7 +187,7 @@
 
 /* In a narrow list the name comes first; the badge on the avatar still says which account it is. */
 @container inbox-list (max-width: 270px) {
-  .row .account-tag {
+  .row :is(.account-tag, .account-photos) {
     display: none;
   }
 }
@@ -258,12 +258,27 @@
   white-space: nowrap;
 }
 
-.account-dot {
-  display: inline-block;
+/* The user's own photos on the accounts of a chat, one over the other. */
+.account-photos {
+  display: inline-flex;
   flex-shrink: 0;
-  width: 8px;
-  height: 8px;
+  align-items: center;
+  color: var(--muted);
+  font-size: calc(10.5px * var(--text-scale));
+  font-weight: var(--fw-semibold);
+}
+
+.account-photos .avatar {
   border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--ring, var(--bg));
+}
+
+.account-photos .avatar + .avatar {
+  margin-left: -5px;
+}
+
+.account-photos .avatar + span {
+  margin-left: 4px;
 }
 
 .row.unread .row-name {
@@ -560,6 +575,11 @@
 .menu-inboxes {
   max-height: 208px;
   overflow-y: auto;
+}
+
+/* As wide as the photos of the accounts below it. */
+.menu-inboxes .menu-item > svg:first-child {
+  margin: 0 3px;
 }
 
 /* The photo or first letter of one of several accounts of a network. */

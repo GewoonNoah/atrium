@@ -133,8 +133,8 @@
   padding-block: 7px;
 }
 
-.via-item:hover,
-.via-item:focus-visible {
+.menu-item:hover,
+.menu-item:focus-visible {
   --ring: var(--hover);
 }
 

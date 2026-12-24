@@ -1941,11 +1941,6 @@ button.msg-sender:hover {
   border-top: 1px solid var(--border);
 }
 
-/* The colour of the account a chat is on, beside the network. */
-.separator.net .account-dot {
-  margin-right: 2px;
-}
-
 /* A number, address or moment in a message: looks like text until you point at it. */
 .fact {
   color: inherit;

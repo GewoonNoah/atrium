@@ -1,4 +1,3 @@
-import { AccountTag } from '@/components/AccountTag'
 import { viaName } from '@/lib/accounts'
 import { td } from '@/lib/i18n'
 import { ArrowDown } from 'lucide-react'
@@ -660,7 +659,6 @@ function NetworkSeparator(props: { network: string; accountId: string; dayLabel:
   return (
     <div className="separator net">
       <NetworkBadge id={network} size={14} />
-      <AccountTag accountId={accountId} dot />
       {name}
       {day ? ` · ${day}` : ''}
     </div>

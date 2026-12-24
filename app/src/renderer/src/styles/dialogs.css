@@ -450,7 +450,12 @@ span.dlg-item-main {
   font-size: var(--fs-base);
 }
 
+.chip .avatar {
+  margin-right: 3px;
+}
+
 button.chip:hover {
+  --ring: var(--hover);
   background: var(--hover);
 }
 

@@ -2,6 +2,7 @@ import { Search, Users, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { getClient } from '@/api/session'
 import type { Account, Chat, ContactCard, GroupSpec, Message, Person } from '@/api/types'
+import { AccountAvatar } from '@/components/AccountAvatar'
 import { Avatar } from '@/components/Avatar'
 import { NetworkBadge, useNetwork } from '@/components/NetworkBadge'
 import { useActiveConversation, useAllConversations } from '@/hooks/useConversations'
@@ -209,7 +210,7 @@ function AccountChips({
           aria-pressed={a.id === value}
           onClick={() => onChange(a.id)}
         >
-          <NetworkBadge id={a.network} size={16} />
+          <AccountAvatar accountId={a.id} size={20} />
           <span className="truncate">{accountLabel(a)}</span>
         </button>
       ))}

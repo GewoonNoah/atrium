@@ -58,6 +58,22 @@ func (s *Store) UpsertAccount(ctx context.Context, id string, p AccountPatch) (*
 	return a, err
 }
 
+// SetAccountPhoto sets the user's own profile photo on an account. An account that is gone stays gone.
+func (s *Store) SetAccountPhoto(ctx context.Context, id, mediaID string) error {
+	res, err := s.w.ExecContext(ctx, `UPDATE accounts SET avatar = ?2 WHERE id = ?1 AND avatar <> ?2`, id, mediaID)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return nil
+	}
+	a, err := s.GetAccount(ctx, id)
+	if err == nil {
+		s.emit("account.updated", a)
+	}
+	return err
+}
+
 // SetAccountName sets the name only the user sees for an account; empty removes it.
 func (s *Store) SetAccountName(ctx context.Context, id, name string) (*model.Account, error) {
 	res, err := s.w.ExecContext(ctx, `UPDATE accounts SET custom_name = ? WHERE id = ?`, strings.TrimSpace(name), id)
