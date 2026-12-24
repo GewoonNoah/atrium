@@ -71,7 +71,10 @@ export const LOOK_KEYS = [
 ] as const satisfies readonly (keyof Prefs)[]
 
 export function encodeLook(prefs: Prefs): string {
-  const words = FIELDS.map((f) => `${f.word}=${f.out(prefs)}`)
+  // Your own picture as a background stays on this computer, so it is not in the code.
+  const words = FIELDS.map((f) => ({ word: f.word, value: f.out(prefs) }))
+    .filter(({ word, value }) => (CHOICES[word] as readonly string[]).includes(value))
+    .map(({ word, value }) => `${word}=${value}`)
   const accent = accentHex(prefs.accent) ? prefs.accent : DEFAULT_ACCENT
   return [PREFIX, ...words, `accent=${accent}`, `inbox=${Math.round(prefs.inboxWidth)}`].join(' ')
 }

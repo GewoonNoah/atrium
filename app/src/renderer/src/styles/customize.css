@@ -151,7 +151,7 @@
   padding-block: 12px 6px;
 }
 
-/* ---- Chat background: two quiet patterns made of gradients ---- */
+/* ---- Chat background: two quiet patterns made of gradients, or your own picture ---- */
 :root[data-chat-bg='dots'] {
   --chat-pattern: radial-gradient(
     circle at center,
@@ -170,10 +170,97 @@
   --chat-pattern-size: auto;
 }
 
-.timeline-wrap,
+/* The picture with some of the page colour over it, so that it stays behind the messages. */
+:root[data-chat-bg='photo'] {
+  --chat-veil: color-mix(in srgb, var(--bg) 35%, transparent);
+  --chat-pattern: linear-gradient(var(--chat-veil), var(--chat-veil)), var(--chat-photo);
+  --chat-pattern-size: auto, cover;
+}
+
+/* Without bubbles the text is on the picture itself. */
+:root[data-chat-bg='photo'][data-message-style='flat'] {
+  --chat-veil: color-mix(in srgb, var(--bg) 88%, transparent);
+}
+
+.thread-body,
 .ap-chat {
   background-image: var(--chat-pattern);
+  background-position: center;
   background-size: var(--chat-pattern-size, auto);
+}
+
+/* Small text beside the bubbles gets a ground of its own on a picture. */
+:root[data-chat-bg='photo']
+  :is(.thread-body, .ap-chat)
+  :is(.msg-sender, .msg-time, .msg-meta, .thread-link, .typing, .agent-run, .strip-btn) {
+  padding: 1px 8px;
+  border-radius: var(--r-md);
+  background: var(--bg);
+}
+
+:root[data-chat-bg='photo'] :is(.thread-body, .ap-chat) .msg-sender {
+  margin-left: 0;
+}
+
+:root[data-chat-bg='photo'] .thread-body :is(.reply-ideas > button:not(.mini-btn), .bubble.deleted),
+:root[data-chat-bg='photo'] .thread-body .timeline.empty > p {
+  background: var(--bg);
+}
+
+/* Cards that are only a line on the plain page. */
+:root[data-chat-bg='photo']
+  .timeline
+  :is(.file, .link-card, .place, .poll, .contact-card, .translation, .msg-failed):not(
+    .bubble *,
+    :hover:is(.file, .link-card, .place)
+  ) {
+  background: var(--bg);
+}
+
+:root[data-chat-bg='photo'] .timeline .voice:not(.bubble *) {
+  padding: 8px 12px;
+  border-radius: var(--r-lg);
+  background: var(--bg);
+}
+
+:root[data-chat-bg='photo'] .thread-body .timeline.empty > p {
+  padding: 4px 12px;
+  border-radius: var(--r-md);
+}
+
+:root[data-chat-bg='photo'] :is(.thread-body, .ap-chat) .separator {
+  position: relative;
+  z-index: 0;
+  width: fit-content;
+  max-width: 100%;
+  padding-inline: 12px;
+}
+
+:root[data-chat-bg='photo'] :is(.thread-body, .ap-chat) .separator::before {
+  content: none;
+}
+
+:root[data-chat-bg='photo'] :is(.thread-body, .ap-chat) .separator::after {
+  position: absolute;
+  inset: 12px 0 4px;
+  z-index: -1;
+  height: auto;
+  border-radius: var(--r-md);
+  background: var(--bg);
+  content: '';
+  opacity: 1;
+}
+
+:root[data-chat-bg='photo'] :is(.thread-body, .ap-chat) .separator.notice::after {
+  inset-block: 1px;
+}
+
+/* Zinc has no bubble around what others say, which a picture needs. */
+:root[data-variant='zinc'][data-chat-bg='photo'][data-message-style='bubbles']
+  .msg.them
+  .bubble:not(.big, .deleted) {
+  padding: 9px 14px;
+  background: var(--bubble);
 }
 
 /* ---- Avatars next to messages (the inbox always shows them) ---- */
@@ -541,6 +628,17 @@
     color-mix(in srgb, var(--text) 16%, transparent) 0 1px,
     transparent 1px 7px
   );
+}
+
+.ap-art.photo {
+  background-position: center;
+  background-size: cover;
+}
+
+.ap-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
 }
 
 .ap-art .corner {

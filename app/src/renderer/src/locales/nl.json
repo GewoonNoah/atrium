@@ -4040,5 +4040,12 @@
   "This person does not take calls from you on Telegram": "Deze persoon neemt op Telegram geen oproepen van jou aan",
   "This person cannot be called on Telegram": "Deze persoon is niet te bellen op Telegram",
   "The Telegram app of this person is too old for calls": "De Telegram-app van deze persoon is te oud om te bellen",
-  "You did not answer": "Je hebt niet opgenomen"
+  "You did not answer": "Je hebt niet opgenomen",
+  "Add pictures of your own and switch between them. They stay on this device.": "Voeg eigen afbeeldingen toe en wissel ertussen. Ze blijven op dit apparaat.",
+  "Add pictures": "Afbeeldingen toevoegen",
+  "Remove this picture": "Deze afbeelding verwijderen",
+  "Picture {0}": "Afbeelding {0}",
+  "Picture removed.": "Afbeelding verwijderd.",
+  "This picture could not be saved": "Deze afbeelding kon niet worden opgeslagen",
+  "Remove a picture first to add more": "Verwijder eerst een afbeelding om er meer toe te voegen"
 }

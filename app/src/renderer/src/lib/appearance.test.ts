@@ -60,6 +60,14 @@ describe('lookOf', () => {
     expect(lookOf({ ...defaultPrefs, inboxWidth: 401.4 }).inboxWidth).toBe(401)
   })
 
+  it('takes a picture only by its id', () => {
+    const of = (chatBackground: string) =>
+      lookOf({ ...defaultPrefs, chatBackground } as never).chatBackground
+    expect(of('photo-mb3k2x1qab12c')).toBe('photo-mb3k2x1qab12c')
+    expect(of('photo-x");}')).toBe('none')
+    expect(of('photo-')).toBe('none')
+  })
+
   it('accepts a free colour', () => {
     expect(lookOf({ ...defaultPrefs, accent: '#A1B2C3' }).accent).toBe('#A1B2C3')
   })

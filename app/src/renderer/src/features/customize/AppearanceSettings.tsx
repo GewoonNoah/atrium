@@ -1,15 +1,26 @@
-import { Check, ChevronRight, Copy, RotateCcw } from 'lucide-react'
+import { Check, ChevronRight, Copy, ImagePlus, RotateCcw, Trash2 } from 'lucide-react'
 import {
+  useEffect,
   useId,
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type CSSProperties,
   type KeyboardEvent,
   type ReactNode,
 } from 'react'
 import { Avatar } from '@/components/Avatar'
 import { deriveAccent } from '@/lib/accent'
+import {
+  addChatPicture,
+  chatPictures,
+  isPictureId,
+  keepChatPicture,
+  loadChatPictures,
+  onChatPictures,
+  removeChatPicture,
+} from '@/lib/chatPictures'
 import { INBOX_WIDTH, readableFont, resolveScheme } from '@/lib/appearance'
 import {
   ACCENTS,
@@ -21,7 +32,7 @@ import {
   paletteFor,
   type Palette,
 } from '@/lib/palette'
-import { defaultPrefs, type Prefs } from '@/lib/prefs'
+import { defaultPrefs, type ChatBackground, type Prefs } from '@/lib/prefs'
 import { formatClock } from '@/lib/time'
 import { useStore } from '@/store'
 import { Group, Problem, Row, Segmented, Switch, type SettingEntry } from '../settings-parts/kit'
@@ -74,7 +85,7 @@ export const appearanceEntries: SettingEntry[] = [
     id: 'chat-bg',
     section: 'appearance',
     title: 'Chat background',
-    words: 'pattern dots lines wallpaper',
+    words: 'pattern dots lines wallpaper picture photo image own',
   },
   { id: 'avatars', section: 'appearance', title: 'Pictures in chats', words: 'avatars photos' },
   { id: 'big-emoji', section: 'appearance', title: 'Large emoji', words: 'jumbo only emoji' },
@@ -444,6 +455,102 @@ function FontArt({ family }: { family: string }) {
   )
 }
 
+/** The patterns and your own pictures, of which there can be several. */
+function BackgroundPicker() {
+  const chosen = usePref('chatBackground')
+  const pictures = useSyncExternalStore(onChatPictures, chatPictures)
+  const [busy, setBusy] = useState(false)
+  const input = useRef<HTMLInputElement>(null)
+  useEffect(() => void loadChatPictures(), [])
+
+  const current = pictures.find((p) => p.id === chosen)
+  // A picture that is on another computer only: the chats are plain here.
+  const value: ChatBackground = isPictureId(chosen) && !current ? 'none' : chosen
+  const choose = (chatBackground: ChatBackground): void => updatePrefs({ chatBackground })
+  const failed = (error: unknown): void =>
+    useStore
+      .getState()
+      .showToast(error instanceof Error ? error.message : String(error), { tone: 'error' })
+
+  const add = async (files: File[]): Promise<void> => {
+    setBusy(true)
+    let last: ChatBackground | null = null
+    // One that cannot be read does not stop the others.
+    for (const file of files) {
+      try {
+        last = await addChatPicture(file)
+      } catch (error) {
+        failed(error)
+      }
+    }
+    if (last) choose(last)
+    setBusy(false)
+  }
+
+  const remove = async (): Promise<void> => {
+    if (!current) return
+    choose('none')
+    await removeChatPicture(current.id)
+    useStore.getState().showToast('Picture removed.', {
+      undo: () => void keepChatPicture(current).then(() => choose(current.id), failed),
+    })
+  }
+
+  return (
+    <>
+      <Radios<ChatBackground>
+        label="Chat background"
+        className="ap-cards"
+        itemClass="ap-tile"
+        value={value}
+        onChange={choose}
+        options={[
+          { value: 'none', label: 'Plain', art: <CardArt kind="none" /> },
+          { value: 'dots', label: 'Dots', art: <CardArt kind="dots" /> },
+          { value: 'lines', label: 'Lines', art: <CardArt kind="lines" /> },
+          ...pictures.map((p, i) => ({
+            value: p.id,
+            label: `Picture ${i + 1}`,
+            art: (
+              <span
+                className="ap-art photo"
+                aria-hidden="true"
+                style={{ backgroundImage: `url("${p.url}")` }}
+              />
+            ),
+          })),
+        ]}
+      />
+      <div className="ap-buttons">
+        <button
+          type="button"
+          className="btn"
+          disabled={busy}
+          onClick={() => input.current?.click()}
+        >
+          <ImagePlus size={14} aria-hidden="true" /> Add pictures
+        </button>
+        {current && (
+          <button type="button" className="btn" onClick={() => void remove()}>
+            <Trash2 size={14} aria-hidden="true" /> Remove this picture
+          </button>
+        )}
+      </div>
+      <input
+        ref={input}
+        type="file"
+        accept="image/png,image/jpeg,image/webp,image/gif,image/avif"
+        multiple
+        hidden
+        onChange={(e) => {
+          void add([...(e.target.files ?? [])])
+          e.target.value = ''
+        }}
+      />
+    </>
+  )
+}
+
 function InboxWidth() {
   const width = usePref('inboxWidth')
   return (
@@ -556,7 +663,6 @@ export function AppearanceSettings() {
   const compact = usePref('compact')
   const messageStyle = usePref('messageStyle')
   const bubbleWidth = usePref('bubbleWidth')
-  const background = usePref('chatBackground')
   const avatars = usePref('showAvatars')
   const bigEmoji = usePref('bigEmoji')
   const linkPreviews = usePref('linkPreviews')
@@ -670,19 +776,13 @@ export function AppearanceSettings() {
                 onChange={set('bubbleWidth')}
               />
             </Row>
-            <Row id="chat-bg" title="Chat background" stacked>
-              <Radios
-                label="Chat background"
-                className="ap-cards"
-                itemClass="ap-tile"
-                value={background}
-                onChange={set('chatBackground')}
-                options={[
-                  { value: 'none', label: 'Plain', art: <CardArt kind="none" /> },
-                  { value: 'dots', label: 'Dots', art: <CardArt kind="dots" /> },
-                  { value: 'lines', label: 'Lines', art: <CardArt kind="lines" /> },
-                ]}
-              />
+            <Row
+              id="chat-bg"
+              title="Chat background"
+              hint="Add pictures of your own and switch between them. They stay on this device."
+              stacked
+            >
+              <BackgroundPicker />
             </Row>
             <Switch
               id="avatars"

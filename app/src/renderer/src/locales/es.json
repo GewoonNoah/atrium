@@ -4040,5 +4040,12 @@
   "This person does not take calls from you on Telegram": "Esta persona no acepta tus llamadas en Telegram",
   "This person cannot be called on Telegram": "No se puede llamar a esta persona en Telegram",
   "The Telegram app of this person is too old for calls": "La aplicación de Telegram de esta persona es demasiado antigua para llamadas",
-  "You did not answer": "No contestaste"
+  "You did not answer": "No contestaste",
+  "Add pictures of your own and switch between them. They stay on this device.": "Añade tus propias imágenes y cambia entre ellas. Se quedan en este dispositivo.",
+  "Add pictures": "Añadir imágenes",
+  "Remove this picture": "Eliminar esta imagen",
+  "Picture {0}": "Imagen {0}",
+  "Picture removed.": "Imagen eliminada.",
+  "This picture could not be saved": "No se pudo guardar esta imagen",
+  "Remove a picture first to add more": "Elimina primero una imagen para añadir más"
 }

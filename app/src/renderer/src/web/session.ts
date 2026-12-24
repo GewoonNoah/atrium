@@ -1,3 +1,4 @@
+import { clearChatPictures } from '@/lib/chatPictures'
 import { fromBase64, toBase64, type Bytes } from './crypto'
 
 /** A browser that is signed in to an Atrium account. */
@@ -52,6 +53,7 @@ export const staysSignedIn = (): boolean => {
 export function forgetEverything(notice?: string): void {
   localStorage.clear()
   sessionStorage.clear()
+  void clearChatPictures()
   if (notice) sessionStorage.setItem(NOTICE, notice)
 }
 
@@ -106,13 +108,17 @@ export function keepStorageWithTheTab(): void {
   }
   try {
     // Left behind by a tab that could not clean up, such as after a crash.
-    if (!sessionStorage.getItem(STASH) && !loadSession()) localStorage.clear()
+    if (!sessionStorage.getItem(STASH) && !loadSession()) {
+      localStorage.clear()
+      void clearChatPictures()
+    }
     restore()
     window.addEventListener('pagehide', () => {
       if (localStorage.getItem(KEY)) return
       if (sessionStorage.getItem(KEY))
         sessionStorage.setItem(STASH, JSON.stringify({ ...localStorage }))
       localStorage.clear()
+      void clearChatPictures()
     })
     window.addEventListener('pageshow', (e) => {
       if (e.persisted) restore()

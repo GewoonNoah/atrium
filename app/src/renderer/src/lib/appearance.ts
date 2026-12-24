@@ -1,4 +1,5 @@
 import { deriveAccent } from './accent'
+import { chatPictureUrl, isPictureId, loadChatPictures } from './chatPictures'
 import {
   accentHex,
   DEFAULT_ACCENT,
@@ -103,7 +104,9 @@ export function lookOf(prefs: Partial<Prefs>): Look {
     messageStyle: pick(prefs.messageStyle, ['bubbles', 'flat'], 'bubbles'),
     bubbleWidth: pick(prefs.bubbleWidth, ['narrow', 'normal', 'wide'], 'normal'),
     corners: pick(prefs.corners, ['soft', 'square'], 'soft'),
-    chatBackground: pick(prefs.chatBackground, ['none', 'dots', 'lines'], 'none'),
+    chatBackground: isPictureId(prefs.chatBackground)
+      ? prefs.chatBackground
+      : pick(prefs.chatBackground, ['none', 'dots', 'lines'], 'none'),
     font: font === 'readable' && !readableFont() ? 'inter' : font,
     avatars: prefs.showAvatars !== false,
     logos: pick(prefs.logoSize, ['small', 'normal', 'large'], 'normal'),
@@ -129,6 +132,22 @@ export function onClockChange(listener: () => void): () => void {
 /** The preferences last given to applyAppearance. */
 export const appliedPrefs = (): Prefs | null => latest
 
+/** A picture comes from the database, and may be on another computer only: then the chat is plain. */
+async function paintChat(background: ChatBackground): Promise<void> {
+  const root = document.documentElement
+  if (!isPictureId(background)) {
+    root.setAttribute('data-chat-bg', background)
+    root.style.removeProperty('--chat-photo')
+    return
+  }
+  if (!chatPictureUrl(background)) await loadChatPictures()
+  // Something else was chosen in the meantime.
+  if (applied?.chatBackground !== background) return
+  const url = chatPictureUrl(background)
+  if (url) root.style.setProperty('--chat-photo', `url("${url}")`)
+  root.setAttribute('data-chat-bg', url ? 'photo' : 'none')
+}
+
 /**
  * Puts the look on <html> as attributes and variables. Cheap and idempotent: only what changed
  * since the last call is touched, and no React component rerenders because of it.
@@ -150,7 +169,7 @@ export function applyAppearance(prefs: Prefs): Look {
   set('message-style', look.messageStyle)
   set('bubble-width', look.bubbleWidth)
   set('corners', look.corners)
-  set('chat-bg', look.chatBackground)
+  if (before?.chatBackground !== look.chatBackground) void paintChat(look.chatBackground)
   set('font', look.font)
   set('avatars', look.avatars ? 'on' : 'off')
   set('logos', look.logos)

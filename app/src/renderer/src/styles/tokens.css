@@ -9,7 +9,7 @@
  *   data-message-style  bubbles | flat                flat = no bubbles, everything left aligned
  *   data-bubble-width   narrow | normal | wide        sets --bubble-pct and --bubble-px
  *   data-corners        soft | square                 square turns every --r-* into 2px
- *   data-chat-bg        none | dots | lines           sets --chat-pattern (generated, no images)
+ *   data-chat-bg        none | dots | lines | photo   sets --chat-pattern (photo: your own, --chat-photo)
  *   data-font           inter | system | readable     sets --font-sans
  *   data-avatars        on | off                      avatars next to messages (not in the inbox)
  *   data-logos          small | normal | large        sets --logo-scale for network badges
