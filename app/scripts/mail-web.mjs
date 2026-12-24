@@ -1413,7 +1413,7 @@ async function testAhead(display) {
 const testSend = jobPart(
   'send',
   9355,
-  { en: {}, nocc: { cc: 'never' }, from: { from: 'me' } },
+  { en: {}, nocc: { cc: 'never' }, from: { from: 'me' }, closes: { sent: 'closes' } },
   [team('en'), { ...team('from'), id: 'wrong' }],
   async ({ page, server, step, last }) => {
     await step('send, with Cc and Bcc, exactly once', async () => {
@@ -1445,6 +1445,13 @@ const testSend = jobPart(
       same(server.sends.length, before, 'sent')
       await page.run('team', 'send', mail(7))
       same(server.sends.length, before + 1, 'sent from team')
+    })
+    await step('a page that closes itself before the mail is out still sends it', async () => {
+      const before = server.sends.length
+      const answer = await page.run('closes', 'send', mail(9))
+      same(answer?.done, true, 'done')
+      same(server.sends.length, before + 1, 'sent')
+      same(server.user('closes').sent[0].subject, 'Plan & <b> 9', 'in the sent mail')
     })
     await step('a long text is typed into the page', async () => {
       const text = Array.from({ length: 200 }, (_, i) => `Line ${i} of a long mail`).join('\n')

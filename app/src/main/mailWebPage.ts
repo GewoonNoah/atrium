@@ -93,6 +93,14 @@ export class MailPage {
     }
   }
 
+  /**
+   * Outlook closes its window right after Send, and only then really sends. Without this the page
+   * would be gone before a mail with a picture was out, and the mail would stay with the drafts.
+   */
+  async stayOpen(): Promise<void> {
+    await this.inPage('window.close = () => {}; true')
+  }
+
   /** The rows that are in the page now, as exact as it is known. */
   async rows(lang: string): Promise<MailRow[] | null> {
     const raw = await this.call<RawRow[]>('rows', this.kind)

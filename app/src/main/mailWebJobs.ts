@@ -62,6 +62,9 @@ const EFFECT_MS = 8000
 const NOTICE_MS = 15_000
 /** Sending starts only with this much time left to see what comes of it. */
 const SEND_NEEDS_MS = 20_000
+/** How often to look in the sent mail when the page says nothing, and how long between two looks. */
+const SENT_LOOKS = 3
+const SENT_AGAIN_MS = 2000
 /** A signature can come a moment after the mail opens. */
 const SIGN_MS = 2500
 const PICTURE_MS = 8000
@@ -1336,6 +1339,7 @@ export class MailJob {
     if (this.until - Date.now() < SEND_NEEDS_MS || !old || saysSent(old)) {
       throw new Error(`${this.box.name} was too slow to send this mail. Nothing was sent.`)
     }
+    await this.page.stayOpen()
     this.state.pressedSend = true
     if ((await this.page.call<boolean>('send', COMMANDS.send)) === false) {
       this.state.pressedSend = false
@@ -1350,8 +1354,12 @@ export class MailJob {
     const page = await this.page.call<Notices>('notices')
     // An open mail means the page asks or refuses something: leave it, and do not say it went.
     if (page && !page.composing) {
-      const seen = await this.appeared(folder, mail.subject, before).catch(() => false)
-      if (seen) return done
+      // A mail with pictures can take a moment to show there.
+      for (let look = 0; look < SENT_LOOKS && Date.now() < this.until; look++) {
+        if (look > 0) await wait(SENT_AGAIN_MS)
+        const seen = await this.appeared(folder, mail.subject, before).catch(() => false)
+        if (seen) return done
+      }
     }
     throw new Error(
       `${this.box.name} did not show that the mail was sent. Look in your sent mail before you try again.`,

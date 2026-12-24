@@ -272,6 +272,13 @@
                         el('button', {}, w.send + ' anyway'),
                       ),
                     )
+                  if (settings.sent === 'closes') {
+                    // Like the real one: the window closes at once, and the mail goes out after that.
+                    const sent = mail()
+                    form.remove()
+                    setTimeout(() => act({ op: 'send', mail: sent }), 1500)
+                    return window.close()
+                  }
                   await act({ op: 'send', mail: mail() })
                   form.remove()
                   if (!settings.sent) document.body.append(el('div', { role: 'status' }, w.done))
