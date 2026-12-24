@@ -17,10 +17,43 @@ export function createPeopleActions(set: Set, get: Get): PeopleActions {
     await get().loadAll()
   }
 
+  /** A draft and the choices for one conversation go along when it becomes part of another. */
+  function carryOver(from: string, to: string): void {
+    const { drafts, prefs, setDraft, setChatPref } = get()
+    const draft = drafts[from]
+    if (draft && !drafts[to]) {
+      setDraft(to, draft.text)
+      setDraft(from, '')
+    }
+    if (prefs.chats[from]) setChatPref(to, { ...prefs.chats[from], ...prefs.chats[to] })
+  }
+
   return {
     async mergeContacts(contactIds) {
-      await getClient().mergeContacts(contactIds)
-      await refreshPeople()
+      const contact = await getClient().mergeContacts(contactIds)
+      const key = `c:${contact.id}`
+      const gone = contactIds.filter((id) => id !== contact.id)
+      const goneKeys = gone.map((id) => `c:${id}`)
+      for (const from of goneKeys) carryOver(from, key)
+      const follow = (k: string): string => (goneKeys.includes(k) ? key : k)
+      const moves = goneKeys.includes(get().activeKey ?? '')
+      // The chats and what points at them in one go, or the open conversation would close.
+      set((s) => ({
+        contacts: { ...s.contacts, [contact.id]: contact },
+        chats: Object.fromEntries(
+          Object.entries(s.chats).map(([id, c]) => [
+            id,
+            c.contact_id && gone.includes(c.contact_id) ? { ...c, contact_id: contact.id } : c,
+          ]),
+        ),
+        activeKey: s.activeKey && follow(s.activeKey),
+        cursorKey: s.cursorKey && follow(s.cursorKey),
+        back: s.back.map(follow),
+        ahead: s.ahead.map(follow),
+      }))
+      if (moves) void get().loadTimeline(key)
+      // It is merged; that the rest could not be read again does not make it fail.
+      await refreshPeople().catch(() => undefined)
     },
 
     async unmerge(contactId, identity) {

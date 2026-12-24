@@ -26,6 +26,7 @@ import {
   Tag,
   Trash2,
   UserCheck,
+  UserPlus,
   UserX,
   ArrowDownToLine,
   type LucideIcon,
@@ -236,6 +237,14 @@ export function ChatMenu({
           label="Rename…"
           onClick={done(() => s.openDialog({ type: 'rename', key: c.key }))}
         />
+        {dm && c.contactId && (
+          <Item
+            icon={UserPlus}
+            label="Merge with another contact…"
+            hotkey="merge"
+            onClick={done(() => s.openDialog({ type: 'merge', key: c.key }))}
+          />
+        )}
         {ai && (
           <Item
             icon={Sparkles}

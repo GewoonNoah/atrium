@@ -8,6 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- Merge two chats of one person from the menu of a chat: right-click it, **More**, **Merge with another contact…**. It works for a chat that is not open too.
 - Voice and video calls on WhatsApp and Telegram, with one person at a time: the phone and the camera above a chat. Calls to you ring in Atrium, also in the browser. Group calls are not there yet. Not yet tested with a real account.
 - Calls in your chats: a card says who called, how long it took or that you missed it, with a button to call back. A missed call counts as unread and gives a notification.
 - A **Calls** page with the calls of all your chats, under More in the side bar: search, only the missed ones, or one network.
@@ -214,6 +215,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Fixed
 
 - A mail from Outlook on the web with a logo in the signature could stay with the drafts instead of going out, when it was sent from All inboxes or by an AI agent. Outlook closes its window before the mail is really sent; Atrium now keeps it open until then, and looks in the sent mail more than once before it says that it is not sure.
+- Ctrl+M merges the chat that is marked in the list. It took the open chat, which could be somebody else.
+- A chat stays open when you merge it into another one, and the text you were writing comes along.
 - Typing in a chat no longer archives, mutes or snoozes it by accident. When the message field had lost the focus, for example after a click on the messages, a letter such as E worked as a shortcut. It now goes into your message. The shortcuts still work from the list and in a chat that you open with the keyboard.
 - An invitation in a Microsoft mailbox shows its own first words in the list, or when and where it is, and no longer a long link to Outlook.
 - A logo that Outlook on the web was still loading is no longer missing from a mail in Atrium, or from a signature that you take over from it.

@@ -38,7 +38,7 @@ export function Dialogs() {
     case 'shortcuts':
       return <ShortcutsDialog />
     case 'merge':
-      return <MergeDialog />
+      return <MergeDialog chatKey={dialog.key} />
     case 'new-chat':
       return <NewChatDialog />
     case 'add-member':

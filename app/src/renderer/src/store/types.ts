@@ -101,7 +101,7 @@ export type Lightbox = MediaLightbox | { photo: { name: string; url: string } }
 /** The one dialog that can be open on top of the app. */
 export type DialogState =
   | { type: 'snooze'; key: string }
-  | { type: 'merge' }
+  | { type: 'merge'; key: string }
   | { type: 'new-chat' }
   | { type: 'broadcast' }
   | { type: 'poll'; chatId: string; out: Partial<Outgoing> }

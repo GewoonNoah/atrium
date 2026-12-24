@@ -217,7 +217,7 @@ export const hotkeyActions: Record<HotkeyId, (s: AppState) => void> = {
   },
   merge: (s) => {
     const key = targetKey(s)
-    if (key?.startsWith('c:')) s.openDialog({ type: 'merge' })
+    if (key?.startsWith('c:')) s.openDialog({ type: 'merge', key })
   },
   handsfree: () => (isWebVersion ? undefined : useHands.getState().talk()),
   rename: (s) => {
@@ -450,7 +450,7 @@ export function conversationCommands(
       label: 'Merge with another contact…',
       shortcut: shortcutOf(s, 'merge'),
       keywords: 'combine person',
-      run: () => s.openDialog({ type: 'merge' }),
+      run: () => s.openDialog({ type: 'merge', key }),
     })
   }
   if (c.kind !== 'dm' && can(c, 'leave')) {

@@ -115,7 +115,7 @@ describe('followBackButton', () => {
 
   it('takes one thing away at a time', async () => {
     set({ activeKey: 'a' })
-    set({ dialog: { type: 'merge' } })
+    set({ dialog: { type: 'merge', key: 'a' } })
     await back()
     expect(store.state).toMatchObject({ activeKey: 'a', dialog: null })
     await back()

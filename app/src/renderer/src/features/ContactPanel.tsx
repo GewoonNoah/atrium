@@ -153,7 +153,10 @@ export function ContactPanel({
         <section>
           <h3 className="section-label">Accounts</h3>
           <Identities contact={contact} chats={conversation.chats} />
-          <button className="link-btn panel-merge" onClick={() => openDialog({ type: 'merge' })}>
+          <button
+            className="link-btn panel-merge"
+            onClick={() => openDialog({ type: 'merge', key: conversation.key })}
+          >
             <UserPlus size={14} aria-hidden="true" /> Merge with another contact
           </button>
         </section>

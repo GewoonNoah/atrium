@@ -5,7 +5,7 @@ import type { Account, Chat, ContactCard, GroupSpec, Message, Person } from '@/a
 import { AccountAvatar } from '@/components/AccountAvatar'
 import { Avatar } from '@/components/Avatar'
 import { NetworkBadge, useNetwork } from '@/components/NetworkBadge'
-import { useActiveConversation, useAllConversations } from '@/hooks/useConversations'
+import { useAllConversations } from '@/hooks/useConversations'
 import { photoProblem } from '../thread-parts/GroupPhoto'
 import { accountLabel } from '@/lib/accounts'
 import { newTxnId } from '@/lib/id'
@@ -29,8 +29,8 @@ import { ChatPicker, PersonPicker, usePeople } from './Pickers'
 
 // ---- merge ---------------------------------------------------------------------------------
 
-export function MergeDialog() {
-  const active = useActiveConversation()
+export function MergeDialog({ chatKey }: { chatKey: string }) {
+  const own = useConversationByKey(chatKey)
   const all = useAllConversations()
   const contacts = useStore((s) => s.contacts)
   const networks = useStore((s) => s.networks)
@@ -44,17 +44,17 @@ export function MergeDialog() {
         (c) =>
           c.kind === 'dm' &&
           c.contactId &&
-          c.contactId !== active?.contactId &&
+          c.contactId !== own?.contactId &&
           (!query.trim() ||
             matches(query, c.title) ||
             (contacts[c.contactId]?.identities ?? []).some(
               (i) => matches(query, i.name) || matches(query, i.handle ?? ''),
             )),
       ),
-    [all, active?.contactId, contacts, query],
+    [all, own?.contactId, contacts, query],
   )
 
-  if (!active?.contactId) {
+  if (!own?.contactId) {
     return (
       <Modal
         label="Merge contacts"
@@ -75,13 +75,12 @@ export function MergeDialog() {
     )
   }
 
-  const own = contacts[active.contactId]
   const other = picked ? contacts[picked] : undefined
-  const identities = [...(own?.identities ?? []), ...(other?.identities ?? [])]
+  const identities = [...(contacts[own.contactId]?.identities ?? []), ...(other?.identities ?? [])]
 
   const merge = (): void => {
-    if (!active.contactId || !picked) return
-    const ids = [active.contactId, picked]
+    if (!own.contactId || !picked) return
+    const ids = [own.contactId, picked]
     void run(async () => {
       await useStore.getState().mergeContacts(ids)
       closeDialog()
@@ -91,8 +90,8 @@ export function MergeDialog() {
 
   return (
     <Modal
-      label={`Merge ${active.title} with another contact`}
-      title={`Merge ${active.title} with`}
+      label={`Merge ${own.title} with another contact`}
+      title={`Merge ${own.title} with`}
       sub="Their chats become one conversation. Nothing changes on the networks themselves."
       width={480}
       fill
@@ -147,8 +146,8 @@ export function MergeDialog() {
         <div className="dlg-preview" aria-live="polite">
           <span className="section-label">After merging</span>
           <div className="dlg-preview-head">
-            <Avatar name={active.title} seed={active.contactId} url={active.avatarUrl} size={32} />
-            <b className="truncate">{active.title}</b>
+            <Avatar name={own.title} seed={own.contactId} url={own.avatarUrl} size={32} />
+            <b className="truncate">{own.title}</b>
           </div>
           <ul>
             {identities.map((i) => (
@@ -160,7 +159,7 @@ export function MergeDialog() {
             ))}
           </ul>
           <p className="dlg-meta">
-            The name “{active.title}” stays. You can undo a merge later from the contact details.
+            The name “{own.title}” stays. You can undo a merge later from the contact details.
           </p>
         </div>
       )}

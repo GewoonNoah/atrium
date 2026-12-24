@@ -88,7 +88,7 @@ Only as a detail of how the connectors are built. They were made for Matrix, so 
 
 ## Why do two chats of the same person show as one?
 
-When Atrium knows that a person on WhatsApp and on Instagram is the same person, it shows one conversation and says on every message which network it used. You can merge and split contacts yourself.
+When Atrium knows that a person on WhatsApp and on Instagram is the same person, it shows one conversation and says on every message which network it used. You can merge them yourself too: right-click a chat, **More**, **Merge with another contact…**, or press Ctrl+M (⌘M on a Mac). To split them again, point at an account in the details of the chat and choose **Unmerge**.
 
 The same goes for several accounts of yours on one network: everything with one person is one conversation. The buttons above the messages show one account on its own, and the button next to the message field chooses the account you send from. It also lists your accounts that have no chat with this person yet.
 
