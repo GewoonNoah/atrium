@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"maps"
 	"net/url"
 	"slices"
@@ -53,6 +54,7 @@ type mailInput struct {
 
 	Name      *string    `json:"name"`
 	Color     *string    `json:"color"`
+	Logo      *string    `json:"logo"`
 	Position  *int       `json:"position"`
 	Notify    *bool      `json:"notify"`
 	Mailboxes []mail.New `json:"mailboxes"`
@@ -213,7 +215,7 @@ var mailTools = []tool{
 		"The mailboxes in Atrium with their unread count and state, and in \"allowed\" what you may do with mail: off, read, ask (sending needs a yes from the user) or full.",
 		object(nil, nil), hints(true, false),
 		func(ctx context.Context, c *client, _ mailInput) (any, error) {
-			return c.call(ctx, "GET", "/mail/mailboxes", nil)
+			return withoutLogos(c.call(ctx, "GET", "/mail/mailboxes", nil))
 		})),
 	mailTool("list_mail", "List or search mail",
 		"Mail, newest first. Without mailbox_id it covers all mailboxes together. With query, from, sent_to, in_subject, after, before_date or has_files it searches in every folder, archives included, except junk and trash. That takes milliseconds. \"folder\" in the answer is where a mail of a web mailbox is. \"partly_searched\" names the mailboxes that have more than was looked in: of Outlook on the web only the sender, subject, first words and the name of the folder are here. Search again with search_server when what you need is not in the answer, or when the answer has to be complete. When nothing is found that happens by itself. \"not_searched\" names the mailboxes where it did not work: never say that something is not there when one is in either list. With folder it lists that folder. Without both it is the inbox; of web mailboxes the start of it as it was at checked_at in \"web_mailboxes\", so give their mailbox_id for what is there now. The ones in \"not_included\" were never opened.",
@@ -335,11 +337,12 @@ var mailTools = []tool{
 			return c.call(ctx, "POST", "/mail/requests", map[string]any{"action": ActionMailAdd, "mailboxes": in.Mailboxes})
 		})),
 	managed(mailTool("update_mailbox", "Change a mailbox",
-		"Changes the name, color, place in the list or notifications of a mailbox. Only the user sees these.",
+		"Changes the name, color, logo, place in the list or notifications of a mailbox. Only the user sees these, except the name: people who get mail from a mailbox of kind imap see it as the sender. So ask the user before you change that name.",
 		object([]string{"mailbox_id"}, props{
 			"mailbox_id": typed("string", mailboxHelp),
 			"name":       typed("string", "At most 60 characters."),
 			"color":      typed("string", "Such as #2563eb; empty for none."),
+			"logo":       typed("string", "The full path of a PNG, JPEG or GIF of at most 5 MB, such as the logo of the company; a square one works best. It is shown instead of the letters. Empty for none."),
 			"position":   typed("integer", "The place in the list, from 0."),
 			"notify":     typed("boolean", "Whether new mail makes a notification."),
 		}), hints(false, false),
@@ -347,7 +350,15 @@ var mailTools = []tool{
 			if in.MailboxID == "" {
 				return nil, errors.New("mailbox_id is missing")
 			}
-			return c.call(ctx, "PATCH", "/mail/mailboxes/"+url.PathEscape(in.MailboxID), mail.Patch{Name: in.Name, Color: in.Color, Position: in.Position, Notify: in.Notify})
+			p := mail.Patch{Name: in.Name, Color: in.Color, Position: in.Position, Notify: in.Notify}
+			if in.Logo != nil {
+				data, err := readLogo(*in.Logo)
+				if err != nil {
+					return nil, err
+				}
+				p.Logo = &data
+			}
+			return withoutLogos(c.call(ctx, "PATCH", "/mail/mailboxes/"+url.PathEscape(in.MailboxID), p))
 		})),
 	managed(mailTool("reconnect_mailbox", "Reconnect a mailbox",
 		"Connects a Gmail or IMAP mailbox again. Does not help when the password is wrong.",
@@ -356,7 +367,7 @@ var mailTools = []tool{
 			if in.MailboxID == "" {
 				return nil, errors.New("mailbox_id is missing")
 			}
-			return c.call(ctx, "POST", "/mail/mailboxes/"+url.PathEscape(in.MailboxID)+"/reconnect", nil)
+			return withoutLogos(c.call(ctx, "POST", "/mail/mailboxes/"+url.PathEscape(in.MailboxID)+"/reconnect", nil))
 		})),
 	managed(mailTool("remove_mailbox", "Remove a mailbox",
 		"Asks the user, in the Atrium window, to confirm that a mailbox goes away from Atrium. The mail stays on the server. Returns a request: follow it with check_request.",
@@ -372,4 +383,41 @@ func serverSchema(side string) map[string]any {
 		"port":     typed("integer", "Such as 993 for imap, 465 or 587 for smtp."),
 		"security": choice("How the connection is encrypted.", "tls", "starttls"),
 	})
+}
+
+const maxLogo = 5 << 20
+
+// readLogo reads the picture for a mailbox; no path is no logo.
+func readLogo(path string) ([]byte, error) {
+	if path == "" {
+		return []byte{}, nil
+	}
+	f, size, err := openFile(path)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = f.Close() }()
+	if size == 0 || size > maxLogo {
+		return nil, errors.New("a logo is a PNG, JPEG or GIF of at most 5 MB")
+	}
+	return io.ReadAll(io.LimitReader(f, maxLogo))
+}
+
+// withoutLogos says that a mailbox has a logo instead of giving the picture, which is thousands of
+// letters that an agent can do nothing with.
+func withoutLogos(v any, err error) (any, error) {
+	switch v := v.(type) {
+	case []any:
+		for _, one := range v {
+			_, _ = withoutLogos(one, nil)
+		}
+	case map[string]any:
+		if _, ok := v["logo"]; ok {
+			v["logo"] = true
+		}
+		if list, ok := v["mailboxes"]; ok {
+			_, _ = withoutLogos(list, nil)
+		}
+	}
+	return v, err
 }

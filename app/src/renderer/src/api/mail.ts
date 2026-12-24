@@ -19,6 +19,8 @@ export interface Mailbox {
   name: string
   email: string
   color?: string
+  /** A small square picture as a data address, instead of the letters. */
+  logo?: string
   position: number
   username?: string
   imap?: MailServer
@@ -48,6 +50,8 @@ export interface NewMailbox {
 export interface MailboxPatch {
   name?: string
   color?: string
+  /** A PNG, JPEG or GIF in base64; empty takes it away. */
+  logo?: string
   /** The place in the list, from 0. */
   position?: number
   notify?: boolean

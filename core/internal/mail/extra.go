@@ -35,6 +35,10 @@ var folderColumns = [][2]string{
 	{"filled_total", "INTEGER NOT NULL DEFAULT -1"}, // and how many the server had then
 }
 
+var mailboxColumns = [][2]string{
+	{"logo", "TEXT NOT NULL DEFAULT ''"},
+}
+
 const extraSchema = `
 DROP INDEX IF EXISTS messages_folder;
 DROP INDEX IF EXISTS messages_date;
@@ -182,7 +186,7 @@ func upgrade(ctx context.Context, w *sql.DB) error {
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
-	for table, columns := range map[string][][2]string{"messages": messageColumns, "folders": folderColumns} {
+	for table, columns := range map[string][][2]string{"messages": messageColumns, "folders": folderColumns, "mailboxes": mailboxColumns} {
 		if err = addColumns(ctx, tx, table, columns); err != nil {
 			return err
 		}

@@ -95,6 +95,8 @@ type Mailbox struct {
 	Name     string `json:"name"`
 	Email    string `json:"email"`
 	Color    string `json:"color,omitempty"`
+	// Logo is a small square picture as a data address, shown instead of the letters.
+	Logo     string `json:"logo,omitempty"`
 	Position int    `json:"position"`
 
 	Username string  `json:"username,omitempty"`
@@ -134,6 +136,7 @@ type New struct {
 type Patch struct {
 	Name     *string `json:"name"`
 	Color    *string `json:"color"`
+	Logo     *[]byte `json:"logo,omitempty"` // a PNG, JPEG or GIF; empty takes it away
 	Position *int    `json:"position"`
 	Notify   *bool   `json:"notify"`
 	Password *string `json:"password"`

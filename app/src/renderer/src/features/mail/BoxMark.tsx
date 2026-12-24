@@ -3,8 +3,20 @@ import type { Mailbox } from '@/api/mail'
 import type { MailWebState } from '@shared/ipc'
 import { boxColor, boxLetters } from '@/lib/mail'
 
-/** The letters of a mailbox on a tint of its colour, readable in light and dark. */
+/** The logo of a mailbox, or its letters on a tint of its colour, readable in light and dark. */
 export function BoxMark({ box, size = 24 }: { box: Mailbox; size?: number }) {
+  if (box.logo)
+    return (
+      <img
+        className="box-mark"
+        src={box.logo}
+        alt=""
+        width={size}
+        height={size}
+        // The row around it is what people drag.
+        draggable={false}
+      />
+    )
   return (
     <span
       className="box-mark"

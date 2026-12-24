@@ -8,6 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- A logo for each mailbox, instead of its letters: right-click a mailbox in Mail, Edit mailbox. AI agents can set it too, with `update_mailbox` or `atriumd mail set --logo`. Only you see it, on this computer.
 - Your old signature, with its formatting, links and pictures, in Microsoft, Gmail and IMAP mailboxes: Mail, Signatures and templates, **Use the one from my sent mail**. Atrium takes it from a mail that you sent before with Outlook or Gmail ([docs/mail.md](docs/mail.md)).
 - Atrium fills in the mail servers for your own domain at Cirrux, Fastmail and iCloud, and tells when a provider wants an app password. An AI agent can ask for such a mailbox with only the address. Not yet tested with a real account ([docs/mail.md](docs/mail.md#your-own-domain)).
 - AI agents and `atriumd mail add` can ask for Microsoft mailboxes, also shared ones such as info@: those open with the account that has access, without signing in again. Mail from a shared mailbox now goes out of that mailbox itself, so it is in its sent mail too. Sending is not yet tested with a real account ([docs/mail.md](docs/mail.md)).

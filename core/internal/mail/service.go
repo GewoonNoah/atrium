@@ -487,7 +487,7 @@ func checkError(err error, side, provider string) error {
 	return invalid("%s (%s mail)", sentence(err), side)
 }
 
-// Update changes the name, colour, place, notifications or password.
+// Update changes the name, colour, logo, place, notifications or password.
 func (s *Service) Update(ctx context.Context, id string, p Patch) (*Mailbox, error) {
 	m, err := s.db.mailbox(ctx, id)
 	if err != nil {
@@ -507,6 +507,14 @@ func (s *Service) Update(ctx context.Context, id string, p Patch) (*Mailbox, err
 		}
 		m.Color = *p.Color
 	}
+	if p.Logo != nil {
+		m.Logo = ""
+		if len(*p.Logo) > 0 {
+			if m.Logo, err = makeLogo(*p.Logo); err != nil {
+				return nil, err
+			}
+		}
+	}
 	if p.Notify != nil {
 		m.Notify = *p.Notify
 	}
@@ -525,7 +533,7 @@ func (s *Service) Update(ctx context.Context, id string, p Patch) (*Mailbox, err
 			return nil, err
 		}
 	}
-	if _, err = s.db.w.ExecContext(ctx, `UPDATE mailboxes SET name = ?, color = ?, notify = ?, secret_in = ? WHERE id = ?`, m.Name, m.Color, m.Notify, m.SecretIn, id); err != nil {
+	if _, err = s.db.w.ExecContext(ctx, `UPDATE mailboxes SET name = ?, color = ?, logo = ?, notify = ?, secret_in = ? WHERE id = ?`, m.Name, m.Color, m.Logo, m.Notify, m.SecretIn, id); err != nil {
 		return nil, err
 	}
 	if p.Position != nil {

@@ -141,6 +141,41 @@ func (c *mcpClient) mail(name string, args map[string]any, out any) (text string
 	return res.Content[0].Text, res.IsError
 }
 
+func TestAnAgentSetsALogo(t *testing.T) {
+	t.Parallel()
+	ts, dir, _ := serveMail(t)
+	call(t, ts, "PUT", "/v1/agent-access", map[string]any{"enabled": true}, nil)
+	c := startMCP(t, dir)
+	var b bytes.Buffer
+	if err := png.Encode(&b, image.NewGray(image.Rect(0, 0, 300, 200))); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(t.TempDir(), "logo.png")
+	if err := os.WriteFile(file, b.Bytes(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	logo := func() string {
+		var boxes []mail.Mailbox
+		call(t, ts, "GET", "/v1/mail/mailboxes", nil, &boxes)
+		return boxes[slices.IndexFunc(boxes, func(m mail.Mailbox) bool { return m.ID == "mdemo-work" })].Logo
+	}
+	if text, failed := c.mail("update_mailbox", map[string]any{"mailbox_id": "mdemo-work", "logo": file}, nil); failed || strings.Contains(text, "base64") {
+		t.Fatalf("%.200s", text)
+	}
+	if !strings.HasPrefix(logo(), "data:image/png;base64,") {
+		t.Fatalf("%.40q", logo())
+	}
+	if text, failed := c.mail("list_mailboxes", nil, nil); failed || strings.Contains(text, "base64") || !strings.Contains(text, `"logo"`) {
+		t.Errorf("%.400s", text)
+	}
+	if _, failed := c.mail("update_mailbox", map[string]any{"mailbox_id": "mdemo-work", "logo": file + "x"}, nil); !failed {
+		t.Error("there is no such file")
+	}
+	if _, failed := c.mail("update_mailbox", map[string]any{"mailbox_id": "mdemo-work", "logo": ""}, nil); failed || logo() != "" {
+		t.Error("the logo is still there")
+	}
+}
+
 func TestWhatAnAgentMayDoWithMail(t *testing.T) {
 	t.Parallel()
 	ts, dir, _ := serveMail(t)

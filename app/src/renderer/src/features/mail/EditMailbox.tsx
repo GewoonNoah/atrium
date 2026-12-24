@@ -1,10 +1,13 @@
-import { useState } from 'react'
-import type { Mailbox, MailboxPatch } from '@/api/mail'
+import { ImagePlus } from 'lucide-react'
+import { useRef, useState } from 'react'
+import type { Mailbox, MailboxPatch, MailPicture } from '@/api/mail'
 import { getClient } from '@/api/session'
 import { LABEL_COLORS } from '@/lib/labels'
 import { boxColor } from '@/lib/mail'
+import { readPicture } from '@/lib/signaturePicture'
 import { isWebVersion } from '@/lib/web'
 import { useStore } from '@/store'
+import { BoxMark } from './BoxMark'
 import { MicrosoftAgain } from './microsoft'
 import { Buttons, Modal, closeDialog, useAction } from '../dialogs/kit'
 
@@ -36,6 +39,9 @@ export function EditMailbox({ id }: { id: string }) {
 function Form({ box }: { box: Mailbox }) {
   const [name, setName] = useState(box.name)
   const [color, setColor] = useState(boxColor(box).toUpperCase())
+  // The new picture; null takes the logo away, undefined leaves it.
+  const [logo, setLogo] = useState<MailPicture | null>()
+  const picker = useRef<HTMLInputElement>(null)
   const [notify, setNotify] = useState(box.notify)
   const [password, setPassword] = useState('')
   const { busy, error, run } = useAction()
@@ -47,11 +53,18 @@ function Form({ box }: { box: Mailbox }) {
       const patch: MailboxPatch = {}
       if (name.trim() !== box.name) patch.name = name.trim()
       if (color !== boxColor(box).toUpperCase()) patch.color = color
+      if (logo !== undefined) patch.logo = logo?.data ?? ''
       if (notify !== box.notify) patch.notify = notify
       if (password) patch.password = password
       if (Object.keys(patch).length > 0) await useStore.getState().patchMailbox(box.id, patch)
       closeDialog()
     }, 'Could not save this. Try again.')
+
+  const shown = logo ? `data:${logo.type};base64,${logo.data}` : logo === null ? '' : box.logo
+  const choose = (file?: File): void =>
+    void run(async () => {
+      if (file) setLogo(await readPicture(file))
+    })
 
   return (
     <Modal
@@ -113,6 +126,37 @@ function Form({ box }: { box: Mailbox }) {
             />
           ))}
         </div>
+      </div>
+      <div className="mail-form-field">
+        <span className="dlg-label">Logo</span>
+        <div className="mail-logo">
+          <BoxMark box={{ ...box, name: name.trim() || box.email, color, logo: shown }} size={36} />
+          <button
+            type="button"
+            className="btn"
+            disabled={busy}
+            onClick={() => picker.current?.click()}
+          >
+            <ImagePlus size={15} aria-hidden="true" />
+            {shown ? 'Another picture…' : 'Choose a logo…'}
+          </button>
+          {shown && (
+            <button type="button" className="btn" disabled={busy} onClick={() => setLogo(null)}>
+              Remove logo
+            </button>
+          )}
+          <input
+            ref={picker}
+            type="file"
+            accept="image/*"
+            hidden
+            onChange={(e) => {
+              choose(e.target.files?.[0])
+              e.target.value = ''
+            }}
+          />
+        </div>
+        <span className="dlg-meta">Only you see it. A square picture works best.</span>
       </div>
       <label className="dlg-check">
         <input type="checkbox" checked={notify} onChange={(e) => setNotify(e.target.checked)} />

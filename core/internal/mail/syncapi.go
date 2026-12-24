@@ -161,13 +161,13 @@ func (s *Service) AddSynced(ctx context.Context, n Synced, replace string) (*Mai
 	}
 	err = s.db.tx(ctx, func(tx *sql.Tx) error {
 		if old != nil {
-			m.Position = old.Position
+			m.Position, m.Logo = old.Position, old.Logo
 		} else if err := tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(position), 0) + 1 FROM mailboxes`).Scan(&m.Position); err != nil {
 			return err
 		}
-		_, err := tx.ExecContext(ctx, `INSERT INTO mailboxes (id, kind, provider, name, email, color, position, username, imap, smtp, url, session_of, notify, secret_in)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			m.ID, m.Kind, m.Provider, m.Name, m.Email, m.Color, m.Position, m.Username, serverJSON(m.IMAP), serverJSON(m.SMTP), m.URL, m.SessionOf, m.Notify, m.SecretIn)
+		_, err := tx.ExecContext(ctx, `INSERT INTO mailboxes (id, kind, provider, name, email, color, logo, position, username, imap, smtp, url, session_of, notify, secret_in)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			m.ID, m.Kind, m.Provider, m.Name, m.Email, m.Color, m.Logo, m.Position, m.Username, serverJSON(m.IMAP), serverJSON(m.SMTP), m.URL, m.SessionOf, m.Notify, m.SecretIn)
 		if err != nil || old == nil {
 			return err
 		}
