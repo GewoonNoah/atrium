@@ -91,6 +91,7 @@ export function AddMailbox({ ask, insteadId }: { ask?: AgentRequest; insteadId?:
   const [password, setPassword] = useState('')
   const [imap, setImap] = useState(asked?.imap ?? IMAP)
   const [smtp, setSmtp] = useState(asked?.smtp ?? SMTP)
+  const [appPassword, setAppPassword] = useState('')
   const [url, setUrl] = useState('')
   const [choosing, setChoosing] = useState(false)
   const [shared, setShared] = useState(asked?.session_of ?? '')
@@ -124,6 +125,7 @@ export function AddMailbox({ ask, insteadId }: { ask?: AgentRequest; insteadId?:
         .then((g) => {
           if (stale) return
           setGuessed(g.provider)
+          setAppPassword(g.app_password ?? '')
           if (g.imap) setImap(g.imap)
           if (g.smtp) setSmtp(g.smtp)
         })
@@ -265,7 +267,9 @@ export function AddMailbox({ ask, insteadId }: { ask?: AgentRequest; insteadId?:
       title="Add mailbox"
       sub={
         ask
-          ? 'Your AI agent asks for this mailbox. You type the password here; the agent does not see it.'
+          ? asked?.provider === 'microsoft'
+            ? 'Your AI agent asks for this. You sign in on the page of the provider; the agent does not see your password.'
+            : 'Your AI agent asks for this mailbox. You type the password here; the agent does not see it.'
           : instead
             ? 'Mail in Atrium itself opens at once, comes in by itself and can be searched offline.'
             : undefined
@@ -378,9 +382,18 @@ export function AddMailbox({ ask, insteadId }: { ask?: AgentRequest; insteadId?:
               autoComplete="off"
               onChange={(e) => setPassword(e.target.value)}
             />
-            <span className="dlg-meta">
-              Some providers, such as iCloud, want a separate app password here.
-            </span>
+            {appPassword ? (
+              <span className="dlg-meta">
+                This provider wants an app password here, not your normal password.{' '}
+                <a href={appPassword} target="_blank" rel="noreferrer">
+                  Make an app password <ExternalLink size={12} aria-hidden="true" />
+                </a>
+              </span>
+            ) : (
+              <span className="dlg-meta">
+                Some providers, such as iCloud, want a separate app password here.
+              </span>
+            )}
           </label>
           {server('Incoming mail (IMAP)', imap, setImap, 'imap.example.com')}
           {server('Outgoing mail (SMTP)', smtp, setSmtp, 'smtp.example.com')}

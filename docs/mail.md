@@ -16,12 +16,12 @@ Choose **Microsoft 365 or Outlook.com** when you add the mailbox. Your own brows
 
 - **Atrium never sees your password.** Microsoft gives it a key for your mail only, which is in the keychain of your system. Take it back at [myapps.microsoft.com](https://myapps.microsoft.com) or, for a personal account, [account.live.com/consent/Manage](https://account.live.com/consent/Manage).
 - **What it asks for:** reading and changing your mail (IMAP), and sending mail.
-- **Shared mailboxes** open with the account that has access. No second sign-in.
+- **Shared mailboxes** open with the account that has access. No second sign-in. An AI agent can ask for one too: `atriumd mail add microsoft info@example.com --session-of me@example.com`. To send from it your account needs the permission Send as or Send on behalf. When Atrium says that Microsoft does not let it send yet, open the settings of the shared mailbox and sign in again: Microsoft then asks for sending from shared mailboxes (`Mail.Send.Shared`).
 - **Your organisation can say no.** Some want an administrator to approve every app, or have IMAP off. Atrium then says so; add the mailbox as a web page instead, see below.
 - **Large files.** A mail of more than about 2 MB goes over SMTP, which many organisations have switched off. Atrium says so when that happens.
 - **Every computer signs in by itself.** With sync your mailboxes come along, not their sign-in.
 
-Atrium has a registration at Microsoft for this, made by Infaris, with client ID `7a473160-1f4b-44a6-b0ad-3fb33ea4f6db`. An administrator can approve it for a whole organisation. To use your own instead, set it with `PUT /v1/mail/microsoft` ([api-mail.md](api-mail.md)): an administrator makes it in Microsoft Entra, App registrations, with any organisation and personal accounts, the platform "Mobile and desktop applications" and `http://localhost` as redirect address. There is no secret. The permissions are the delegated `IMAP.AccessAsUser.All` and `SMTP.Send` of Office 365 Exchange Online, and `Mail.Send`, `offline_access`, `openid`, `profile` and `email` of Microsoft Graph.
+Atrium has a registration at Microsoft for this, made by Infaris, with client ID `7a473160-1f4b-44a6-b0ad-3fb33ea4f6db`. An administrator can approve it for a whole organisation. To use your own instead, set it with `PUT /v1/mail/microsoft` ([api-mail.md](api-mail.md)): an administrator makes it in Microsoft Entra, App registrations, with any organisation and personal accounts, the platform "Mobile and desktop applications" and `http://localhost` as redirect address. There is no secret. The permissions are the delegated `IMAP.AccessAsUser.All` and `SMTP.Send` of Office 365 Exchange Online, and `Mail.Send`, `Mail.Send.Shared` (only for sending from a shared mailbox), `offline_access`, `openid`, `profile` and `email` of Microsoft Graph.
 
 ## Outlook without an app registration
 
@@ -52,6 +52,12 @@ Agents and the command line work in web mailboxes too, by doing in the page what
 3. Paste its 16 letters in Atrium.
 
 Some schools and companies turn app passwords off. Use **Gmail on the web** there.
+
+## Your own domain
+
+Fill in the address. Atrium looks up who handles the mail of the domain and fills in the servers for Microsoft, Google, Cirrux, Fastmail and iCloud, and for others that publish them. For any other provider you type the servers from its help pages.
+
+**Cirrux** wants an app password: Settings, Mailboxes, your mailbox, **Passwords**, **New app password** ([its help page](https://cirrux.co/help/setup)). Make it under the mailbox that you add. When there is no Passwords tab, mail programs are turned off for your workspace.
 
 ## What you can do with it
 

@@ -8,6 +8,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- Atrium fills in the mail servers for your own domain at Cirrux, Fastmail and iCloud, and tells when a provider wants an app password. An AI agent can ask for such a mailbox with only the address. Not yet tested with a real account ([docs/mail.md](docs/mail.md#your-own-domain)).
+- AI agents and `atriumd mail add` can ask for Microsoft mailboxes, also shared ones such as info@: those open with the account that has access, without signing in again. Mail from a shared mailbox now goes out of that mailbox itself, so it is in its sent mail too. Sending is not yet tested with a real account ([docs/mail.md](docs/mail.md)).
 - Atrium in the browser shows which version it is, in Settings, About, and says when there is a new one. Update with one tap; you come back to the same page and what you were writing stays.
 - Atrium in the browser does what the app does: your mail, ask your messages, help with writing, translations, GIFs, voice messages as text, and PDF, Word and Excel in the viewer. Your computer does the work, so mail and keys stay there. Mail is off until you turn on “Mail in the browser too” in Settings, Account and sync, on that computer ([docs/web.md](docs/web.md)).
 - What’s new in Settings, About lists every version, not only the last ten. Open a version to see what changed, who made it and everyone who helped. The open source notices below it are easier to read.

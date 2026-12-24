@@ -82,7 +82,10 @@ export function MailQuestion({ request }: { request: AgentRequest }) {
   const wanted = request.mailboxes ?? []
   const add = request.action === 'mail_add'
   const send = request.action === 'mail_send'
-  const form = add && wanted.some((m) => m.provider === 'gmail' || m.provider === 'imap')
+  const password = wanted.some((m) => m.provider === 'gmail' || m.provider === 'imap')
+  // The same as NeedsForm in the core: a shared mailbox opens with a sign-in that is there.
+  const form = add && (password || wanted.some((m) => m.provider === 'microsoft' && !m.session_of))
+  const shared = wanted.length > 0 && wanted.every((m) => m.session_of)
 
   const no = (): void => {
     void run(async () => void (await answerAgent(request, 'declined')))
@@ -117,9 +120,11 @@ export function MailQuestion({ request }: { request: AgentRequest }) {
   else if (send)
     text = `Your AI agent wrote this and wants to send it from ${box ? `${box.name} (${box.email})` : 'your mailbox'}. Read it first: after sending it cannot be taken back.`
   else if (add)
-    text = form
-      ? 'Your AI agent asks for this. You type the password here in Atrium; the agent does not see it.'
-      : 'Your AI agent asks for this. You sign in on the page of the provider; the agent does not see your password.'
+    text = shared
+      ? 'Your AI agent asks for this. A shared mailbox opens with the account that has access, so you do not have to sign in.'
+      : password
+        ? 'Your AI agent asks for this. You type the password here in Atrium; the agent does not see it.'
+        : 'Your AI agent asks for this. You sign in on the page of the provider; the agent does not see your password.'
   else
     text = `Your AI agent asks to remove ${box ? `${box.name} (${box.email})` : 'this mailbox'} from Atrium. Your mail stays on the server.`
 
@@ -255,7 +260,14 @@ export function MailQuestion({ request }: { request: AgentRequest }) {
       ) : add && wanted.length > 0 ? (
         <ul className="mail-ask-list">
           {wanted.map((m) => (
-            <li key={m.email}>{m.name ? `${m.name} <${m.email}>` : m.email}</li>
+            <li key={m.email}>
+              {m.name ? `${m.name} <${m.email}>` : m.email}
+              {m.session_of && (
+                <div className="dlg-meta">
+                  {`Shared mailbox, opens with ${boxes.find((b) => b.id === m.session_of)?.email ?? m.session_of}`}
+                </div>
+              )}
+            </li>
           ))}
         </ul>
       ) : null}

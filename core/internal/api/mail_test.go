@@ -229,6 +229,19 @@ func TestWhatAnAgentMayDoWithMail(t *testing.T) {
 	if call(t, ts, "POST", "/v1/agent-requests/"+ask.ID, map[string]string{"status": "accepted"}, &done); done.Status != "done" {
 		t.Errorf("adding: %+v", done)
 	}
+	// The person signs in for a mailbox of Microsoft, so the app gets the form.
+	if text, failed := c.mail("add_mailboxes", map[string]any{"mailboxes": []map[string]string{{"provider": "microsoft", "email": "me@org.example"}}}, &ask); failed {
+		t.Fatalf("asking for a mailbox of Microsoft: %q", text)
+	}
+	if call(t, ts, "POST", "/v1/agent-requests/"+ask.ID, map[string]string{"status": "accepted"}, &done); done.Status != "accepted" {
+		t.Errorf("a mailbox of Microsoft: %+v", done)
+	}
+	if text, failed := c.mail("add_mailboxes", map[string]any{"mailboxes": []map[string]string{{"provider": "imap", "email": "me@icloud.com"}}}, &ask); failed || ask.Mailboxes[0].IMAP == nil || ask.Mailboxes[0].IMAP.Host != "imap.mail.me.com" {
+		t.Errorf("the servers of a known provider: %q %+v", text, ask)
+	}
+	if text, failed := c.mail("add_mailboxes", map[string]any{"mailboxes": []map[string]string{{"provider": "microsoft", "email": "info@org.example", "session_of": "mdemo-home"}}}, nil); !failed || !strings.Contains(text, "same provider") {
+		t.Errorf("a shared mailbox with a sign-in of another kind: %q", text)
+	}
 	var boxes []mail.Mailbox
 	if call(t, ts, "GET", "/v1/mail/mailboxes", nil, &boxes); len(boxes) != 4 || boxes[2].Kind != "web" {
 		t.Errorf("%+v", boxes)

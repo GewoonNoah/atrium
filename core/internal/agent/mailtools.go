@@ -318,14 +318,14 @@ var mailTools = []tool{
 			return c.call(ctx, "POST", "/mail/send", in.outgoing())
 		}),
 	managed(mailTool("add_mailboxes", "Add mailboxes",
-		"Asks the user, in the Atrium window, to add mailboxes. Several web mailboxes (outlook, outlook-live, gmail-web) can go in one request; gmail and imap need a password that the user types in Atrium, so ask those one at a time. Never ask for a password. Returns a request: follow it with check_request.",
+		"Asks the user, in the Atrium window, to add mailboxes. Several web mailboxes (outlook, outlook-live, gmail-web) and shared mailboxes can go in one request; gmail, imap and a microsoft mailbox of its own need the user in Atrium for a password or a sign-in, so ask those one at a time. A shared mailbox, such as info@, opens with a mailbox that has access to it: give session_of and the same provider as that mailbox. Never ask for a password. Returns a request: follow it with check_request.",
 		object([]string{"mailboxes"}, props{"mailboxes": map[string]any{
 			"type": "array", "maxItems": 20, "description": "The mailboxes.",
 			"items": object([]string{"provider", "email"}, props{
-				"provider":   choice("outlook: Microsoft 365 of work or school, on the web, needs no app registration. outlook-live: outlook.com or hotmail. gmail: Gmail with an app password. gmail-web: Gmail on the web. imap: any other server.", "outlook", "outlook-live", "gmail", "gmail-web", "imap"),
+				"provider":   choice("microsoft: Microsoft 365 or outlook.com with the mail in Atrium itself; the user signs in with the browser. outlook: Microsoft 365 of work or school, on the web, needs no app registration. outlook-live: outlook.com or hotmail. gmail: Gmail with an app password. gmail-web: Gmail on the web. imap: any other server; leave imap and smtp out first, Atrium finds the servers of many providers by the address.", "microsoft", "outlook", "outlook-live", "gmail", "gmail-web", "imap"),
 				"email":      typed("string", "The address of the mailbox."),
 				"name":       typed("string", "A short name, such as Work."),
-				"session_of": typed("string", "Only for a shared mailbox of outlook: the id of the mailbox whose sign-in it uses."),
+				"session_of": typed("string", "Only for a shared mailbox of microsoft or outlook: the id of the mailbox whose sign-in it uses."),
 				"username":   typed("string", "Only for imap, when it is not the address."),
 				"imap":       serverSchema("incoming"),
 				"smtp":       serverSchema("outgoing"),

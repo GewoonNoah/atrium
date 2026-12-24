@@ -12,10 +12,13 @@ type Guess struct {
 	Provider string  `json:"provider"`
 	IMAP     *Server `json:"imap,omitempty"`
 	SMTP     *Server `json:"smtp,omitempty"`
+	// AppPassword is the page that tells how to make an app password, for a provider that does not
+	// take the normal password in a mail program.
+	AppPassword string `json:"app_password,omitempty"`
 }
 
 func servers(in string, out string, port int, security string) Guess {
-	return Guess{ProviderIMAP, &Server{in, 993, SecurityTLS}, &Server{out, port, security}}
+	return Guess{Provider: ProviderIMAP, IMAP: &Server{in, 993, SecurityTLS}, SMTP: &Server{out, port, security}}
 }
 
 // The providers people here use, that let other programs in with a password.
@@ -28,6 +31,35 @@ var knownDomains = map[string]Guess{
 	"gmx.net":      servers("imap.gmx.net", "mail.gmx.net", 465, SecurityTLS),
 	"web.de":       servers("imap.web.de", "smtp.web.de", 587, SecuritySTARTTLS),
 	"fastmail.com": servers("imap.fastmail.com", "smtp.fastmail.com", 465, SecurityTLS),
+}
+
+// hosts are providers that also handle the mail of domains of other people, by the names of their
+// servers for incoming mail (MX). The servers to sign in to are fixed here and never come from the DNS,
+// so that nobody who can change an answer of it gets the password.
+var hosts = []struct {
+	mx    []string
+	guess Guess
+}{
+	{[]string{".cirrux.co", ".cirruxmail.com"}, withAppPassword(servers("imap.cirrux.co", "smtp.cirrux.co", 465, SecurityTLS), "https://cirrux.co/help/setup")},
+	{[]string{".messagingengine.com"}, knownDomains["fastmail.com"]},
+	{[]string{".mail.icloud.com"}, knownDomains["icloud.com"]},
+}
+
+func withAppPassword(g Guess, page string) Guess {
+	g.AppPassword = page
+	return g
+}
+
+// hostedBy gives the provider behind a server for incoming mail.
+func hostedBy(mx string) (Guess, bool) {
+	for _, h := range hosts {
+		for _, end := range h.mx {
+			if strings.HasSuffix(mx, end) {
+				return h.guess, true
+			}
+		}
+	}
+	return Guess{}, false
 }
 
 // canSignIn says whether people can sign in at Microsoft with their browser.
@@ -71,6 +103,10 @@ func (s *Service) Guess(ctx context.Context, email string) (*Guess, error) {
 				return &Guess{Provider: ProviderMicrosoft}, nil
 			}
 			return &Guess{Provider: ProviderOutlook}, nil
+		default:
+			if g, ok := hostedBy(host); ok {
+				return &g, nil
+			}
 		}
 	}
 	g := &Guess{Provider: ProviderIMAP}

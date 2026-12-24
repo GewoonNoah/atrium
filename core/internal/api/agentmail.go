@@ -657,14 +657,29 @@ func (s *Server) agentMailAsk(w http.ResponseWriter, r *http.Request) (any, erro
 			if n.Password != "" {
 				return nil, badRequest("Never pass a password. The user types it in Atrium")
 			}
-			if !mail.IsWeb(n.Provider) && len(in.Mailboxes) > 1 {
-				return nil, badRequest("Gmail and IMAP mailboxes need a password from the user, so add those one at a time")
+			if mail.NeedsForm(n) && len(in.Mailboxes) > 1 {
+				return nil, badRequest("Gmail, IMAP and Microsoft mailboxes need a password or a sign-in from the user, so add those one at a time")
 			}
 			if n.Provider == mail.ProviderOWA {
 				return nil, badRequest("The user has to add the web mail of an own server in Atrium, because of its address")
 			}
+			if n.Provider == mail.ProviderIMAP && n.IMAP == nil && n.SMTP == nil {
+				// The person sees the servers in the form before typing a password.
+				if g, err := s.Mail.Guess(r.Context(), n.Email); err == nil && g.Provider == n.Provider {
+					n.IMAP, n.SMTP = g.IMAP, g.SMTP
+				}
+			}
 			if err := mail.CheckNew(n); err != nil {
 				return nil, err
+			}
+			if n.SessionOf != "" {
+				owner, err := s.Mail.Mailbox(r.Context(), n.SessionOf)
+				if err != nil {
+					return nil, err
+				}
+				if owner.Provider != n.Provider {
+					return nil, badRequest("A shared mailbox has the same provider as the mailbox whose sign-in it uses: " + owner.Provider)
+				}
 			}
 			ask.Mailboxes = append(ask.Mailboxes, mail.New{Provider: n.Provider, Name: n.Name, Email: n.Email, Username: n.Username, IMAP: n.IMAP, SMTP: n.SMTP, SessionOf: n.SessionOf})
 		}
@@ -691,8 +706,8 @@ func (s *Server) acceptAgentMail(ctx context.Context, id string) (any, error) {
 	if err != nil {
 		return agentResult(ask, err)
 	}
-	if ask.Action == agent.ActionMailAdd && !mail.IsWeb(ask.Mailboxes[0].Provider) {
-		// The app shows the form for the password and reports when it is done.
+	if ask.Action == agent.ActionMailAdd && mail.NeedsForm(ask.Mailboxes[0]) {
+		// The app shows the form for the password or the sign-in, and reports when it is done.
 		return agentResult(s.agentRequests.Set(id, agent.StatusAccepted, ""))
 	}
 	if ask, err = s.agentRequests.Take(id); err != nil {

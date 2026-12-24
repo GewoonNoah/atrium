@@ -47,7 +47,10 @@ const (
 	scopeIMAP      = "https://outlook.office.com/IMAP.AccessAsUser.All"
 	scopeSMTP      = "https://outlook.office.com/SMTP.Send"
 	scopeSend      = "https://graph.microsoft.com/Mail.Send"
-	signInFor      = 10 * time.Minute
+	// scopeSendShared is asked for only when somebody signs in again at a shared mailbox, so that an
+	// organisation that approved the others does not have to approve this one for everybody.
+	scopeSendShared = "https://graph.microsoft.com/Mail.Send.Shared"
+	signInFor       = 10 * time.Minute
 	// graphMax is the size of a mail that Graph takes in one piece: 4 MB in base64.
 	graphMax = 2900 << 10
 )
@@ -167,6 +170,11 @@ func (m microsoft) askToken(ctx context.Context, form url.Values) (*tokenAnswer,
 	return &out, nil
 }
 
+// unapproved is something that the person or the organisation did not allow yet.
+type unapproved struct{ Invalid }
+
+func (u *unapproved) Unwrap() error { return &u.Invalid }
+
 var aadCode = regexp.MustCompile(`AADSTS\d+`)
 
 // microsoftError says in words what Microsoft means. invalid_grant is the end of a sign-in.
@@ -174,7 +182,7 @@ func microsoftError(code, description string) error {
 	at := aadCode.FindString(description)
 	switch at {
 	case "AADSTS65001", "AADSTS90094", "AADSTS90095", "AADSTS900941", "AADSTS65004":
-		return invalid("Your organisation has to approve Atrium first (%s). Ask your administrator, or add this mailbox as a web page", at)
+		return &unapproved{Invalid{fmt.Sprintf("Your organisation has to approve Atrium first (%s). Ask your administrator, or add this mailbox as a web page", at)}}
 	case "AADSTS53003", "AADSTS53000", "AADSTS53001", "AADSTS530003":
 		return invalid("Your organisation only lets managed devices or apps in (%s). Add this mailbox as a web page", at)
 	case "AADSTS700016", "AADSTS50011", "AADSTS7000218":
@@ -353,12 +361,14 @@ func (s *Service) StartSignIn(ctx context.Context, ask SignInAsk) (*SignIn, erro
 	if app.ClientID == "" {
 		return nil, invalid("This build of Atrium has no registration at Microsoft yet. Fill in a client ID of your own")
 	}
+	scopes := []string{scopeIMAP, scopeSMTP, scopeSend, "offline_access", "openid", "profile", "email"}
 	if ask.MailboxID != "" {
 		m, err := s.db.mailbox(ctx, ask.MailboxID)
 		if err != nil {
 			return nil, err
 		}
 		if m.SessionOf != "" { // the one that has the sign-in
+			scopes = append(scopes, scopeSendShared)
 			if m, err = s.db.mailbox(ctx, m.SessionOf); err != nil {
 				return nil, err
 			}
@@ -388,7 +398,7 @@ func (s *Service) StartSignIn(ctx context.Context, ask SignInAsk) (*SignIn, erro
 	sum := sha256.Sum256([]byte(in.proof))
 	in.URL = s.microsoft.login + "/authorize?" + url.Values{
 		"client_id": {in.client}, "response_type": {"code"}, "redirect_uri": {in.back}, "response_mode": {"query"},
-		"scope": {strings.Join([]string{scopeIMAP, scopeSMTP, scopeSend, "offline_access", "openid", "profile", "email"}, " ")},
+		"scope": {strings.Join(scopes, " ")},
 		"state": {in.state}, "code_challenge": {base64.RawURLEncoding.EncodeToString(sum[:])}, "code_challenge_method": {"S256"},
 		"login_hint": {ask.Email},
 	}.Encode()
@@ -644,13 +654,25 @@ func (s *Service) sendMicrosoft(ctx context.Context, c *composed) error {
 	if len(c.raw) > graphMax {
 		return s.sendLarge(ctx, c)
 	}
-	token, err := s.access(ctx, &c.box, scopeSend)
+	// From a shared mailbox the mail goes out of that mailbox, so that it is in its sent mail too.
+	// Without the permission for that, Microsoft may still take it from the account itself.
+	from, scope, shared := "/me", scopeSend, c.box.SessionOf != ""
+	if shared {
+		from, scope = "/users/"+url.PathEscape(c.box.Email), scopeSendShared
+	}
+	token, err := s.access(ctx, &c.box, scope)
+	var not *unapproved
+	missing := shared && errors.As(err, &not)
+	if missing {
+		from = "/me"
+		token, err = s.access(ctx, &c.box, scopeSend)
+	}
 	if err != nil {
 		return err
 	}
 	// Graph takes the recipients from the mail itself, and leaves the hidden ones out of the copies.
 	body := base64.StdEncoding.EncodeToString(append(hidden(c.mail.Bcc), c.raw...))
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.microsoft.graph+"/me/sendMail", bytes.NewReader([]byte(body)))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.microsoft.graph+from+"/sendMail", bytes.NewReader([]byte(body)))
 	if err != nil {
 		return err
 	}
@@ -677,6 +699,10 @@ func (s *Service) sendMicrosoft(ctx context.Context, c *composed) error {
 	case res.StatusCode == http.StatusUnauthorized:
 		s.tokens.forget(cmp.Or(c.box.SessionOf, c.box.ID))
 		return ErrPassword
+	case missing && res.StatusCode == http.StatusForbidden:
+		return &refusal{Invalid{"Microsoft does not let Atrium send from this shared mailbox yet. Open the settings of the mailbox and sign in again"}, false}
+	case shared && res.StatusCode == http.StatusForbidden:
+		return &refusal{Invalid{"Your account may not send from this shared mailbox. Ask your administrator for the permission Send as"}, false}
 	case res.StatusCode == http.StatusTooManyRequests, res.StatusCode == http.StatusServiceUnavailable:
 		return &refusal{Invalid{"Microsoft is busy: " + why}, true}
 	case res.StatusCode >= 500:

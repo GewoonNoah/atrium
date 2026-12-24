@@ -319,6 +319,12 @@ var webProviders = []string{ProviderOutlook, ProviderOutlookLive, ProviderGmailW
 // IsWeb says whether a provider runs in its own page.
 func IsWeb(provider string) bool { return slices.Contains(webProviders, provider) }
 
+// NeedsForm says whether the person has to fill in a password or sign in before a mailbox can be
+// added. A shared mailbox of Microsoft opens with a sign-in that is there already.
+func NeedsForm(n New) bool {
+	return !IsWeb(n.Provider) && (n.Provider != ProviderMicrosoft || n.SessionOf == "")
+}
+
 // webURL is where a web mailbox opens. A shared mailbox of Microsoft 365 has its address in the path.
 func webURL(n New) (string, error) {
 	if n.Provider == ProviderOWA {

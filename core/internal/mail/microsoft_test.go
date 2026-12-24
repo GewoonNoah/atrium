@@ -36,6 +36,9 @@ type fakeMicrosoft struct {
 	access    string
 	renewals  int
 	refuse    string // the error of the token endpoint
+	noShared  bool   // nobody agreed to sending from shared mailboxes
+	denied    bool   // Graph refuses every mail
+	paths     []string
 	sent      []string
 }
 
@@ -106,6 +109,8 @@ func (f *fakeMicrosoft) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case f.refuse != "":
 			answer = map[string]any{"error": "invalid_request", "error_description": f.refuse}
+		case f.noShared && strings.Contains(r.Form.Get("scope"), scopeSendShared):
+			answer = map[string]any{"error": "invalid_grant", "error_description": "AADSTS65001: no consent"}
 		case r.Form.Get("client_id") == testClient && (byCode || byToken):
 			f.renewals++
 			f.refresh, f.access = "refresh-"+string(rune('a'+f.renewals)), "access-"+string(rune('a'+f.renewals))
@@ -113,10 +118,15 @@ func (f *fakeMicrosoft) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			answer = map[string]any{"access_token": f.access, "refresh_token": f.refresh, "id_token": "x." + claims + ".y", "expires_in": 3600}
 		}
 		_ = json.NewEncoder(w).Encode(answer)
-	case "/me/sendMail":
+	case "/me/sendMail", "/users/" + sharedBox + "/sendMail":
 		raw, err := io.ReadAll(base64.NewDecoder(base64.StdEncoding, r.Body))
 		if err != nil || r.Header.Get("Authorization") != "Bearer "+f.access {
 			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		f.paths = append(f.paths, r.URL.Path)
+		if f.denied {
+			w.WriteHeader(http.StatusForbidden)
 			return
 		}
 		f.sent = append(f.sent, string(raw))
@@ -229,6 +239,60 @@ func TestMicrosoftMailboxWithoutPassword(t *testing.T) {
 	// After a restart the newest refresh token is used, not the first one.
 	s = open(t, dir)
 	eventually(t, "a connection after a restart", func() bool { b, _ := s.Mailbox(t.Context(), box.ID); return b.State == StateConnected })
+}
+
+const sharedBox = "info@example.com"
+
+func TestMicrosoftSendsFromASharedMailbox(t *testing.T) {
+	f := startMicrosoft(t)
+	s := open(t, t.TempDir())
+	withClient(t, s)
+	owner := f.signIn(s, SignInAsk{Email: me}).Mailbox
+	if owner == nil {
+		t.Fatal("no mailbox")
+	}
+	// The mail server of the test only knows one address, so this one is not checked there.
+	box, err := prepare(New{Provider: ProviderMicrosoft, Email: sharedBox, SessionOf: owner.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = s.db.addMailbox(t.Context(), &box); err != nil {
+		t.Fatal(err)
+	}
+	send := func(noShared, denied bool) (string, error) {
+		f.mu.Lock()
+		f.noShared, f.denied, f.paths = noShared, denied, nil
+		f.mu.Unlock()
+		s.tokens.forget(owner.ID)
+		err := s.Send(t.Context(), Outgoing{MailboxID: box.ID, To: []Address{{Email: "bob@example.com"}}, Subject: "Hi", Text: "x"})
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		return strings.Join(f.paths, " "), err
+	}
+	if path, err := send(false, false); err != nil || path != "/users/"+sharedBox+"/sendMail" {
+		t.Errorf("with the permission: %q %v", path, err)
+	}
+	if path, err := send(true, false); err != nil || path != "/me/sendMail" {
+		t.Errorf("without the permission: %q %v", path, err)
+	}
+	if _, err := send(true, true); err == nil || !strings.Contains(err.Error(), "sign in again") {
+		t.Errorf("refused without the permission: %v", err)
+	}
+	if _, err := send(false, true); err == nil || !strings.Contains(err.Error(), "Send as") {
+		t.Errorf("refused with the permission: %v", err)
+	}
+
+	for id, want := range map[string]bool{owner.ID: false, box.ID: true} {
+		in, err := s.StartSignIn(t.Context(), SignInAsk{MailboxID: id})
+		if err != nil {
+			t.Fatal(err)
+		}
+		u, _ := url.Parse(in.URL)
+		if got := strings.Contains(u.Query().Get("scope"), scopeSendShared); got != want {
+			t.Errorf("signing in again at %s asks for shared mailboxes: %v", id, got)
+		}
+		in.stop()
+	}
 }
 
 func TestMicrosoftAsksToSignInAgain(t *testing.T) {

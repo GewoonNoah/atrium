@@ -161,6 +161,8 @@ export interface MailGuess {
   provider: MailProvider
   imap?: MailServer
   smtp?: MailServer
+  /** The page about app passwords, when the provider does not take the normal password. */
+  app_password?: string
 }
 
 /** The registration at Microsoft with which people sign in; an empty id means there is none. */

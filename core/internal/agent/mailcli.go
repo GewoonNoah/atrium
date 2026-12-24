@@ -34,7 +34,8 @@ Settings, AI and speech. What you may do with mail is set there too.
   atriumd mail move <folder-id> <id>...
   atriumd mail folders <mailbox>
   atriumd mail add <provider> <email>[=name]... [--session-of <mailbox>]
-        providers: outlook, outlook-live, gmail, gmail-web, imap (with --imap host:port --smtp host:port)
+        providers: microsoft, outlook, outlook-live, gmail, gmail-web, imap (with --imap host:port --smtp host:port)
+        a shared mailbox: add microsoft info@example.com --session-of me@example.com
   atriumd mail set <mailbox> [--name N] [--color #2563eb] [--position 0] [--notify on|off]
   atriumd mail reconnect|remove <mailbox>
 ` + mailUsageExtra + `
