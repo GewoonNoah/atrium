@@ -193,6 +193,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- All of WhatsApp (Numbers page) could stay at “This takes a few minutes” for days, while everything that could come in was in already. Messages of a chat that you deleted were enough to keep it going. Asking your phone did not end either once a chat had begun after you linked WhatsApp. Both end now. While Atrium adds what is on your computer, the bar shows how many messages are left, and it says so when WhatsApp is not connected.
 - WhatsApp photos and files that are not on this computer come in much faster. Atrium gets them from WhatsApp directly when it can, instead of asking your phone first, uses the copy that is here already when the same file was sent before, fetches twice as many at once, and starts just before you scroll to them.
 - Photos and files in old WhatsApp chats that never came in after linking WhatsApp again can be fetched. For the ones that left the servers of WhatsApp your phone must be online.
 - With a phone that is asleep, a WhatsApp file kept loading for up to three minutes. It now says so after half a minute, and comes in by itself when your phone is back.

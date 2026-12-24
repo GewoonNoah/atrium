@@ -957,7 +957,7 @@ export interface HistoryImport {
   chats: number
   done: number
   messages: number
-  /** On this computer, but not in a chat yet. */
+  /** On this computer, and can still be added to a chat. */
   waiting: number
   /** The running import asks the phone too. */
   ask_phone?: boolean
