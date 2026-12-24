@@ -17,6 +17,7 @@ import {
   SendHorizontal,
   Smile,
   Strikethrough,
+  User,
   Vote,
   X,
 } from 'lucide-react'
@@ -874,6 +875,10 @@ function Writer({ conversation, chat, messages, canSwitch, onSwitch }: Props) {
                       close()
                       useStore.getState().openDialog({ type: 'location', chatId: chat.id })
                     }}
+                    onContact={() => {
+                      close()
+                      useStore.getState().openDialog({ type: 'send-contacts', chatId: chat.id })
+                    }}
                     onSchedule={() => {
                       close()
                       schedule()
@@ -1097,6 +1102,7 @@ function PlusMenu(props: {
   onFile: () => void
   onPoll: () => void
   onLocation: () => void
+  onContact: () => void
   onSchedule: () => void
 }) {
   const { chat, canSchedule } = props
@@ -1112,7 +1118,7 @@ function PlusMenu(props: {
           </button>
         </>
       )}
-      {/* A network without polls or locations gets them as text. */}
+      {/* A network without polls, locations or contacts gets them as text. */}
       <button type="button" className="menu-item" onClick={props.onPoll}>
         <Vote size={15} /> Poll
         {!chat.capabilities.polls && <span className="hint">As text</span>}
@@ -1120,6 +1126,10 @@ function PlusMenu(props: {
       <button type="button" className="menu-item" onClick={props.onLocation}>
         <MapPin size={15} /> Location
         {!chat.capabilities.location && <span className="hint">As a link</span>}
+      </button>
+      <button type="button" className="menu-item" onClick={props.onContact}>
+        <User size={15} /> Contact
+        {!chat.capabilities.contacts && <span className="hint">As text</span>}
       </button>
       <button
         type="button"

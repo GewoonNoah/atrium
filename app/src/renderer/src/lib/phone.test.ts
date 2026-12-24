@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { cardOf, isPhone, phonesOf } from './phone'
+import type { Contact, Identity } from '@/api/types'
+import { cardOf, cardsText, isPhone, phonesOf, shareable } from './phone'
 
 describe('isPhone', () => {
   it('takes numbers with a country code only', () => {
@@ -34,5 +35,41 @@ describe('cardOf', () => {
   })
   it('is nothing without a number', () => {
     expect(cardOf([{ name: 'Iris', handle: '@irisvos' }])).toBeNull()
+  })
+})
+
+describe('shareable', () => {
+  const contact = (id: string, name: string, handles: string[]): Contact => ({
+    id,
+    display_name: name,
+    identities: handles.map((handle) => ({ name: 'Sanne Verhoef', handle }) as Identity),
+  })
+
+  it('lists who has a number once, by the name you gave, and shares the name of the network', () => {
+    const list = shareable(
+      [contact('1', 'Sis', ['+31 6 5550 0142', '@sanne']), contact('2', 'Iris', ['@irisvos'])],
+      [
+        { id: 'a', name: 'Sanne V', handle: '+31655500142' },
+        { id: 'b', name: 'Nina Roos', handle: '+31655500188' },
+        { id: 'c', name: 'Me', handle: '+31655500100', is_me: true },
+        { id: 'd', name: 'Ravi', handle: '@ravi' },
+      ],
+    )
+    expect(list.map((s) => s.name)).toEqual(['Nina Roos', 'Sis'])
+    expect(list[1]?.card).toEqual({
+      name: 'Sanne Verhoef',
+      phones: [{ number: '+31 6 5550 0142' }],
+    })
+  })
+})
+
+describe('cardsText', () => {
+  it('has each name with its numbers, and a number without a name once', () => {
+    expect(
+      cardsText([
+        { name: 'Nina', org: 'Club', phones: [{ number: '+31 1' }], emails: ['n@example.com'] },
+        { name: '+31 2', phones: [{ number: '+31 2' }] },
+      ]),
+    ).toBe('Nina\nClub\n+31 1\nn@example.com\n\n+31 2')
   })
 })

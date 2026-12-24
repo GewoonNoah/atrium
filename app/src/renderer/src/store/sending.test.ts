@@ -59,6 +59,7 @@ beforeEach(() => {
     sendFile: vi.fn(),
     sendPoll: vi.fn(),
     sendLocation: vi.fn(),
+    sendContacts: vi.fn(),
     forward: vi.fn(),
     vote: vi.fn(),
     bookmark: vi.fn(),
@@ -357,10 +358,26 @@ describe('other sends', () => {
     )
   })
 
+  it('contacts show as cards, or as text on a network without them', async () => {
+    const nina = { name: 'Nina', phones: [{ number: '+31655500188' }] }
+    const c1 = state.chats.c1!
+    client.sendContacts?.mockRejectedValue(new Error('offline'))
+    state.chats.c1 = { ...c1, capabilities: { ...c1.capabilities, contacts: true } }
+    await actions.sendContacts('c1', [nina])
+    expect(client.sendContacts).toHaveBeenCalledWith('c1', [nina], expect.any(String))
+    expect(list()[0]).toMatchObject({ kind: 'contact', contacts: [nina], status: 'failed' })
+
+    state.chats.c1 = { ...c1, capabilities: { ...c1.capabilities, contacts: false } }
+    await actions.sendContacts('c1', [nina])
+    // Both can have the same time, so their order says nothing.
+    expect(list().find((m) => m.kind === 'text')?.text).toBe('Nina\n+31655500188')
+  })
+
   it('unknown chats are ignored by every sender', async () => {
     await actions.sendSticker('x', { id: 's', kind: 'sticker', mime: '', name: '', url: '' })
     await actions.sendPoll('x', { question: '?', options: [], multiple: false })
     await actions.sendLocation('x', { lat: 0, lng: 0 })
+    await actions.sendContacts('x', [{ name: 'Nina', phones: [{ number: '+31655500188' }] }])
     await actions.sendFile('x', new File([], 'a'))
     expect(state.messages).toEqual({})
   })

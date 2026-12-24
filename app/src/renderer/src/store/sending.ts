@@ -3,6 +3,7 @@ import type { Attachment, Chat, Message, Outgoing } from '@/api/types'
 import { imageSize } from '@/lib/files'
 import { newTxnId } from '@/lib/id'
 import { mapUrl } from '@/lib/location'
+import { cardsText } from '@/lib/phone'
 import { markFailed, omit, removeMessage, showMessage } from './reducers'
 import { conversationKeyOfChat } from './selectors'
 import type { Get, Set } from './slice'
@@ -15,6 +16,7 @@ type SendingActions = Pick<
   | 'sendSticker'
   | 'sendPoll'
   | 'sendLocation'
+  | 'sendContacts'
   | 'forward'
   | 'vote'
   | 'retrySend'
@@ -227,6 +229,18 @@ export function createSendingActions(set: Set, get: Get): SendingActions {
         ? { location: place }
         : { text: [place.name, mapUrl(place)].filter(Boolean).join('\n') }
       await deliver(chat, {}, partial, (o) => getClient().sendLocation(chatId, { ...o, ...place }))
+    },
+
+    async sendContacts(chatId, contacts) {
+      const chat = get().chats[chatId]
+      if (!chat || contacts.length === 0) return
+      // A network without contact files gets the names and numbers as text.
+      const partial: Partial<Message> = chat.capabilities.contacts
+        ? { kind: 'contact', contacts }
+        : { text: cardsText(contacts) }
+      await deliver(chat, {}, partial, (o) =>
+        getClient().sendContacts(chatId, contacts, o.client_txn_id),
+      )
     },
 
     async forward(message, chatIds) {

@@ -106,6 +106,7 @@ export type DialogState =
   | { type: 'broadcast' }
   | { type: 'poll'; chatId: string; out: Partial<Outgoing> }
   | { type: 'location'; chatId: string }
+  | { type: 'send-contacts'; chatId: string }
   | { type: 'schedule'; chatId: string; text: string; mentions: Mention[]; onDone: () => void }
   | { type: 'reschedule'; id: string }
   | { type: 'forward'; message: Message; more?: Message[] }
@@ -353,6 +354,7 @@ export interface Actions {
     out?: Partial<Outgoing>,
   ): Promise<void>
   sendLocation(chatId: string, place: GeoLocation): Promise<void>
+  sendContacts(chatId: string, contacts: ContactCard[]): Promise<void>
   forward(message: Message, chatIds: string[]): Promise<void>
   vote(message: Message, answers: string[]): Promise<void>
   retrySend(message: Message): Promise<void>

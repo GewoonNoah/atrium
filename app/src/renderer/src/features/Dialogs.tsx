@@ -16,6 +16,7 @@ import { ChatRuleDialog } from './dialogs/ChatRuleDialog'
 import { BookmarksDialog, EditsDialog, RemindersDialog } from './dialogs/ListDialogs'
 import { MessageInfoDialog } from './dialogs/MessageInfo'
 import { ShortcutsDialog } from './dialogs/ShortcutsDialog'
+import { SendContactsDialog } from './dialogs/SendContacts'
 import { SpacesDialog } from './dialogs/SpacesDialog'
 import { StyleDialog } from './dialogs/StyleDialog'
 import { T3Dialog } from './dialogs/T3Dialog'
@@ -60,6 +61,8 @@ export function Dialogs() {
       return <PollDialog chatId={dialog.chatId} out={dialog.out} />
     case 'location':
       return <LocationDialog chatId={dialog.chatId} />
+    case 'send-contacts':
+      return <SendContactsDialog chatId={dialog.chatId} />
     case 'schedule':
       return (
         <ScheduleDialog

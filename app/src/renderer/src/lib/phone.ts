@@ -1,4 +1,4 @@
-import type { ContactCard, Identity } from '@/api/types'
+import type { Contact, ContactCard, Identity, Person } from '@/api/types'
 import { displayName } from './files'
 
 /**
@@ -32,4 +32,43 @@ export function cardOf(identities: Pick<Identity, 'handle' | 'name'>[]): Contact
   const named = names.filter((n) => n.name && !isPhone(n.name))
   const name = (named.find((n) => isPhone(n.handle)) ?? named[0])?.name ?? phones[0]!
   return { name, phones: phones.map((number) => ({ number })) }
+}
+
+/** Someone whose number can be shared, under the name you know them by. */
+export interface Shareable {
+  name: string
+  avatar_url?: string
+  card: ContactCard
+}
+
+/** Everyone with a phone number, by name: your contacts, then who else the networks know. */
+export function shareable(contacts: Contact[], people: Person[]): Shareable[] {
+  const seen = new Set<string>()
+  const found: Shareable[] = []
+  const add = (name: string, avatar_url: string | undefined, card: ContactCard) => {
+    const numbers = card.phones.map((p) => digitsOf(p.number))
+    if (numbers.every((n) => seen.has(n))) return
+    numbers.forEach((n) => seen.add(n))
+    found.push({ name: displayName(name).trim() || card.name, avatar_url, card })
+  }
+  for (const c of contacts) {
+    const card = cardOf(c.identities)
+    if (card) add(c.display_name, c.avatar_url, card)
+  }
+  for (const p of people) {
+    const card = p.is_me ? null : cardOf([p])
+    if (card) add(p.name, p.avatar_url, card)
+  }
+  return found.sort((a, b) => a.name.localeCompare(b.name))
+}
+
+/** Contact cards as text, for a network without them; the core writes the same. */
+export function cardsText(cards: ContactCard[]): string {
+  return cards
+    .map((c) =>
+      [...new Set([c.name, c.org, ...c.phones.map((p) => p.number), ...(c.emails ?? [])])]
+        .filter(Boolean)
+        .join('\n'),
+    )
+    .join('\n\n')
 }

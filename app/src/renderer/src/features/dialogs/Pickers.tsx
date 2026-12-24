@@ -46,11 +46,11 @@ const SHOWN = 80
 const SEARCH_DELAY = 300
 
 /** People the network itself finds by name, beyond the address book. Quiet when it cannot. */
-function useRemotePeople(accountId: string, query: string): Person[] {
+function useRemotePeople(accountId: string | null, query: string): Person[] {
   const [result, setResult] = useState<{ q: string; people: Person[] }>({ q: '', people: [] })
   const q = query.trim()
   useEffect(() => {
-    if (q.length < 2) return
+    if (!accountId || q.length < 2) return
     let live = true
     const timer = setTimeout(() => {
       getClient()
@@ -77,7 +77,8 @@ export function looksLikeIdentifier(text: string): boolean {
 }
 
 interface PersonPickerProps {
-  accountId: string
+  /** Where to look for people who are not in the list; null looks nowhere else. */
+  accountId: string | null
   people: PeopleState & { reload: () => void }
   placeholder: string
   /** Hides people that cannot be picked, such as members already in the group. */
@@ -130,7 +131,7 @@ export function PersonPicker({
     })
   }, [all, query, exclude, remote])
 
-  const canLookup = looksLikeIdentifier(query) && results.length === 0
+  const canLookup = !!accountId && looksLikeIdentifier(query) && results.length === 0
   const shown = results.slice(0, SHOWN)
 
   useEffect(() => {
@@ -138,6 +139,7 @@ export function PersonPicker({
   }, [active])
 
   const find = async (): Promise<void> => {
+    if (!accountId) return
     setLookup({ busy: true, error: null })
     try {
       const person = await getClient().findPerson(accountId, query.trim())
