@@ -446,18 +446,23 @@ func (s *Server) agentDraft(w http.ResponseWriter, r *http.Request) (any, error)
 	if err != nil {
 		return nil, err
 	}
-	signature, err := s.Mail.Signature(ctx, out.MailboxID)
+	by, err := s.signedBy(ctx, out.MailboxID)
 	if err != nil {
 		return nil, err
-	}
-	by := "none"
-	if signature.Full() != "" {
-		by = "atrium"
 	}
 	return withSignature(draftSaved(out, id), by), nil
 }
 
-// withSignature tells whether there is a signature under a draft, because nobody sees that from here.
+// signedBy tells who signs mail that Atrium writes itself, in the words of the web pages.
+func (s *Server) signedBy(ctx context.Context, mailboxID string) (string, error) {
+	signature, err := s.Mail.Signature(ctx, mailboxID)
+	if err != nil || signature.Full() == "" {
+		return "none", err
+	}
+	return "atrium", nil
+}
+
+// withSignature tells whether there is a signature under a mail, because nobody sees that from here.
 func withSignature(done map[string]any, by any) map[string]any {
 	switch by {
 	case "page", "atrium":
@@ -465,9 +470,15 @@ func withSignature(done map[string]any, by any) map[string]any {
 	case "text":
 		done["signature"] = "added"
 		done["note"] = "The page did not take the picture of the signature. Tell the user to add it before they send this mail"
+		if done["status"] == "sent" {
+			done["note"] = "The page did not take the picture of the signature, so the mail went out without it. Tell the user"
+		}
 	case "none":
 		done["signature"] = "none"
 		done["note"] = "This mailbox has no signature. Tell the user: they can make one, also with a logo, in Atrium under Mail, Signatures and templates"
+		if done["status"] == "sent" {
+			done["note"] = "The mail went out without a signature, because this mailbox has none. Tell the user: they can make one, also with a logo, in Atrium under Mail, Signatures and templates"
+		}
 	default:
 		done["signature"] = "unknown"
 	}
@@ -643,10 +654,11 @@ func (s *Server) agentSend(w http.ResponseWriter, r *http.Request) (any, error) 
 		if !s.mailSent.take(time.Now()) {
 			return nil, tooMuchMail()
 		}
-		if err = s.sendMail(r.Context(), out, box); err != nil {
+		by, err := s.sendMail(r.Context(), out, box)
+		if err != nil {
 			return nil, err
 		}
-		return map[string]any{"status": "sent"}, nil
+		return withSignature(map[string]any{"status": "sent"}, by), nil
 	}
 	ask, err := s.agentRequests.Add(agent.Request{Action: agent.ActionMailSend, MailboxID: box.ID, Mail: &out})
 	if errors.Is(err, agent.ErrTooMany) {
@@ -666,12 +678,17 @@ func (s *Server) signed(ctx context.Context, out mail.Outgoing, box mail.Mailbox
 	return out, err
 }
 
-func (s *Server) sendMail(ctx context.Context, out mail.Outgoing, box mail.Mailbox) error {
+// sendMail sends a mail and tells who put the signature under it, see withSignature.
+func (s *Server) sendMail(ctx context.Context, out mail.Outgoing, box mail.Mailbox) (any, error) {
 	if box.Kind == mail.KindWeb {
-		_, err := s.signedJob(ctx, mail.Job{MailboxID: box.ID, Action: mail.JobSend, Mail: &out})
-		return err
+		done, err := s.signedJob(ctx, mail.Job{MailboxID: box.ID, Action: mail.JobSend, Mail: &out})
+		return done["signature"], err
 	}
-	return s.Mail.Send(ctx, out)
+	by, err := s.signedBy(ctx, box.ID)
+	if err != nil {
+		return nil, err
+	}
+	return by, s.Mail.Send(ctx, out)
 }
 
 func (s *Server) agentMailAsk(w http.ResponseWriter, r *http.Request) (any, error) {

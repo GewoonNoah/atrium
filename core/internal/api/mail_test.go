@@ -363,6 +363,8 @@ func TestFoldersAndSignatureOfAWebMailbox(t *testing.T) {
 				data = map[string]any{"folders": []map[string]any{{"key": "Inbox > Customers > Halden", "name": "Halden", "total": 3}}}
 			case mail.JobDraft:
 				data = map[string]any{"done": true, "signature": "atrium"}
+			case mail.JobSend:
+				data = map[string]any{"done": true, "signature": "none"}
 			}
 			call(t, ts, "POST", "/v1/mail/jobs/"+j.ID, map[string]any{"data": data}, nil)
 		}
@@ -409,6 +411,11 @@ func TestFoldersAndSignatureOfAWebMailbox(t *testing.T) {
 	}
 	if j := <-jobs; j.Signature != "Kind regards,\n\n[image: Our logo]" || j.Picture == nil || j.Picture.Width != 20 || !bytes.Equal(j.Picture.Data, logo.Bytes()) {
 		t.Errorf("draft: %q %+v", j.Signature, j.Picture)
+	}
+	// Nobody sees a sent mail from here, so the answer tells when it went out without a signature.
+	var sent struct{ Status, Signature, Note string }
+	if text, failed := c.mail("send_mail", map[string]any{"mailbox_id": box.ID, "to": []string{"x@example.com"}, "subject": "Hi", "text": "Hello"}, &sent); failed || sent.Status != "sent" || sent.Signature != "none" || !strings.Contains(sent.Note, "without a signature") {
+		t.Errorf("send: %s", text)
 	}
 }
 

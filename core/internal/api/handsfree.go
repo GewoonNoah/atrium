@@ -87,7 +87,8 @@ func (s *Server) sendLetter(ctx context.Context, l handsfree.Letter) error {
 			return err
 		}
 	}
-	return s.sendMail(ctx, out, box)
+	_, err = s.sendMail(ctx, out, box)
+	return err
 }
 
 // orBad makes an error something for the person instead of for the log.

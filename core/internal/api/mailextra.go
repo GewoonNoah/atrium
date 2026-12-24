@@ -497,7 +497,8 @@ func (s *Server) sendAgreed(ctx context.Context, ask agent.Request, box mail.Mai
 		_, err := s.Mail.Schedule(ctx, *ask.Mail, ask.SendAt)
 		return err
 	}
-	return s.sendMail(ctx, *ask.Mail, box)
+	_, err := s.sendMail(ctx, *ask.Mail, box)
+	return err
 }
 
 func (s *Server) agentRule(w http.ResponseWriter, r *http.Request) (any, error) {

@@ -332,7 +332,7 @@ var mailTools = []tool{
 			}{in.outgoing(), in.All, in.DraftID, in.Quote})
 		}),
 	mailTool("send_mail", "Send a mail",
-		"Sends a mail. Only when the user asked for it. When the user has to agree first, this returns a request with status \"waiting\": tell them to look in Atrium and follow it with check_request. Files cannot be attached. The signature of the user is added by itself.",
+		"Sends a mail. Only when the user asked for it. When the user has to agree first, this returns a request with status \"waiting\": tell them to look in Atrium and follow it with check_request. Files cannot be attached. The signature of the user is added by itself. \"signature\" in the answer tells whether it is there: when it is \"none\", tell the user.",
 		object([]string{"mailbox_id", "to", "subject", "text"}, with(writeProps, props{"remind_days": remindProp})), hints(false, true),
 		func(ctx context.Context, c *client, in mailInput) (any, error) {
 			return c.call(ctx, "POST", "/mail/send", in.outgoing())
