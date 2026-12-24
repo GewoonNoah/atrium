@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"math/rand/v2"
 	"net/http"
 	"net/url"
@@ -45,6 +46,8 @@ const (
 	storyBatch    = 8
 	storyMax      = 60 << 20 // a larger file is left out
 	storyPhotoMax = 2 << 20
+	storyCoverMin = 400 // pixels: enough for a tile on a sharp screen
+	storyFaceWait = 10 * time.Second
 	storyTitle    = "Instagram stories"
 )
 
@@ -53,6 +56,7 @@ type story struct {
 	at      time.Time
 	text    string
 	url     string
+	cover   string // address of a small photo of it, also of a video
 	video   bool
 	width   int
 	height  int
@@ -60,12 +64,14 @@ type story struct {
 }
 
 type storyPerson struct {
-	id      string // the key for the next request
-	person  string // the ID the connector knows them by, when it is told
-	name    string
-	photo   string // address of the profile photo
-	stories []story
+	id     string // the key for the next request
+	person string // the ID the connector knows them by, when it is told
+	name   string
+	photo  string // address of the profile photo
+	latest time.Time
 }
+
+func (p storyPerson) sender() string { return cmp.Or(p.person, "story:"+p.id) }
 
 // storySource is where stories come from; tests have their own.
 type storySource interface {
@@ -77,6 +83,8 @@ type storyKeeper struct {
 	mu   sync.Mutex
 	last map[string]time.Time // account ID to the last request
 	busy sync.Mutex
+
+	storyFiles
 }
 
 // RefreshStatuses gets new stories of every Instagram account, unless that happened just now. It
@@ -160,42 +168,74 @@ func (m *Manager) storyChat(ctx context.Context, accountID string) (*model.Chat,
 	})
 }
 
+// importStories stores who posted what, without the photos and videos: those come when someone looks
+// at them, see storyfiles.go.
 func (m *Manager) importStories(ctx context.Context, src storySource, chat *model.Chat) error {
 	people, err := src.people(ctx)
 	if err != nil {
 		return err
 	}
 	people = people[:min(len(people), storyPeople)]
+	if people, err = m.withNews(ctx, chat, people); err != nil {
+		return err
+	}
+	// The newest first, as on the page, so it fills from the top.
+	slices.SortStableFunc(people, func(a, b storyPerson) int { return b.latest.Compare(a.latest) })
 	for batch := range slices.Chunk(people, storyBatch) {
 		ids := make([]string, len(batch))
 		for i, p := range batch {
 			ids[i] = p.id
 		}
-		found, err := src.stories(ctx, ids)
+		found, err := m.askStories(ctx, src, chat.AccountID, ids)
 		if err != nil {
 			return err
 		}
-		for _, p := range batch {
-			avatar := sync.OnceValue(func() string { return m.storyAvatar(ctx, p) })
-			for _, s := range found[p.id] {
-				if err = m.importStory(ctx, chat, p, avatar, s); err != nil {
-					if ctx.Err() != nil {
-						return ctx.Err()
-					}
-					m.log.Warn().Err(err).Msg("Left out an Instagram story")
+		var wg sync.WaitGroup
+		faces := make([]string, len(batch))
+		for i, p := range batch {
+			found[p.id] = slices.DeleteFunc(found[p.id], func(s story) bool {
+				if s.url == "" || time.Since(s.at) >= storyLife {
+					return true
 				}
+				_, err := m.store.GetMessage(ctx, storyMessage(chat.AccountID, s.id))
+				return err == nil // here already
+			})
+			if len(found[p.id]) > 0 {
+				wg.Go(func() { faces[i] = m.storyAvatar(ctx, p) })
 			}
 		}
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(storyPause):
+		wg.Wait()
+		for i, p := range batch {
+			// The newest last: when it is here, so are the others, see withNews.
+			slices.SortStableFunc(found[p.id], func(a, b story) int { return a.at.Compare(b.at) })
+			for _, s := range found[p.id] {
+				if err = m.importStory(ctx, chat, p, faces[i], s); err != nil {
+					return err
+				}
+			}
 		}
 	}
 	return nil
 }
 
-var storyPause = 2 * time.Second
+// withNews leaves out the people whose newest story is here: there is nothing to ask about them.
+func (m *Manager) withNews(ctx context.Context, chat *model.Chat, people []storyPerson) ([]storyPerson, error) {
+	msgs, err := m.storyMessages(ctx, chat.ID)
+	if err != nil {
+		return nil, err
+	}
+	type post struct {
+		sender string
+		at     int64
+	}
+	here := map[post]bool{}
+	for _, msg := range msgs {
+		here[post{msg.Sender.ID, msg.Timestamp}] = true
+	}
+	return slices.DeleteFunc(slices.Clone(people), func(p storyPerson) bool {
+		return !p.latest.IsZero() && here[post{p.sender(), p.latest.UnixMilli()}]
+	}), nil
+}
 
 // storyAvatar gets the profile photo of someone with a story. It belongs to the story and goes with
 // it: people whose stories you see do not become contacts.
@@ -203,24 +243,48 @@ func (m *Manager) storyAvatar(ctx context.Context, p storyPerson) string {
 	if p.photo == "" {
 		return ""
 	}
-	data, err := getStoryFile(ctx, p.photo, storyPhotoMax)
+	ctx, cancel := context.WithTimeout(ctx, storyFaceWait)
+	defer cancel()
+	mid, err := m.storyPhoto(ctx, p.photo, "avatar")
 	if err != nil {
 		m.log.Debug().Err(err).Msg("Left out a profile photo of an Instagram story")
-		return ""
-	}
-	mid, size, err := m.media.Put(bytes.NewReader(data))
-	if err == nil {
-		err = m.store.PutMediaMeta(ctx, store.MediaMeta{ID: mid, Mime: http.DetectContentType(data), Name: "avatar", Size: size})
-	}
-	if err != nil {
-		return ""
 	}
 	return mid
 }
 
+// storyPhoto stores a small photo.
+func (m *Manager) storyPhoto(ctx context.Context, address, name string) (string, error) {
+	data, err := getStoryFile(ctx, address, storyPhotoMax)
+	if err != nil {
+		return "", err
+	}
+	mid, size, err := m.media.Put(bytes.NewReader(data))
+	if err != nil {
+		return "", err
+	}
+	return mid, m.store.PutMediaMeta(ctx, store.MediaMeta{ID: mid, Mime: http.DetectContentType(data), Name: name, Size: size})
+}
+
 func getStoryFile(ctx context.Context, address string, limit int64) ([]byte, error) {
+	res, err := openStoryFile(ctx, address)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = res.Body.Close() }()
+	data, err := io.ReadAll(io.LimitReader(res.Body, limit+1))
+	if err != nil {
+		return nil, errors.New("a photo did not arrive whole")
+	}
+	if int64(len(data)) > limit {
+		return nil, errors.New("a photo is too large")
+	}
+	return data, nil
+}
+
+// openStoryFile asks for a file of Instagram. errAddressOver means that the address no longer works.
+func openStoryFile(ctx context.Context, address string) (*http.Response, error) {
 	if !storyURL(address) {
-		return nil, errors.New("unexpected address of a photo")
+		return nil, errors.New("unexpected address of a story")
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, address, http.NoBody)
 	if err != nil {
@@ -228,33 +292,38 @@ func getStoryFile(ctx context.Context, address string, limit int64) ([]byte, err
 	}
 	res, err := storyClient.Do(req)
 	if err != nil {
-		return nil, errors.New("could not download a photo") // the error would hold the address
+		return nil, errors.New("could not download a story") // the error would hold the address
 	}
-	defer res.Body.Close()
-	data, err := io.ReadAll(io.LimitReader(res.Body, limit+1))
-	if err != nil || res.StatusCode != http.StatusOK || int64(len(data)) > limit {
-		return nil, fmt.Errorf("a photo could not be downloaded (%d)", res.StatusCode)
+	if res.StatusCode == http.StatusOK {
+		return res, nil
 	}
-	return data, nil
+	_ = res.Body.Close()
+	switch res.StatusCode {
+	case http.StatusForbidden, http.StatusNotFound, http.StatusGone:
+		return nil, errAddressOver
+	}
+	return nil, fmt.Errorf("a story could not be downloaded (%d)", res.StatusCode)
 }
 
-func (m *Manager) importStory(ctx context.Context, chat *model.Chat, p storyPerson, avatar func() string, s story) error {
-	msgID := "mstory" + hashID(chat.AccountID, s.id)
-	if s.url == "" || time.Since(s.at) >= storyLife {
-		return nil
+func (m *Manager) importStory(ctx context.Context, chat *model.Chat, p storyPerson, face string, s story) error {
+	msgID := storyMessage(chat.AccountID, s.id)
+	a := s.attachment()
+	a.State, a.RetryRef = model.MediaOnDemand, storyRef(msgID, p.id)
+	if s.cover != "" {
+		a.CoverURL = model.MediaURL(a.RetryRef)
 	}
-	if _, err := m.store.GetMessage(ctx, msgID); err == nil {
-		return nil // here already
-	}
-	att, err := m.fetchStory(ctx, s)
-	if err != nil {
-		return err
-	}
-	_, err = m.store.InsertMessage(ctx, store.NewMessage{
-		ID: msgID, ChatID: chat.ID, SenderID: cmp.Or(p.person, "story:"+p.id), SenderName: p.name,
-		Timestamp: s.at.UnixMilli(), Kind: "media", Text: capText(s.text), Attachments: []model.Attachment{*att}, SenderAvatar: avatar(),
+	_, err := m.store.InsertMessage(ctx, store.NewMessage{
+		ID: msgID, ChatID: chat.ID, SenderID: p.sender(), SenderName: p.name,
+		Timestamp: s.at.UnixMilli(), Kind: "media", Text: capText(s.text), Attachments: []model.Attachment{a}, SenderAvatar: face,
 	})
 	return err
+}
+
+func (s story) attachment() model.Attachment {
+	if s.video {
+		return model.Attachment{Kind: "video", Mime: "video/mp4", Name: "story.mp4", Width: s.width, Height: s.height, DurationMS: int(s.seconds * 1000)}
+	}
+	return model.Attachment{Kind: "image", Mime: "image/jpeg", Name: "story.jpg", Width: s.width, Height: s.height}
 }
 
 // storyHosts are the servers Instagram keeps media on. Another address in an answer is not followed.
@@ -270,27 +339,18 @@ var storyClient = &http.Client{
 	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 }
 
-func (m *Manager) fetchStory(ctx context.Context, s story) (*model.Attachment, error) {
-	if !storyURL(s.url) {
-		return nil, errors.New("unexpected address of a story")
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, s.url, http.NoBody)
+// fetchStory stores the photo or video of a story.
+func (m *Manager) fetchStory(ctx context.Context, s story) (id string, size int64, err error) {
+	res, err := openStoryFile(ctx, s.url)
 	if err != nil {
-		return nil, err
+		return "", 0, err
 	}
-	res, err := storyClient.Do(req)
-	if err != nil {
-		return nil, errors.New("could not download a story") // the error would hold the address
+	defer func() { _ = res.Body.Close() }()
+	if res.ContentLength > storyMax {
+		return "", 0, fmt.Errorf("a story is too large (%d bytes)", res.ContentLength)
 	}
-	defer res.Body.Close()
-	if res.StatusCode != http.StatusOK || res.ContentLength > storyMax {
-		return nil, fmt.Errorf("a story could not be downloaded (%d, %d bytes)", res.StatusCode, res.ContentLength)
-	}
-	a := &model.Attachment{Kind: "image", Mime: "image/jpeg", Name: "story.jpg", Width: s.width, Height: s.height}
-	if s.video {
-		a.Kind, a.Mime, a.Name, a.DurationMS = "video", "video/mp4", "story.mp4", int(s.seconds*1000)
-	}
-	mid, size, _, err := m.ingest(max(res.ContentLength, 0), func(w io.Writer) (*bridgev2.FileStreamResult, error) {
+	a := s.attachment()
+	id, size, _, err = m.ingest(max(res.ContentLength, 0), func(w io.Writer) (*bridgev2.FileStreamResult, error) {
 		n, err := io.Copy(w, io.LimitReader(res.Body, storyMax+1))
 		if err == nil && n > storyMax {
 			err = errors.New("a story is too large")
@@ -298,10 +358,9 @@ func (m *Manager) fetchStory(ctx context.Context, s story) (*model.Attachment, e
 		return &bridgev2.FileStreamResult{MimeType: a.Mime, FileName: a.Name}, err
 	})
 	if err != nil {
-		return nil, err
+		return "", 0, err
 	}
-	a.ID, a.Size = mid, size
-	return a, m.store.PutMediaMeta(ctx, store.MediaMeta{ID: mid, Mime: a.Mime, Name: a.Name, Size: size})
+	return id, size, m.store.PutMediaMeta(ctx, store.MediaMeta{ID: id, Mime: a.Mime, Name: a.Name, Size: size})
 }
 
 // dropOldStories removes stories that are over, with their photos and videos.
@@ -385,6 +444,9 @@ func parseTray(body []byte) ([]storyPerson, error) {
 		if fbid := number(t.User.FBID); fbid != "" && fbid != "null" {
 			p.person = fbid
 		}
+		if t.Latest > 0 {
+			p.latest = time.Unix(t.Latest, 0)
+		}
 		out = append(out, p)
 	}
 	return out, nil
@@ -418,5 +480,25 @@ func toStory(item *responses.ReelItem) (story, bool) {
 	if s.video {
 		s.seconds = item.VideoDuration
 	}
+	s.cover = coverOf(item.ImageVersions2.Candidates)
 	return s, s.id != "" && s.url != ""
+}
+
+// coverOf picks the smallest version that is sharp enough for a tile. Instagram also offers cut
+// versions, which have another shape than the largest one.
+func coverOf(versions []responses.Candidates) string {
+	var best, small responses.Candidates
+	for _, v := range versions {
+		if v.URL != "" && (best.URL == "" || v.Width*v.Height > best.Width*best.Height) {
+			best = v
+		}
+	}
+	small = best
+	for _, v := range versions {
+		sameShape := math.Abs(float64(v.Width*best.Height-best.Width*v.Height)) <= 0.03*float64(best.Width*v.Height)
+		if v.URL != "" && v.Width >= storyCoverMin && v.Width < small.Width && sameShape {
+			small = v
+		}
+	}
+	return small.URL
 }

@@ -205,6 +205,8 @@ export interface Attachment {
   retry_ref?: string
   /** Why it failed: the phone did not answer. */
   why?: 'phone_silent'
+  /** A small picture of a story, there before its file is. The core fetches it at the first request. */
+  cover_url?: string
 }
 
 export interface LinkPreview {

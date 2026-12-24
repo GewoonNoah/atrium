@@ -315,6 +315,9 @@ func (s *Store) DeleteMessagesBefore(ctx context.Context, chatID string, ts int6
 			if a.ID != "" {
 				media = append(media, a.ID)
 			}
+			if a.CoverID != "" {
+				media = append(media, a.CoverID)
+			}
 		}
 		if id := strings.TrimPrefix(m.Sender.AvatarURL, "/v1/media/"); id != "" {
 			media = append(media, id)

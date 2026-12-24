@@ -8,6 +8,7 @@ import {
   type CSSProperties,
   type KeyboardEvent as ReactKeyboardEvent,
 } from 'react'
+import { getClient } from '@/api/session'
 import type { Attachment, Message } from '@/api/types'
 import { Avatar } from '@/components/Avatar'
 import { NetworkBadge } from '@/components/NetworkBadge'
@@ -18,14 +19,18 @@ import { displayName } from '@/lib/files'
 import type { StatusGroup } from '@/lib/status'
 import { formatRelative } from '@/lib/time'
 import { useStore } from '@/store'
+import { comesWhenSeen } from './thread-parts/missing'
+import { LateSpinner } from './thread-parts/Placeholder'
 import { srcOf } from './thread-parts/save'
+import { VideoPoster } from './thread-parts/VideoPoster'
+import { useFetch, useNear } from './useFetch'
+import { fetchable, isLost, mediaOf, nextUp } from './statusMedia'
 
 const SHOW_MS = 5000
 const RING = 26
 const GHOSTS = 12
-
-const mediaOf = (m: Message): Attachment | undefined =>
-  m.attachments.find((a) => !a.state && (a.kind === 'image' || a.kind === 'video'))
+/** How wide a tile is at most, in CSS pixels. */
+const TILE_WIDTH = 200
 
 const paper = (senderId: string): CSSProperties =>
   ({ '--paper': avatarColor(senderId) }) as CSSProperties
@@ -51,6 +56,7 @@ export function StatusPage() {
   const fresh = groups.filter((g) => g.isMe || g.firstNew >= 0)
   const seen = groups.filter((g) => !g.isMe && g.firstNew < 0)
   const current = groups.find((g) => g.id === openId)
+  const after = groups.find((g) => g.id === order[order.indexOf(openId ?? '') + 1])
   const step = (delta: 1 | -1): void => {
     const next = order[order.indexOf(openId ?? '') + delta]
     setOpenId(next && groups.some((g) => g.id === next) ? next : null)
@@ -95,6 +101,7 @@ export function StatusPage() {
         <StatusViewer
           key={current.id}
           group={current}
+          after={after}
           onStep={step}
           onClose={() => setOpenId(null)}
         />
@@ -133,50 +140,83 @@ function Tiles({ groups, onOpen }: { groups: StatusGroup[]; onOpen: (id: string)
   const now = useNow()
   return (
     <ul className="status-tiles">
-      {groups.map((g) => {
-        const last = g.items[g.items.length - 1] as Message
-        const media = mediaOf(last)
-        return (
-          <li key={g.id}>
-            <button
-              type="button"
-              className="status-tile"
-              style={paper(g.id)}
-              aria-label={`${displayName(g.name)}, ${g.items.length} ${g.items.length === 1 ? 'update' : 'updates'}, ${g.firstNew >= 0 ? 'new' : 'seen'}`}
-              onClick={() => onOpen(g.id)}
-            >
-              {media?.kind === 'image' && (
-                <img
-                  src={srcOf(media, 200)}
-                  alt=""
-                  loading="lazy"
-                  draggable={false}
-                  onError={(event) => (event.currentTarget.hidden = true)}
-                />
-              )}
-              {media?.kind === 'video' && (
-                <video src={`${srcOf(media)}#t=0.1`} preload="metadata" muted playsInline />
-              )}
-              {!media && <span className="status-words">{displayName(last.text)}</span>}
-              <Ring group={g} />
-              <span className={media ? 'status-name on-media' : 'status-name'}>
-                <b className="truncate">
-                  <bdi>{displayName(g.name)}</bdi>
-                </b>
-                <span>
-                  <NetworkBadge id={g.network} size={14} /> {formatRelative(g.latestAt, now)}
-                </span>
-              </span>
-            </button>
-          </li>
-        )
-      })}
+      {groups.map((g) => (
+        <Tile key={g.id} group={g} now={now} onOpen={onOpen} />
+      ))}
     </ul>
   )
 }
 
+/** One person. The pictures load once the tile gets close to the screen. */
+function Tile({
+  group: g,
+  now,
+  onOpen,
+}: {
+  group: StatusGroup
+  now: number
+  onOpen: (id: string) => void
+}) {
+  const { place, near } = useNear<HTMLLIElement>()
+  const last = g.items[g.items.length - 1] as Message
+  const media = mediaOf(last)
+  return (
+    <li ref={place}>
+      <button
+        type="button"
+        className="status-tile"
+        style={paper(g.id)}
+        aria-label={`${displayName(g.name)}, ${g.items.length} ${g.items.length === 1 ? 'update' : 'updates'}, ${g.firstNew >= 0 ? 'new' : 'seen'}`}
+        onClick={() => onOpen(g.id)}
+      >
+        {media && near && <Still key={last.id} message={last} media={media} />}
+        {!media && <span className="status-words">{displayName(last.text)}</span>}
+        <Ring group={g} near={near} />
+        <span className={media ? 'status-name on-media' : 'status-name'}>
+          <b className="truncate">
+            <bdi>{displayName(g.name)}</bdi>
+          </b>
+          <span>
+            <NetworkBadge id={g.network} size={14} /> {formatRelative(g.latestAt, now)}
+          </span>
+        </span>
+      </button>
+    </li>
+  )
+}
+
+/** The picture of a tile: the small cover when there is one, so the file itself can wait. */
+function Still({ message, media }: { message: Message; media: Attachment }) {
+  const [broken, setBroken] = useState(false)
+  const { fetchIt } = useFetch(message, media)
+  const latest = useRef(fetchIt)
+  useEffect(() => {
+    latest.current = fetchIt
+  })
+  const wanted = !media.cover_url && comesWhenSeen(media)
+  useEffect(() => {
+    if (wanted) latest.current()
+  }, [wanted])
+  if (broken || (!media.cover_url && media.state)) return null
+  if (!media.cover_url && media.kind === 'video')
+    return <VideoPoster attachment={media} width={TILE_WIDTH} onError={() => setBroken(true)} />
+  return (
+    <img
+      src={
+        media.cover_url
+          ? getClient().mediaUrl(media.cover_url, TILE_WIDTH)
+          : srcOf(media, TILE_WIDTH)
+      }
+      alt=""
+      decoding="async"
+      draggable={false}
+      onError={() => setBroken(true)}
+    />
+  )
+}
+
 /** The photo with a ring in parts, one per update; new ones carry the accent. */
-function Ring({ group }: { group: StatusGroup }) {
+function Ring({ group, near }: { group: StatusGroup; near: boolean }) {
   const count = Math.min(group.items.length, 20)
   const length = 2 * Math.PI * (RING - 2)
   const gap = count > 1 ? Math.min(5, length / count / 3) : 0
@@ -184,7 +224,12 @@ function Ring({ group }: { group: StatusGroup }) {
   const newFrom = group.firstNew < 0 ? count : count - (group.items.length - group.firstNew)
   return (
     <span className="status-ring">
-      <Avatar name={group.name} seed={group.id} url={group.avatarUrl} size={40} />
+      <Avatar
+        name={group.name}
+        seed={group.id}
+        url={near ? group.avatarUrl : undefined}
+        size={40}
+      />
       <svg viewBox={`0 0 ${RING * 2} ${RING * 2}`} aria-hidden="true">
         {Array.from({ length: count }, (_, i) => (
           <circle
@@ -204,23 +249,30 @@ function Ring({ group }: { group: StatusGroup }) {
 
 function StatusViewer({
   group,
+  after,
   onStep,
   onClose,
 }: {
   group: StatusGroup
+  /** Who comes next. */
+  after?: StatusGroup
   onStep: (delta: 1 | -1) => void
   onClose: () => void
 }) {
   const [index, setIndex] = useState(() => Math.max(0, group.firstNew))
   const [paused, setPaused] = useState(false)
   const [ready, setReady] = useState(false)
-  const [broken, setBroken] = useState(false)
+  const [failed, setFailed] = useState(false)
+  /** The update whose file the core was asked for. */
+  const [asked, setAsked] = useState('')
   const root = useRef<HTMLDivElement>(null)
   const bar = useRef<HTMLElement>(null)
   const video = useRef<HTMLVideoElement>(null)
   const now = useNow()
   const item = group.items[Math.min(index, group.items.length - 1)] as Message
   const media = mediaOf(item)
+  const broken = failed || (!!media && isLost(media, asked === item.id))
+  const here = !!media && !media.state
   const calm = useMemo(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches, [])
 
   const go = useCallback(
@@ -231,7 +283,7 @@ function StatusViewer({
         return
       }
       setReady(false)
-      setBroken(false)
+      setFailed(false)
       setIndex(next)
     },
     [index, group.items.length, onStep],
@@ -253,19 +305,45 @@ function StatusViewer({
     if (!group.isMe) useStore.getState().seeStatus(group.id, item.timestamp)
   }, [group.id, group.isMe, item.timestamp])
 
-  // Neighbours load ahead, so the next one is there at once.
+  // The file of an update comes when it is opened.
+  const ref = media && fetchable(media) ? media.retry_ref : undefined
   useEffect(() => {
-    const next = group.items[index + 1]
-    const near = next && mediaOf(next)
-    if (near?.kind === 'image') new Image().src = srcOf(near)
-  }, [group.items, index])
+    if (!ref || asked === item.id) return
+    let left = false
+    getClient()
+      .retryMedia(item.id, ref)
+      .then(
+        () => !left && setAsked(item.id),
+        () => !left && setFailed(true),
+      )
+    return () => {
+      left = true
+    }
+  }, [item.id, ref, asked])
+
+  // The next one loads ahead once this one is here, so it is there at once.
+  const settled = !media || ready || broken
+  const next = nextUp(group, index, after)
+  const nextFile = next && mediaOf(next)
+  const nextRef = nextFile?.state === 'on_demand' ? nextFile.retry_ref : undefined
+  const nextSrc = nextFile?.kind === 'image' && !nextFile.state ? srcOf(nextFile) : undefined
+  useEffect(() => {
+    if (!settled) return
+    if (nextSrc) new Image().src = nextSrc
+    else if (next && nextRef) {
+      // Nobody waits for it yet; opening it says what is wrong.
+      getClient()
+        .retryMedia(next.id, nextRef)
+        .catch(() => undefined)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only its ID counts, not every copy
+  }, [settled, next?.id, nextRef, nextSrc])
 
   // The bar follows the clock (or the video) and moves on at the end. With reduced motion, or
   // when it is paused, you go on yourself.
   const isVideo = media?.kind === 'video' && !broken
-  const started = !media || ready || broken
   useEffect(() => {
-    if (paused || calm || !started) return
+    if (paused || calm || !settled) return
     let frame = 0
     let elapsed = Number(bar.current?.dataset.elapsed ?? 0)
     let last = performance.now()
@@ -284,7 +362,7 @@ function StatusViewer({
     }
     frame = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(frame)
-  }, [index, paused, calm, started, isVideo])
+  }, [index, paused, calm, settled, isVideo])
 
   useEffect(() => {
     if (paused) video.current?.pause()
@@ -359,28 +437,39 @@ function StatusViewer({
             <X size={18} />
           </button>
         </div>
+        {media?.cover_url && !broken && !(ready && here) && (
+          <img
+            key={`cover:${item.id}`}
+            className="status-cover"
+            src={getClient().mediaUrl(media.cover_url, TILE_WIDTH)}
+            alt=""
+            draggable={false}
+            onError={(event) => (event.currentTarget.hidden = true)}
+          />
+        )}
+        {media && !broken && !ready && <LateSpinner key={`late:${item.id}`} />}
         {broken ? (
           <p className="status-text small">
             <ImageOff size={22} aria-hidden="true" /> This update is no longer available.
           </p>
-        ) : media?.kind === 'image' ? (
+        ) : media && !here ? null : media?.kind === 'image' ? (
           <img
             key={media.id}
             src={srcOf(media)}
             alt={item.text || 'Photo'}
             draggable={false}
             onLoad={() => setReady(true)}
-            onError={() => setBroken(true)}
+            onError={() => setFailed(true)}
           />
         ) : media ? (
           <video
             key={media.id}
             ref={video}
             src={srcOf(media)}
-            autoPlay
+            autoPlay={!paused}
             playsInline
             onCanPlay={() => setReady(true)}
-            onError={() => setBroken(true)}
+            onError={() => setFailed(true)}
           />
         ) : (
           <p className="status-text">{displayName(item.text) || 'This update cannot be shown.'}</p>

@@ -30,9 +30,9 @@ export function createStatusActions(
     async loadStatuses() {
       set({ statusBusy: true })
       try {
-        await get().readStatuses()
-        // Instagram only tells when it is asked. What is here already shows in the meantime.
-        await getClient().refreshStatuses()
+        // Instagram only tells when it is asked. What is here already shows in the meantime, and
+        // what it finds comes in one by one.
+        await Promise.all([get().readStatuses(), getClient().refreshStatuses()])
         await get().readStatuses()
       } finally {
         set({ statusBusy: false })
@@ -41,15 +41,17 @@ export function createStatusActions(
 
     async readStatuses() {
       const since = Date.now() - STATUS_TTL_MS
-      for (const chat of Object.values(get().chats).filter(isStatusChat)) {
+      const read = async (chatId: string): Promise<void> => {
         let before: number | undefined
         for (let page = 0; page < MAX_PAGES; page += 1) {
-          const result = await getClient().messages({ chatIds: [chat.id], before, limit: PAGE })
+          const result = await getClient().messages({ chatIds: [chatId], before, limit: PAGE })
           set((s) => ({ messages: upsertMessages(s.messages, result.messages) }))
           before = result.messages[0]?.timestamp
           if (!result.has_more || before === undefined || before < since) break
         }
       }
+      const chats = Object.values(get().chats).filter(isStatusChat)
+      await Promise.all(chats.map((chat) => read(chat.id)))
     },
 
     seeStatus(senderId, at) {

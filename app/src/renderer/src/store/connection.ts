@@ -79,6 +79,8 @@ const FIRST_PAGES = 3
 export function isBeyond(state: AppState, event: StreamEvent): boolean {
   if (event.type !== 'message.upserted') return false
   const message = event.data as Message
+  // Updates are read a whole day at once, and arrive from the newest person to the oldest.
+  if (state.chats[message.chat_id]?.kind === 'status') return false
   const list = state.messages[message.chat_id]
   if (list?.some((m) => m.id === message.id)) return false
   const key = conversationKeyOfChat(state, message.chat_id)

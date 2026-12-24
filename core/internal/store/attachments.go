@@ -313,6 +313,15 @@ func (s *Store) SetAttachmentsQuietly(ctx context.Context, id string, atts []mod
 	return err
 }
 
+// SetCover keeps which stored file is the cover of a story, without telling the app: its address
+// stays the same.
+func (s *Store) SetCover(ctx context.Context, id, mediaID string) error {
+	_, err := s.w.ExecContext(ctx, `
+		UPDATE messages SET attachments = json_set(attachments, '$[0].cover_id', ?)
+		WHERE id = ? AND deleted = 0 AND json_array_length(attachments) > 0`, mediaID, id)
+	return err
+}
+
 // SetFileFacts adds what was learned later about the one file of a message, without telling the
 // app. It changes only these fields, so a download that ends meanwhile is not undone.
 func (s *Store) SetFileFacts(ctx context.Context, id string, pages int, gif bool) error {

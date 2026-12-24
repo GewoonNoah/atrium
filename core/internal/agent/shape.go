@@ -15,7 +15,7 @@ import (
 const timeLayout = "2006-01-02T15:04:05.000Z07:00"
 
 var (
-	leaveOut = []string{"avatar_url", "waveform", "html", "image_url", "retry_after"}
+	leaveOut = []string{"avatar_url", "cover_url", "cover_id", "waveform", "html", "image_url", "retry_after"}
 	// alwaysKeep are lists that mean something when they are empty.
 	alwaysKeep = []string{"chats", "messages", "contacts", "accounts", "people", "results", "has_more", "more", "added", "level"}
 	timeKeys   = []string{"timestamp", "at", "read_up_to", "until"}

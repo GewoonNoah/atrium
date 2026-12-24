@@ -31,6 +31,23 @@ const LOOKED_AT = 150
 /** Starts a bit before it is on the screen. Without support it starts when it is seen. */
 const AHEAD: IntersectionObserverInit & { scrollMargin: string } = { scrollMargin: '600px 0px' }
 
+/** True from when an element gets close to the screen: what it shows is not loaded before that. */
+export function useNear<T extends HTMLElement>(margin = 300) {
+  const place = useRef<T>(null)
+  const [near, setNear] = useState(false)
+  useEffect(() => {
+    const el = place.current
+    if (near || !el) return
+    const options = { scrollMargin: `${margin}px 0px` } as IntersectionObserverInit
+    const watcher = new IntersectionObserver((entries) => {
+      if (entries.some((e) => e.isIntersecting)) setNear(true)
+    }, options)
+    watcher.observe(el)
+    return () => watcher.disconnect()
+  }, [near, margin])
+  return { place, near }
+}
+
 /** Runs once each time someone gets to an element. Answers how to stop watching. */
 export function whenSeen(el: Element, run: () => void): () => void {
   let timer = 0

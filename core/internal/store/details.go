@@ -491,6 +491,7 @@ func (s *Store) shownMedia(ctx context.Context, extra ...string) (map[string]boo
 	for _, q := range append([]string{
 		`SELECT avatar FROM accounts`, `SELECT avatar FROM contacts`, `SELECT avatar FROM identities`, `SELECT avatar FROM chats`,
 		`SELECT json_extract(a.value, '$.id') FROM messages, json_each(messages.attachments) a WHERE messages.attachments <> '[]'`,
+		`SELECT json_extract(attachments, '$[0].cover_id') FROM messages WHERE attachments LIKE '%"cover_id"%'`,
 		`SELECT replace(json_extract(p.value, '$.image_url'), '/v1/media/', '') FROM messages, json_each(messages.extra, '$.previews') p
 			WHERE messages.extra LIKE '%image_url%'`,
 		`SELECT json_extract(extra, '$.sender_avatar') FROM messages WHERE extra LIKE '%sender_avatar%'`,

@@ -291,6 +291,10 @@ type Attachment struct {
 	// RetryRef asks for the file, see POST /v1/messages/{id}/retry-media.
 	State    string `json:"state,omitempty"`
 	RetryRef string `json:"retry_ref,omitempty"`
+	// CoverURL is a small picture of a story, which works before the file itself is here: it is
+	// fetched when someone asks for it. CoverID is where it is stored after that.
+	CoverURL string `json:"cover_url,omitempty"`
+	CoverID  string `json:"cover_id,omitempty"`
 	// Why says more about a failed file: WhyPhoneSilent, or empty.
 	Why string `json:"why,omitempty"`
 }

@@ -297,6 +297,15 @@
   object-fit: contain;
 }
 
+/* The small picture, until the photo or video itself is there. */
+.status-frame > .status-cover {
+  filter: blur(6px);
+}
+
+.status-frame > .late {
+  z-index: 1;
+}
+
 .status-bars {
   position: absolute;
   inset: 10px 12px auto;

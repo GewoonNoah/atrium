@@ -228,6 +228,12 @@ describe('isBeyond', () => {
     expect(isBeyond(state(true), event('m9', 900))).toBe(false)
   })
 
+  it('takes older status updates, which show one by one', () => {
+    const s = state(true)
+    const c1 = { ...s.chats.c1, kind: 'status' } as Chat
+    expect(isBeyond({ ...s, chats: { c1 } }, event('m1', 100))).toBe(false)
+  })
+
   it('takes everything when the whole chat is loaded', () => {
     expect(isBeyond(state(false), event('m1', 100))).toBe(false)
   })

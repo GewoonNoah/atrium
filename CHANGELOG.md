@@ -151,6 +151,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Changed
 
 - Searching with `from:` or `in:` is much faster when few or no messages match, and typing on stops the earlier search.
+- Status opens much faster with Instagram stories. Atrium shows who posted something right away, gets small previews as you scroll, and the photo or video itself when you open it, with the next one ahead. Before, it downloaded every story and video whole, one after another. Not yet tested with a real account.
 - Voice messages that are not downloaded yet look like voice messages. They come in when you see them, and a press on play starts them as soon as they are here.
 - Files show what they are, with a coloured badge, pages and size. One press downloads and opens them. In Shared and Files you also see which files are not here yet, and can fetch them there.
 - Videos show a still picture and their length everywhere, and GIFs that were sent as a video play in the chat, without sound and only while you see them.

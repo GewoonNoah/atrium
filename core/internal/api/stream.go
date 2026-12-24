@@ -94,8 +94,24 @@ func inlineSafe(mimeType string) bool {
 	return strings.HasPrefix(mimeType, "video/") || strings.HasPrefix(mimeType, "audio/")
 }
 
+// coverSource is implemented by the bridge manager: the cover of a story is fetched when the first
+// request for it comes in.
+type coverSource interface {
+	IsCover(id string) bool
+	// Cover answers the ID of the stored file.
+	Cover(ctx context.Context, id string) (string, error)
+}
+
 func (s *Server) serveMedia(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
+	if c, ok := s.Backend.(coverSource); ok && c.IsCover(id) {
+		stored, err := c.Cover(r.Context(), id)
+		if err != nil {
+			writeError(w, http.StatusNotFound, "not_found", "Not found")
+			return
+		}
+		id = stored
+	}
 	meta, err := s.Store.GetMediaMeta(r.Context(), id)
 	if err != nil {
 		writeError(w, http.StatusNotFound, "not_found", "Not found")

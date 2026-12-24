@@ -192,7 +192,7 @@ func (m *Manager) RetryMedia(ctx context.Context, messageID, ref string) (*model
 		return nil, errors.New("Nothing to retry")
 	}
 	_, later := parseLater(ref)
-	later = later || isAsk(ref) || isPage(ref) || isSpared(ref)
+	later = later || isAsk(ref) || isPage(ref) || isStory(ref) || isSpared(ref)
 	p, ok := m.retries.get(ref)
 	if !ok && !later {
 		return nil, ErrMediaGone
@@ -200,6 +200,9 @@ func (m *Manager) RetryMedia(ctx context.Context, messageID, ref string) (*model
 	msg, err := m.store.GetMessage(ctx, messageID)
 	if err != nil {
 		return nil, err
+	}
+	if isStory(ref) {
+		return m.askStory(ctx, msg, ref)
 	}
 	if later {
 		return m.askLater(ctx, msg, ref)
