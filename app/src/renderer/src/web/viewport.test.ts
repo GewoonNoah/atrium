@@ -17,9 +17,16 @@ const show = (height: number, scale = 1): void => {
 
 describe('followKeyboard', () => {
   let stop: () => void
+  let page: { innerWidth: number; innerHeight: number }
+  let writing: boolean
   beforeEach(() => {
-    vi.stubGlobal('document', { documentElement: root })
-    vi.stubGlobal('window', { visualViewport: view, innerHeight: 800, scrollTo: vi.fn() })
+    writing = true
+    page = { innerWidth: 400, innerHeight: 800 }
+    vi.stubGlobal('document', {
+      documentElement: root,
+      activeElement: { matches: () => writing },
+    })
+    vi.stubGlobal('window', Object.assign(page, { visualViewport: view, scrollTo: vi.fn() }))
     show(800)
     stop = followKeyboard()
   })
@@ -40,6 +47,29 @@ describe('followKeyboard', () => {
     show(800)
     expect(values.get('--app-height')).toBeUndefined()
     expect(values.get('--safe-bottom')).toBeUndefined()
+    expect(root.dataset.keyboard).toBeUndefined()
+  })
+
+  it('sees the keyboard when the page itself gets smaller, as on the home screen of an iPhone', () => {
+    page.innerHeight = 450
+    show(450)
+    expect(values.get('--safe-bottom')).toBe('0px')
+    expect(root.dataset.keyboard).toBe('')
+    page.innerHeight = 800
+    show(800)
+    expect(root.dataset.keyboard).toBeUndefined()
+  })
+
+  it('does not take a smaller page for a keyboard when you are not writing', () => {
+    writing = false
+    page.innerHeight = 450
+    show(450)
+    expect(root.dataset.keyboard).toBeUndefined()
+  })
+
+  it('does not take turning the phone for a keyboard', () => {
+    Object.assign(page, { innerWidth: 800, innerHeight: 400 })
+    show(400)
     expect(root.dataset.keyboard).toBeUndefined()
   })
 

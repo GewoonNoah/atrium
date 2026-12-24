@@ -313,7 +313,7 @@
 
   /* Right on top of the keyboard. */
   :root[data-keyboard] .composer-wrap {
-    padding-bottom: 4px;
+    padding-bottom: 0;
   }
 
   .composer {
