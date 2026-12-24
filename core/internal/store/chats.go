@@ -29,13 +29,19 @@ SELECT c.id, c.room_id, c.account_id, c.network, c.kind, c.title, c.avatar, c.ot
 	COALESCE(c.muted_until, 0), COALESCE(c.snoozed_until, 0),
 	c.caps, c.custom_title, c.mentions_only, c.request, c.blocked, c.disappearing, c.read_only, c.agents,
 	(SELECT COALESCE(group_concat(label_id), '') FROM chat_labels WHERE chat_id = c.id),
-	lm.sender_name, lm.is_me, lm.text, lm.ts, lm.kind, lm.attachments, lm.deleted, lm.status`
+	lm.sender_name, lm.is_me, lm.text, lm.ts, lm.kind, lm.attachments, lm.deleted, lm.status,
+	COALESCE(NULLIF(ri.name, ''), lr.sender_name), lr.is_me, lr.key, lr.ts, rm.text, rm.attachments`
 
 const chatJoins = `
 LEFT JOIN identities i ON i.network = c.network AND i.remote_id = c.other_remote_id AND c.kind = 'dm'
 LEFT JOIN messages lm ON lm.id = (
 	SELECT id FROM messages WHERE chat_id = c.id AND kind <> 'system' ORDER BY ts DESC LIMIT 1
-)`
+)
+LEFT JOIN reactions lr ON lr.event_id = (
+	SELECT event_id FROM reactions WHERE chat_id = c.id ORDER BY ts DESC, rowid DESC LIMIT 1
+) AND lr.ts >= lm.ts
+LEFT JOIN messages rm ON rm.id = lr.message_id
+LEFT JOIN identities ri ON ri.network = c.network AND ri.remote_id = lr.sender_id`
 
 const chatSelect = chatCols + ` FROM chats c ` + chatJoins
 
@@ -47,12 +53,15 @@ func scanChat(sc interface{ Scan(...any) error }) (*model.Chat, error) {
 	var lmSender, lmText, lmKind, lmAtt, lmStatus sql.NullString
 	var lmMe, lmDeleted sql.NullInt64
 	var lmTS sql.NullInt64
+	var lrSender, lrKey, rmText, rmAtt sql.NullString
+	var lrMe, lrTS sql.NullInt64
 	err := sc.Scan(&c.ID, &c.RoomID, &c.AccountID, &c.Network, &c.Kind, &c.Title, &avatar, &c.OtherRemoteID,
 		&c.ContactID, &contactName, &contactAvatar,
 		&c.UnreadCount, &c.Mentions, &c.LastActivityAt, &archived, &pinned, &low,
 		&c.MutedUntil, &c.SnoozedUntil,
 		&caps, &c.CustomTitle, &mentionsOnly, &request, &blocked, &c.Disappearing, &readOnly, &agents, &labels,
-		&lmSender, &lmMe, &lmText, &lmTS, &lmKind, &lmAtt, &lmDeleted, &lmStatus)
+		&lmSender, &lmMe, &lmText, &lmTS, &lmKind, &lmAtt, &lmDeleted, &lmStatus,
+		&lrSender, &lrMe, &lrKey, &lrTS, &rmText, &rmAtt)
 	if err != nil {
 		return nil, err
 	}
@@ -82,21 +91,34 @@ func scanChat(sc interface{ Scan(...any) error }) (*model.Chat, error) {
 		c.Capabilities = networks.Caps(c.Network, c.Kind)
 	}
 	if lmTS.Valid {
-		text, agent := model.CutAgentMark(lmText.String)
+		text := previewText(lmText.String, lmAtt.String)
 		if lmDeleted.Int64 == 1 {
 			text = "Message deleted"
-		} else if text == "" && lmAtt.String != "" && lmAtt.String != "[]" {
-			text = attachmentLabel(lmAtt.String)
-		}
-		if agent && lmDeleted.Int64 != 1 {
-			text = "🤖 " + text
 		}
 		c.LastMessage = &model.MessagePreview{SenderName: lmSender.String, IsMe: lmMe.Int64 == 1, Text: text, Timestamp: lmTS.Int64}
 		if c.LastMessage.IsMe && lmDeleted.Int64 != 1 {
 			c.LastMessage.Status = lmStatus.String
 		}
 	}
+	if lrTS.Valid {
+		c.LastReaction = &model.ReactionPreview{
+			SenderName: lrSender.String, IsMe: lrMe.Int64 == 1, Key: lrKey.String,
+			Text: truncate(previewText(rmText.String, rmAtt.String), 200), Timestamp: lrTS.Int64,
+		}
+	}
 	return &c, nil
+}
+
+// previewText is what the list of chats shows of a message.
+func previewText(raw, attachments string) string {
+	text, agent := model.CutAgentMark(raw)
+	if text == "" && attachments != "" && attachments != "[]" {
+		text = attachmentLabel(attachments)
+	}
+	if agent {
+		text = "🤖 " + text
+	}
+	return text
 }
 
 func attachmentLabel(raw string) string {

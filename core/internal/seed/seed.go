@@ -515,7 +515,7 @@ func (g *gen) makeMessages(chats []*chat, stats *Stats) error {
 		return err
 	}
 	defer stmt.Close()
-	rstmt, err := g.tx.PrepareContext(g.ctx, `INSERT INTO reactions (event_id, message_id, sender_id, sender_name, is_me, key, ts) VALUES (?, ?, ?, ?, ?, ?, ?)`)
+	rstmt, err := g.tx.PrepareContext(g.ctx, `INSERT INTO reactions (event_id, message_id, chat_id, sender_id, sender_name, is_me, key, ts) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
 	if err != nil {
 		return err
 	}
@@ -589,7 +589,7 @@ func (g *gen) makeMessages(chats []*chat, stats *Stats) error {
 			for j, n := 0, 1+g.rng.IntN(3); j < n; j++ {
 				m := c.members[g.rng.IntN(len(c.members))]
 				reactions++
-				if _, err = rstmt.ExecContext(g.ctx, fmt.Sprintf("e%d", reactions), id, m.remote, m.name, 0, emoji[g.rng.IntN(len(emoji))], sl.ts+5000); err != nil {
+				if _, err = rstmt.ExecContext(g.ctx, fmt.Sprintf("e%d", reactions), id, c.id, m.remote, m.name, 0, emoji[g.rng.IntN(len(emoji))], sl.ts+5000); err != nil {
 					return err
 				}
 			}

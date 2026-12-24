@@ -8,6 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- The list of chats shows a reaction when that is the last thing that happened: who reacted, with which emoji and to which message, also when it was you. The order of the list stays that of the messages.
 - AI agents work with Atrium in the cloud too: they read and send in the chats that the app shows, also when those come from an always-on Atrium or another computer. The questions before something is sent are still asked on your own computer ([docs/ai-agents.md](docs/ai-agents.md#with-atrium-in-the-cloud)).
 - Mail of Outlook on the web opens in Atrium itself, with the whole conversation, from All inboxes, Today, search and your chats. You no longer wait for its page. Pictures inside a mail and its files are there too, and you can move mail to any folder or to junk, flag it, and undo that. Answering still goes through the page, one click away. Not yet tested with a real account ([docs/mail.md](docs/mail.md)).
 - AI agents are much quicker with Outlook on the web: they read a whole conversation at once, archive, trash, move, flag or mark up to 25 mails in one go, find mail with files and download those.

@@ -460,6 +460,7 @@ func unreadMessages(ctx context.Context, c *client, a args) (any, error) {
 			chat["messages"] = m["messages"]
 		}
 		delete(chat, "last_message")
+		delete(chat, "last_reaction")
 	}
 	return map[string]any{"chats": chats, "more": page["next_cursor"] != nil}, nil
 }

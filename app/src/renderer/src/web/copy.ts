@@ -50,7 +50,7 @@ export function listOf(state: Pick<AppState, keyof ListCopy>): ListCopy {
     .sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.last_activity_at - a.last_activity_at)
     .slice(0, CHATS)
     // Messages that go away by themselves must not stay behind here.
-    .map((c) => (c.disappearing ? { ...c, last_message: undefined } : c))
+    .map((c) => (c.disappearing ? { ...c, last_message: undefined, last_reaction: undefined } : c))
   const people = new Set(chats.map((c) => c.contact_id))
   return {
     accounts: Object.values(state.accounts),

@@ -436,7 +436,7 @@ func (s *Sim) seedChat(ctx context.Context, i int, c chat, names map[string]stri
 			}
 		}
 		if l.react != "" {
-			if _, err = s.store.AddReaction(ctx, s.nextID(), ids[j], "someone", "Sanne", l.from != "", l.react, 0); err != nil {
+			if _, err = s.store.AddReaction(ctx, s.nextID(), ids[j], "someone", "Sanne", l.from != "", l.react, n.Timestamp+30_000); err != nil {
 				return err
 			}
 		}

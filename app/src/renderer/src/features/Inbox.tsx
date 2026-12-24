@@ -34,6 +34,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { displayName } from '@/lib/files'
+import { reactionLine } from '@/lib/notification'
 import {
   memo,
   useCallback,
@@ -680,6 +681,8 @@ function previewOf(c: Conversation, typing: string | undefined) {
       icon: null,
       sent: undefined,
     }
+  if (c.lastReaction)
+    return { text: reactionLine(c.lastReaction, c.kind), icon: null, sent: undefined }
   const last = c.lastMessage
   if (!last) return { text: '', icon: null, sent: undefined }
   const body = last.text.replace(/\s+/g, ' ').trim()

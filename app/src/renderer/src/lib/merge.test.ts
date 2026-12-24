@@ -166,6 +166,25 @@ describe('buildConversations', () => {
     expect(c?.lastMessage?.text).toBe('old')
   })
 
+  it('has the newest reaction of a person, unless a message came after it', () => {
+    const reaction = { sender_name: 'A', is_me: false, key: '👍', text: 'old', timestamp: 15 }
+    const last = (at: number) =>
+      buildConversations(
+        [
+          chat('a', { contact_id: 'p1', last_activity_at: 10, last_reaction: reaction }),
+          chat('b', {
+            contact_id: 'p1',
+            last_activity_at: at,
+            last_message: { sender_name: 'A', is_me: false, text: 'new', timestamp: at },
+          }),
+        ],
+        contacts,
+        NOW,
+      )[0]?.lastReaction
+    expect(last(12)).toEqual(reaction)
+    expect(last(20)).toBeUndefined()
+  })
+
   it('handles an empty list and a big one', () => {
     expect(buildConversations([], {}, NOW)).toEqual([])
     const many = Array.from({ length: 2000 }, (_, i) => chat(`c${i}`, { last_activity_at: i }))

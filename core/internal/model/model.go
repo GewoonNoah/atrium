@@ -138,6 +138,16 @@ type MessagePreview struct {
 	Status string `json:"status,omitempty"`
 }
 
+// ReactionPreview is the newest reaction in a chat, when that came after the last message.
+type ReactionPreview struct {
+	SenderName string `json:"sender_name"`
+	IsMe       bool   `json:"is_me"`
+	Key        string `json:"key"`
+	// Text is the start of the message that was reacted to.
+	Text      string `json:"text"`
+	Timestamp int64  `json:"timestamp"`
+}
+
 // KindStatus is the kind of the chat that collects the status updates (stories) of everyone on an
 // account. The other kinds are "dm" and "group".
 const KindStatus = "status"
@@ -157,6 +167,7 @@ type Chat struct {
 	UnreadCount    int              `json:"unread_count"`
 	Mentions       int              `json:"mentions"`
 	LastMessage    *MessagePreview  `json:"last_message,omitempty"`
+	LastReaction   *ReactionPreview `json:"last_reaction,omitempty"`
 	LastActivityAt int64            `json:"last_activity_at"`
 	Archived       bool             `json:"archived"`
 	Pinned         bool             `json:"pinned"`

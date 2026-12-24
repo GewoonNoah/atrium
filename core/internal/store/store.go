@@ -633,6 +633,12 @@ CREATE INDEX IF NOT EXISTS identities_contact ON identities(contact_id);
 	`
 ALTER TABLE chats ADD COLUMN agents INTEGER NOT NULL DEFAULT 0;
 `,
+	// The chat of a reaction, so that the list of chats finds the newest one without its messages.
+	`
+ALTER TABLE reactions ADD COLUMN chat_id TEXT NOT NULL DEFAULT '';
+UPDATE reactions SET chat_id = COALESCE((SELECT chat_id FROM messages WHERE id = message_id), '');
+CREATE INDEX IF NOT EXISTS reactions_chat_ts ON reactions(chat_id, ts);
+`,
 }
 
 func migrate(ctx context.Context, db *sql.DB) error {

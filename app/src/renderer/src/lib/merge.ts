@@ -1,4 +1,12 @@
-import type { Chat, ChatKind, Contact, Label, MessagePreview, NetworkID } from '@/api/types'
+import type {
+  Chat,
+  ChatKind,
+  Contact,
+  Label,
+  MessagePreview,
+  NetworkID,
+  ReactionPreview,
+} from '@/api/types'
 import { isMuted, isSnoozed } from './chats'
 import { isLabelQuiet } from './labels'
 import type { Draft } from './prefs'
@@ -20,6 +28,8 @@ export interface Conversation {
   unread: number
   mentions: number
   lastMessage?: MessagePreview
+  /** Only when it came after the last message. */
+  lastReaction?: ReactionPreview
   lastActivityAt: number
   archived: boolean
   pinned: boolean
@@ -82,6 +92,12 @@ function build(
   const live = sorted.filter((c) => !c.archived)
   const snoozes = live.filter((c) => isSnoozed(c, now)).map((c) => c.snoozed_until as number)
   const withPreview = sorted.find((c) => c.last_message)
+  const reaction = sorted
+    .flatMap((c) => c.last_reaction ?? [])
+    .reduce<ReactionPreview | undefined>(
+      (a, b) => (a && a.timestamp >= b.timestamp ? a : b),
+      undefined,
+    )
   const merged = sorted.length > 1 && !!contact
 
   return {
@@ -101,6 +117,10 @@ function build(
     unread: sorted.reduce((sum, c) => sum + c.unread_count, 0),
     mentions: sorted.reduce((sum, c) => sum + c.mentions, 0),
     lastMessage: withPreview?.last_message,
+    lastReaction:
+      reaction && reaction.timestamp >= (withPreview?.last_message?.timestamp ?? 0)
+        ? reaction
+        : undefined,
     lastActivityAt: newest.last_activity_at,
     archived: sorted.every((c) => c.archived),
     pinned: sorted.some((c) => c.pinned),

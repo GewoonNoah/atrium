@@ -230,6 +230,43 @@ func TestReactionsAreGrouped(t *testing.T) {
 	}
 }
 
+func TestTheListShowsAReactionAfterTheLastMessage(t *testing.T) {
+	s, ctx := open(t), context.Background()
+	c := dm(t, s, "whatsapp", "bob", "Bob")
+	add(t, s, NewMessage{ID: "m1", ChatID: c.ID, IsMe: true, Text: "hi", Timestamp: 1000})
+	add(t, s, NewMessage{ID: "m2", ChatID: c.ID, SenderID: "bob", Text: "hey", Timestamp: 2000})
+	last := func() *model.ReactionPreview {
+		t.Helper()
+		got := must[*model.Chat](t)(s.GetChat(ctx, c.ID))
+		if got.LastMessage == nil {
+			t.Fatal("the last message is gone")
+		}
+		return got.LastReaction
+	}
+	must[*model.Message](t)(s.AddReaction(ctx, "e1", "m1", "bob", "Bob", false, "👍", 1500))
+	if r := last(); r != nil {
+		t.Errorf("a message came after it: %+v", r)
+	}
+	_, _, ch, cancel := s.hub.Subscribe(s.hub.Seq())
+	defer cancel()
+	must[*model.Message](t)(s.AddReaction(ctx, "e2", "m1", "bob", "Bob", false, "🎉", 3000))
+	if told := waitFor(t, ch, "chat.updated").Data.(*model.Chat); told.LastReaction == nil || told.LastReaction.Key != "🎉" {
+		t.Errorf("told about %+v", told.LastReaction)
+	}
+	must[*model.Message](t)(s.AddReaction(ctx, "e3", "m2", "", "You", true, "❤️", 4000))
+	if r := last(); r == nil || !r.IsMe || r.Key != "❤️" || r.Text != "hey" || r.Timestamp != 4000 {
+		t.Errorf("your own: %+v", r)
+	}
+	must[bool](t)(s.RemoveReaction(ctx, "e3"))
+	if r := last(); r == nil || r.IsMe || r.SenderName != "Bob" || r.Key != "🎉" || r.Text != "hi" {
+		t.Errorf("after taking it back: %+v", r)
+	}
+	add(t, s, NewMessage{ID: "m3", ChatID: c.ID, SenderID: "bob", Text: "later", Timestamp: 5000})
+	if r := last(); r != nil {
+		t.Errorf("after a new message: %+v", r)
+	}
+}
+
 func TestANewReactionToYourMessageIsTold(t *testing.T) {
 	s, ctx := open(t), context.Background()
 	c := dm(t, s, "whatsapp", "bob", "Bob")

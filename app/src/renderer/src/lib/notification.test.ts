@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Message } from '@/api/types'
 import { chat, message } from '@/testing/fixtures'
-import { notificationText, reactionText } from './notification'
+import { notificationText, reactionLine, reactionText } from './notification'
 
 const from = (name: string, patch: Partial<Message> = {}): Message =>
   message('m1', { sender: { id: 'u1', name, is_me: false }, text: 'On my way', ...patch })
@@ -53,6 +53,30 @@ describe('reactionText', () => {
   it('leaves out an emoji that only the network has', () => {
     expect(reactionText({ ...reaction, key: ':party:' }, dm, true)).toBe(
       'Reacted to “See you at eight”',
+    )
+  })
+})
+
+describe('reactionLine', () => {
+  const reaction = {
+    sender_name: 'Sanne Verhoef',
+    is_me: false,
+    key: '👍',
+    text: 'See you\nat eight',
+    timestamp: 1,
+  }
+
+  it('says who reacted to what', () => {
+    expect(reactionLine(reaction, 'dm')).toBe('👍 Reacted to “See you at eight”')
+    expect(reactionLine(reaction, 'group')).toBe('Sanne: 👍 Reacted to “See you at eight”')
+    expect(reactionLine({ ...reaction, is_me: true }, 'group')).toBe(
+      '👍 You reacted to “See you at eight”',
+    )
+  })
+
+  it('does without a text or an emoji it can show', () => {
+    expect(reactionLine({ ...reaction, key: ':party:', text: '' }, 'dm')).toBe(
+      'Reacted to a message',
     )
   })
 })

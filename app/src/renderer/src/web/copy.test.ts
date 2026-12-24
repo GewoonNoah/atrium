@@ -99,6 +99,7 @@ describe('the copy of the chat list', () => {
       last_activity_at: 999,
       disappearing: 60,
       last_message: preview('psst'),
+      last_reaction: { sender_name: 'S', is_me: false, key: '👍', text: 'psst', timestamp: 2 },
     })
     const away = chat('z', { archived: true, last_activity_at: 9999 })
     const all = [...many, pinned, gone, away]

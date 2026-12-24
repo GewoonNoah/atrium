@@ -601,8 +601,8 @@ func (s *Store) AddReaction(ctx context.Context, eventID, messageID, senderID, s
 		ts = now()
 	}
 	res, err := s.w.ExecContext(ctx, `
-		INSERT INTO reactions (event_id, message_id, sender_id, sender_name, is_me, key, ts)
-		SELECT ?1, id, ?3, ?4, ?5, ?6, ?7 FROM messages WHERE id = ?2
+		INSERT INTO reactions (event_id, message_id, chat_id, sender_id, sender_name, is_me, key, ts)
+		SELECT ?1, id, chat_id, ?3, ?4, ?5, ?6, ?7 FROM messages WHERE id = ?2
 		ON CONFLICT (event_id) DO UPDATE SET key = excluded.key`,
 		eventID, messageID, senderID, senderName, b2i(isMe), key, ts)
 	if err != nil {
@@ -612,6 +612,9 @@ func (s *Store) AddReaction(ctx context.Context, eventID, messageID, senderID, s
 		return nil, ErrNotFound
 	}
 	m, err := s.emitMessage(ctx, messageID)
+	if err == nil {
+		s.emitReacted(ctx, m.ChatID, ts)
+	}
 	if err == nil && !isMe && m.Sender.IsMe && now()-ts < reactionFresh.Milliseconds() {
 		s.emit("reaction.added", model.NewReaction{Message: m, Name: senderName, Key: key, Timestamp: ts})
 	}
@@ -622,15 +625,29 @@ func (s *Store) AddReaction(ctx context.Context, eventID, messageID, senderID, s
 // was one.
 func (s *Store) RemoveReaction(ctx context.Context, eventID string) (bool, error) {
 	var mid string
-	err := s.w.QueryRowContext(ctx, `DELETE FROM reactions WHERE event_id = ? RETURNING message_id`, eventID).Scan(&mid)
+	var ts int64
+	err := s.w.QueryRowContext(ctx, `DELETE FROM reactions WHERE event_id = ? RETURNING message_id, ts`, eventID).Scan(&mid, &ts)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
 	}
 	if err != nil {
 		return false, err
 	}
-	_, err = s.emitMessage(ctx, mid)
+	m, err := s.emitMessage(ctx, mid)
+	if err == nil {
+		s.emitReacted(ctx, m.ChatID, ts)
+	}
 	return true, err
+}
+
+// emitReacted sends the chat when a reaction of ts shows in the list of chats, which is when nothing
+// was written after it. The many reactions in the history of a chat do not.
+func (s *Store) emitReacted(ctx context.Context, chatID string, ts int64) {
+	var later bool
+	err := s.w.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM messages WHERE chat_id = ? AND ts > ? AND kind <> 'system')`, chatID, ts).Scan(&later)
+	if err == nil && !later {
+		_, _ = s.emitChat(ctx, chatID)
+	}
 }
 
 // FindOwnReaction returns the event ID of the user's reaction with key.

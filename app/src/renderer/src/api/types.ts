@@ -128,6 +128,16 @@ export interface MessagePreview {
   status?: MessageStatus
 }
 
+/** The newest reaction in a chat, when that came after the last message. */
+export interface ReactionPreview {
+  sender_name: string
+  is_me: boolean
+  key: string
+  /** The start of the message that was reacted to. */
+  text: string
+  timestamp: number
+}
+
 /** 'status' collects the updates of everyone on an account; it is not a conversation. */
 export type ChatKind = 'dm' | 'group' | 'channel' | 'status'
 
@@ -142,6 +152,7 @@ export interface Chat {
   unread_count: number
   mentions: number
   last_message?: MessagePreview
+  last_reaction?: ReactionPreview
   last_activity_at: number
   archived: boolean
   pinned: boolean
