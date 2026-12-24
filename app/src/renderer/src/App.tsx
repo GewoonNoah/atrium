@@ -1,6 +1,7 @@
 import { td, uiLanguage } from '@/lib/i18n'
 import { useEffect } from 'react'
 import { Logo } from '@/components/Logo'
+import { LogoLoading } from '@/components/LogoLoading'
 import { useActiveConversation } from '@/hooks/useConversations'
 import { useHere } from '@/hooks/useHere'
 import { useShortcuts } from '@/hooks/useShortcuts'
@@ -65,9 +66,8 @@ export function App() {
 
 function Starting() {
   return (
-    <div className="stage">
-      <Logo size={52} />
-      <span className="spinner" role="status" aria-label="Starting Atrium" />
+    <div className="stage" role="status" aria-label="Starting Atrium">
+      <LogoLoading />
     </div>
   )
 }

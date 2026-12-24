@@ -29,6 +29,8 @@
   margin: auto;
 }
 
+/* In the middle, where the page had the logo already. */
+.web-pane:has(> .stage)::after,
 .web-pane:has(> .stage) > .web-brand {
   display: none;
 }

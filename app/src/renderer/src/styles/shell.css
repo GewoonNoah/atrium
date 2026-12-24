@@ -413,6 +413,140 @@
   text-align: center;
 }
 
+/*
+ * In the browser the page has the logo before the app is there. It waits a moment, so that it
+ * does not flash when the app comes from the cache.
+ */
+.page-start {
+  display: flex;
+  height: 100%;
+  animation: page-start 200ms 200ms backwards;
+}
+
+@keyframes page-start {
+  from {
+    opacity: 0;
+  }
+}
+
+/* The chosen look is not known yet; lib/appearance.ts sets it. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) body:has(.page-start) {
+    background: #0f1115;
+  }
+}
+
+/* The logo while Atrium starts. Without animation it is simply the whole logo. */
+.logo-loading {
+  overflow: visible;
+  animation: load-in 320ms var(--ease);
+}
+
+.load-line {
+  fill: none;
+  stroke: white;
+  stroke-width: 14;
+  /* A little more than the line itself, so that no hairline is left at its ends. */
+  stroke-dasharray: 1 1.2;
+}
+
+.load-line.arch {
+  animation: load-arch 2.4s infinite;
+}
+
+.load-line.bubble {
+  animation: load-bubble 2.4s infinite;
+}
+
+.load-ring {
+  fill: #058479;
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: load-ring 2.4s infinite;
+}
+
+@keyframes load-in {
+  from {
+    opacity: 0;
+    transform: scale(0.88);
+  }
+}
+
+@keyframes load-arch {
+  0% {
+    stroke-dashoffset: 1.05;
+    animation-timing-function: cubic-bezier(0.5, 0, 0.3, 1);
+  }
+
+  32%,
+  62% {
+    stroke-dashoffset: 0;
+    animation-timing-function: cubic-bezier(0.6, 0, 0.5, 1);
+  }
+
+  88%,
+  100% {
+    stroke-dashoffset: -1.05;
+  }
+}
+
+@keyframes load-bubble {
+  0%,
+  22% {
+    stroke-dashoffset: 1.05;
+    animation-timing-function: cubic-bezier(0.3, 0, 0.2, 1);
+  }
+
+  44%,
+  76% {
+    stroke-dashoffset: 0;
+    animation-timing-function: cubic-bezier(0.6, 0, 0.5, 1);
+  }
+
+  95%,
+  100% {
+    stroke-dashoffset: -1.05;
+  }
+}
+
+/* Goes out from the logo when the speech bubble is there. */
+@keyframes load-ring {
+  0%,
+  36% {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+
+  37% {
+    opacity: 0.4;
+    transform: scale(0.98);
+    animation-timing-function: cubic-bezier(0.1, 0.6, 0.3, 1);
+  }
+
+  80%,
+  100% {
+    opacity: 0;
+    transform: scale(1.5);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* Like a spinner this is information: the logo keeps drawing itself, slower and in its place. */
+  .logo-loading,
+  .load-ring {
+    animation: none !important;
+  }
+
+  .load-line.arch {
+    animation: load-arch 3.2s infinite !important;
+  }
+
+  .load-line.bubble {
+    animation: load-bubble 3.2s infinite !important;
+  }
+}
+
 .stage h1 {
   margin-top: 8px;
   font-size: var(--fs-xl);

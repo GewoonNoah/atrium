@@ -3,8 +3,11 @@ import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { brotliCompressSync, constants, gzipSync } from 'node:zlib'
 import react from '@vitejs/plugin-react'
-import { build, defineConfig, type Rollup } from 'vite'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { build, defineConfig, type HtmlTagDescriptor, type Rollup } from 'vite'
 import { i18n } from './i18n/plugin.mts'
+import { LogoLoading } from './src/renderer/src/components/LogoLoading'
 
 /** The name of a file in /assets, with its content in it: those are kept for a year. */
 const named = (name: string, ending: string, source: string | Buffer) => ({
@@ -109,6 +112,9 @@ const HEAD = [
   '<link rel="icon" type="image/svg+xml" href="/src/components/atrium.svg" />',
 ]
 
+/** What the page shows until the scripts are there. React puts the app in its place. */
+const START = `<div class="page-start"><div class="stage">${renderToStaticMarkup(createElement(LogoLoading))}</div></div>`
+
 /**
  * Atrium in the browser: the renderer, started by src/web instead of by the desktop app. The
  * sync server serves the result (ATRIUM_SYNC_WEB) with its own content security policy. It only
@@ -124,7 +130,10 @@ export default defineConfig({
       name: 'atrium-web-head',
       transformIndexHtml: {
         order: 'pre',
-        handler: (html) => html.replace('<!--csp-->', HEAD.join('\n    ')),
+        handler: (html) =>
+          html
+            .replace('<!--csp-->', HEAD.join('\n    '))
+            .replace('<div id="root"></div>', `<div id="root">${START}</div>`),
       },
     },
     {
@@ -142,7 +151,7 @@ export default defineConfig({
         order: 'post',
         handler: (_html, { bundle }) => {
           kept = keptFiles(bundle ?? {})
-          return [
+          const tags: HtmlTagDescriptor[] = [
             // Which build this is (src/lib/webUpdate.ts). The names have the content of the files in them.
             {
               tag: 'meta',
@@ -164,6 +173,8 @@ export default defineConfig({
             { tag: 'link', attrs: { rel: 'manifest', href: `/${manifest.fileName}` } },
             { tag: 'link', attrs: { rel: 'apple-touch-icon', href: `/${touchIcon.fileName}` } },
           ]
+          // After the styles: with few connections the scripts would hold those up, and the logo too.
+          return tags.map((tag) => ({ ...tag, injectTo: 'head' }))
         },
       },
     },

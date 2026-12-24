@@ -4,6 +4,7 @@ import { App } from '@/App'
 import { createHttpClient, type AtriumClient } from '@/api/http'
 import { setClient } from '@/api/session'
 import { Logo } from '@/components/Logo'
+import { LogoLoading } from '@/components/LogoLoading'
 import { AuthCard, Field, Problem, useSubmit } from '@/features/sync/authKit'
 import { EmailFlow } from '@/features/sync/EmailFlow'
 import { syncError } from '@/features/sync/forms'
@@ -129,7 +130,12 @@ function Gate({ onSession }: { onSession: (session: WebSession) => void }) {
         </button>
       </AuthCard>
     )
-  if (!info) return <span className="spinner" role="status" aria-label="Loading" />
+  if (!info)
+    return (
+      <div className="stage" role="status" aria-label="Loading">
+        <LogoLoading />
+      </div>
+    )
   const staying = (
     <label className="web-stay">
       <input type="checkbox" checked={stay} onChange={(e) => setStay(e.target.checked)} />
@@ -434,9 +440,8 @@ function Computers({
   )
   if (joining || (!list && !error))
     return (
-      <div className="stage">
-        <Logo size={52} />
-        <span className="spinner" role="status" aria-label="Connecting to your computer" />
+      <div className="stage" role="status" aria-label="Connecting to your computer">
+        <LogoLoading />
       </div>
     )
   if (!list?.length) return <NoComputer session={session} error={error} signOut={signOut} />
