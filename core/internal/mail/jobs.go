@@ -21,7 +21,9 @@ const (
 	JobTrash   = "trash"
 	JobUnread  = "unread"
 	JobSeen    = "seen"
-	JobMove    = "move" // to the folder To, or to the inbox with Folder
+	JobStar    = "star" // the flag of Outlook
+	JobUnstar  = "unstar"
+	JobMove    = "move" // to the folder To, or to the inbox or junk with Folder
 
 	JobPictures = "pictures" // those inside one message
 	JobFile     = "file"     // one file of a message, by its Name

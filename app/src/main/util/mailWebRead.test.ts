@@ -165,6 +165,14 @@ describe('parseRow', () => {
       date_text: '22-12',
     })
   })
+  it('tells a flag by what its button would do', () => {
+    const flag = (...buttons: string[]) =>
+      parseRow({ ...raw, label: '', leaves: [], buttons }).starred
+    expect(flag('Verwijderen', 'Vlag bij dit bericht verwijderen')).toBe(true)
+    expect(flag('Mark message as complete')).toBe(true)
+    expect(flag('Flag this message')).toBe(false)
+    expect(flag('Delete')).toBeUndefined()
+  })
   it('survives an empty row', () => {
     expect(parseRow({ ...raw, label: '', leaves: [] })).toMatchObject({ from: '', unread: false })
   })
@@ -182,6 +190,16 @@ describe('commands', () => {
     expect(is('send', 'Send anyway')).toBe(false)
     expect(is('seen', 'Mark as unread')).toBe(false)
     expect(is('unread', 'Als ungelesen markieren')).toBe(true)
+  })
+  it('puts a flag on and off with the button of the row only', () => {
+    for (const name of ['Flag this message', 'Marquer ce message d’un indicateur']) {
+      expect([is('star', name), is('unstar', name)]).toEqual([true, false])
+    }
+    for (const name of ['Vlag bij dit bericht verwijderen', 'Mark message as complete']) {
+      expect([is('star', name), is('unstar', name)]).toEqual([false, true])
+    }
+    // This one does both.
+    expect([is('star', 'Flag'), is('unstar', 'Flag')]).toEqual([false, false])
   })
 })
 

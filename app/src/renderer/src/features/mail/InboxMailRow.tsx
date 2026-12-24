@@ -14,7 +14,7 @@ import {
 } from 'lucide-react'
 import { memo, type KeyboardEvent, type MouseEvent } from 'react'
 import { useNow } from '@/hooks/useNow'
-import { pageLabel, personName, placeOf } from '@/lib/mail'
+import { pageDoesMore, pageLabel, personName, placeOf } from '@/lib/mail'
 import { showMailKey, type MailKey } from '@/lib/mailKeys'
 import { mailRowKey } from '@/lib/mixed'
 import { formatRelative } from '@/lib/time'
@@ -229,7 +229,7 @@ export function InboxMailMenu({ id, close }: { id: string; close: () => void }) 
         m.unread ? 'Mark as read' : 'Mark as unread',
         () => toggleUnread([id]),
       )}
-      {!m.web &&
+      {(!m.web || pageDoesMore(box)) &&
         item('star', Star, m.starred ? 'Remove the star' : 'Add a star', () => toggleStar([id]))}
       {!m.web && item('snooze', Clock, 'Snooze', () => askSnooze([id]))}
       {item('archive', Archive, 'Archive', () => void moveMail([id], { role: 'archive' }))}

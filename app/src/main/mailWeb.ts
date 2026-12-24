@@ -95,7 +95,7 @@ const LINGER_MS = 3 * 60_000
 const AFTER_SEND_MS = 12_000
 /** A change in a page that is awake: longer than this and the hidden page would have been as fast. */
 const QUICK_MS = 15_000
-const QUICK = ['archive', 'trash', 'seen', 'unread'] as const
+const QUICK = ['archive', 'trash', 'seen', 'unread', 'star', 'unstar'] as const
 /** The hidden page needs a while to load, so with less than this left it does not start. */
 const HIDDEN_NEEDS_MS = 5000
 /** Reading a mail in a page that is awake, before the hidden page tries it. */
@@ -534,7 +534,12 @@ export class MailWeb {
     for (const page of [this.awake.get(id)?.page, helper]) {
       for (const one of done) {
         if (away) page?.data.forget(one)
-        if (action === 'seen' || action === 'unread') page?.data.mark(one, action === 'unread')
+        if (action === 'seen' || action === 'unread') {
+          page?.data.mark(one, { unread: action === 'unread' })
+        }
+        if (action === 'star' || action === 'unstar') {
+          page?.data.mark(one, { starred: action === 'star' })
+        }
       }
     }
     // Other mail came up in the list, which would show here only after a while.

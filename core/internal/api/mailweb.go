@@ -20,7 +20,9 @@ const (
 	webAtOnce     = 3
 )
 
-var errInPage = badRequest("In a web mailbox that only works in its own page. From here you can archive, trash, move to a folder, or mark as read or unread")
+var errInPage = badRequest("In a web mailbox that only works in its own page. From here you can archive, trash, move to a folder, star, or mark as read or unread")
+
+var errInGmail = badRequest("In Gmail on the web you can only archive, trash, or mark as read or unread")
 
 func splitWeb(ids []string) (web, own []string) {
 	for _, id := range ids {
@@ -67,6 +69,9 @@ func (p *webPlaces) get(id string) (mail.Near, bool) {
 
 // near is where the app should look for a message.
 func (s *Server) near(ctx context.Context, mailboxID, key string) *mail.Near {
+	if left, ok := s.Mail.WebLeft(mailboxID, key); ok {
+		return &left
+	}
 	n, ok := s.webPlaces.get(mail.WebID(mailboxID, key))
 	if !ok {
 		n = s.Mail.WebNear(ctx, mailboxID, key)
@@ -92,6 +97,7 @@ func (s *Server) webRows(ctx context.Context, j mail.Job) (json.RawMessage, []ma
 		return nil, nil, err
 	}
 	for _, r := range found.Messages {
+		s.Mail.WebSeenAt(j.MailboxID, r.Key)
 		s.webPlaces.put(mail.WebID(j.MailboxID, r.Key), mail.Near{Text: j.Text, Folder: j.Folder, Path: j.Path, Subject: r.Subject})
 	}
 	if j.Action == mail.JobSearch && j.Folder == "" && j.Path == "" {
@@ -110,6 +116,34 @@ func (s *Server) signedJob(ctx context.Context, j mail.Job) (map[string]any, err
 	return s.webJob(ctx, j)
 }
 
+// onlyOutlook refuses what Atrium cannot do in the page of Gmail.
+func (s *Server) onlyOutlook(ctx context.Context, ids []string) error {
+	for _, id := range ids {
+		box, _, _ := mail.SplitWebID(id)
+		m, err := s.Mail.Mailbox(ctx, box)
+		if err != nil {
+			return err
+		}
+		if m.Provider == mail.ProviderGmailWeb {
+			return errInGmail
+		}
+	}
+	return nil
+}
+
+// webRole is the job for a folder that every mailbox has.
+func (s *Server) webRole(ctx context.Context, ids []string, role string) (mail.Job, error) {
+	switch role {
+	case mail.RoleArchive:
+		return mail.Job{Action: mail.JobArchive}, nil
+	case mail.RoleTrash:
+		return mail.Job{Action: mail.JobTrash}, nil
+	case mail.RoleInbox, mail.RoleJunk:
+		return mail.Job{Action: mail.JobMove, Folder: role}, s.onlyOutlook(ctx, ids)
+	}
+	return mail.Job{}, errInPage
+}
+
 // webMove is the job that moves these messages to a folder. They have to be of one mailbox, because
 // another one does not have that folder.
 func (s *Server) webMove(ctx context.Context, ids []string, folder string) (mail.Job, error) {
@@ -121,12 +155,8 @@ func (s *Server) webMove(ctx context.Context, ids []string, folder string) (mail
 		}
 		box = b
 	}
-	m, err := s.Mail.Mailbox(ctx, box)
-	if err != nil {
+	if err := s.onlyOutlook(ctx, ids); err != nil {
 		return mail.Job{}, err
-	}
-	if m.Provider == mail.ProviderGmailWeb {
-		return mail.Job{}, badRequest("In Gmail on the web you can only archive, trash, or mark as read or unread")
 	}
 	to, err := s.Mail.WebFolder(ctx, box, folder)
 	return mail.Job{Action: mail.JobMove, To: to}, err

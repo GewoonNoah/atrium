@@ -35,7 +35,7 @@ export function webMailOf(id: string): { mailbox: string; key: string } | null {
   return mailbox && key ? { mailbox, key } : null
 }
 
-/** Whether the page of this mailbox can give files and move mail to a folder: Outlook, not Gmail. */
+/** Whether the page of this mailbox can give files, move mail to a folder and flag it: Outlook, not Gmail. */
 export const pageDoesMore = (box: Pick<Mailbox, 'provider'> | undefined): boolean =>
   !!box && box.provider !== 'gmail-web'
 

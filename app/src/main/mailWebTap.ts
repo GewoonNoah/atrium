@@ -34,6 +34,7 @@ export const TAP = String.raw`(() => {
     date: text(n.LastDeliveryTime, 40),
     unread: Number(n.UnreadCount) || 0,
     files: n.HasAttachments === true,
+    starred: 'FlagStatus' in n ? n.FlagStatus === 'Flagged' : undefined,
   })
   const list = (data) => {
     const rows = data.edges.map((e) => row((e && e.node) || {}))

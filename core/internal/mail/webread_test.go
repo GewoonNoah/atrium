@@ -126,7 +126,7 @@ func TestReadingAWebMailbox(t *testing.T) {
 	jobs(1, "all of that")
 
 	// What is done to it counts at once.
-	if err = s.WebDone(ctx, box, key, JobSeen); err != nil {
+	if err = s.WebDone(ctx, box, key, Job{Action: JobSeen}); err != nil {
 		t.Fatal(err)
 	}
 	if m, err = s.Get(ctx, id); err != nil || m.Unread {
@@ -153,7 +153,7 @@ func TestReadingAWebMailbox(t *testing.T) {
 	}
 
 	for name, forget := range map[string]func() error{
-		"archive":    func() error { return s.WebDone(ctx, box, key, JobArchive) },
+		"archive":    func() error { return s.WebDone(ctx, box, key, Job{Action: JobArchive}) },
 		"signed out": func() error { return s.ForgetWeb(ctx, box) },
 	} {
 		if _, err = s.Get(ctx, id); err != nil {

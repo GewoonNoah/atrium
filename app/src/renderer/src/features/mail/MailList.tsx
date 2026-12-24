@@ -70,10 +70,8 @@ export function MailList() {
       ? s.mail.folders[view.mailbox ?? '']?.find((f) => f.id === view.folder)?.name
       : undefined,
   )
-  // Mail of web mailboxes has no stars here, so without another mailbox there is nothing to show.
-  const stars = useStore(
-    (s) => view.filter === 'starred' || s.mail.boxes.some((b) => b.kind === 'imap'),
-  )
+  // Mail of Gmail on the web has no stars here, so without another mailbox there is nothing to show.
+  const stars = useStore((s) => view.filter === 'starred' || s.mail.boxes.some(pageDoesMore))
   const { setMailFilter, loadMailList, loadMoreMail } = useStore.getState()
   const handle = useRef<VListHandle>(null)
   const ids = list?.ids ?? []
@@ -562,23 +560,27 @@ const Row = memo(function Row({ id, tabbable, mixed }: RowProps) {
         </span>
       </button>
       <CodeChip id={id} />
-      {!m.web && <RowTools m={m} />}
+      <RowTools m={m} />
     </div>
   )
 })
 
 function RowTools({ m }: { m: MailMessage }) {
+  const stars = useStore((s) => pageDoesMore(s.mail.boxes.find((b) => b.id === m.mailbox_id)))
+  if (!stars) return null
   return (
     <>
-      <button
-        className="mail-later"
-        aria-label="Snooze"
-        title="Snooze (H)"
-        tabIndex={-1}
-        onClick={() => askSnooze([m.id])}
-      >
-        <Clock size={15} aria-hidden="true" />
-      </button>
+      {!m.web && (
+        <button
+          className="mail-later"
+          aria-label="Snooze"
+          title="Snooze (H)"
+          tabIndex={-1}
+          onClick={() => askSnooze([m.id])}
+        >
+          <Clock size={15} aria-hidden="true" />
+        </button>
+      )}
       <button
         className={`mail-star${m.starred ? ' on' : ''}`}
         aria-label={m.starred ? 'Remove the star' : 'Add a star'}

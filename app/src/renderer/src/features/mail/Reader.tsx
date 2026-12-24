@@ -334,9 +334,8 @@ function Toolbar({
         </>
       )}
       <span className="mail-tools-gap" />
-      {web ? (
-        <Tool icon={ExternalLink} label={page} onClick={() => openInPage(m.id)} />
-      ) : (
+      {web && <Tool icon={ExternalLink} label={page} onClick={() => openInPage(m.id)} />}
+      {(!web || more) && (
         <Tool
           icon={Star}
           label={m.starred ? 'Remove the star' : 'Add a star'}
@@ -417,7 +416,7 @@ function Toolbar({
                 void shareMail(m.id)
               }}
             />
-            {!web && role !== 'junk' && (
+            {(!web || more) && role !== 'junk' && (
               <MenuButton
                 icon={ShieldAlert}
                 label="Move to junk"

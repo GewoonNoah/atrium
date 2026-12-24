@@ -293,7 +293,8 @@ func TestMovingWebMailAndGettingItsFiles(t *testing.T) {
 		"no such folder":    {"ids": ids[:1], "folder_id": "Nobody"},
 		"mail of two":       {"ids": []string{ids[0], mail.WebID(two, "a")}, "folder_id": "Clients"},
 		"Gmail on the web":  {"ids": []string{mail.WebID(gmail, "a")}, "folder_id": "Clients"},
-		"a role it has not": {"ids": ids[:1], "role": "junk"},
+		"a role it has not": {"ids": ids[:1], "role": "sent"},
+		"junk in Gmail":     {"ids": []string{mail.WebID(gmail, "a")}, "role": "junk"},
 		"no folder at all":  {"ids": ids[:1]},
 	} {
 		if status, text := move(body); status != http.StatusBadRequest {
@@ -306,8 +307,28 @@ func TestMovingWebMailAndGettingItsFiles(t *testing.T) {
 		}
 	}
 
+	// Undo: it is looked for where it went.
+	for _, role := range []string{"archive", "junk", "inbox"} {
+		if status := call(t, ts, "POST", "/v1/mail/move", map[string]any{"ids": ids[:1], "role": role}, nil); status >= 300 {
+			t.Errorf("%s: %d", role, status)
+		}
+	}
+	if seen := jobs(); len(seen) != 3 || seen[0].Action != mail.JobArchive || seen[1].Folder != mail.RoleJunk || seen[1].Near == nil || seen[1].Near.Folder != mail.RoleArchive ||
+		seen[2].Action != mail.JobMove || seen[2].Folder != mail.RoleInbox || seen[2].Near == nil || seen[2].Near.Folder != mail.RoleJunk {
+		t.Errorf("there and back: %+v", seen)
+	}
+	if status := call(t, ts, "POST", "/v1/mail/mark", map[string]any{"ids": ids[:1], "unread": false, "starred": true}, nil); status >= 300 {
+		t.Errorf("mark: %d", status)
+	}
+	if seen := jobs(); len(seen) != 2 || seen[0].Action != mail.JobSeen || seen[1].Action != mail.JobStar {
+		t.Errorf("mark: %+v", seen)
+	}
+	if status, text := failing(t, ts, "/v1/mail/mark", map[string]any{"ids": []string{mail.WebID(gmail, "a")}, "starred": true}); status != http.StatusBadRequest {
+		t.Errorf("a star in Gmail: %d %s", status, text)
+	}
+
 	c := startMCP(t, dir)
-	for change, want := range map[string]mail.Job{"move": {Action: mail.JobMove, To: "Clients > Ann"}, "inbox": {Action: mail.JobMove, Folder: mail.RoleInbox}} {
+	for change, want := range map[string]mail.Job{"star": {Action: mail.JobStar}, "junk": {Action: mail.JobMove, Folder: mail.RoleJunk}, "move": {Action: mail.JobMove, To: "Clients > Ann"}, "inbox": {Action: mail.JobMove, Folder: mail.RoleInbox}} {
 		if text, failed := c.mail("change_mail", map[string]any{"ids": ids[:1], "change": change, "folder_id": "ann"}, nil); failed {
 			t.Errorf("%s: %s", change, text)
 		}

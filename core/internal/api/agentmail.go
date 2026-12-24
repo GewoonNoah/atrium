@@ -350,10 +350,17 @@ func (s *Server) agentChangeMail(w http.ResponseWriter, r *http.Request) (any, e
 	if len(web) > 0 {
 		limited, cancel := context.WithTimeout(r.Context(), webTogether)
 		defer cancel()
-		change := mail.Job{Action: map[string]string{"archive": mail.JobArchive, "trash": mail.JobTrash, "read": mail.JobSeen, "unread": mail.JobUnread}[in.Change]}
+		change := mail.Job{Action: map[string]string{"archive": mail.JobArchive, "trash": mail.JobTrash, "read": mail.JobSeen, "unread": mail.JobUnread, "star": mail.JobStar, "unstar": mail.JobUnstar}[in.Change]}
 		switch {
-		case in.Change == "inbox":
-			change = mail.Job{Action: mail.JobMove, Folder: mail.RoleInbox}
+		case in.Change == "inbox", in.Change == "junk":
+			var err error
+			if change, err = s.webRole(limited, web, in.Change); err != nil {
+				return nil, err
+			}
+		case in.Change == "star", in.Change == "unstar":
+			if err := s.onlyOutlook(limited, web); err != nil {
+				return nil, err
+			}
 		case in.Change == "move" && in.FolderID == "":
 			return nil, badRequest("Give the folder_id to move to")
 		case in.Change == "move":
@@ -362,7 +369,7 @@ func (s *Server) agentChangeMail(w http.ResponseWriter, r *http.Request) (any, e
 				return nil, err
 			}
 		case change.Action == "":
-			return nil, badRequest("In a web mailbox you can only archive, trash, move to a folder or the inbox, or mark as read or unread")
+			return nil, badRequest("In a web mailbox you can only archive, trash, move to a folder, junk or the inbox, star, or mark as read or unread")
 		}
 		if err := s.changeWeb(limited, web, change); err != nil {
 			return nil, err

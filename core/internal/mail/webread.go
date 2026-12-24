@@ -163,19 +163,20 @@ func (k *webTalks) done(id, action string) {
 
 // webLine is what the lists know of a conversation.
 type webLine struct {
-	date   int64
-	unread bool
-	folder string
+	date    int64
+	unread  bool
+	starred bool
+	folder  string
 }
 
 func (d *db) webLine(ctx context.Context, mailboxID, key string) (*webLine, error) {
 	var l webLine
 	var tab string
 	var folder sql.NullString
-	err := d.r.QueryRowContext(ctx, `SELECT date, unread, tab, `+deepestOf("web_messages")+` FROM web_messages WHERE mailbox_id = ? AND key = ?`, mailboxID, key).Scan(&l.date, &l.unread, &tab, &folder)
+	err := d.r.QueryRowContext(ctx, `SELECT date, unread, starred, tab, `+deepestOf("web_messages")+` FROM web_messages WHERE mailbox_id = ? AND key = ?`, mailboxID, key).Scan(&l.date, &l.unread, &l.starred, &tab, &folder)
 	if errors.Is(err, sql.ErrNoRows) {
 		tab = tabFound
-		err = d.r.QueryRowContext(ctx, `SELECT l.date, l.unread, `+deepestOf("l")+` FROM web_lines l WHERE l.mailbox_id = ? AND l.key = ? ORDER BY l.date DESC LIMIT 1`, mailboxID, key).Scan(&l.date, &l.unread, &folder)
+		err = d.r.QueryRowContext(ctx, `SELECT l.date, l.unread, l.starred, `+deepestOf("l")+` FROM web_lines l WHERE l.mailbox_id = ? AND l.key = ? ORDER BY l.date DESC LIMIT 1`, mailboxID, key).Scan(&l.date, &l.unread, &l.starred, &folder)
 	}
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
@@ -247,6 +248,7 @@ func (s *Service) webRead(ctx context.Context, id string, near *Near) (*webTalk,
 	for i := range t.parts {
 		t.parts[i].Folder = line.folder
 	}
+	t.parts[t.main].Starred = line.starred
 	if line.date > 0 {
 		t.parts[t.main].Unread = line.unread // the list is looked at more often
 	}

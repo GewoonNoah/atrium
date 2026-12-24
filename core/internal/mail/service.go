@@ -54,6 +54,7 @@ type Service struct {
 	rich    bool
 	jobs    *Jobs
 	talks   webTalks
+	left    webLeft
 
 	mu      sync.Mutex
 	ctx     context.Context
@@ -628,6 +629,7 @@ func (s *Service) Drop(ctx context.Context, id string) error {
 		return err
 	}
 	s.talks.forget(id)
+	s.left.forget(id)
 	s.hub.Publish("mail.removed", map[string]string{"id": id})
 	return nil
 }

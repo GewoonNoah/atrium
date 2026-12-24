@@ -23,6 +23,7 @@ export interface DataRow {
   date: number
   unread: boolean
   files: boolean
+  starred?: boolean
 }
 
 interface Packet {
@@ -73,6 +74,7 @@ function parseData(raw: unknown): DataRow | null {
     date,
     unread: Number(raw.unread) > 0,
     files: raw.files === true,
+    ...(typeof raw.starred === 'boolean' && { starred: raw.starred }),
   }
 }
 
@@ -180,8 +182,12 @@ export class MailData {
     const data = this.rows.get(row.key)
     if (!data || !isCurrent(row, data)) return row
     const from = showsSender(row, data) ? senderOf(data) : row.from
-    // What is read or not changes in the page first.
-    return { ...row, from, date: data.date, files: data.files }
+    // What is read or has a flag changes in the page first.
+    const starred = row.starred ?? data.starred
+    return {
+      ...{ ...row, from, date: data.date, files: data.files },
+      ...(starred !== undefined && { starred }),
+    }
   }
 
   /**
@@ -214,6 +220,7 @@ export class MailData {
         date: data.date,
         unread: data.unread,
         files: data.files,
+        ...(data.starred !== undefined && { starred: data.starred }),
       })),
     }
   }
@@ -239,9 +246,9 @@ export class MailData {
   }
 
   /** Atrium marked it. */
-  mark(key: string, unread: boolean): void {
-    for (const list of this.lists)
-      for (const row of list.rows) if (row.key === key) row.unread = unread
+  mark(key: string, change: Partial<Pick<DataRow, 'unread' | 'starred'>>): void {
+    for (const row of [...this.lists.flatMap((list) => list.rows), this.rows.get(key)])
+      if (row?.key === key) Object.assign(row, change)
   }
 
   clear(): void {

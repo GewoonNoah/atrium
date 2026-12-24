@@ -37,10 +37,12 @@ type WebRow struct {
 	Unread  bool   `json:"unread"`
 	// Files says whether it has attachments. Nil when the page does not tell, and then what was known stays.
 	Files *bool `json:"files,omitempty"`
+	// Starred is the flag of Outlook, and nil when the page does not tell.
+	Starred *bool `json:"starred,omitempty"`
 }
 
 // webColumns came later than the tables with the lines of web mailboxes.
-var webColumns = [][2]string{{"files", "INTEGER NOT NULL DEFAULT 0"}}
+var webColumns = [][2]string{{"files", "INTEGER NOT NULL DEFAULT 0"}, {"starred", "INTEGER NOT NULL DEFAULT 0"}}
 
 // WebPage is the start of the inbox in the page, newest first.
 type WebPage struct {
@@ -99,9 +101,9 @@ func (s *Service) PutWeb(ctx context.Context, mailboxID string, p WebPage) error
 		return invalid("That is no list of messages")
 	}
 	type row struct {
-		tab, subject, snippet string
-		date                  int64
-		unread, files         bool
+		tab, subject, snippet  string
+		date                   int64
+		unread, files, starred bool
 	}
 	const minute = 60_000
 	now := time.Now()
@@ -109,7 +111,7 @@ func (s *Service) PutWeb(ctx context.Context, mailboxID string, p WebPage) error
 	var fresh []Message
 	changed := false
 	err := s.db.tx(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, `SELECT key, tab, subject, snippet, date, unread, files FROM web_messages WHERE mailbox_id = ?`, mailboxID)
+		rows, err := tx.QueryContext(ctx, `SELECT key, tab, subject, snippet, date, unread, files, starred FROM web_messages WHERE mailbox_id = ?`, mailboxID)
 		if err != nil {
 			return err
 		}
@@ -118,7 +120,7 @@ func (s *Service) PutWeb(ctx context.Context, mailboxID string, p WebPage) error
 		for rows.Next() {
 			var key string
 			var r row
-			if err = rows.Scan(&key, &r.tab, &r.subject, &r.snippet, &r.date, &r.unread, &r.files); err != nil {
+			if err = rows.Scan(&key, &r.tab, &r.subject, &r.snippet, &r.date, &r.unread, &r.files, &r.starred); err != nil {
 				break
 			}
 			have[key] = r
@@ -153,14 +155,20 @@ func (s *Service) PutWeb(ctx context.Context, mailboxID string, p WebPage) error
 				tab = old.tab // still where it was
 			}
 			from := splitSender(m.From)
-			r := row{tab, clip(oneLine(m.Subject), 500), clip(oneLine(m.Snippet), 300), m.Date, m.Unread, old.files}
+			r := row{tab, clip(oneLine(m.Subject), 500), clip(oneLine(m.Snippet), 300), m.Date, m.Unread, old.files, old.starred}
 			if m.Files != nil {
 				r.files = *m.Files
 			}
-			if _, err = tx.ExecContext(ctx, `INSERT INTO web_messages (mailbox_id, key, tab, from_name, from_email, subject, snippet, date, unread, files, checked) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			if m.Starred != nil {
+				r.starred = *m.Starred
+			}
+			if tab != tabFound {
+				s.WebSeenAt(mailboxID, key)
+			}
+			if _, err = tx.ExecContext(ctx, `INSERT INTO web_messages (mailbox_id, key, tab, from_name, from_email, subject, snippet, date, unread, files, starred, checked) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 				ON CONFLICT (mailbox_id, key) DO UPDATE SET tab = excluded.tab, from_name = excluded.from_name, from_email = excluded.from_email, subject = excluded.subject,
-				snippet = excluded.snippet, date = excluded.date, unread = excluded.unread, files = excluded.files, checked = excluded.checked`,
-				mailboxID, key, r.tab, from.Name, from.Email, r.subject, r.snippet, r.date, r.unread, r.files, now.UnixMilli()); err != nil {
+				snippet = excluded.snippet, date = excluded.date, unread = excluded.unread, files = excluded.files, starred = excluded.starred, checked = excluded.checked`,
+				mailboxID, key, r.tab, from.Name, from.Email, r.subject, r.snippet, r.date, r.unread, r.files, r.starred, now.UnixMilli()); err != nil {
 				return err
 			}
 			if p.Found != "" {
@@ -172,7 +180,7 @@ func (s *Service) PutWeb(ctx context.Context, mailboxID string, p WebPage) error
 			// A new mail in a conversation keeps its key, and has a later time. The same time can come with
 			// and without its seconds, which is no news.
 			if known && p.Tab != tabFound && m.Unread && later && (!had || old.tab == tabFound || m.Date-m.Date%minute > old.date) {
-				fresh = append(fresh, Message{ID: WebID(mailboxID, key), MailboxID: mailboxID, Web: true, Subject: r.subject, From: from, Date: r.date, Snippet: r.snippet, Unread: true, HasFiles: r.files})
+				fresh = append(fresh, Message{ID: WebID(mailboxID, key), MailboxID: mailboxID, Web: true, Subject: r.subject, From: from, Date: r.date, Snippet: r.snippet, Unread: true, HasFiles: r.files, Starred: r.starred})
 			}
 		}
 		if p.Tab == tabFound {
@@ -209,7 +217,7 @@ func (s *Service) PutWeb(ctx context.Context, mailboxID string, p WebPage) error
 func WebMessages(mailboxID string, rows []WebRow) []Message {
 	out := make([]Message, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, Message{ID: WebID(mailboxID, r.Key), MailboxID: mailboxID, Web: true, Subject: r.Subject, From: splitSender(r.From), Date: r.Date, Snippet: r.Snippet, Unread: r.Unread, HasFiles: r.Files != nil && *r.Files})
+		out = append(out, Message{ID: WebID(mailboxID, r.Key), MailboxID: mailboxID, Web: true, Subject: r.Subject, From: splitSender(r.From), Date: r.Date, Snippet: r.Snippet, Unread: r.Unread, HasFiles: r.Files != nil && *r.Files, Starred: r.Starred != nil && *r.Starred})
 	}
 	return out
 }
@@ -222,6 +230,9 @@ func (s *Service) WebNear(ctx context.Context, mailboxID, key string) Near {
 	if err == nil && tab != tabFound {
 		n.Text, n.Tab = "", tab // it is in the inbox
 		return n
+	}
+	if left, ok := s.WebLeft(mailboxID, key); ok {
+		return left
 	}
 	var path, subject string
 	if s.db.r.QueryRowContext(ctx, `SELECT `+deepestOf("l")+`, l.subject FROM web_lines l WHERE l.mailbox_id = ? AND l.key = ? LIMIT 1`, mailboxID, key).Scan(&path, &subject) == nil {
@@ -243,6 +254,7 @@ func (s *Service) ForgetWeb(ctx context.Context, mailboxID string) error {
 		}
 	}
 	s.talks.forget(mailboxID)
+	s.left.forget(mailboxID)
 	s.webChanged(mailboxID)
 	return nil
 }
@@ -253,16 +265,30 @@ func leaves(action string) bool {
 }
 
 // WebDone takes over what a job did to a message, before the page is looked at again.
-func (s *Service) WebDone(ctx context.Context, mailboxID, key, action string) error {
+func (s *Service) WebDone(ctx context.Context, mailboxID, key string, change Job) error {
+	action := change.Action
 	s.talks.done(WebID(mailboxID, key), action)
 	query, args := `UPDATE web_messages SET unread = ? WHERE mailbox_id = ? AND key = ?`, []any{action == JobUnread, mailboxID, key}
-	if leaves(action) {
+	switch {
+	case leaves(action):
+		if err := s.leaving(ctx, mailboxID, key, change); err != nil {
+			return err
+		}
 		query, args = `DELETE FROM web_messages WHERE mailbox_id = ? AND key = ?`, args[1:]
+	case action == JobStar || action == JobUnstar:
+		query = `UPDATE web_messages SET starred = ? WHERE mailbox_id = ? AND key = ?`
+		args[0] = action == JobStar
+		if _, err := s.db.w.ExecContext(ctx, `UPDATE web_lines SET starred = ? WHERE mailbox_id = ? AND key = ?`, args...); err != nil {
+			return err
+		}
 	}
 	_, err := s.db.w.ExecContext(ctx, query, args...)
 	if err == nil && leaves(action) {
 		// Where it went is read again with that folder.
 		_, err = s.db.w.ExecContext(ctx, `DELETE FROM web_lines WHERE mailbox_id = ? AND key = ?`, mailboxID, key)
+	}
+	if err == nil && action == JobMove && change.Folder == RoleInbox {
+		err = s.comeBack(ctx, mailboxID, key)
 	}
 	s.webChanged(mailboxID)
 	return err
@@ -290,9 +316,9 @@ func (s *Service) WebSeen(ctx context.Context) (map[string]int64, error) {
 var likeEscape = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
 
 // webList gives the part of a list that comes from web mailboxes, one more than the limit when there
-// is more. They have an inbox only, and no stars.
+// is more. They have an inbox only.
 func (d *db) webList(ctx context.Context, q Query) ([]Message, error) {
-	if q.FolderID != "" || q.Role != "" && q.Role != RoleInbox || q.Starred {
+	if q.FolderID != "" || q.Role != "" && q.Role != RoleInbox {
 		return nil, nil
 	}
 	where, args := []string{`1 = 1`}, []any{}
@@ -313,11 +339,14 @@ func (d *db) webList(ctx context.Context, q Query) ([]Message, error) {
 	if q.Unread {
 		add(`unread = 1`)
 	}
+	if q.Starred {
+		add(`starred = 1`)
+	}
 	if q.Before > 0 {
 		add(`(date, '`+WebPrefix+`' || mailbox_id || ':' || key) < (COALESCE((SELECT sort FROM messages WHERE id = ?), ?), ?)`, q.BeforeID, q.Before, q.BeforeID)
 	}
 	args = append(args, q.Limit+1)
-	list, err := d.webRows(ctx, `SELECT mailbox_id, key, from_name, from_email, subject, snippet, date, unread, files, CASE tab WHEN '`+tabFound+`' THEN `+deepestOf("web_messages")+` END FROM web_messages WHERE `+strings.Join(where, " AND ")+`
+	list, err := d.webRows(ctx, `SELECT mailbox_id, key, from_name, from_email, subject, snippet, date, unread, files, starred, CASE tab WHEN '`+tabFound+`' THEN `+deepestOf("web_messages")+` END FROM web_messages WHERE `+strings.Join(where, " AND ")+`
 		ORDER BY date DESC, mailbox_id DESC, key DESC LIMIT ?`, args...)
 	if err != nil || q.Text == "" || q.Role != "" {
 		return list, err

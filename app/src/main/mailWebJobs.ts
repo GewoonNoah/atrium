@@ -101,7 +101,9 @@ const NO_FOLDER_MS = 2500
 /** Gmail has these on its buttons in every language. */
 const GMAIL_ACT = { archive: '7', trash: '10', seen: '1', unread: '2' } as const
 
-type Change = keyof typeof GMAIL_ACT
+type Change = keyof typeof GMAIL_ACT | 'star' | 'unstar'
+/** The two folders that a mail can move to without a name for them. */
+type MovePlace = 'inbox' | 'junk'
 type Several = NonNullable<MailWebJob['keys']>
 export type Part = NonNullable<MailWebNear['tab']>
 type Mail = NonNullable<MailWebJob['mail']>
@@ -127,6 +129,11 @@ export interface JobPage {
   /** Somebody else needs the page now, so reading ends with what there is. */
   stopped?: () => boolean
 }
+
+/** Where a mail has to go: the whole key of a folder, or one that every mailbox has. */
+type Target = { key: string } | { place: MovePlace }
+const target = ({ to, folder }: MailWebJob): Target =>
+  to ? { key: to } : { place: folder === 'junk' ? 'junk' : 'inbox' }
 
 export class MailJob {
   private readonly page: MailPage
@@ -165,8 +172,8 @@ export class MailJob {
       case 'file':
         return this.file(job.key ?? '', job.name ?? '', job.near)
       case 'move':
-        if (job.keys) return this.moveAll(job.keys, job.to ?? '')
-        return this.move(job.key ?? '', job.to ?? '', job.near)
+        if (job.keys) return this.moveAll(job.keys, target(job))
+        return this.move(job.key ?? '', target(job), job.near)
       default:
         if (job.keys) return this.changeAll(job.keys, job.action)
         return this.change(job.key ?? '', job.action, job.near)
@@ -951,13 +958,18 @@ export class MailJob {
     if (!row) throw this.notFound()
     if (this.isSo(row, change)) return { done: true }
     const done = (): Promise<boolean> => this.did(key, change)
-    if (!(await this.pressCommand(key, change, done))) {
+    // A flag has its button on the row. Opening the mail for it could mark it as read.
+    const pressed =
+      change === 'star' || change === 'unstar'
+        ? await this.page.poll(() => this.pressOn(key, change), this.by(3000))
+        : await this.pressCommand(key, change, done)
+    if (!pressed) {
       throw new Error(`Atrium did not find the button for this in the page of ${this.box.name}.`)
     }
     return this.confirm(done)
   }
 
-  private moveAll(keys: Several, to: string): Promise<MailWebChanged> {
+  private moveAll(keys: Several, to: Target): Promise<MailWebChanged> {
     return this.several(
       keys,
       async (left) => (await this.nextOf(left)) ?? left[0],
@@ -966,18 +978,17 @@ export class MailJob {
   }
 
   /**
-   * Moves a mail to a folder, by its whole key, or to the inbox without one. It goes through the
+   * Moves a mail to a folder, by its whole key, or to the inbox or junk. It goes through the
    * window of the page that shows all folders, and only on when exactly that folder is chosen.
    */
-  private async move(key: string, to: string, near?: MailWebJob['near']): Promise<{ done: true }> {
+  private async move(key: string, to: Target, near?: MailWebJob['near']): Promise<{ done: true }> {
     const { kind } = this.page
     if (kind === 'gmail')
       throw new Error('In Gmail on the web Atrium cannot move mail to a folder.')
     if ((await this.page.call<ComposeFacts>('compose'))?.open) this.state.at = 'new'
     if (!(await this.locate(key, near))) throw this.notFound()
-    const facts = to ? null : await this.page.facts()
-    const folder = to || (facts ? inboxName(facts) : '')
-    if (!folder) throw new Error(`Atrium did not find the inbox of ${this.box.name}.`)
+    const folder = 'key' in to ? to.key : await this.nameOf(to.place)
+    if (!folder) throw new Error(`Atrium did not find that folder in ${this.box.name}.`)
     const noButton = new Error(
       `Atrium did not find how to move a mail in the page of ${this.box.name}.`,
     )
@@ -1010,6 +1021,14 @@ export class MailJob {
       const rows = await this.rows()
       return !!rows && !rows.some((row) => row.key === key)
     })
+  }
+
+  /** What the page calls one of its own folders. */
+  private async nameOf(place: MovePlace): Promise<string> {
+    const facts = await this.page.facts()
+    if (!facts) return ''
+    if (place === 'inbox') return inboxName(facts)
+    return foldersOf(this.box, facts).find((folder) => folder.role === place)?.key ?? ''
   }
 
   /** Chooses a folder in the window that asks for one. here: the mail is in it already. */
@@ -1142,6 +1161,7 @@ export class MailJob {
 
   private isSo(row: MailRow | undefined, change: Change): boolean {
     if (change === 'seen' || change === 'unread') return row?.unread === (change === 'unread')
+    if (change === 'star' || change === 'unstar') return row?.starred === (change === 'star')
     return !row
   }
 
@@ -1195,6 +1215,9 @@ export class MailJob {
   }
 
   private async changeInGmail(key: string, change: Change): Promise<{ done: true }> {
+    if (change === 'star' || change === 'unstar') {
+      throw new Error('In Gmail on the web Atrium cannot add or remove a star.')
+    }
     await this.openByAddress(key)
     await this.message(key, false)
     // Gmail marks a mail as read when it opens.

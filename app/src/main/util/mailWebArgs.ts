@@ -19,6 +19,8 @@ const ACTIONS: readonly string[] = [
   'trash',
   'unread',
   'seen',
+  'star',
+  'unstar',
   'move',
   'pictures',
   'file',
@@ -210,7 +212,7 @@ export function parseJob(value: unknown): MailWebJob | null {
     if (value.to) {
       if (!isText(value.to, 1000) || !value.to.trim()) return null
       job.to = value.to.trim()
-    } else if (value.folder === 'inbox') job.folder = 'inbox'
+    } else if (value.folder === 'inbox' || value.folder === 'junk') job.folder = value.folder
     else return null
   }
   if (action === 'file') {

@@ -102,7 +102,7 @@ func (s *Service) Overview(ctx context.Context) (*Overview, error) {
 	if err = s.db.r.QueryRowContext(ctx, `SELECT COUNT(*)`+inbox+` AND (x.unread = 1 OR x.woken = 1) AND x.list_key != ''`).Scan(&out.Unread.Lists); err != nil {
 		return nil, err
 	}
-	if err = s.db.r.QueryRowContext(ctx, `SELECT COUNT(*)`+inbox+` AND x.starred = 1`).Scan(&out.Today.Starred); err != nil {
+	if err = s.db.r.QueryRowContext(ctx, `SELECT (SELECT COUNT(*)`+inbox+` AND x.starred = 1) + (SELECT COUNT(*) FROM web_messages WHERE tab != ? AND starred = 1)`, tabFound).Scan(&out.Today.Starred); err != nil {
 		return nil, err
 	}
 	// What a rule or a person archived today came in too. In Gmail that is a copy.

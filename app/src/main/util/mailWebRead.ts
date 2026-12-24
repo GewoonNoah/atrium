@@ -58,6 +58,8 @@ export interface RawRow {
   label: string
   selected: boolean
   leaves: Leaf[]
+  /** What the buttons of the row are called. */
+  buttons?: string[]
   /** What the page says by itself, when it does. */
   unread?: boolean
   from?: string
@@ -77,6 +79,7 @@ export interface MailRow {
   unread: boolean
   /** Only when the page tells it. */
   files?: boolean
+  starred?: boolean
 }
 
 export interface FieldFact {
@@ -137,6 +140,11 @@ export const COMMANDS = {
   seen: '^(mark as read|markeren als gelezen|als gelezen markeren|als gelesen markieren|marquer comme lu|marcar como leído|read ?/ ?unread|gelezen ?/ ?ongelezen|gelesen ?/ ?ungelesen)$',
   unread:
     '^(mark as unread|markeren als ongelezen|als ongelezen markeren|als ungelesen markieren|marquer comme non lu|marcar como no leído|read ?/ ?unread|gelezen ?/ ?ongelezen|gelesen ?/ ?ungelesen)$',
+  // Only the names on a row: elsewhere one button does both, and then nobody knows what it did.
+  star: "^(flag this message|vlag aan dit bericht toevoegen|diese nachricht kennzeichnen|marquer ce message d[’']un indicateur|marcar este mensaje|contrassegna questo messaggio|sinalizar esta mensagem)$",
+  // Outlook can be set to mark a flag as done instead of taking it away.
+  unstar:
+    "^(unflag this message|mark message as complete|vlag bij dit bericht verwijderen|bericht markeren als voltooid|kennzeichnung dieser nachricht entfernen|nachricht als abgeschlossen markieren|supprimer l[’']indicateur de ce message|marquer le message comme terminé|quitar la marca de este mensaje|marcar el mensaje como completado|rimuovi contrassegno da questo messaggio|contrassegna il messaggio come completato|remover sinalizador desta mensagem|marcar mensagem como concluída)$",
   pane: '^(show navigation pane|navigatiedeelvenster weergeven|navigationsbereich anzeigen|afficher le volet de navigation|mostrar (el )?panel de navegación)$',
   send: '^(send|verzenden|versturen|senden|envoyer|enviar|invia)$',
   reply: '^(reply|beantwoorden|antwoorden|antworten|répondre|responder|rispondi)$',
@@ -599,6 +607,15 @@ const isDate = (leaf: Leaf): boolean =>
   (leaf.text.length <= 24 && (TIME.test(leaf.text) || DAY.test(leaf.text)) && !/@/.test(leaf.text))
 
 /** A row in the order sender, subject, date and first words, wherever the date is. */
+const STAR = new RegExp(COMMANDS.star, 'iu')
+const UNSTAR = new RegExp(COMMANDS.unstar, 'iu')
+
+/** Its button says what it would do, so the other way around how it is. */
+function starredBy(buttons: string[]): boolean | undefined {
+  if (buttons.some((name) => UNSTAR.test(name))) return true
+  return buttons.some((name) => STAR.test(name)) ? false : undefined
+}
+
 export function parseRow(raw: RawRow, lang = '', now = Date.now()): MailRow {
   // Only a title with a time is sure to be the date; a subject can look like one.
   const date =
@@ -617,6 +634,7 @@ export function parseRow(raw: RawRow, lang = '', now = Date.now()): MailRow {
     const states = at > 0 ? raw.label.slice(0, at) : raw.label.slice(0, 24)
     unread = new RegExp(`(^|\\s)(${UNREAD})(\\s|,|$)`, 'i').test(states) || !!subject?.bold
   }
+  const starred = starredBy(raw.buttons ?? [])
   const dateText = tidy(raw.date ?? (date ? date.title || date.text : ''))
   return {
     key: raw.key,
@@ -626,6 +644,7 @@ export function parseRow(raw: RawRow, lang = '', now = Date.now()): MailRow {
     date_text: dateText,
     date: parseMailDate(dateText, lang, now),
     unread,
+    ...(starred !== undefined && { starred }),
   }
 }
 

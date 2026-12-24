@@ -21,6 +21,7 @@ import {
   ALL_INBOXES,
   listedMail,
   mergePage,
+  pageDoesMore,
   personName,
   sameMail,
   sortBoxes,
@@ -461,6 +462,12 @@ export function createMailActions(set: SetState, get: Get): MailActions {
     ...new Set(ids.map((id) => (mail().messages[listedMail(id)] ? listedMail(id) : id))),
   ]
 
+  /** Mail of which only the page itself can do everything: that of Gmail on the web. */
+  const pageOnly = (id: string): boolean => {
+    const web = webMailOf(id)
+    return !!web && !pageDoesMore(mail().boxes.find((b) => b.id === web.mailbox))
+  }
+
   /** Asks the servers for news. What they have comes back as events. */
   function refresh(place: MailPlace): void {
     if (isWeb(place) || !mail().boxes.some((b) => b.kind === 'imap')) return
@@ -751,7 +758,16 @@ export function createMailActions(set: SetState, get: Get): MailActions {
     to: { role: MailRole } | { folder: MailFolder },
   ): Promise<void> {
     const client = getClient().mail
-    for (const [boxId, list] of groupBy(messages, (m) => m.mailbox_id)) {
+    // The core knows where it moved the mail of a page, and there it keeps its id.
+    const web = messages.filter((m) => m.web)
+    for (const [home, list] of groupBy(web, (m) => `${m.mailbox_id}:${m.folder ?? ''}`)) {
+      const folder = list[0]?.folder
+      for (const part of batches(list.map((m) => m.id)))
+        await client.move(part, folder ? { folder_id: folder } : { role: 'inbox' })
+      changed(home.slice(0, home.indexOf(':')))
+    }
+    const own = messages.filter((m) => !m.web)
+    for (const [boxId, list] of groupBy(own, (m) => m.mailbox_id)) {
       const folder =
         'folder' in to ? to.folder : (await client.folders(boxId)).find((f) => f.role === to.role)
       if (!folder) throw new Error('That folder is not there any more')
@@ -1136,9 +1152,9 @@ export function createMailActions(set: SetState, get: Get): MailActions {
       const keys = Object.keys(change) as (keyof typeof change)[]
       const ids = all.filter((id) => {
         const m = mail().messages[id]
-        return m && keys.some((k) => m[k] !== change[k]) && !(m.web && 'starred' in change)
+        return m && keys.some((k) => m[k] !== change[k]) && !('starred' in change && pageOnly(id))
       })
-      if ('starred' in change && all.some(webMailOf)) get().showToast(IN_PAGE, { tone: 'error' })
+      if ('starred' in change && all.some(pageOnly)) get().showToast(IN_PAGE, { tone: 'error' })
       if (ids.length === 0) return
       for (const id of ids) marking.set(id, { ...marking.get(id), ...change })
       patch((m) => {
@@ -1185,10 +1201,10 @@ export function createMailActions(set: SetState, get: Get): MailActions {
           ? m.folder_id === to.folder.id
           : start.folders[m.mailbox_id]?.find((f) => f.id === m.folder_id)?.role === to.role
       const inPage = 'role' in to && to.role !== 'archive' && to.role !== 'trash'
-      if (inPage && all.some(webMailOf)) get().showToast(IN_PAGE, { tone: 'error' })
+      if (inPage && all.some(pageOnly)) get().showToast(IN_PAGE, { tone: 'error' })
       const list = all.flatMap((id) => {
         const m = start.messages[id]
-        return m && !inTarget(m) && !(inPage && m.web) ? [m] : []
+        return m && !inTarget(m) && !(inPage && pageOnly(m.id)) ? [m] : []
       })
       if (list.length === 0) return
       const ids = new Set(list.map((m) => m.id))
@@ -1206,10 +1222,10 @@ export function createMailActions(set: SetState, get: Get): MailActions {
           .catch((e: unknown) =>
             get().showToast(reason(e, 'Could not put it back'), { tone: 'error' }),
           )
-      // Nothing here can find mail again that left the inbox of a page.
+      // Atrium cannot put mail back in the page of Gmail.
       get().showToast(
         list.length === 1 ? one : many(list.length),
-        list.some((m) => m.web) ? {} : { undo },
+        list.some((m) => pageOnly(m.id)) ? {} : { undo },
       )
       try {
         await work

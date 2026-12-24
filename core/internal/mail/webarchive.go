@@ -263,9 +263,9 @@ func (s *Service) putWebLines(ctx context.Context, mailboxID, path string, total
 			from := splitSender(m.From)
 			subject, start := clip(oneLine(m.Subject), 500), clip(oneLine(m.Snippet), 500)
 			var n int64
-			var same, files bool
-			err := tx.QueryRowContext(ctx, `SELECT n, from_name = ? AND from_email = ? AND subject = ? AND snippet = ? AND date = ? AND unread = ? AND files = COALESCE(?, files), files FROM web_lines WHERE mailbox_id = ? AND path = ? AND key = ?`,
-				from.Name, from.Email, subject, start, max(0, m.Date), m.Unread, m.Files, mailboxID, path, m.Key).Scan(&n, &same, &files)
+			var same, files, starred bool
+			err := tx.QueryRowContext(ctx, `SELECT n, from_name = ? AND from_email = ? AND subject = ? AND snippet = ? AND date = ? AND unread = ? AND files = COALESCE(?, files) AND starred = COALESCE(?, starred), files, starred FROM web_lines WHERE mailbox_id = ? AND path = ? AND key = ?`,
+				from.Name, from.Email, subject, start, max(0, m.Date), m.Unread, m.Files, m.Starred, mailboxID, path, m.Key).Scan(&n, &same, &files, &starred)
 			if err != nil && !errors.Is(err, sql.ErrNoRows) {
 				return err
 			}
@@ -280,8 +280,11 @@ func (s *Service) putWebLines(ctx context.Context, mailboxID, path string, total
 			if m.Files != nil {
 				files = *m.Files
 			}
-			added, err := tx.ExecContext(ctx, `INSERT INTO web_lines (mailbox_id, path, key, from_name, from_email, subject, snippet, date, unread, files) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-				mailboxID, path, m.Key, from.Name, from.Email, subject, start, max(0, m.Date), m.Unread, files)
+			if m.Starred != nil {
+				starred = *m.Starred
+			}
+			added, err := tx.ExecContext(ctx, `INSERT INTO web_lines (mailbox_id, path, key, from_name, from_email, subject, snippet, date, unread, files, starred) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				mailboxID, path, m.Key, from.Name, from.Email, subject, start, max(0, m.Date), m.Unread, files, starred)
 			if err != nil {
 				return err
 			}
@@ -378,11 +381,14 @@ func (d *db) archiveList(ctx context.Context, q Query) ([]Message, error) {
 	if q.Unread {
 		add(`l.unread = 1`)
 	}
+	if q.Starred {
+		add(`l.starred = 1`)
+	}
 	if q.Before > 0 {
 		add(`(l.date, '`+WebPrefix+`' || l.mailbox_id || ':' || l.key) < (COALESCE((SELECT sort FROM messages WHERE id = ?), ?), ?)`, q.BeforeID, q.Before, q.BeforeID)
 	}
 	// With MAX the other columns are those of the newest line of the conversation.
-	return d.webRows(ctx, `SELECT f.*, `+deepestOf("f")+` FROM (SELECT l.mailbox_id, l.key, l.from_name, l.from_email, l.subject, l.snippet, MAX(l.date) AS date, l.unread, l.files
+	return d.webRows(ctx, `SELECT f.*, `+deepestOf("f")+` FROM (SELECT l.mailbox_id, l.key, l.from_name, l.from_email, l.subject, l.snippet, MAX(l.date) AS date, l.unread, l.files, l.starred
 		FROM web_lines l WHERE `+strings.Join(where, " AND ")+` GROUP BY l.mailbox_id, l.key ORDER BY 7 DESC, l.mailbox_id DESC, l.key DESC LIMIT ?) f
 		ORDER BY f.date DESC, f.mailbox_id DESC, f.key DESC`, append(args, q.Limit+1)...)
 }
@@ -398,7 +404,7 @@ func (d *db) webRows(ctx context.Context, query string, args ...any) ([]Message,
 		m := Message{Web: true}
 		var key string
 		var folder sql.NullString
-		if err = rows.Scan(&m.MailboxID, &key, &m.From.Name, &m.From.Email, &m.Subject, &m.Snippet, &m.Date, &m.Unread, &m.HasFiles, &folder); err != nil {
+		if err = rows.Scan(&m.MailboxID, &key, &m.From.Name, &m.From.Email, &m.Subject, &m.Snippet, &m.Date, &m.Unread, &m.HasFiles, &m.Starred, &folder); err != nil {
 			return nil, err
 		}
 		m.ID, m.sort, m.Folder = WebID(m.MailboxID, key), m.Date, folder.String

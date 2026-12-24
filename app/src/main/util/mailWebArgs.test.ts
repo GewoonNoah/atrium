@@ -121,6 +121,8 @@ describe('parseJob', () => {
     const job = { id: 'j', mailbox_id: 'm1', key: 'k' }
     expect(parseJob({ ...job, action: 'move', to: ' Clients > Ann ' })?.to).toBe('Clients > Ann')
     expect(parseJob({ ...job, action: 'move', folder: 'inbox' })?.folder).toBe('inbox')
+    expect(parseJob({ ...job, action: 'move', folder: 'junk' })?.folder).toBe('junk')
+    expect(parseJob({ ...job, action: 'star' })).toEqual({ ...job, action: 'star' })
     for (const wrong of [{}, { to: ' ' }, { to: 5 }, { folder: 'trash' }, { to: 'x'.repeat(1001) }])
       expect(parseJob({ ...job, action: 'move', ...wrong })).toBeNull()
     expect(parseJob({ ...job, action: 'file', name: 'plan.pdf' })?.name).toBe('plan.pdf')

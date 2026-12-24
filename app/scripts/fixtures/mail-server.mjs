@@ -103,6 +103,7 @@ export async function startMailServer(options = {}) {
       )
       ;(box[to] ?? box[FOLDERS[to]] ?? box.nested[to]).unshift(moved)
     }
+    if ((op === 'star' || op === 'unstar') && found) found.starred = op === 'star'
     if (op === 'seen' && found) found.unread = false
     if (op === 'unread' && found) found.unread = true
     if ((op === 'archive' || op === 'trash') && found) {

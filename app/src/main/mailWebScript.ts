@@ -330,6 +330,7 @@ return {
       label: clean(attr(el, 'aria-label')).slice(0, 500),
       selected: attr(el, 'aria-selected') === 'true',
       leaves: leaves(el).slice(0, 12),
+      buttons: kind === 'gmail' ? [] : buttons(el).slice(0, 12).flatMap(names).map((s) => s.slice(0, 100)),
       ...(kind === 'gmail' ? gmailRow(el) : {}),
     }))
   },

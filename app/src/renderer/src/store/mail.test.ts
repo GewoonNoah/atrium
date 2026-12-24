@@ -515,6 +515,39 @@ describe('web mailboxes', () => {
     expect(api.move).toHaveBeenCalledWith(['web:w1:a'], { folder_id: 'Clients > Ann' })
   })
 
+  it('flags mail of Outlook, and puts back what left its inbox', async () => {
+    vi.useRealTimers()
+    page('outlook')
+    get().adoptMail([web('a'), web('b', { folder: 'Clients > Ann' })])
+    await get().markMail(['web:w1:a'], { starred: true })
+    expect(api.mark).toHaveBeenLastCalledWith(['web:w1:a'], { starred: true })
+    expect(get().mail.messages['web:w1:a']?.starred).toBe(true)
+    api.move.mockClear()
+    await get().moveMail(['web:w1:a', 'web:w1:b'], { role: 'junk' })
+    get().toast?.undo?.()
+    await vi.waitFor(() =>
+      expect(api.move.mock.calls).toEqual([
+        [['web:w1:a', 'web:w1:b'], { role: 'junk' }],
+        [['web:w1:a'], { role: 'inbox' }],
+        [['web:w1:b'], { folder_id: 'Clients > Ann' }],
+      ]),
+    )
+  })
+
+  it('cannot do that in Gmail', async () => {
+    vi.useRealTimers()
+    page('gmail-web')
+    get().adoptMail([web('a')])
+    api.mark.mockClear()
+    api.move.mockClear()
+    await get().markMail(['web:w1:a'], { starred: true })
+    await get().moveMail(['web:w1:a'], { role: 'junk' })
+    expect(api.mark).not.toHaveBeenCalled()
+    expect(api.move).not.toHaveBeenCalled()
+    await get().moveMail(['web:w1:a'], { role: 'archive' })
+    expect(get().toast?.undo).toBeUndefined()
+  })
+
   it('gets the pictures of an open mail once they are asked for', async () => {
     vi.useRealTimers()
     page('outlook')

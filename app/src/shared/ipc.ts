@@ -206,12 +206,14 @@ export interface MailWebJob {
     | 'trash'
     | 'unread'
     | 'seen'
+    | 'star'
+    | 'unstar'
     | 'move'
     | 'pictures'
     | 'file'
   text?: string
   key?: string
-  /** The folder to move to, by its whole key. Without it `folder` says which. */
+  /** The folder to move to, by its whole key. Without it `folder` says which: inbox or junk. */
   to?: string
   /** Which file of the mail of `key` to get. */
   name?: string
@@ -343,6 +345,8 @@ export interface MailWebRecent {
     unread: boolean
     /** Has attachments. Missing when the page does not tell. */
     files?: boolean
+    /** Has a flag of Outlook. Missing when the page does not tell. */
+    starred?: boolean
   }[]
 }
 

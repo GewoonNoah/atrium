@@ -104,7 +104,7 @@ func TestWebMailIsInTheOneInbox(t *testing.T) {
 		t.Errorf("old mail is news: %q", got)
 	}
 	put("focused", false, row("5", 1, true), row("1", 2, true), row("6", 25, false), row("3", 30, false))
-	if err := s.WebDone(t.Context(), box.ID, "7", JobTrash); err != nil {
+	if err := s.WebDone(t.Context(), box.ID, "7", Job{Action: JobTrash}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -126,10 +126,10 @@ func TestWebMailIsInTheOneInbox(t *testing.T) {
 		t.Errorf("overview: %+v %v", o.Unread, err)
 	}
 
-	if err = s.WebDone(t.Context(), box.ID, "5", JobSeen); err != nil {
+	if err = s.WebDone(t.Context(), box.ID, "5", Job{Action: JobSeen}); err != nil {
 		t.Fatal(err)
 	}
-	if err = s.WebDone(t.Context(), box.ID, "1", JobArchive); err != nil {
+	if err = s.WebDone(t.Context(), box.ID, "1", Job{Action: JobArchive}); err != nil {
 		t.Fatal(err)
 	}
 	if got := list(Query{MailboxID: box.ID}) + "|" + list(Query{MailboxID: box.ID, Unread: true}); got != "S5,S4,S6,S3|S4" {

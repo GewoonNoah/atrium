@@ -65,6 +65,8 @@
           del: 'Delete',
           seen: 'Mark as read',
           un: 'Mark as unread',
+          flag: 'Flag this message',
+          unflag: 'Unflag this message',
           to: 'To',
           subject: 'Add a subject',
           body: 'Message body, press Alt+F10 to exit',
@@ -102,6 +104,8 @@
           del: 'Verwijderen',
           seen: 'Markeren als gelezen',
           un: 'Markeren als ongelezen',
+          flag: 'Vlag aan dit bericht toevoegen',
+          unflag: 'Vlag bij dit bericht verwijderen',
           to: 'Aan',
           subject: 'Een onderwerp toevoegen',
           body: 'Berichttekst, druk op Alt+F10 om af te sluiten',
@@ -495,6 +499,7 @@
                 ...{ UniqueSenders: [m.from], LastSender: mailbox(m.from, m.email) },
                 ...{ Preview: m.snippet, LastDeliveryTime: exactly(m) },
                 ...{ UnreadCount: m.unread ? 1 : 0, HasAttachments: !!m.files?.length },
+                FlagStatus: m.starred ? 'Flagged' : null,
               },
             }))
             toldRows = from + some.length
@@ -693,6 +698,17 @@
                       },
                     },
                     '\uE74D',
+                  ),
+                  el(
+                    'button',
+                    {
+                      title: m.starred ? w.unflag : w.flag,
+                      onclick: (e) => {
+                        e.stopPropagation()
+                        change(m.starred ? 'unstar' : 'star', m.key)
+                      },
+                    },
+                    '\uE7C1',
                   ),
                 ]
               : []),

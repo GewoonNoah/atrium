@@ -79,11 +79,23 @@ describe('a list that Outlook loaded', () => {
   it('follows what Atrium did itself', () => {
     const known = loaded(packet(0, 5, 5))
     known.forget('k3')
-    known.mark('k1', true)
+    known.mark('k1', { unread: true })
     const list = known.listOf([row(0), row(1), row(2), row(4)], NOW)
     expect(keysOf(list)).toEqual(['k0', 'k1', 'k2', 'k4'])
     expect(list?.total).toBe(4)
     expect(list?.rows[1]?.unread).toBe(true)
+  })
+  it('knows flags, but the page knows them first', () => {
+    const rows = [data(0, { starred: true }), data(1, { starred: 'yes' })]
+    const known = loaded(packet(0, 2, 2, { rows }))
+    expect(known.listOf([row(0), row(1)], NOW)?.rows.map((r) => r.starred)).toEqual([
+      true,
+      undefined,
+    ])
+    expect(known.exact(row(0)).starred).toBe(true)
+    expect(known.exact(row(0, { starred: false })).starred).toBe(false)
+    known.mark('k0', { starred: false })
+    expect(known.exact(row(0)).starred).toBe(false)
   })
   it('takes nothing that makes no sense', () => {
     const odd = [null, 5, {}, { ...packet(0, 5, 5), folder: 3 }, packet(0, 5, 3)]

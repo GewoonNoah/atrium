@@ -30,7 +30,7 @@ A route that changes something and has nothing to give back answers `204`, or `{
 | `DELETE /v1/mail/mailboxes/{id}` | | Forgets the mailbox here, with its planned mail, rules and snoozes. On the server nothing changes. |
 | `POST /v1/mail/mailboxes/{id}/reconnect` | | `Mailbox` |
 | `PUT /v1/mail/mailboxes/{id}/unread` | `{unread}` | Only for a web mailbox: the count that its page shows |
-| `PUT /v1/mail/mailboxes/{id}/recent` | `{tab, complete, messages: [{key, from, subject, snippet, date, unread, files?}]}` | Only for a web mailbox: the start of the inbox as its page shows it, newest first, at most 200. `tab` is `focused` or `other` when Outlook splits the inbox. `complete` says that there is no more, so what is missing is gone. |
+| `PUT /v1/mail/mailboxes/{id}/recent` | `{tab, complete, messages: [{key, from, subject, snippet, date, unread, files?, starred?}]}` | Only for a web mailbox: the start of the inbox as its page shows it, newest first, at most 200. `tab` is `focused` or `other` when Outlook splits the inbox. `complete` says that there is no more, so what is missing is gone. |
 | `DELETE /v1/mail/mailboxes/{id}/recent` | | Forgets that, for when somebody signs out |
 | `GET /v1/mail/mailboxes/{id}/folders` | | A list of `{id, mailbox_id, name, role?, unread, total}` |
 | `POST /v1/mail/mailboxes/{id}/folders` | `{name, parent_id?}` | The new folder, inside `parent_id` or at the top. Not for web mailboxes, and not for agents |
@@ -60,7 +60,7 @@ A route that changes something and has nothing to give back answers `204`, or `{
 | `GET /v1/mail/messages/{id}/files/{part}` | `token` (media token) | A file |
 | `POST /v1/mail/messages/{id}/pictures` | | The message, with the pictures inside it from the page of its web mailbox, see [web mail](#reading-web-mail) |
 | `POST /v1/mail/mark` | `{ids, unread?, starred?}` | |
-| `POST /v1/mail/move` | `{ids, role?, folder_id?}` | `role` is `archive`, `trash`, `junk` or `inbox`. For Outlook on the web `archive`, `trash`, `inbox` or a `folder_id`, which is the path of the folder, such as `Inbox > Clients > Ann`. |
+| `POST /v1/mail/move` | `{ids, role?, folder_id?}` | `role` is `archive`, `trash`, `junk` or `inbox`. For Outlook on the web also a `folder_id`, which is the path of the folder, such as `Inbox > Clients > Ann`. |
 | `POST /v1/mail/send` | `Outgoing` | |
 | `POST /v1/mail/drafts` | `Outgoing` | |
 | `POST /v1/mail/jobs/{id}` | `{data}` or `{error}`, at most 44 MB | The answer of the app to a `mail.job`, see [web mail](#reading-web-mail) |
@@ -78,6 +78,7 @@ Mail of Outlook on the web can be read with the same routes: `GET /messages/{id}
 
 - The id of the newest message is that of the conversation, `web:<mailbox>:<key>`. The others have `~` and 16 hexadecimal digits after it. `mark` and `move` always change the whole conversation, whichever id is given, at most 25 messages at a time.
 - With `peek=1` nothing happens in the page. When the text is not in memory the answer is `409 not_opened`.
+- After `move` the core remembers where a message went, in memory only, so `role: "inbox"` can bring it back.
 - `hidden_pictures` is true when there are pictures inside the mail that are not here. `POST /messages/{id}/pictures` gets them from the page, once for each conversation; they are kept in memory with the text, at most 12 MB, and are then in `/frame`. It stays true for what the page did not show.
 - `attachments` has names and sizes. `/files/{part}` gets the file from the page each time, at most 30 MB. It answers `400` when the conversation has two files with that name. `/invite` answers `404`.
 - A sender without a mail address, which happens inside an organisation, has only a `name`.
@@ -88,7 +89,8 @@ These kinds of `mail.job` have an answer of their own:
 | --- | --- |
 | `{action: "read", key, near?, whole: true}` | `{subject, parts: [{id, from: {name, email}, to, cc, date, subject, snippet, html, text, draft, unread, files: [{name, type, size}]}]}`, the oldest first |
 | `{action: "archive", keys: [{key, near?}]}`, also `trash`, `seen` and `unread` | `{done: [key], left: [key], error?}`. What is left without an error is asked again in a next job. A single message comes with `key` instead of `keys`. |
-| `{action: "move", keys, to}`, or `folder: "inbox"` instead of `to` | The same. `to` is the whole path of the folder. |
+| `{action: "star", keys}`, also `unstar` | The same. The flag of Outlook. |
+| `{action: "move", keys, to}`, or `folder`: `inbox` or `junk`, instead of `to` | The same. `to` is the whole path of the folder. |
 | `{action: "pictures", key, near?}` | `{pictures: [{cid, type, data}]}`, in base64 |
 | `{action: "file", key, name, near?}` | `{name, type, data}`, in base64 |
 

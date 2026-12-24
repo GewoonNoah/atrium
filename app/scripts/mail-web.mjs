@@ -978,6 +978,40 @@ const testData = jobPart(
       same(all(), before, 'mail moved after all')
       return `2 in ${ms} ms`
     })
+    await step('a flag on and off, without opening the mail', async () => {
+      const { inbox } = server.user('data')
+      const near = inbox.filter((m) => !m.other)
+      const starred = async () => {
+        const { messages } = await page.run('data', 'list', { limit: 100 })
+        return messages.filter((m) => m.starred).map((m) => m.key)
+      }
+      same(await starred(), [], 'flags at the start')
+      const some = [near[0], near[2], inbox.find((m) => m.other), near[30]]
+      const unread = some.map((m) => m.unread)
+      const keys = some.map(({ key }) => ({ key }))
+      const from = Date.now()
+      const { left, error } = await page.run('data', 'star', { keys })
+      const ms = Date.now() - from
+      same([left, error ?? ''], [[], ''], 'the answer')
+      const flagged = inbox.filter((m) => m.starred).map((m) => m.key)
+      same(flagged.toSorted(), some.map((m) => m.key).toSorted(), 'flags in Outlook')
+      same((await starred()).toSorted(), flagged.toSorted(), 'flags in the list')
+      const again = await page.run('data', 'star', { key: near[0].key })
+      assert(again.done && near[0].starred, 'a second time takes it away')
+      await page.run('data', 'unstar', { keys })
+      assert(!inbox.some((m) => m.starred), 'a flag is left')
+      same(JSON.stringify(some.map((m) => m.unread)), JSON.stringify(unread), 'read or not')
+      return `4 in ${ms} ms`
+    })
+    await step('to junk and back', async () => {
+      const { inbox, junk } = server.user('data')
+      const mail = inbox.filter((m) => !m.other)[2]
+      await page.run('data', 'move', { key: mail.key, folder: 'junk' })
+      assert(junk.includes(mail) && !inbox.includes(mail), 'it is not with the junk')
+      const back = { key: mail.key, near: { folder: 'junk' }, folder: 'inbox' }
+      await page.run('data', 'move', back)
+      assert(inbox.includes(mail) && !junk.includes(mail), 'it is not back')
+    })
     await step('a mail opens with an answer, and never over another one', async () => {
       const { inbox } = server.user('data')
       const open = (m, how) =>

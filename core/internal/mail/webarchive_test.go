@@ -144,7 +144,7 @@ func TestArchiveOfAWebMailbox(t *testing.T) {
 	if got := read(true); got != "["+halden+":5000]" || find("offer") != "" {
 		t.Errorf("one less: %s", got)
 	}
-	if err := s.WebDone(t.Context(), box, "h3", JobTrash); err != nil || find("invoice") != "" {
+	if err := s.WebDone(t.Context(), box, "h3", Job{Action: JobTrash}); err != nil || find("invoice") != "" {
 		t.Error("still there", err)
 	}
 

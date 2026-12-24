@@ -81,7 +81,7 @@ func (s *Server) changeInBox(ctx context.Context, box string, keys []string, cha
 		if _, err := s.webJob(ctx, change); err != nil {
 			return 0, err
 		}
-		return 1, s.Mail.WebDone(keep, box, keys[0], change.Action)
+		return 1, s.Mail.WebDone(keep, box, keys[0], change)
 	}
 	left, done := keys, 0
 	for len(left) > 0 {
@@ -110,7 +110,7 @@ func (s *Server) changeInBox(ctx context.Context, box string, keys []string, cha
 				rest = append(rest, key)
 				continue
 			}
-			if err = s.Mail.WebDone(keep, box, key, change.Action); err != nil {
+			if err = s.Mail.WebDone(keep, box, key, change); err != nil {
 				return done, err
 			}
 			done++

@@ -306,7 +306,7 @@ var mailTools = []tool{
 			return c.call(ctx, "GET", "/mail/mailboxes/"+url.PathEscape(in.MailboxID)+"/folders", nil)
 		}),
 	mailTool("change_mail", "Archive, delete or mark mail",
-		"Changes mail: archive, trash (deleting; it stays in the trash folder), junk, inbox (put back), read, unread, star, unstar, or move to folder_id. Give all ids in one call: that is much faster than one at a time, also in a web mailbox. There it does archive, trash, inbox, move, read and unread, for the whole conversation, at most 25 in one call; moving takes a few seconds for each and can mark a mail as read. Not in Gmail on the web: there only archive, trash, read and unread. An error tells how many were done; list the mail again to see which are left.",
+		"Changes mail: archive, trash (deleting; it stays in the trash folder), junk, inbox (put back), read, unread, star, unstar, or move to folder_id. Give all ids in one call: that is much faster than one at a time, also in a web mailbox. There it does all of these too, for the whole conversation, at most 25 in one call; moving takes a few seconds for each and can mark a mail as read. Not in Gmail on the web: there only archive, trash, read and unread. An error tells how many were done; list the mail again to see which are left.",
 		object([]string{"ids", "change"}, props{
 			"ids":       listOf("string", "Ids from list_mail."),
 			"change":    choice("What to do.", "archive", "trash", "junk", "inbox", "read", "unread", "star", "unstar", "move"),

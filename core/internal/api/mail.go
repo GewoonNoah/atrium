@@ -275,12 +275,23 @@ func (s *Server) markMail(w http.ResponseWriter, r *http.Request) (any, error) {
 	}
 	web, own := splitWeb(in.IDs)
 	if len(web) > 0 {
-		if in.Starred != nil || in.Unread == nil {
-			return nil, errInPage
+		var actions []string
+		if in.Unread != nil {
+			actions = append(actions, map[bool]string{true: mail.JobUnread, false: mail.JobSeen}[*in.Unread])
 		}
-		action := map[bool]string{true: mail.JobUnread, false: mail.JobSeen}[*in.Unread]
-		if err := s.changeWeb(r.Context(), web, mail.Job{Action: action}); err != nil || len(own) == 0 {
-			return nil, err
+		if in.Starred != nil {
+			if err := s.onlyOutlook(r.Context(), web); err != nil {
+				return nil, err
+			}
+			actions = append(actions, map[bool]string{true: mail.JobStar, false: mail.JobUnstar}[*in.Starred])
+		}
+		for _, action := range actions {
+			if err := s.changeWeb(r.Context(), web, mail.Job{Action: action}); err != nil {
+				return nil, err
+			}
+		}
+		if len(own) == 0 && len(actions) > 0 {
+			return nil, nil
 		}
 	}
 	return nil, s.Mail.Mark(r.Context(), own, in.Unread, in.Starred)
@@ -297,15 +308,15 @@ func (s *Server) moveMail(w http.ResponseWriter, r *http.Request) (any, error) {
 	}
 	web, own := splitWeb(in.IDs)
 	if len(web) > 0 {
-		change := mail.Job{Action: map[string]string{mail.RoleArchive: mail.JobArchive, mail.RoleTrash: mail.JobTrash}[in.Role]}
+		var change mail.Job
+		var err error
 		if in.FolderID != "" {
-			var err error
-			if change, err = s.webMove(r.Context(), web, in.FolderID); err != nil {
-				return nil, err
-			}
+			change, err = s.webMove(r.Context(), web, in.FolderID)
+		} else {
+			change, err = s.webRole(r.Context(), web, in.Role)
 		}
-		if change.Action == "" {
-			return nil, errInPage
+		if err != nil {
+			return nil, err
 		}
 		if err := s.changeWeb(r.Context(), web, change); err != nil || len(own) == 0 {
 			return nil, err
