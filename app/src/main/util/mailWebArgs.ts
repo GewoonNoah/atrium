@@ -1,5 +1,11 @@
 /** Checks what the window asks for a web mailbox. Pure, no electron imports. */
-import type { MailWebBounds, MailWebBox, MailWebJob, MailWebSettings } from '../../shared/ipc'
+import type {
+  MailWebBounds,
+  MailWebBox,
+  MailWebJob,
+  MailWebNode,
+  MailWebSettings,
+} from '../../shared/ipc'
 import { isPlace, onProvider } from './mailWebUrls'
 
 const MAX_BOXES = 100
@@ -121,6 +127,51 @@ function parsePicture(value: unknown): MailWebJob['picture'] | null {
   }
 }
 
+const LINK = /^(https?:\/\/|mailto:)/i
+const ATTRIBUTE =
+  /^(style|href|width|height|align|valign|cellpadding|cellspacing|border|bgcolor|color|face|size|dir|colspan|rowspan|nowrap)$/
+/** What can run or load something never comes in the page. */
+const NOT_AN_ELEMENT =
+  /^(script|style|iframe|frame|object|embed|link|meta|base|img|svg|math|form|input|button|textarea|select|template|audio|video|source)$/
+
+/** The page gets it as elements, so only names and attributes that do nothing but show. */
+function parseNodes(value: unknown, depth = 0): MailWebNode[] | null {
+  if (!Array.isArray(value) || depth > 120) return null
+  const out: MailWebNode[] = []
+  for (const item of value as unknown[]) {
+    if (isText(item, 20_000)) {
+      out.push(item)
+      continue
+    }
+    if (!Array.isArray(item)) return null
+    const [name, attributes, ...inside] = item as unknown[]
+    if (!isText(name, 20) || !/^[a-z][a-z0-9]*$/.test(name) || NOT_AN_ELEMENT.test(name))
+      return null
+    if (!isObject(attributes)) return null
+    for (const [key, text] of Object.entries(attributes)) {
+      if (!ATTRIBUTE.test(key) || !isText(text, 5000)) return null
+      if (key === 'href' && !LINK.test(text) && !text.startsWith('#')) return null
+      if (key === 'style' && /url\s*\(|expression|@import/i.test(text)) return null
+    }
+    const nodes = parseNodes(inside, depth + 1)
+    if (!nodes) return null
+    out.push([name, attributes as Record<string, string>, ...nodes])
+  }
+  return out
+}
+
+function parsePictures(value: unknown): NonNullable<MailWebJob['pictures']> | null {
+  if (!Array.isArray(value) || value.length > 20) return null
+  const out: NonNullable<MailWebJob['pictures']> = []
+  for (const item of value as unknown[]) {
+    const picture = parsePicture(item)
+    const link = isObject(item) ? item.link : undefined
+    if (!picture || (link && (!isText(link, 2000) || !LINK.test(link)))) return null
+    out.push({ ...picture, ...(link ? { link: link as string } : {}) })
+  }
+  return out
+}
+
 function parseNear(value: unknown): MailWebJob['near'] | null {
   if (!isObject(value)) return null
   const near: NonNullable<MailWebJob['near']> = {}
@@ -178,6 +229,12 @@ export function parseJob(value: unknown): MailWebJob | null {
         const picture = parsePicture(value.picture)
         if (!picture) return null
         job.picture = picture
+      }
+      if (value.formatted) {
+        const formatted = parseNodes(value.formatted)
+        const pictures = parsePictures(value.pictures ?? [])
+        if (!formatted || !pictures) return null
+        Object.assign(job, { formatted, pictures })
       }
     }
     const mail = parseMail(value.mail)

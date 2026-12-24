@@ -3,6 +3,7 @@ package api_test
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"image"
 	"image/png"
@@ -365,6 +366,12 @@ func TestFoldersAndSignatureOfAWebMailbox(t *testing.T) {
 				data = map[string]any{"done": true, "signature": "atrium"}
 			case mail.JobSend:
 				data = map[string]any{"done": true, "signature": "none"}
+			case mail.JobRead:
+				if j.Key == "sent1" {
+					src := "data:image/png;base64," + base64.StdEncoding.EncodeToString(logo.Bytes())
+					data = map[string]any{"parts": []map[string]any{{"id": "p1", "from": map[string]any{"email": "a@org.example"},
+						"html": `<p>Hi</p><p style="color:red">Best wishes,</p><a href="https://example.com"><img src="` + src + `"></a>`}}}
+				}
 			}
 			call(t, ts, "POST", "/v1/mail/jobs/"+j.ID, map[string]any{"data": data}, nil)
 		}
@@ -411,6 +418,27 @@ func TestFoldersAndSignatureOfAWebMailbox(t *testing.T) {
 	}
 	if j := <-jobs; j.Signature != "Kind regards,\n\n[image: Our logo]" || j.Picture == nil || j.Picture.Width != 20 || !bytes.Equal(j.Picture.Data, logo.Bytes()) {
 		t.Errorf("draft: %q %+v", j.Signature, j.Picture)
+	}
+	// The signature of a mail that was sent before goes along with its formatting and its logo.
+	var taken struct {
+		Text      string
+		Formatted bool
+		Pictures  int
+	}
+	in := map[string]any{"mailbox_id": box.ID, "from_mail_id": "web:" + box.ID + ":sent1", "starts_with": "Best wishes,"}
+	if text, failed := c.mail("set_mail_signature", in, &taken); failed || !taken.Formatted || taken.Pictures != 1 || !strings.HasPrefix(taken.Text, "Best wishes,") {
+		t.Fatalf("from a mail: %s", text)
+	}
+	if j := <-jobs; j.Action != mail.JobRead || j.Key != "sent1" {
+		t.Errorf("from a mail: %+v", j)
+	}
+	in["text"] = "Alex"
+	if text, failed := c.mail("set_mail_signature", in, nil); !failed {
+		t.Errorf("both: %s", text)
+	}
+	c.mail("draft_mail", map[string]any{"mailbox_id": box.ID, "to": []string{"x@example.com"}, "subject": "Hi", "text": "Hello\n\nBest wishes,"}, nil)
+	if j := <-jobs; len(j.Formatted) == 0 || len(j.Pictures) != 1 || j.Pictures[0].Link != "https://example.com" || j.Picture != nil || j.Mail.Text != "Hello" {
+		t.Errorf("with formatting: %+v", j)
 	}
 	// Nobody sees a sent mail from here, so the answer tells when it went out without a signature.
 	var sent struct{ Status, Signature, Note string }

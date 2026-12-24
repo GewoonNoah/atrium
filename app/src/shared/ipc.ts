@@ -234,6 +234,12 @@ export interface MailWebJob {
   signature?: string
   /** A logo or photo in it. The line `[image: name]` of the signature says where it goes. */
   picture?: { name: string; type: string; width: number; data: string }
+  /**
+   * The same signature with its formatting: texts, and lists with the name of an element, its
+   * attributes and what is in it. A line `[image: name]` in there is one of `pictures`.
+   */
+  formatted?: MailWebNode[]
+  pictures?: { name: string; type: string; width: number; data: string; link?: string }[]
   /** Nobody waits for it: a whole folder for the archive. It stops when somebody needs a page. */
   quiet?: boolean
   mail?: {
@@ -244,6 +250,8 @@ export interface MailWebJob {
     text: string
   }
 }
+
+export type MailWebNode = string | [string, Record<string, string>, ...MailWebNode[]]
 
 /** What to start with a message that opens in the page. */
 export type MailWebAnswer = 'reply' | 'replyAll' | 'forward'

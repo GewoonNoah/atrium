@@ -730,6 +730,44 @@ const testLists = jobPart(
         )
       }
     })
+    await step('a signature keeps its formatting, links and pictures', async () => {
+      const { inbox, drafts } = server.user('deep')
+      const data =
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
+      const picture = { name: 'signature-1', type: 'image/png', width: 1, data }
+      const link = 'https://example.com/'
+      const signed = {
+        signature: 'Best wishes,\nAlex',
+        formatted: [
+          ['p', { style: 'margin:0;color:red' }, 'Best wishes,'],
+          ['table', {}, ['tbody', {}, ['tr', {}, ['td', {}, ['b', {}, 'Alex']]]]],
+          ['p', {}, ['a', { href: link }, '[image: signature-1]']],
+          ['p', {}, '[image: signature-2]'],
+        ],
+        pictures: [
+          { ...picture, link },
+          { ...picture, name: 'signature-2' },
+        ],
+      }
+      for (const job of [
+        mail(23),
+        { key: inbox[5].key, mail: mail(0, { to: [], subject: '' }).mail },
+      ]) {
+        const { signature } = await page.run('deep', 'draft', { ...job, ...signed })
+        same(signature, 'atrium', 'signature')
+        await page.poll(async () => drafts[0].pictures?.length === 2 || drafts[0], 'the pictures')
+        const { body, pictures, links, fonts } = drafts[0]
+        const sizes = [
+          ['signature-1', '1'],
+          ['signature-2', '1'],
+        ]
+        same([pictures, links, fonts], [sizes, [[link, true]], ['red']], 'formatting')
+        assert(
+          /^Hello Jan,\s+Is 5 < 6\?\s+Yes & no\.\s+Best wishes,\s+Alex\s*(Old)?$/.test(body.trim()),
+          `odd text: ${JSON.stringify(body)}`,
+        )
+      }
+    })
     await step('goes on by itself when the provider only asks which account', async () => {
       server.expire('deep')
       const { signature } = await page.run('deep', 'draft', mail(22))

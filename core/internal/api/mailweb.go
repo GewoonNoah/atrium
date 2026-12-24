@@ -113,6 +113,11 @@ func (s *Server) signedJob(ctx context.Context, j mail.Job) (map[string]any, err
 		return nil, err
 	}
 	j.Signature, j.Picture = signature.Full(), signature.Picture
+	if j.Formatted, j.Pictures = signature.Nodes(); len(j.Formatted) > 0 && j.Mail != nil {
+		out := *j.Mail
+		out.Text = signature.Unsigned(out.Text)
+		j.Mail = &out
+	}
 	return s.webJob(ctx, j)
 }
 

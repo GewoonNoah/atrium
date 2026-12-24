@@ -61,6 +61,10 @@ type Job struct {
 	// Signature goes under a mail when the page puts none there by itself.
 	Signature string   `json:"signature,omitempty"`
 	Picture   *Picture `json:"picture,omitempty"` // of the signature
+	// Formatted is the same signature with its formatting, see Signature.Nodes, and Pictures what is
+	// in there.
+	Formatted []any        `json:"formatted,omitempty"`
+	Pictures  []JobPicture `json:"pictures,omitempty"`
 }
 
 // JobKey is one of several messages.

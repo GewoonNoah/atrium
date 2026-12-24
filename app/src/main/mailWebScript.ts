@@ -588,6 +588,45 @@ return {
     return typeAt(body, range, more)
   },
   /**
+   * Puts a signature with formatting below a text. It is made of elements one by one, because the page
+   * takes no HTML, and a paste would lose the fonts.
+   */
+  addFormatted(text, json) {
+    const body = bodyEditor()
+    if (!body) return false
+    const range = rangeOf(body, text)
+    if (range.collapsed && text.trim()) return false
+    const make = (node) => {
+      if (typeof node === 'string') return document.createTextNode(node)
+      const [name, attributes, ...inside] = node
+      const el = document.createElement(name)
+      for (const [key, value] of Object.entries(attributes)) {
+        if (key === 'style') el.style.cssText = value
+        else el.setAttribute(key, value)
+      }
+      el.append(...inside.map(make))
+      return el
+    }
+    const signature = document.createElement('div')
+    signature.id = 'Signature'
+    signature.append(...JSON.parse(json).map(make))
+    const space = document.createElement('div')
+    space.append(document.createElement('br'))
+    // Below the whole line of the text, but above an old mail that is in the same element.
+    let after = range.collapsed ? null : range.endContainer
+    const last = (el) => {
+      for (let next = el.nextSibling; next; next = next.nextSibling) {
+        if (next.nodeType === 1 ? clean(next.textContent) || next.querySelector('img,hr') || /^(HR|IMG)$/.test(next.tagName) || next.id : clean(next.data)) return false
+      }
+      return true
+    }
+    while (after && after.parentNode !== body && last(after)) after = after.parentNode
+    if (after) after.after(space, signature)
+    else body.prepend(space, signature)
+    body.dispatchEvent(new InputEvent('input', { bubbles: true }))
+    return true
+  },
+  /**
    * Puts a picture in the place of a line of text, the way a person pastes one: the page then sends
    * it along with the mail. False while the text is not there.
    */
@@ -606,7 +645,7 @@ return {
     return true
   },
   /** The picture that was put there last. A page that does not show loads it later. */
-  sizePicture(width, name) {
+  sizePicture(width, name, link) {
     const body = bodyEditor()
     const picture = body && all('img', body).find((el) => !known.has(el))
     if (!picture) return false
@@ -616,6 +655,12 @@ return {
     picture.style.height = 'auto'
     picture.style.maxWidth = '100%'
     picture.alt = name
+    if (link && !picture.closest('a')) {
+      const a = document.createElement('a')
+      a.href = link
+      picture.replaceWith(a)
+      a.append(picture)
+    }
     body.dispatchEvent(new InputEvent('input', { bubbles: true }))
     return true
   },
@@ -697,6 +742,7 @@ export type MailCall =
   | 'setBody'
   | 'addBelow'
   | 'addPicture'
+  | 'addFormatted'
   | 'sizePicture'
   | 'addPeople'
   | 'send'

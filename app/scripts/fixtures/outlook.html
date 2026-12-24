@@ -247,6 +247,8 @@
           body: body.innerText,
           lost: settings.sent === 'lost',
           pictures: [...body.querySelectorAll('img')].map((i) => [i.alt, i.getAttribute('width')]),
+          links: [...body.querySelectorAll('a')].map((a) => [a.href, !!a.querySelector('img')]),
+          fonts: [...body.querySelectorAll('[style*=color]')].map((e) => e.style.color),
           answers: answer?.key,
         })
         const form = el(

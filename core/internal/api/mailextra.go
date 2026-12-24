@@ -118,9 +118,22 @@ func (s *Server) mailSignature(w http.ResponseWriter, r *http.Request) (any, err
 			Text      *string         `json:"text"`
 			Formatted *bool           `json:"formatted"` // false takes the formatting away
 			Picture   json.RawMessage `json:"picture"`   // left out it stays, null takes it away
+			// FromMail is a mail that the person sent, to take the signature of. StartsWith is how its
+			// first line starts.
+			FromMail   string `json:"from_mail_id"`
+			StartsWith string `json:"starts_with"`
 		}
 		if err := decodeLarge(w, r, &in); err != nil {
 			return nil, err
+		}
+		if in.FromMail != "" {
+			if in.Text != nil || len(in.Picture) > 0 {
+				return nil, badRequest("Give a text or a mail to take the signature of, not both")
+			}
+			if err := s.Mail.SignatureFromMail(ctx, id, in.FromMail, in.StartsWith); err != nil {
+				return nil, err
+			}
+			return s.signatureNow(ctx, id, forAgent)
 		}
 		if in.Formatted != nil && !*in.Formatted {
 			if err := s.Mail.PlainSignature(ctx, id); err != nil {
@@ -174,6 +187,9 @@ func (s *Server) signatureNow(ctx context.Context, id string, forAgent bool) (an
 	out := map[string]any{"text": signature.Text, "full": signature.Full()}
 	if signature.HTML != "" {
 		out["formatted"] = true
+		if _, pictures := signature.Nodes(); len(pictures) > 0 {
+			out["pictures"] = len(pictures)
+		}
 	}
 	if signature.Picture != nil && forAgent {
 		out["picture"] = signature.Picture.Name
