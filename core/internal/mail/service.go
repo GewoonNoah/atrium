@@ -851,9 +851,11 @@ func (s *Service) HTML(ctx context.Context, id string, inline func(part string) 
 		return "", false, err
 	}
 	body, remote = cleanHTML(m.html, func(cid string) string {
-		for _, a := range m.Attachments {
-			if a.CID != "" && strings.EqualFold(a.CID, cid) {
-				return inline(a.Part)
+		for _, list := range [][]Attachment{m.Attachments, m.inside} {
+			for _, a := range list {
+				if a.CID != "" && strings.EqualFold(a.CID, cid) {
+					return inline(a.Part)
+				}
 			}
 		}
 		return ""
@@ -873,7 +875,7 @@ func (m *Message) HasRemote() bool {
 // File downloads a file of a message.
 func (s *Service) File(ctx context.Context, id, part string) (*Attachment, []byte, error) {
 	if _, _, web := SplitWebID(id); web {
-		return nil, nil, invalid("Atrium cannot get the files of a web mailbox. They are in its page: open the mail there")
+		return s.webFile(ctx, id, part)
 	}
 	m, err := s.db.message(ctx, id)
 	if err != nil {

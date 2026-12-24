@@ -206,9 +206,16 @@ export interface MailWebJob {
     | 'trash'
     | 'unread'
     | 'seen'
+    | 'move'
+    | 'pictures'
+    | 'file'
   text?: string
   key?: string
-  /** Several mails to archive, throw away or mark at once, instead of `key`. */
+  /** The folder to move to, by its whole key. Without it `folder` says which. */
+  to?: string
+  /** Which file of the mail of `key` to get. */
+  name?: string
+  /** Several mails to archive, throw away, move or mark at once, instead of `key`. */
   keys?: { key: string; near?: MailWebNear }[]
   /** Reads the whole conversation of `key`, with the text as the sender made it. */
   whole?: boolean
@@ -260,6 +267,20 @@ export interface MailWebPart {
 export interface MailWebWhole {
   subject: string
   parts: MailWebPart[]
+}
+
+/** A picture inside a mail, in base64. `cid` is what the text of the mail calls it. */
+export interface MailWebPicture {
+  cid: string
+  type: string
+  data: string
+}
+
+/** A file of a mail, in base64. */
+export interface MailWebFile {
+  name: string
+  type: string
+  data: string
 }
 
 /** The answer to a job that changes several mails. `left` without an error: there was no time. */

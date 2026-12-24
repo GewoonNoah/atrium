@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -243,4 +245,106 @@ func failing(t *testing.T, ts *httptest.Server, path string, body any) (int, str
 	var raw json.RawMessage
 	status := call(t, ts, "POST", path, body, &raw)
 	return status, string(raw)
+}
+
+func TestMovingWebMailAndGettingItsFiles(t *testing.T) {
+	t.Parallel()
+	ts, dir, hub := serveMail(t)
+	setAgent(t, ts, "full")
+	one, two, gmail := addWebBox(t, ts, "outlook", "one"), addWebBox(t, ts, "outlook", "two"), addWebBox(t, ts, "gmail-web", "g")
+	jobs := webPage(t, ts, hub, func(j mail.Job) map[string]any {
+		var data any
+		switch j.Action {
+		case mail.JobFolders:
+			data = map[string]any{"folders": []map[string]any{{"key": "Clients", "name": "Clients"}, {"key": "Clients > Ann", "name": "Ann"}}}
+		case mail.JobRead:
+			data = map[string]any{"subject": "Map", "parts": []map[string]any{{"id": "1", "date": 1_700_000_000_000, "html": `<p>Here<img originalsrc="cid:x" src="data:,"></p>`,
+				"files": []any{map[string]any{"name": "map.pdf", "type": "application/pdf", "size": 4}}}}}
+		case mail.JobPictures:
+			data = map[string]any{"pictures": []any{map[string]any{"cid": "x", "type": "image/png", "data": "aGk="}}}
+		case mail.JobFile:
+			data = map[string]any{"name": j.Name, "data": "JVBERg=="}
+		default:
+			done := []string{}
+			for _, k := range j.Keys {
+				done = append(done, k.Key)
+			}
+			data = map[string]any{"done": done, "left": []string{}}
+			if len(j.Keys) == 0 {
+				data = map[string]any{"done": true}
+			}
+		}
+		return map[string]any{"data": data}
+	})
+	move := func(body map[string]any) (int, string) { return failing(t, ts, "/v1/mail/move", body) }
+	var folders []mail.Folder
+	if status := call(t, ts, "GET", "/v1/mail/mailboxes/"+one+"/folders", nil, &folders); status != 200 || len(folders) != 2 || folders[1].Name != "Clients / Ann" || folders[1].ID != "Clients > Ann" {
+		t.Fatalf("folders: %d %+v", status, folders)
+	}
+	jobs()
+	ids := []string{mail.WebID(one, "a"), mail.WebID(one, "b")}
+	if status := call(t, ts, "POST", "/v1/mail/move", map[string]any{"ids": ids, "folder_id": "Clients > Ann"}, nil); status >= 300 {
+		t.Errorf("move: %d", status)
+	}
+	if seen := jobs(); len(seen) != 1 || seen[0].Action != mail.JobMove || seen[0].To != "Clients > Ann" || len(seen[0].Keys) != 2 {
+		t.Errorf("jobs: %+v", seen)
+	}
+	for what, body := range map[string]map[string]any{
+		"no such folder":    {"ids": ids[:1], "folder_id": "Nobody"},
+		"mail of two":       {"ids": []string{ids[0], mail.WebID(two, "a")}, "folder_id": "Clients"},
+		"Gmail on the web":  {"ids": []string{mail.WebID(gmail, "a")}, "folder_id": "Clients"},
+		"a role it has not": {"ids": ids[:1], "role": "junk"},
+		"no folder at all":  {"ids": ids[:1]},
+	} {
+		if status, text := move(body); status != http.StatusBadRequest {
+			t.Errorf("%s: %d %s", what, status, text)
+		}
+	}
+	for _, j := range jobs() {
+		if j.Action != mail.JobFolders {
+			t.Errorf("a job after all: %+v", j)
+		}
+	}
+
+	c := startMCP(t, dir)
+	for change, want := range map[string]mail.Job{"move": {Action: mail.JobMove, To: "Clients > Ann"}, "inbox": {Action: mail.JobMove, Folder: mail.RoleInbox}} {
+		if text, failed := c.mail("change_mail", map[string]any{"ids": ids[:1], "change": change, "folder_id": "ann"}, nil); failed {
+			t.Errorf("%s: %s", change, text)
+		}
+		if seen := jobs(); len(seen) != 1 || seen[0].Action != want.Action || seen[0].To != want.To || seen[0].Folder != want.Folder || seen[0].Key != "a" {
+			t.Errorf("%s: %+v", change, seen)
+		}
+	}
+
+	path := "/v1/mail/messages/" + url.PathEscape(ids[0])
+	var one1 struct {
+		Hidden bool `json:"hidden_pictures"`
+	}
+	if status := call(t, ts, "POST", path+"/pictures", nil, &one1); status != 200 || one1.Hidden {
+		t.Errorf("pictures: %d %+v", status, one1)
+	}
+	res, err := http.Get(ts.URL + path + "/files/0.1?token=" + api.MediaToken(token))
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(res.Body)
+	_ = res.Body.Close()
+	if string(body) != "hi" || res.Header.Get("Content-Type") != "image/png" {
+		t.Errorf("a picture: %d %q", res.StatusCode, body)
+	}
+	var saved struct{ Path string }
+	folder := t.TempDir()
+	if text, failed := c.mail("download_mail_file", map[string]any{"id": ids[0], "folder": folder}, &saved); failed {
+		t.Fatalf("download: %s", text)
+	}
+	if raw, err := os.ReadFile(saved.Path); err != nil || string(raw) != "%PDF" || filepath.Base(saved.Path) != "map.pdf" {
+		t.Errorf("saved %q: %v %q", saved.Path, err, raw)
+	}
+	if text, failed := c.mail("download_mail_file", map[string]any{"id": ids[0], "name": "other.pdf", "folder": folder}, nil); !failed || !strings.Contains(text, "no file with that name") {
+		t.Errorf("another name: %s", text)
+	}
+	setAgent(t, ts, "off")
+	if _, failed := c.mail("download_mail_file", map[string]any{"id": ids[0], "folder": folder}, nil); !failed {
+		t.Error("without access to mail")
+	}
 }

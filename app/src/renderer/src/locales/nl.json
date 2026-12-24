@@ -3926,5 +3926,8 @@
   "Open in Outlook": "Openen in Outlook",
   "Open in Gmail": "Openen in Gmail",
   "Open in its page": "Openen op de eigen pagina",
-  "Some pictures in this mail only show in its own page.": "Sommige afbeeldingen in deze mail zijn alleen op de eigen pagina te zien."
+  "Some pictures in this mail only show in its own page.": "Sommige afbeeldingen in deze mail zijn alleen op de eigen pagina te zien.",
+  "Getting the pictures…": "Afbeeldingen ophalen…",
+  "Loading the folders…": "Mappen laden…",
+  "Could not load the folders": "De mappen konden niet worden geladen"
 }

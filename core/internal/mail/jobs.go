@@ -21,6 +21,10 @@ const (
 	JobTrash   = "trash"
 	JobUnread  = "unread"
 	JobSeen    = "seen"
+	JobMove    = "move" // to the folder To, or to the inbox with Folder
+
+	JobPictures = "pictures" // those inside one message
+	JobFile     = "file"     // one file of a message, by its Name
 )
 
 const (
@@ -37,6 +41,8 @@ type Job struct {
 	MailboxID string `json:"mailbox_id"`
 	Action    string `json:"action"`
 	Text      string `json:"text,omitempty"` // what to search for
+	To        string `json:"to,omitempty"`   // the whole key of a folder
+	Name      string `json:"name,omitempty"` // of a file
 	Key       string `json:"key,omitempty"`  // which message, from an earlier list
 	// Keys are several messages of this mailbox to change at once, instead of Key.
 	Keys []JobKey `json:"keys,omitempty"`

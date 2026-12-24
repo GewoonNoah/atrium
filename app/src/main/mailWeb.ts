@@ -520,23 +520,26 @@ export class MailWeb {
         ? this.searchAwake(box, job)
         : job.whole
           ? this.readAwake(box, job)
-          : this.quick(box, job)
+          : job.action === 'pictures' || job.action === 'file'
+            ? this.getAwake(box, job, until)
+            : this.quick(box, job)
     return (await awake) ?? this.runHidden(box, job, until)
   }
 
   /** What Outlook loaded before a change is old now, in every page of the mailbox. */
   private changed({ mailbox_id: id, action, key, keys }: MailWebJob, answer: unknown): void {
+    const away = action === 'archive' || action === 'trash' || action === 'move'
     const helper = this.helper?.box.id === id ? this.helper.page : undefined
     const done = keys ? (answer as MailWebChanged).done : key ? [key] : []
     for (const page of [this.awake.get(id)?.page, helper]) {
       for (const one of done) {
-        if (action === 'archive' || action === 'trash') page?.data.forget(one)
+        if (away) page?.data.forget(one)
         if (action === 'seen' || action === 'unread') page?.data.mark(one, action === 'unread')
       }
     }
     // Other mail came up in the list, which would show here only after a while.
     const awake = this.awake.get(id)
-    if (awake && done.length > 0 && (action === 'archive' || action === 'trash')) {
+    if (awake && done.length > 0 && away) {
       this.look(awake, LOOK_MS.visible)
     }
   }
@@ -690,6 +693,16 @@ export class MailWeb {
   private readAwake(box: MailWebBox, job: MailWebJob): Promise<MailWebWhole | null> {
     return this.inAwake(box, Date.now() + AWAKE_READ_MS, true, (work) =>
       work.wholeHere(job.key ?? '', job.near?.tab).catch(() => null),
+    )
+  }
+
+  /** Pictures and files of a mail, from the page that is awake: it mostly shows that mail already. */
+  private getAwake(box: MailWebBox, job: MailWebJob, until: number): Promise<unknown> {
+    const { key = '', name = '', near } = job
+    return this.inAwake<unknown>(box, until, true, (work) =>
+      job.action === 'file'
+        ? work.fileHere(key, name, near?.tab)
+        : work.picturesHere(key, near?.tab),
     )
   }
 

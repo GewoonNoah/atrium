@@ -3,9 +3,12 @@ import type { MailWebBox } from '../../shared/ipc'
 import {
   foldersNamed,
   foldersOf,
+  inboxName,
+  moveStep,
   readFacts,
   stepTo,
   type FolderFact,
+  type MoveRow,
   type PageFacts,
 } from './mailWebRead'
 
@@ -152,5 +155,47 @@ describe('the tree of Outlook', () => {
     expect(foldersNamed(list, 'molen').map((f) => f.key)).toEqual(['Postvak IN > Klanten > Molen'])
     expect(foldersNamed(list, 'klanten > molen groep')).toHaveLength(1)
     expect(foldersNamed(list, 'Bun')).toEqual([])
+  })
+})
+
+describe('moveStep', () => {
+  const row = (title: string, level: number, more: Partial<MoveRow> = {}): MoveRow => ({
+    ...{ title, level, disabled: false },
+    ...more,
+  })
+  const inside = [
+    row('ann@example.com', 1, { expanded: true }),
+    row('Inbox', 2, { disabled: true }),
+    row('Clients', 2, { expanded: true }),
+    row('Ann', 3),
+    row('Old', 2, { expanded: true }),
+    row('Ann', 3),
+  ]
+  it('chooses a folder by its whole path', () => {
+    expect(moveStep(inside, 'Clients > Ann')).toEqual({ row: 3, how: 'choose' })
+    expect(moveStep(inside, 'old > ann')).toEqual({ row: 5, how: 'choose' })
+    expect(moveStep(inside, 'Inbox')).toBe('here')
+  })
+  it('never guesses', () => {
+    expect(moveStep(inside, 'Ann')).toBeNull()
+    expect(moveStep(inside, 'Client')).toBeNull()
+    expect(moveStep(inside, 'ann@example.com')).toBeNull()
+    expect(moveStep([...inside, row('Clients', 2)], 'Clients')).toBeNull()
+    expect(moveStep([], 'Clients')).toBeNull()
+  })
+  it('opens the mailbox and what a folder is in first', () => {
+    const closed = [row('ann@example.com', 1, { expanded: false })]
+    expect(moveStep(closed, 'Clients > Ann')).toEqual({ row: 0, how: 'expand' })
+    const shut = [...inside.slice(0, 2), row('Clients', 2, { expanded: false })]
+    expect(moveStep(shut, 'Clients > Ann')).toEqual({ row: 2, how: 'expand' })
+    expect(moveStep(shut, 'Other')).toBeNull()
+  })
+  it('passes over favourites', () => {
+    const rows = [row('Favorites', 1, { expanded: true }), row('Ann', 2), ...inside]
+    expect(moveStep(rows, 'Ann')).toBeNull()
+  })
+  it('knows how the page calls the inbox', () => {
+    expect(inboxName(page([folder('Postvak IN - 3 items (1 ongelezen)')]))).toBe('Postvak IN')
+    expect(inboxName(page([]))).toBe('')
   })
 })

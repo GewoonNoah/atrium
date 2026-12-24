@@ -20,7 +20,7 @@ const (
 	webAtOnce     = 3
 )
 
-var errInPage = badRequest("In a web mailbox that only works in its own page. From here you can archive, trash, or mark as read or unread")
+var errInPage = badRequest("In a web mailbox that only works in its own page. From here you can archive, trash, move to a folder, or mark as read or unread")
 
 func splitWeb(ids []string) (web, own []string) {
 	for _, id := range ids {
@@ -110,28 +110,26 @@ func (s *Server) signedJob(ctx context.Context, j mail.Job) (map[string]any, err
 	return s.webJob(ctx, j)
 }
 
-// webFolders gives the folders of a web mailbox like those of another one. Their path is their id.
-func (s *Server) webFolders(ctx context.Context, mailboxID string) (any, error) {
-	raw, err := s.Mail.Jobs().Run(ctx, mail.Job{MailboxID: mailboxID, Action: mail.JobFolders})
+// webMove is the job that moves these messages to a folder. They have to be of one mailbox, because
+// another one does not have that folder.
+func (s *Server) webMove(ctx context.Context, ids []string, folder string) (mail.Job, error) {
+	box := ""
+	for _, id := range ids {
+		b, _, _ := mail.SplitWebID(id)
+		if box != "" && b != box {
+			return mail.Job{}, badRequest("Mail can only move within its own mailbox")
+		}
+		box = b
+	}
+	m, err := s.Mail.Mailbox(ctx, box)
 	if err != nil {
-		return nil, err
+		return mail.Job{}, err
 	}
-	var in struct {
-		Folders []struct {
-			Key    string `json:"key"`
-			Name   string `json:"name"`
-			Unread int    `json:"unread"`
-			Total  int    `json:"total"`
-		} `json:"folders"`
+	if m.Provider == mail.ProviderGmailWeb {
+		return mail.Job{}, badRequest("In Gmail on the web you can only archive, trash, or mark as read or unread")
 	}
-	if err = json.Unmarshal(raw, &in); err != nil {
-		return nil, err
-	}
-	out := make([]mail.Folder, 0, len(in.Folders))
-	for _, f := range in.Folders {
-		out = append(out, mail.Folder{ID: f.Key, MailboxID: mailboxID, Name: f.Name, Unread: f.Unread, Total: f.Total})
-	}
-	return out, nil
+	to, err := s.Mail.WebFolder(ctx, box, folder)
+	return mail.Job{Action: mail.JobMove, To: to}, err
 }
 
 // askWeb does the same job in several web mailboxes, a few at a time.

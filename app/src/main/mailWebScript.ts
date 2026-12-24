@@ -63,7 +63,7 @@ function sendKey(el, name, code, ctrl) {
 
 // Folders
 
-const treeRows = () => all('[role=treeitem]').slice(0, 1200)
+const treeRows = () => all('[role=treeitem]').filter((el) => !el.closest('[role=dialog]')).slice(0, 1200)
 /** What a row says by itself, without the rows inside it. */
 function ownText(el) {
   if (!el.querySelector('[role=group],[role=treeitem]')) return clean(el.textContent).slice(0, 200)
@@ -269,6 +269,20 @@ function pressNamed(list, pattern, act) {
   return !!el
 }
 const buttons = (root) => all('button,[role=button],[role=menuitem]', root)
+/** The window that asks for a folder. */
+const folderDialog = () => all('[role=dialog]').find((el) => shown(el) && el.querySelector('[role=treeitem]'))
+const folderRows = (dialog) => all('[role=treeitem]', dialog).slice(0, 1200)
+const folderTitle = (el) => clean(attr(el.querySelector('[title]:not(button)'), 'title') || attr(el, 'title') || ownText(el))
+const canPress = (el) => !el.disabled && attr(el, 'aria-disabled') !== 'true'
+/** The pictures inside the open mail, each once. */
+function inlinePictures(kind) {
+  const out = new Map()
+  for (const el of bodies(kind).flatMap((body) => all('img[originalsrc]', body))) {
+    const cid = /^cid:(.+)/i.exec(attr(el, 'originalsrc').trim())
+    if (cid && !/^blob:/.test(out.get(cid[1])?.src ?? '')) out.set(cid[1], el)
+  }
+  return out
+}
 const searchField = () => all('#topSearchInput,[role=search] input,input[type=search],input[role=combobox]').find((el) => shown(el) && !FIELD.to.test(attr(el, 'aria-label')))
 function listBox(kind) {
   let el = rowElements(kind)[0]
@@ -453,6 +467,77 @@ return {
   /** A button of the page itself or of the open mail, not of a message in the list. */
   button: (pattern) => pressNamed(all('button,[role=button],[role=link],[role=menuitem]').filter((el) => !el.closest('[role=option],[role=tree],[role=menu],[role=dialog],[role=document]')), pattern),
   menuCommand: (pattern) => pressNamed(all('[role=menu] [role=menuitem],[role=menu] button'), pattern),
+  /** The pictures inside the open mail, and whether the page has got them yet. */
+  pictures(kind) {
+    const list = [...inlinePictures(kind)].slice(0, 100).map(([cid, el]) => ({ cid, el, ready: /^blob:/.test(el.src) }))
+    const next = list.find((p) => !p.ready)
+    if (next) next.el.scrollIntoView({ block: 'nearest' })
+    return list.map(({ cid, ready }) => ({ cid, ready }))
+  },
+  /** One of them, as the page keeps it in its memory. */
+  async picture(kind, cid, max) {
+    const el = inlinePictures(kind).get(cid)
+    if (!el || !/^blob:/.test(el.src)) return null
+    const blob = await (await fetch(el.src)).blob()
+    if (blob.size > Number(max)) return null
+    const url = await new Promise((resolve, reject) => {
+      const reader = new FileReader()
+      reader.onload = () => resolve(reader.result)
+      reader.onerror = reject
+      reader.readAsDataURL(blob)
+    })
+    return { type: blob.type, data: url.slice(url.indexOf(',') + 1) }
+  },
+  /** Opens the menu of a file of the open mail. Gives how many have that name: only one will do. */
+  fileMenu(kind, name) {
+    const mails = new Set(rowElements(kind))
+    const named = (el) => all('*', el).some((e) => !e.children.length && (clean(e.textContent) === clean(name) || clean(attr(e, 'title')) === clean(name)))
+    const hits = all('[role=listbox] [role=option]').filter((el) => !mails.has(el) && shown(el) && !el.closest('[role=search],[role=menu],[role=dialog]') && named(el))
+    const menu = hits.length === 1 && all('button,[role=button]', hits[0]).find((el) => attr(el, 'aria-haspopup') && canPress(el))
+    if (menu && attr(menu, 'aria-expanded') !== 'true') press(menu)
+    return hits.length === 1 && !menu ? 0 : hits.length
+  },
+  /** What the window shows that asks for a folder. ready: a folder is chosen. */
+  moveDialog(pattern) {
+    const dialog = folderDialog()
+    if (!dialog) return null
+    const re = new RegExp(pattern, 'iu')
+    const go = buttons(dialog).filter((el) => !el.closest('[role=treeitem]') && names(el).some((n) => re.test(n)))
+    return {
+      ready: go.length === 1 && canPress(go[0]),
+      rows: folderRows(dialog).map((el) => ({
+        title: folderTitle(el).slice(0, 300),
+        level: Number(attr(el, 'aria-level')) || 1,
+        expanded: attr(el, 'aria-expanded') ? attr(el, 'aria-expanded') === 'true' : undefined,
+        disabled: attr(el, 'aria-disabled') === 'true',
+        current: el.tabIndex === 0,
+      })),
+    }
+  },
+  /** Chooses a folder there, or shows what is inside it. Showing never chooses. */
+  moveRow(index, title, how) {
+    const dialog = folderDialog()
+    const el = dialog && folderRows(dialog)[Number(index)]
+    if (!el || folderTitle(el).slice(0, 300) !== title) return false
+    if (how === 'expand') {
+      el.focus()
+      sendKey(el, 'ArrowRight', 39)
+      return true
+    }
+    // A row holds the rows inside it, so press its name.
+    press(el.querySelector('[title]:not(button)') || el)
+    return true
+  },
+  moveButton(pattern) {
+    const dialog = folderDialog()
+    return !!dialog && pressNamed(buttons(dialog).filter((el) => !el.closest('[role=treeitem]')), pattern)
+  },
+  /** Closes a menu that is open. */
+  escape() {
+    const el = all('[role=menu]').find(shown)
+    if (el) sendKey(el.contains(document.activeElement) ? document.activeElement : el, 'Escape', 27)
+    return !!el
+  },
   search(kind, text) {
     const field = searchField()
     if (!field) return false
@@ -598,6 +683,13 @@ export type MailCall =
   | 'button'
   | 'menu'
   | 'menuCommand'
+  | 'pictures'
+  | 'picture'
+  | 'fileMenu'
+  | 'moveDialog'
+  | 'moveRow'
+  | 'moveButton'
+  | 'escape'
   | 'search'
   | 'compose'
   | 'setSubject'

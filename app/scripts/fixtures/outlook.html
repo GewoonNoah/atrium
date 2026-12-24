@@ -26,6 +26,9 @@
         height: 70px;
         width: 340px;
       }
+      .files [role='option'] {
+        position: static;
+      }
       .q2 {
         display: flex;
         justify-content: space-between;
@@ -79,6 +82,14 @@
           wider: 'Search in all folders',
           filters: 'Search filters, All folders, 0 other filters applied',
           none: "We couldn't find anything.",
+          move: 'Move to',
+          moveNow: 'Move',
+          moveOther: 'Move to a different folder...',
+          cancel: 'Cancel',
+          newFolder: 'Create new folder',
+          more: 'More actions',
+          preview: 'Preview',
+          download: 'Download',
         },
         nl: {
           inbox: 'Postvak IN',
@@ -108,6 +119,14 @@
           wider: 'Zoeken in alle mappen',
           filters: 'Zoekfilters, Alle mappen, 0 andere filters toegepast',
           none: 'Er is niets gevonden.',
+          move: 'Verplaatsen naar',
+          moveNow: 'Verplaatsen',
+          moveOther: 'Een andere map selecteren',
+          cancel: 'Annuleren',
+          newFolder: 'Map maken',
+          more: 'Meer acties',
+          preview: 'Voorbeeld',
+          download: 'Downloaden',
         },
         de: {
           inbox: 'Posteingang',
@@ -137,6 +156,14 @@
           wider: 'In allen Ordnern suchen',
           filters: 'Suchfilter, Alle Ordner, 0 andere Filter',
           none: 'Es wurde nichts gefunden.',
+          move: 'Verschieben nach',
+          moveNow: 'Verschieben',
+          moveOther: 'Anderen Ordner auswählen',
+          cancel: 'Abbrechen',
+          newFolder: 'Ordner erstellen',
+          more: 'Weitere Aktionen',
+          preview: 'Vorschau',
+          download: 'Herunterladen',
         },
       }
       const w = WORDS[settings.lang]
@@ -401,6 +428,28 @@
               { role: 'toolbar' },
               tool(w.del, 'trash'),
               tool(w.archive, 'archive'),
+              el(
+                'button',
+                {
+                  'aria-label': w.move,
+                  'aria-haspopup': 'menu',
+                  onclick: () => {
+                    if (!selected) return
+                    const item = (name, onclick) => el('div', { role: 'menuitem', onclick }, name)
+                    const menu = el(
+                      'div',
+                      { role: 'menu' },
+                      item(w.inbox, () => change('move', selected, 'inbox')),
+                      item(w.moveOther, () => {
+                        menu.remove()
+                        setTimeout(() => askFolder(selected), 200)
+                      }),
+                    )
+                    document.body.append(menu)
+                  },
+                },
+                w.move,
+              ),
               ...(settings.menuOnly ? [] : [tool(w.un, 'unread'), tool(w.seen, 'seen')]),
             ),
             ...(split ? [el('div', { role: 'tablist' }, ...tabs)] : []),
@@ -491,12 +540,79 @@
           const edges = [first, last].map((i) => ({ node: { Items: [i] } }))
           setTimeout(() => tell({ conversation: { conversationNodes: { edges } } }), 200)
         }
-        async function change(op, key) {
-          await act({ op, key })
+        async function change(op, key, to) {
+          await act({ op, key, to })
           await load()
           // Only for the mail that was selected, another one goes with that one still open.
-          if ((op === 'archive' || op === 'trash') && selected === key) selected = visible()[0]?.key
+          if (/^(archive|trash|move)$/.test(op) && selected === key) selected = visible()[0]?.key
           draw()
+        }
+        // The window that asks for a folder: the rows are inside each other, one gets the tabindex when
+        // it is chosen, and the button only works after that. The folder of the mail itself is off.
+        function askFolder(key) {
+          let chosen = null
+          const shut = () => dialog.remove()
+          const go = el(
+            'button',
+            {
+              disabled: '',
+              onclick: () => {
+                shut()
+                change('move', key, chosen)
+              },
+            },
+            w.moveNow,
+          )
+          const row = (level, f, name, inside) => {
+            const group = el('div', { role: 'group' })
+            const e = el(
+              'div',
+              {
+                ...{ role: 'treeitem', 'aria-level': String(level), tabindex: '-1' },
+                ...(f === open ? { 'aria-disabled': 'true' } : {}),
+                ...(inside ? { 'aria-expanded': String(level === 1) } : {}),
+              },
+              el(
+                'div',
+                {},
+                el('i', { 'aria-hidden': 'true' }, '\uE8B7'),
+                el('div', { title: name }, name),
+                el('button', { title: w.newFolder, 'aria-hidden': 'true' }, '\uE710'),
+              ),
+              group,
+            )
+            const show = () => group.replaceChildren(...inside())
+            if (level === 1) show()
+            e.onkeydown = (event) => {
+              if (event.key !== 'ArrowRight' || !inside) return
+              event.stopPropagation()
+              e.setAttribute('aria-expanded', 'true')
+              setTimeout(show, 150)
+            }
+            e.onclick = (event) => {
+              event.stopPropagation()
+              if (!f || f === open) return
+              dialog.querySelectorAll('[role=treeitem]').forEach((x) => (x.tabIndex = -1))
+              e.tabIndex = 0
+              chosen = f
+              setTimeout(() => (go.disabled = false), 100)
+            }
+            return e
+          }
+          const flat = (level, names) => () => names.map((f) => row(level, f, f))
+          const customers = () => [
+            row(3, 'Customers', 'Customers', flat(4, ['Halden Group', 'Halden', 'Years'])),
+          ]
+          const top = () =>
+            Object.keys(NAMES).map((f) => row(2, f, NAMES[f], f === 'inbox' && customers))
+          const dialog = el(
+            'div',
+            { role: 'dialog' },
+            el('div', { role: 'tree' }, row(1, '', `${settings.name}@example.com`, top)),
+            go,
+            el('button', { onclick: shut }, w.cancel),
+          )
+          document.body.append(dialog)
         }
         // From the inbox it searches in all folders, and from another one only in that.
         const inFolder = (f) => state[STORE[f]] ?? state.nested[f]
@@ -713,6 +829,54 @@
               }),
           )
         }
+        // Like the real one: the picture in a mail comes later, from the memory of the page.
+        function inlineLogo() {
+          const img = el('img', {
+            ...{ 'data-imagetype': 'AttachmentByCid', originalsrc: 'cid:logo.png@01DB' },
+            src: 'data:,',
+          })
+          setTimeout(async () => {
+            const picture = await (await fetch('/fixture/logo.png')).blob()
+            img.src = URL.createObjectURL(picture)
+          }, 500)
+          return img
+        }
+        // The files of a mail are a list too, each with a menu. A mail of `twice` has two with one name.
+        function attached(names, m) {
+          const item = (name) =>
+            el(
+              'div',
+              { role: 'option', 'aria-label': `${name} 1 KB`, tabindex: '-1' },
+              el('div', {}, name),
+              el('button', {
+                ...{ 'aria-label': w.more, 'aria-haspopup': 'menu' },
+                onclick: () => {
+                  const menu = el('div', { role: 'menu' })
+                  const get = () => {
+                    menu.remove()
+                    const href = `/fixture/file?key=${encodeURIComponent(m.key)}`
+                    if (settings.files === 'window') return void window.open(href)
+                    const link = el('a', { href, download: name })
+                    document.body.append(link)
+                    link.click()
+                    link.remove()
+                  }
+                  menu.append(
+                    el('div', { role: 'menuitem' }, w.preview),
+                    el('div', { role: 'menuitem', onclick: get }, w.download),
+                  )
+                  document.body.append(menu)
+                },
+              }),
+            )
+          const twice = settings.twice && m.subject.startsWith(settings.twice)
+          const all = twice ? [...names, ...names] : names
+          return el(
+            'div',
+            { role: 'listbox', class: 'files', 'aria-label': 'file attachments' },
+            ...all.map(item),
+          )
+        }
         function drawPane() {
           const m = [...Object.keys(STORE), ...Object.keys(state.nested)]
             .flatMap(inFolder)
@@ -757,7 +921,9 @@
                       ? { contenteditable: 'true', 'aria-label': w.body, class: 'big' }
                       : { id: 'UniqueMessageBody_1', role: 'document' },
                     ...m.body.split('\n').map((t) => el('div', {}, t || el('br'))),
+                    ...(settings.data ? [inlineLogo()] : []),
                   ),
+                  ...(settings.data ? [attached(['report.pdf'], m)] : []),
                 ),
               300,
             )

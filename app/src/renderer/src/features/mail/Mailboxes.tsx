@@ -81,7 +81,8 @@ export function Mailboxes() {
   const inFolder = useStore(
     (s) =>
       !!s.mail.web[s.mail.view.mailbox ?? '']?.folders?.some((f) => f.selected) ||
-      inboxHasFolders(s.mail.folders[s.mail.view.mailbox ?? '']),
+      (!s.mail.web[s.mail.view.mailbox ?? ''] &&
+        inboxHasFolders(s.mail.folders[s.mail.view.mailbox ?? ''])),
   )
   // While mail is dragged its mailbox shows its folders, to drop it in one.
   const target = useFolders((s) => s.drag?.mailbox)
@@ -308,7 +309,7 @@ function BoxRow({
 }) {
   const web = useStore((s) => s.mail.web[box.id])
   // The row of the inbox right below says the same number.
-  const counted = useStore((s) => open && inboxHasFolders(s.mail.folders[box.id]))
+  const counted = useStore((s) => open && !web && inboxHasFolders(s.mail.folders[box.id]))
   const problem = boxProblem(box, web)
   const busy = box.state === 'connecting' || web?.status === 'loading'
   const pointing = useRef<ReturnType<typeof setTimeout>>(undefined)

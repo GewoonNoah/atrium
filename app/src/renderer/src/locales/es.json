@@ -3926,5 +3926,8 @@
   "Open in Outlook": "Abrir en Outlook",
   "Open in Gmail": "Abrir en Gmail",
   "Open in its page": "Abrir en su propia página",
-  "Some pictures in this mail only show in its own page.": "Algunas imágenes de este correo solo se ven en su propia página."
+  "Some pictures in this mail only show in its own page.": "Algunas imágenes de este correo solo se ven en su propia página.",
+  "Getting the pictures…": "Obteniendo las imágenes…",
+  "Loading the folders…": "Cargando las carpetas…",
+  "Could not load the folders": "No se pudieron cargar las carpetas"
 }

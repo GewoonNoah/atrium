@@ -15,8 +15,9 @@ import (
 // Changing several mails of web mailboxes at once, and reading them for agents.
 
 // changeWeb does the same to several messages. Those of one mailbox go to its page together, and a few
-// mailboxes work at the same time. What works in one stays done when another does not work.
-func (s *Server) changeWeb(ctx context.Context, ids []string, action string) error {
+// mailboxes work at the same time. What works in one stays done when another does not work. change is
+// the job, without the messages.
+func (s *Server) changeWeb(ctx context.Context, ids []string, change mail.Job) error {
 	if len(ids) > maxWebChanges {
 		return badRequest("Choose at most 25 messages of web mailboxes at a time")
 	}
@@ -43,7 +44,7 @@ func (s *Server) changeWeb(ctx context.Context, ids []string, action string) err
 		wg.Go(func() {
 			turns <- struct{}{}
 			defer func() { <-turns }()
-			n, err := s.changeInBox(ctx, box, keys[box], action)
+			n, err := s.changeInBox(ctx, box, keys[box], change)
 			mu.Lock()
 			defer mu.Unlock()
 			done, problems[i] = done+n, err
@@ -67,7 +68,8 @@ func (s *Server) changeWeb(ctx context.Context, ids []string, action string) err
 }
 
 // changeInBox changes messages of one mailbox and says how many are done.
-func (s *Server) changeInBox(ctx context.Context, box string, keys []string, action string) (int, error) {
+func (s *Server) changeInBox(ctx context.Context, box string, keys []string, change mail.Job) (int, error) {
+	change.MailboxID = box
 	// What was done in the page has to be known here, also when nobody waits for the answer any more.
 	keep := context.WithoutCancel(ctx)
 	noTime := badRequest("There was no time for it. Try again")
@@ -75,17 +77,18 @@ func (s *Server) changeInBox(ctx context.Context, box string, keys []string, act
 		return 0, noTime // without this the page would still start on it
 	}
 	if len(keys) == 1 {
-		if _, err := s.webJob(ctx, mail.Job{MailboxID: box, Action: action, Key: keys[0], Near: s.near(ctx, box, keys[0])}); err != nil {
+		change.Key, change.Near = keys[0], s.near(ctx, box, keys[0])
+		if _, err := s.webJob(ctx, change); err != nil {
 			return 0, err
 		}
-		return 1, s.Mail.WebDone(keep, box, keys[0], action)
+		return 1, s.Mail.WebDone(keep, box, keys[0], change.Action)
 	}
 	left, done := keys, 0
 	for len(left) > 0 {
 		if ctx.Err() != nil {
 			return done, noTime
 		}
-		j := mail.Job{MailboxID: box, Action: action}
+		j := change
 		for _, key := range left {
 			j.Keys = append(j.Keys, mail.JobKey{Key: key, Near: s.near(ctx, box, key)})
 		}
@@ -107,7 +110,7 @@ func (s *Server) changeInBox(ctx context.Context, box string, keys []string, act
 				rest = append(rest, key)
 				continue
 			}
-			if err = s.Mail.WebDone(keep, box, key, action); err != nil {
+			if err = s.Mail.WebDone(keep, box, key, change.Action); err != nil {
 				return done, err
 			}
 			done++

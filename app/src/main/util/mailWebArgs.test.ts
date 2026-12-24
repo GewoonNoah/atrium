@@ -117,6 +117,21 @@ describe('parseJob', () => {
     expect(parseJob({ ...job, action: 'read', key: 'k', whole: 'yes' })).not.toHaveProperty('whole')
     expect(parseJob({ ...job, action: 'trash', key: 'k', whole: true })).not.toHaveProperty('whole')
   })
+  it('moves only to a folder that is named, and gets files by their name', () => {
+    const job = { id: 'j', mailbox_id: 'm1', key: 'k' }
+    expect(parseJob({ ...job, action: 'move', to: ' Clients > Ann ' })?.to).toBe('Clients > Ann')
+    expect(parseJob({ ...job, action: 'move', folder: 'inbox' })?.folder).toBe('inbox')
+    for (const wrong of [{}, { to: ' ' }, { to: 5 }, { folder: 'trash' }, { to: 'x'.repeat(1001) }])
+      expect(parseJob({ ...job, action: 'move', ...wrong })).toBeNull()
+    expect(parseJob({ ...job, action: 'file', name: 'plan.pdf' })?.name).toBe('plan.pdf')
+    for (const name of [undefined, '', ' ', 5, 'x'.repeat(301)])
+      expect(parseJob({ ...job, action: 'file', name })).toBeNull()
+    expect(parseJob({ ...job, action: 'pictures' })).toEqual({ ...job, action: 'pictures' })
+    const several = { id: 'j', mailbox_id: 'm1', keys: [{ key: 'a' }] }
+    expect(parseJob({ ...several, action: 'move', to: 'Ann' })?.keys).toHaveLength(1)
+    expect(parseJob({ ...several, action: 'pictures' })).toBeNull()
+    expect(parseJob({ ...several, action: 'file', name: 'plan.pdf' })).toBeNull()
+  })
   it('needs a key or a text where there must be one', () => {
     const job = { id: 'j', mailbox_id: 'm1' }
     expect(parseJob({ ...job, action: 'read' })).toBeNull()

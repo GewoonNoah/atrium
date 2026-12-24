@@ -119,6 +119,16 @@ func downloadFile(ctx context.Context, c *client, a args) (any, error) {
 	return save(res.Body, a.str("folder"), name)
 }
 
+func downloadMailFile(ctx context.Context, c *client, id, name, folder string) (any, error) {
+	res, err := c.send(ctx, "GET", query(path("/mail/messages/%s/file", id), "name", name), nil, -1)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = res.Body.Close() }()
+	_, params, _ := mime.ParseMediaType(res.Header.Get("Content-Disposition"))
+	return save(res.Body, folder, cmp.Or(params["filename"], name, "file"))
+}
+
 func extension(res *http.Response) string {
 	kind, _, _ := mime.ParseMediaType(res.Header.Get("Content-Type"))
 	common := map[string]string{

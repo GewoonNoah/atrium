@@ -27,7 +27,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { getClient } from '@/api/session'
 import type { MailAddress, MailAttachment, MailBody, MailMessage } from '@/api/mail'
 import { Popover } from '@/components/Popover'
-import { formatAddress, pageLabel, personName, webMailOf } from '@/lib/mail'
+import { formatAddress, pageDoesMore, pageLabel, personName, webMailOf } from '@/lib/mail'
 import { isReadyAnswer } from '@/lib/mailAnswers'
 import { showMailKey, type MailKey } from '@/lib/mailKeys'
 import { plainText } from '@/lib/richtext'
@@ -72,6 +72,7 @@ export function Reader({ id }: { id: string }) {
   const help = useAiHelp(body, parts)
   // The files of a web mailbox stay in its page, and an invitation is one.
   const invite = useInvite(web ? undefined : body)
+  const pictures = usePictures(id, web ? body : undefined)
   const setAbout = (on: boolean): void =>
     useStore.setState((s) => ({ mail: { ...s.mail, about: on } }))
 
@@ -135,10 +136,10 @@ export function Reader({ id }: { id: string }) {
             <time dateTime={new Date(m.date).toISOString()}>{mailWhen(m.date)}</time>
           </div>
           {files.length > 0 &&
-            (web ? (
+            (web && !pageDoesMore(box) ? (
               <PageFiles files={files} label={pageLabel(box)} onOpen={() => openInPage(id)} />
             ) : (
-              <Files id={id} files={files} />
+              <Files id={id} files={files} web={web} />
             ))}
         </header>
         <InsightLines m={m} insight={insight} images={images} />
@@ -156,7 +157,13 @@ export function Reader({ id }: { id: string }) {
             </button>
           </div>
         )}
-        {body?.hidden_pictures && (
+        {body?.hidden_pictures && pictures.busy && (
+          <p className="mail-quiet" role="status">
+            <span className="spinner" aria-hidden="true" />
+            <span>Getting the pictures…</span>
+          </p>
+        )}
+        {body?.hidden_pictures && !pictures.busy && (
           <div className="mail-notice">
             <span>Some pictures in this mail only show in its own page.</span>
             <button className="btn" onClick={() => openInPage(id)}>
@@ -166,11 +173,16 @@ export function Reader({ id }: { id: string }) {
         )}
         {body ? (
           body.has_html && isWebVersion ? (
-            <WebMailBody key={String(images)} id={id} title={m.subject || 'Mail'} images={images} />
+            <WebMailBody
+              key={`${images} ${pictures.version}`}
+              id={id}
+              title={m.subject || 'Mail'}
+              images={images}
+            />
           ) : body.has_html ? (
             // A new frame for every address: changing it would add to the history of the window.
             <iframe
-              key={String(images)}
+              key={`${images} ${pictures.version}`}
               className="mail-frame"
               title={m.subject || 'Mail'}
               src={getClient().mail.frameUrl(id, images)}
@@ -271,6 +283,7 @@ function Toolbar({
   const { moveMail, closeMessageMail, loadMailFolders, snoozeMail, openDialog, openInPage } =
     useStore.getState()
   const web = page !== null
+  const more = useStore((s) => pageDoesMore(s.mail.boxes.find((b) => b.id === m.mailbox_id)))
   // Which folder this is in decides what the buttons do. The page of a web mailbox does not tell.
   useEffect(() => {
     if (!web && !useStore.getState().mail.folders[m.mailbox_id]) void loadMailFolders(m.mailbox_id)
@@ -370,7 +383,7 @@ function Toolbar({
           onClick={() => void moveMail(ids, { role: 'trash' })}
         />
       )}
-      {!web && <MoveMenu ids={ids} mailbox={m.mailbox_id} from={m.folder_id} />}
+      {(!web || more) && <MoveMenu ids={ids} mailbox={m.mailbox_id} from={m.folder_id} />}
       <Tool
         icon={PanelRight}
         label="About this person"
@@ -569,7 +582,25 @@ function WebMailBody({ id, title, images }: { id: string; title: string; images:
   )
 }
 
-/** The files of a mail in a web mailbox. Only its page can get them. */
+/**
+ * Gets the pictures inside a mail of a web mailbox once its text is there. `version` changes when
+ * there are more of them, so that the text is shown again.
+ */
+function usePictures(id: string, body: MailBody | undefined): { busy: boolean; version: number } {
+  const [done, setDone] = useState<string>()
+  const hidden = !!body?.hidden_pictures
+  useEffect(() => {
+    // Once they are there nothing is hidden any more, and that must not stop the end of this.
+    if (hidden)
+      void useStore
+        .getState()
+        .loadMailPictures(id)
+        .then(() => setDone(id))
+  }, [id, hidden])
+  return { busy: hidden && done !== id, version: done === id ? 1 : 0 }
+}
+
+/** The files of a mail in a web mailbox that cannot give them here. */
 function PageFiles({
   files,
   label,
@@ -598,7 +629,7 @@ function PageFiles({
   )
 }
 
-function Files({ id, files }: { id: string; files: MailAttachment[] }) {
+function Files({ id, files, web }: { id: string; files: MailAttachment[]; web: boolean }) {
   const [busy, setBusy] = useState<string | null>(null)
   const [broken, setBroken] = useState<string[]>([])
 
@@ -612,7 +643,8 @@ function Files({ id, files }: { id: string; files: MailAttachment[] }) {
   return (
     <ul className="mail-files" aria-label="Files">
       {files.map((a) => {
-        const picture = PREVIEW.test(a.type)
+        // A page works for every file, so there only for the one that somebody asks for.
+        const picture = !web && PREVIEW.test(a.type)
         const url = getClient().mail.fileUrl(id, a.part)
         const text = (
           <>

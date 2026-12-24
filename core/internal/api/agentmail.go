@@ -46,7 +46,7 @@ func (l *sendLimit) take(now time.Time) bool {
 	return true
 }
 
-func (s *Server) agentMailRoutes(route func(string, handlerFunc)) {
+func (s *Server) agentMailRoutes(mux *http.ServeMux, route func(string, handlerFunc)) {
 	if s.Mail == nil || s.Agent == nil {
 		return
 	}
@@ -80,12 +80,28 @@ func (s *Server) agentMailRoutes(route func(string, handlerFunc)) {
 	route("GET /v1/agent/mail/mailboxes/{id}/folders", needs(reading, func(_ http.ResponseWriter, r *http.Request) (any, error) {
 		id := r.PathValue("id")
 		if box, err := s.Mail.Mailbox(r.Context(), id); err == nil && box.Kind == mail.KindWeb {
-			return s.webFolders(r.Context(), id)
+			return s.Mail.WebFolders(r.Context(), id, true)
 		}
 		return s.Mail.Folders(r.Context(), id)
 	}))
 	route("GET /v1/agent/mail/messages", needs(reading, s.agentListMail))
 	route("GET /v1/agent/mail/messages/{id}", needs(reading, s.agentReadMail))
+	file := needs(reading, func(w http.ResponseWriter, r *http.Request) (any, error) {
+		id, part, err := s.Mail.FileNamed(r.Context(), r.PathValue("id"), r.URL.Query().Get("name"))
+		if err != nil {
+			return nil, err
+		}
+		a, raw, err := s.Mail.File(r.Context(), id, part)
+		if err == nil {
+			writeMailFile(w, a, raw)
+		}
+		return nil, err
+	})
+	mux.HandleFunc("GET /v1/agent/mail/messages/{id}/file", func(w http.ResponseWriter, r *http.Request) {
+		if _, err := file(w, r); err != nil {
+			s.respond(w, r, func(http.ResponseWriter, *http.Request) (any, error) { return nil, err })
+		}
+	})
 	route("POST /v1/agent/mail/change", needs(changing, s.agentChangeMail))
 	route("POST /v1/agent/mail/drafts", needs(changing, s.agentDraft))
 	route("POST /v1/agent/mail/send", needs(changing, s.agentSend))
@@ -332,13 +348,23 @@ func (s *Server) agentChangeMail(w http.ResponseWriter, r *http.Request) (any, e
 	}
 	web, own := splitWeb(in.IDs)
 	if len(web) > 0 {
-		action := map[string]string{"archive": mail.JobArchive, "trash": mail.JobTrash, "read": mail.JobSeen, "unread": mail.JobUnread}[in.Change]
-		if action == "" {
-			return nil, badRequest("In a web mailbox you can only archive, trash, or mark as read or unread")
-		}
 		limited, cancel := context.WithTimeout(r.Context(), webTogether)
 		defer cancel()
-		if err := s.changeWeb(limited, web, action); err != nil {
+		change := mail.Job{Action: map[string]string{"archive": mail.JobArchive, "trash": mail.JobTrash, "read": mail.JobSeen, "unread": mail.JobUnread}[in.Change]}
+		switch {
+		case in.Change == "inbox":
+			change = mail.Job{Action: mail.JobMove, Folder: mail.RoleInbox}
+		case in.Change == "move" && in.FolderID == "":
+			return nil, badRequest("Give the folder_id to move to")
+		case in.Change == "move":
+			var err error
+			if change, err = s.webMove(limited, web, in.FolderID); err != nil {
+				return nil, err
+			}
+		case change.Action == "":
+			return nil, badRequest("In a web mailbox you can only archive, trash, move to a folder or the inbox, or mark as read or unread")
+		}
+		if err := s.changeWeb(limited, web, change); err != nil {
 			return nil, err
 		}
 	}

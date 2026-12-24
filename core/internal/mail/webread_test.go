@@ -117,8 +117,8 @@ func TestReadingAWebMailbox(t *testing.T) {
 	if _, err = s.Invite(ctx, id); !errors.Is(err, ErrNotFound) {
 		t.Errorf("invite: %v", err)
 	}
-	if _, _, err = s.File(ctx, id, "1"); err == nil || !strings.Contains(err.Error(), "page") {
-		t.Errorf("file: %v", err)
+	if _, _, err = s.File(ctx, id, "2"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("a file that is not there: %v", err)
 	}
 	if _, err = s.Get(ctx, id+"~0123456789abcdef"); !errors.Is(err, ErrNotFound) {
 		t.Errorf("a message that is not in it: %v", err)

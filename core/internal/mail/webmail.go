@@ -247,15 +247,20 @@ func (s *Service) ForgetWeb(ctx context.Context, mailboxID string) error {
 	return nil
 }
 
+// leaves says whether a message is somewhere else after a job.
+func leaves(action string) bool {
+	return action == JobArchive || action == JobTrash || action == JobMove
+}
+
 // WebDone takes over what a job did to a message, before the page is looked at again.
 func (s *Service) WebDone(ctx context.Context, mailboxID, key, action string) error {
 	s.talks.done(WebID(mailboxID, key), action)
 	query, args := `UPDATE web_messages SET unread = ? WHERE mailbox_id = ? AND key = ?`, []any{action == JobUnread, mailboxID, key}
-	if action == JobArchive || action == JobTrash {
+	if leaves(action) {
 		query, args = `DELETE FROM web_messages WHERE mailbox_id = ? AND key = ?`, args[1:]
 	}
 	_, err := s.db.w.ExecContext(ctx, query, args...)
-	if err == nil && (action == JobArchive || action == JobTrash) {
+	if err == nil && leaves(action) {
 		// Where it went is read again with that folder.
 		_, err = s.db.w.ExecContext(ctx, `DELETE FROM web_lines WHERE mailbox_id = ? AND key = ?`, mailboxID, key)
 	}

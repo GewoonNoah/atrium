@@ -71,7 +71,16 @@ func (s *Server) mailRoutes(mux *http.ServeMux, route func(string, handlerFunc))
 		return nil, s.Mail.ForgetWeb(r.Context(), r.PathValue("id"))
 	})
 	route("GET /v1/mail/mailboxes/{id}/folders", func(_ http.ResponseWriter, r *http.Request) (any, error) {
-		return s.Mail.Folders(r.Context(), r.PathValue("id"))
+		id := r.PathValue("id")
+		if box, err := s.Mail.Mailbox(r.Context(), id); err != nil || box.Kind != mail.KindWeb || box.Provider == mail.ProviderGmailWeb {
+			return s.Mail.Folders(r.Context(), id)
+		}
+		// The names have the whole path here, like those of other mailboxes.
+		list, err := s.Mail.WebFolders(r.Context(), id, false)
+		for i := range list {
+			list[i].Name = strings.ReplaceAll(list[i].ID, " > ", " / ")
+		}
+		return list, err
 	})
 	route("POST /v1/mail/mailboxes/{id}/folders", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		var in struct {
@@ -148,6 +157,9 @@ func (s *Server) mailRoutes(mux *http.ServeMux, route func(string, handlerFunc))
 		return s.mailIndex(r.Context())
 	})
 	route("GET /v1/mail/messages/{id}", s.getMail)
+	route("POST /v1/mail/messages/{id}/pictures", func(_ http.ResponseWriter, r *http.Request) (any, error) {
+		return withRemote(s.Mail.Pictures(r.Context(), r.PathValue("id")))
+	})
 	mux.HandleFunc("GET /v1/mail/messages/{id}/frame", s.mailFrame)
 	mux.HandleFunc("GET /v1/mail/mailboxes/{id}/signature/frame", s.signatureFrame)
 	mux.HandleFunc("GET /v1/mail/messages/{id}/files/{part}", s.mailFile)
@@ -238,6 +250,14 @@ func (s *Server) getMail(_ http.ResponseWriter, r *http.Request) (any, error) {
 	if !peek {
 		s.Mail.Opened(r.Context(), m.ID)
 	}
+	return withRemote(m, nil)
+}
+
+// withRemote also says whether a message has pictures from the internet.
+func withRemote(m *mail.Message, err error) (any, error) {
+	if err != nil {
+		return nil, err
+	}
 	return struct {
 		*mail.Message
 		RemoteImages bool `json:"remote_images"`
@@ -259,7 +279,7 @@ func (s *Server) markMail(w http.ResponseWriter, r *http.Request) (any, error) {
 			return nil, errInPage
 		}
 		action := map[bool]string{true: mail.JobUnread, false: mail.JobSeen}[*in.Unread]
-		if err := s.changeWeb(r.Context(), web, action); err != nil || len(own) == 0 {
+		if err := s.changeWeb(r.Context(), web, mail.Job{Action: action}); err != nil || len(own) == 0 {
 			return nil, err
 		}
 	}
@@ -277,11 +297,17 @@ func (s *Server) moveMail(w http.ResponseWriter, r *http.Request) (any, error) {
 	}
 	web, own := splitWeb(in.IDs)
 	if len(web) > 0 {
-		action := map[string]string{mail.RoleArchive: mail.JobArchive, mail.RoleTrash: mail.JobTrash}[in.Role]
-		if action == "" {
+		change := mail.Job{Action: map[string]string{mail.RoleArchive: mail.JobArchive, mail.RoleTrash: mail.JobTrash}[in.Role]}
+		if in.FolderID != "" {
+			var err error
+			if change, err = s.webMove(r.Context(), web, in.FolderID); err != nil {
+				return nil, err
+			}
+		}
+		if change.Action == "" {
 			return nil, errInPage
 		}
-		if err := s.changeWeb(r.Context(), web, action); err != nil || len(own) == 0 {
+		if err := s.changeWeb(r.Context(), web, change); err != nil || len(own) == 0 {
 			return nil, err
 		}
 	}
@@ -300,8 +326,8 @@ func decodeMail(w http.ResponseWriter, r *http.Request) (mail.Outgoing, error) {
 	return out, nil
 }
 
-// maxJobBody has room for a conversation with its HTML.
-const maxJobBody = 24 << 20
+// maxJobBody has room for a conversation with its HTML, and for a file of 30 MB in base64.
+const maxJobBody = 44 << 20
 
 func (s *Server) finishMailJob(w http.ResponseWriter, r *http.Request) (any, error) {
 	var in struct {
@@ -356,6 +382,10 @@ func (s *Server) mailFile(w http.ResponseWriter, r *http.Request) {
 		s.respond(w, r, func(http.ResponseWriter, *http.Request) (any, error) { return nil, err })
 		return
 	}
+	writeMailFile(w, a, raw)
+}
+
+func writeMailFile(w http.ResponseWriter, a *mail.Attachment, raw []byte) {
 	h := w.Header()
 	how, kind := "attachment", "application/octet-stream"
 	if shown[a.Type] {

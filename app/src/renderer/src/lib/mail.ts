@@ -35,6 +35,10 @@ export function webMailOf(id: string): { mailbox: string; key: string } | null {
   return mailbox && key ? { mailbox, key } : null
 }
 
+/** Whether the page of this mailbox can give files and move mail to a folder: Outlook, not Gmail. */
+export const pageDoesMore = (box: Pick<Mailbox, 'provider'> | undefined): boolean =>
+  !!box && box.provider !== 'gmail-web'
+
 /** What a list has for a mail: an older mail in the page of a web mailbox goes with its conversation. */
 export function listedMail(id: string): string {
   const web = webMailOf(id)

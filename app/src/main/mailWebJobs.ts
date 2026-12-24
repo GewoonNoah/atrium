@@ -2,16 +2,19 @@ import type {
   MailWebAnswer,
   MailWebBox,
   MailWebChanged,
+  MailWebFile,
   MailWebFolder,
   MailWebJob,
   MailWebNear,
   MailWebPart,
+  MailWebPicture,
   MailWebPlace,
   MailWebRecent,
   MailWebWhole,
 } from '../shared/ipc'
 import { openAll, toFolder } from './mailWebFolders'
 import { wait, type MailPage } from './mailWebPage'
+import { expectFile } from './mailWebSession'
 import { isWhole, parsePerson, wholeOf } from './util/mailWebData'
 import { parseMailDate } from './util/mailWebDate'
 import {
@@ -21,7 +24,9 @@ import {
   foldersNamed,
   foldersOf,
   inboxKey,
+  inboxName,
   inboxTabs,
+  moveStep,
   notAsAsked,
   pictureLine,
   readFacts,
@@ -33,6 +38,7 @@ import {
   tidy,
   type ComposeFacts,
   type MailRow,
+  type MoveRow,
   type Notices,
 } from './util/mailWebRead'
 import {
@@ -77,6 +83,21 @@ const TALK_MS = 2500
 const TALK_STEP_MS = 50
 /** With less time than this left, no next mail is changed: it could end halfway. */
 const CHANGE_NEEDS_MS = 8000
+/** How long the page may take to get the pictures inside a mail, and to show that there are any. */
+const PICTURES_MS = 12_000
+const NO_PICTURES_MS = 3000
+/** Of one picture and of all in a mail, in bytes. */
+const MAX_PICTURE = 8_000_000
+const MAX_PICTURES = 12_000_000
+const PICTURE_TYPES = /^image\/(png|jpeg|gif|webp|bmp)$/
+/** The core has the same limit. */
+const MAX_FILE = 30 * 1024 * 1024
+/** A mail that was open already can still show the one before, for a moment. */
+const TURN_MS = 1000
+/** How long a menu or window of the page may take to come. */
+const MENU_MS = 5000
+/** A folder that is not in the window to move after this long is not there. */
+const NO_FOLDER_MS = 2500
 /** Gmail has these on its buttons in every language. */
 const GMAIL_ACT = { archive: '7', trash: '10', seen: '1', unread: '2' } as const
 
@@ -139,6 +160,13 @@ export class MailJob {
           return this.reply(job.key, job.mail.text, !!job.reply_all, job.near, job)
         }
         return this.write(job.mail, job.action, job)
+      case 'pictures':
+        return this.pictures(job.key ?? '', job.near)
+      case 'file':
+        return this.file(job.key ?? '', job.name ?? '', job.near)
+      case 'move':
+        if (job.keys) return this.moveAll(job.keys, job.to ?? '')
+        return this.move(job.key ?? '', job.to ?? '', job.near)
       default:
         if (job.keys) return this.changeAll(job.keys, job.action)
         return this.change(job.key ?? '', job.action, job.near)
@@ -718,6 +746,138 @@ export class MailJob {
     return wholeOf(subject, [part])
   }
 
+  private noFiles(): Error {
+    return new Error(`The page of ${this.box.name} cannot give this. Open the mail there.`)
+  }
+
+  /** Makes the page show a mail, of which the text does not matter. */
+  private async bring(key: string): Promise<void> {
+    const look = (): Promise<{ here: boolean; fresh: boolean } | null> =>
+      this.page.call('message', this.page.kind, key)
+    const was = await look()
+    if (was?.here && was.fresh) return
+    await this.pressRow(key)
+    const from = Date.now()
+    const there = await this.page.poll(async () => {
+      const now = await look()
+      // The mail that was open already stays as it is.
+      return !!now?.here && (now.fresh || (!!was?.here && Date.now() - from > TURN_MS))
+    }, this.by(FIND_MS))
+    if (!there) throw new Error(`${this.box.name} did not show that mail. List or search again.`)
+  }
+
+  private async bringNear(key: string, near?: MailWebJob['near']): Promise<void> {
+    if (this.page.kind === 'gmail') throw this.noFiles()
+    if (!(await this.locate(key, near))) throw this.notFound()
+    await this.bring(key)
+  }
+
+  /**
+   * Works on a mail that is in the list the page has now. null when it is not, or when somebody
+   * comes to look at the page: then the hidden one does it.
+   */
+  private async onHere<T>(
+    key: string,
+    part: Part | undefined,
+    task: () => Promise<T>,
+  ): Promise<T | null> {
+    try {
+      this.lang = (await this.page.facts())?.lang ?? ''
+      const inView = async (): Promise<boolean> =>
+        !!(await this.rows())?.some((row) => row.key === key)
+      if (!(await inView())) {
+        await this.toPart(part)
+        if (!(await inView())) return null
+      }
+      await this.bring(key)
+    } catch {
+      return null
+    }
+    try {
+      return await task()
+    } catch (error) {
+      if (this.state.stopped?.()) return null
+      throw error
+    }
+  }
+
+  /** The pictures inside a mail. Those that the page does not get in time are left out. */
+  private async pictures(
+    key: string,
+    near?: MailWebJob['near'],
+  ): Promise<{ pictures: MailWebPicture[] }> {
+    await this.bringNear(key, near)
+    return this.shownPictures()
+  }
+
+  picturesHere(key: string, part?: Part): Promise<{ pictures: MailWebPicture[] } | null> {
+    return this.onHere(key, part, () => this.shownPictures())
+  }
+
+  private async shownPictures(): Promise<{ pictures: MailWebPicture[] }> {
+    const { kind } = this.page
+    const from = Date.now()
+    let seen: { cid: string; ready: boolean }[] = []
+    await this.page.poll(async () => {
+      this.goOn()
+      seen = (await this.page.call<typeof seen>('pictures', kind)) ?? seen
+      if (seen.length === 0) return Date.now() - from > NO_PICTURES_MS
+      return seen.every((picture) => picture.ready)
+    }, this.by(PICTURES_MS))
+    const pictures: MailWebPicture[] = []
+    let left = MAX_PICTURES
+    for (const { cid, ready } of seen) {
+      if (!ready || left <= 0) continue
+      const max = String(Math.min(left, MAX_PICTURE))
+      const got = await this.page.call<{ type: string; data: string }>('picture', kind, cid, max)
+      if (!got?.data || !PICTURE_TYPES.test(got.type)) continue
+      left -= (got.data.length * 3) / 4
+      pictures.push({ cid, ...got })
+    }
+    return { pictures }
+  }
+
+  /** A file of a mail, by its name. */
+  private async file(key: string, name: string, near?: MailWebJob['near']): Promise<MailWebFile> {
+    await this.bringNear(key, near)
+    return this.shownFile(name)
+  }
+
+  fileHere(key: string, name: string, part?: Part): Promise<MailWebFile | null> {
+    return this.onHere(key, part, () => this.shownFile(name))
+  }
+
+  private async shownFile(name: string): Promise<MailWebFile> {
+    const { kind } = this.page
+    const count = await this.page.poll(async () => {
+      this.goOn()
+      return this.page.call<number>('fileMenu', kind, name)
+    }, this.by(MENU_MS))
+    if (!count) {
+      throw new Error(`The page of ${this.box.name} does not show that file. Open the mail there.`)
+    }
+    if (count > 1) {
+      throw new Error(`That mail has several files with this name. Open it in ${this.box.name}.`)
+    }
+    const expected = await expectFile(this.page.contents, MAX_FILE)
+    try {
+      const pressed = await this.page.poll(
+        () => this.page.call<boolean>('menuCommand', COMMANDS.download),
+        this.by(MENU_MS),
+      )
+      if (!pressed) {
+        await this.page.call('escape')
+        throw new Error(`Atrium did not find how to download in the page of ${this.box.name}.`)
+      }
+      const late = wait(Math.max(0, this.until - Date.now())).then(() => null)
+      const file = await Promise.race([expected.file, late])
+      if (!file) throw new Error(`The page of ${this.box.name} took too long to give this file.`)
+      return { name, type: file.type, data: file.data.toString('base64') }
+    } finally {
+      await expected.stop()
+    }
+  }
+
   /** Opens a mail with a press on its row, and gives its text. */
   private async openRow(key: string): Promise<{ subject: string; text: string }> {
     const open = await this.page.call<{ here: boolean; fresh: boolean }>(
@@ -795,6 +955,109 @@ export class MailJob {
       throw new Error(`Atrium did not find the button for this in the page of ${this.box.name}.`)
     }
     return this.confirm(done)
+  }
+
+  private moveAll(keys: Several, to: string): Promise<MailWebChanged> {
+    return this.several(
+      keys,
+      async (left) => (await this.nextOf(left)) ?? left[0],
+      ({ key, near }) => this.move(key, to, near),
+    )
+  }
+
+  /**
+   * Moves a mail to a folder, by its whole key, or to the inbox without one. It goes through the
+   * window of the page that shows all folders, and only on when exactly that folder is chosen.
+   */
+  private async move(key: string, to: string, near?: MailWebJob['near']): Promise<{ done: true }> {
+    const { kind } = this.page
+    if (kind === 'gmail')
+      throw new Error('In Gmail on the web Atrium cannot move mail to a folder.')
+    if ((await this.page.call<ComposeFacts>('compose'))?.open) this.state.at = 'new'
+    if (!(await this.locate(key, near))) throw this.notFound()
+    const facts = to ? null : await this.page.facts()
+    const folder = to || (facts ? inboxName(facts) : '')
+    if (!folder) throw new Error(`Atrium did not find the inbox of ${this.box.name}.`)
+    const noButton = new Error(
+      `Atrium did not find how to move a mail in the page of ${this.box.name}.`,
+    )
+    // The button works for the mail that is selected.
+    await this.pressRow(key)
+    const menu = (): Promise<boolean | null> =>
+      this.page.call<boolean>('command', kind, key, COMMANDS.moveTo)
+    if (!(await this.page.poll(menu, this.by(MENU_MS)))) throw noButton
+    const all = (): Promise<boolean | null> =>
+      this.page.call<boolean>('menuCommand', COMMANDS.otherFolder)
+    if (!(await this.page.poll(all, this.by(MENU_MS)))) {
+      await this.page.call('escape')
+      throw noButton
+    }
+    try {
+      if ((await this.choose(folder)) === 'here') {
+        await this.page.call('moveButton', COMMANDS.cancel)
+        return { done: true }
+      }
+    } catch (error) {
+      await this.page.call('moveButton', COMMANDS.cancel)
+      throw error
+    }
+    await this.page.call('remember', kind)
+    if (!(await this.page.call<boolean>('moveButton', COMMANDS.moveNow))) {
+      await this.page.call('moveButton', COMMANDS.cancel)
+      throw noButton
+    }
+    return this.confirm(async () => {
+      const rows = await this.rows()
+      return !!rows && !rows.some((row) => row.key === key)
+    })
+  }
+
+  /** Chooses a folder in the window that asks for one. here: the mail is in it already. */
+  private async choose(folder: string): Promise<'chosen' | 'here'> {
+    type Dialog = { ready: boolean; rows: (MoveRow & { current: boolean })[] }
+    const look = (): Promise<Dialog | null> =>
+      this.page.call<Dialog>('moveDialog', COMMANDS.moveNow)
+    const unsure = new Error(
+      `Atrium could not choose the folder “${folder}” for sure in the page of ${this.box.name}. Nothing was moved.`,
+    )
+    let missing = 0
+    let last = { row: -1, at: 0 }
+    const step = await this.page.poll(async () => {
+      this.goOn()
+      const now = await look()
+      if (!now) return null
+      const next = moveStep(now.rows, folder)
+      if (next === 'here') return next
+      if (!next) {
+        missing ||= Date.now()
+        return Date.now() - missing > NO_FOLDER_MS ? 'missing' : null
+      }
+      missing = 0
+      if (next.how === 'choose') return { ...next, title: now.rows[next.row]!.title, now }
+      if (last.row === next.row && Date.now() - last.at < NO_FOLDER_MS) return null
+      last = { row: next.row, at: Date.now() }
+      await this.page.call('moveRow', String(next.row), now.rows[next.row]!.title, 'expand')
+      return null
+    }, this.by(FIND_MS))
+    if (step === 'here') return step
+    if (step === 'missing') {
+      throw new Error(`There is no folder “${folder}” in ${this.box.name}. Nothing was moved.`)
+    }
+    // Before the choice nothing may be chosen: then it is sure what the button is about.
+    if (!step || step.now.ready) throw unsure
+    if (!(await this.page.call<boolean>('moveRow', String(step.row), step.title, 'choose'))) {
+      throw unsure
+    }
+    const chosen = await this.page.poll(async () => {
+      const now = await look()
+      if (!now?.ready) return null
+      const next = moveStep(now.rows, folder)
+      if (!next || next === 'here' || next.how !== 'choose') return null
+      const current = now.rows.flatMap((row, i) => (row.current ? [i] : []))
+      return current.length === 1 && current[0] === next.row
+    }, this.by(MENU_MS))
+    if (!chosen) throw unsure
+    return 'chosen'
   }
 
   /** The next one to change: first what is in the page now, whatever the order was. */

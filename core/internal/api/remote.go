@@ -175,6 +175,7 @@ var mailRoutes = map[string]bool{
 	"GET /v1/mail/mailboxes/{id}/signature/frame": true,
 	"GET /v1/mail/messages":                       true,
 	"GET /v1/mail/messages/{id}":                  true,
+	"POST /v1/mail/messages/{id}/pictures":        true,
 	"GET /v1/mail/messages/{id}/frame":            true,
 	"GET /v1/mail/messages/{id}/files/{part}":     true,
 	"GET /v1/mail/messages/{id}/insight":          true,

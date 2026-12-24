@@ -62,7 +62,7 @@ Agents work in the chats that the app shows. When you chose an [always-on Atrium
 | Organize | `update_chats` `mark_read` `mark_unread` `list_labels` `save_label` `delete_label` `set_chat_labels` `list_reminders` `save_reminder` `delete_reminder` `save_message` `rename_contact` `merge_contacts` `split_contact` `list_merge_suggestions` `dismiss_merge_suggestion` |
 | Groups | `create_group` `rename_group` `set_group_photo` `add_member` `remove_member` `leave_group` `set_disappearing` `accept_request` `block_person` `delete_chat` |
 | Agents | `wait_for_message` `list_triggers` `save_trigger` `delete_trigger` |
-| Mail | `mail_overview` `list_mailboxes` `list_mail` `read_mail` `read_mail_conversation` `inspect_mail` `read_mail_invitation` `answer_mail_invitation` `list_mail_folders` `find_mail_people` `find_mail_files` `change_mail` `snooze_mail` `remind_mail` `draft_mail` `send_mail` `schedule_mail` `list_planned_mail` `change_planned_mail` `list_newsletters` `unsubscribe_mail` `list_mail_rules` `try_mail_rule` `save_mail_rule` `remove_mail_rule` `undo_mail_rules` `list_mail_templates` `fill_mail_template` `save_mail_template` `set_mail_signature` `add_mailboxes` `update_mailbox` `reconnect_mailbox` `remove_mailbox` |
+| Mail | `mail_overview` `list_mailboxes` `list_mail` `read_mail` `read_mail_conversation` `inspect_mail` `read_mail_invitation` `answer_mail_invitation` `list_mail_folders` `find_mail_people` `find_mail_files` `download_mail_file` `change_mail` `snooze_mail` `remind_mail` `draft_mail` `send_mail` `schedule_mail` `list_planned_mail` `change_planned_mail` `list_newsletters` `unsubscribe_mail` `list_mail_rules` `try_mail_rule` `save_mail_rule` `remove_mail_rule` `undo_mail_rules` `list_mail_templates` `fill_mail_template` `save_mail_template` `set_mail_signature` `add_mailboxes` `update_mailbox` `reconnect_mailbox` `remove_mailbox` |
 | App | `get_settings` `change_settings` `set_chat_options` `open_chat` `update_atrium` `get_storage` `clean_storage` `get_sync_status` `sync_now` |
 
 An agent only sees the tools of the level you chose. When you change the level, it gets the new list at once if it supports that; otherwise start it again.
@@ -146,7 +146,7 @@ Mail has a level of its own, so an agent that may read your chats does not get y
 | Level | What an agent may do |
 | --- | --- |
 | Nothing (default) | See which mailboxes there are, rename them, and ask you to add or remove one |
-| Read | Also list, search and read mail |
+| Read | Also list, search and read mail, and download its files |
 | Ask me before sending | Also archive, move, mark and make drafts. Every mail waits for your yes, with the full text shown |
 | Everything | Also send without asking, at most 30 mails an hour. Rules, unsubscribing, and adding or removing a mailbox still ask you |
 

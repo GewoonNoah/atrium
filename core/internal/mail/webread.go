@@ -49,6 +49,8 @@ type webTalk struct {
 	at       int64 // the time of the newest mail that was known when it was read
 	dateText string
 	size     int
+	pictures []webPicture // that the page gave later
+	asked    bool         // for those
 }
 
 type webMessage struct {
@@ -148,7 +150,7 @@ func (k *webTalks) done(id, action string) {
 	t := k.kept[id]
 	switch {
 	case t == nil:
-	case action == JobArchive, action == JobTrash:
+	case leaves(action):
 		k.drop(id)
 	case action == JobUnread:
 		t.parts[t.main].Unread = true
@@ -252,6 +254,7 @@ func (s *Service) webRead(ctx context.Context, id string, near *Near) (*webTalk,
 	if i < 0 {
 		return nil, 0, ErrNotFound
 	}
+	t.showPictures()
 	return t, i, nil
 }
 

@@ -2,6 +2,7 @@ import { Folder, FolderInput, FolderPlus } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { Popover } from '@/components/Popover'
 import { allFolders, findFolders, foldersAbove, folderTree } from '@/lib/mailFolders'
+import { webMailOf } from '@/lib/mail'
 import { useStore } from '@/store'
 import { ROLE_ICONS } from './folderIcons'
 
@@ -52,10 +53,20 @@ function Choices({
   close: () => void
 }) {
   const folders = useStore((s) => s.mail.folders[mailbox])
+  // The page of a web mailbox makes its own folders.
+  const web = ids.some(webMailOf)
+  const [problem, setProblem] = useState(false)
   const [find, setFind] = useState('')
   useEffect(() => {
-    if (!useStore.getState().mail.folders[mailbox])
-      void useStore.getState().loadMailFolders(mailbox)
+    const { mail, loadMailFolders } = useStore.getState()
+    if (mail.folders[mailbox]) return
+    let live = true
+    void loadMailFolders(mailbox).then(
+      () => live && setProblem(!useStore.getState().mail.folders[mailbox]),
+    )
+    return () => {
+      live = false
+    }
   }, [mailbox])
   const tree = useMemo(() => folderTree(folders ?? []), [folders])
   const words = find.trim()
@@ -113,17 +124,26 @@ function Choices({
         )
       })}
       {words && list.length === 0 && <span className="menu-note">No folder with that name</span>}
-      <div className="menu-sep" role="separator" />
-      <button
-        type="button"
-        className="menu-item"
-        onClick={() => {
-          close()
-          useStore.getState().openDialog({ type: 'mail-folder', mailbox })
-        }}
-      >
-        <FolderPlus size={15} aria-hidden="true" /> New folder…
-      </button>
+      {!folders && (
+        <span className="menu-note" role="status">
+          {problem ? 'Could not load the folders' : 'Loading the folders…'}
+        </span>
+      )}
+      {!web && (
+        <>
+          <div className="menu-sep" role="separator" />
+          <button
+            type="button"
+            className="menu-item"
+            onClick={() => {
+              close()
+              useStore.getState().openDialog({ type: 'mail-folder', mailbox })
+            }}
+          >
+            <FolderPlus size={15} aria-hidden="true" /> New folder…
+          </button>
+        </>
+      )}
     </>
   )
 }

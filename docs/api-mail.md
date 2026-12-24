@@ -58,11 +58,12 @@ A route that changes something and has nothing to give back answers `204`, or `{
 | `GET /v1/mail/messages/{id}` | `peek=1` | The message with `text`, `has_html`, `attachments`, `remote_images`. It counts as opened, not as read. With `peek=1`, for loading ahead, it does not count as opened. Also for [web mail](#reading-web-mail). |
 | `GET /v1/mail/messages/{id}/frame` | `token` (media token), `images=1` | The HTML as a page for a frame, without scripts and connections |
 | `GET /v1/mail/messages/{id}/files/{part}` | `token` (media token) | A file |
+| `POST /v1/mail/messages/{id}/pictures` | | The message, with the pictures inside it from the page of its web mailbox, see [web mail](#reading-web-mail) |
 | `POST /v1/mail/mark` | `{ids, unread?, starred?}` | |
-| `POST /v1/mail/move` | `{ids, role?, folder_id?}` | `role` is `archive`, `trash`, `junk` or `inbox` |
+| `POST /v1/mail/move` | `{ids, role?, folder_id?}` | `role` is `archive`, `trash`, `junk` or `inbox`. For Outlook on the web `archive`, `trash`, `inbox` or a `folder_id`, which is the path of the folder, such as `Inbox > Clients > Ann`. |
 | `POST /v1/mail/send` | `Outgoing` | |
 | `POST /v1/mail/drafts` | `Outgoing` | |
-| `POST /v1/mail/jobs/{id}` | `{data}` or `{error}`, at most 24 MB | The answer of the app to a `mail.job`, see [web mail](#reading-web-mail) |
+| `POST /v1/mail/jobs/{id}` | `{data}` or `{error}`, at most 44 MB | The answer of the app to a `mail.job`, see [web mail](#reading-web-mail) |
 
 - Without `folder` and `role` the list is the inbox. With `q` it looks everywhere except in junk and trash.
 - `q` can have the filters `from:`, `to:`, `subject:`, `after:`, `before:` (days, as `2026-01-31`) and `has:file`, and words in double quotes that belong together. The Dutch and German names work too. What is no filter is text.
@@ -77,16 +78,19 @@ Mail of Outlook on the web can be read with the same routes: `GET /messages/{id}
 
 - The id of the newest message is that of the conversation, `web:<mailbox>:<key>`. The others have `~` and 16 hexadecimal digits after it. `mark` and `move` always change the whole conversation, whichever id is given, at most 25 messages at a time.
 - With `peek=1` nothing happens in the page. When the text is not in memory the answer is `409 not_opened`.
-- `hidden_pictures` is true when there are pictures inside the mail that only its page can show.
-- `attachments` has names and sizes. A file itself is only in the page, so `/files/{part}` answers `400`, and `/invite` answers `404`.
+- `hidden_pictures` is true when there are pictures inside the mail that are not here. `POST /messages/{id}/pictures` gets them from the page, once for each conversation; they are kept in memory with the text, at most 12 MB, and are then in `/frame`. It stays true for what the page did not show.
+- `attachments` has names and sizes. `/files/{part}` gets the file from the page each time, at most 30 MB. It answers `400` when the conversation has two files with that name. `/invite` answers `404`.
 - A sender without a mail address, which happens inside an organisation, has only a `name`.
 
-Two kinds of `mail.job` have an answer of their own:
+These kinds of `mail.job` have an answer of their own:
 
 | Job | `data` |
 | --- | --- |
 | `{action: "read", key, near?, whole: true}` | `{subject, parts: [{id, from: {name, email}, to, cc, date, subject, snippet, html, text, draft, unread, files: [{name, type, size}]}]}`, the oldest first |
 | `{action: "archive", keys: [{key, near?}]}`, also `trash`, `seen` and `unread` | `{done: [key], left: [key], error?}`. What is left without an error is asked again in a next job. A single message comes with `key` instead of `keys`. |
+| `{action: "move", keys, to}`, or `folder: "inbox"` instead of `to` | The same. `to` is the whole path of the folder. |
+| `{action: "pictures", key, near?}` | `{pictures: [{cid, type, data}]}`, in base64 |
+| `{action: "file", key, name, near?}` | `{name, type, data}`, in base64 |
 
 `near` says where a message was seen: `{text?, folder?, path?, subject?, tab?}`. `tab` is the part of the inbox, `focused` or `other`, when Outlook has two.
 
@@ -316,7 +320,7 @@ An agent uses the same functions under `/v1/agent/mail`, with its own key; see [
 | Level | Routes |
 | --- | --- |
 | Any, also off | `GET /mailboxes` (with `allowed`: the level), `PATCH /mailboxes/{id}`, `POST /mailboxes/{id}/reconnect`, `POST /requests` (`mail_add`, `mail_remove`) |
-| `read` | `GET /mailboxes/{id}/folders`, `/messages`, `/messages/{id}`, `/messages/{id}/insight`, `/messages/{id}/conversation`, `/messages/{id}/invite`, `/overview`, `/outbox`, `/snoozed`, `/followups`, `/rules`, `/rules/log`, `/newsletters`, `/people`, `/people/{email}`, `/files`, `/templates`, `/mailboxes/{id}/signature`; `POST /rules/try`, `/templates/{id}/fill` |
+| `read` | `GET /mailboxes/{id}/folders`, `/messages`, `/messages/{id}`, `/messages/{id}/insight`, `/messages/{id}/conversation`, `/messages/{id}/invite`, `/messages/{id}/file` (`name=`), `/overview`, `/outbox`, `/snoozed`, `/followups`, `/rules`, `/rules/log`, `/newsletters`, `/people`, `/people/{email}`, `/files`, `/templates`, `/mailboxes/{id}/signature`; `POST /rules/try`, `/templates/{id}/fill` |
 | `ask` | `POST /change` (`{ids, change, folder_id?}`), `/drafts`, `/snooze`, `/followups`, `/rules/undo`, `/templates`; `PATCH` and `DELETE /followups/{id}`; `PUT` and `DELETE /templates/{id}`; `PUT /mailboxes/{id}/signature`; `DELETE /outbox/{id}` (always keeps it with the drafts) |
 | `ask`, with a question | `POST /send`, `POST /messages/{id}/invite` (`{answer, lang?}`), `POST /outbox` (`Outgoing` with `send_at`), `PATCH /outbox/{id}` (`{send_at}`; without it the mail goes now). At level `full` these work at once, at most 30 an hour; sending an `unsure` mail again always asks. |
 | `ask`, always with a question | `POST /rules`, `DELETE /rules/{id}`, `POST /messages/{id}/unsubscribe` |
@@ -335,6 +339,7 @@ A question is an `agent.request`. The person answers with `POST /v1/agent-reques
 An agent cannot attach files. Ids of web mailboxes look like `web:<mailbox>:<key>` and work in the list, reading, `change` and `/drafts`; not in the functions from [Overview](#overview) on.
 
 - `GET /messages/{id}` for Outlook on the web gives the whole conversation at once: `{id, mailbox_id, web, subject, from, date, date_text, unread, folder?, text, mails, attachments?, hidden_pictures?}`. `text` has all mails, the oldest first, with a line above each that says who wrote it and when. `mails` is `[{id, from, to?, cc?, date?, unread?, files?}]`, where `files` are names. With an `id` from `mails` it gives that one. Of a long conversation the oldest text is left out after 100,000 bytes. Gmail on the web gives what its page shows: `subject`, `from`, `date_text` and `text`.
+- `GET /messages/{id}/file?name=` gives one file. `name` can be left out when there is only one. In Outlook on the web it looks in the whole conversation.
 - `POST /change` takes at most 25 messages of web mailboxes. When it does not work for all, the error says how many are done.
 
 - `GET /messages` with `q` looks further when nothing is known here, or with `server=1`: on the mail servers and in the pages of web mailboxes. With `role` it lists that folder, also in web mailboxes. `not_searched` (`[{mailbox_id?, name, error}]`) has the mailboxes where that did not work.

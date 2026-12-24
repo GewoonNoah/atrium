@@ -25,6 +25,7 @@ Settings, AI and speech. What you may do with mail is set there too.
   atriumd mail search [mailbox] <words>       --folder archive; --server also asks the mail servers
         filters: from:noor to:me subject:offer after:2026-01-31 before:2026-03-01 has:file
   atriumd mail read <id>                      the text of one mail
+  atriumd mail file <id> [name]               saves a file of it here; --to <folder> for another place
   atriumd mail send <mailbox> --to a@b.nl --subject "..." [--cc --bcc --reply <id>] [text, or - for stdin]
         --at "tomorrow 9:00" sends it later, --remind 5 warns when nobody answers in 5 days
   atriumd mail draft <mailbox> ...            the same, but keeps it with the drafts
@@ -173,6 +174,8 @@ func (c *mailCLI) run(ctx context.Context, cmd string, args []string) error {
 		return c.list(ctx, cmd == "search", args)
 	case "read":
 		return c.read(ctx, args)
+	case "file":
+		return c.file(ctx, args)
 	case "send", "draft":
 		return c.write(ctx, cmd, args)
 	case "add":
@@ -216,6 +219,37 @@ func (c *mailCLI) run(ctx context.Context, cmd string, args []string) error {
 		return w.Flush()
 	}
 	return c.runExtra(ctx, cmd, args)
+}
+
+// file saves a file of a mail in the folder where the command runs.
+func (c *mailCLI) file(ctx context.Context, args []string) error {
+	folder := "."
+	if i := slices.Index(args, "--to"); i >= 0 {
+		if i+1 >= len(args) {
+			return errors.New("give a folder after --to")
+		}
+		folder = args[i+1]
+		args = slices.Delete(slices.Clone(args), i, i+2)
+	}
+	if len(args) == 0 || len(args) > 2 {
+		return errors.New("give the id of a mail, and the name of the file when it has more than one")
+	}
+	in := map[string]any{"id": args[0], "folder": folder}
+	if len(args) == 2 {
+		in["name"] = args[1]
+	}
+	var saved struct {
+		Path string `json:"path"`
+		Size int64  `json:"size"`
+	}
+	if err := c.call(ctx, "download_mail_file", in, &saved); err != nil {
+		return err
+	}
+	if c.json {
+		return c.dump(saved)
+	}
+	_, err := fmt.Fprintln(c.out, plain(saved.Path))
+	return err
 }
 
 func (c *mailCLI) done(err error) error {

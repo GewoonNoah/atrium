@@ -149,6 +149,8 @@ export interface MailActions {
    * is opening, so there that only gives what was read before.
    */
   loadMailBody(id: string, read?: boolean): Promise<MailBody | null>
+  /** Gets the pictures inside an open mail of a web mailbox from its page. */
+  loadMailPictures(id: string): Promise<void>
   moveMailCursor(delta: 1 | -1): void
   selectMail(id: string, range?: boolean): void
   clearMailSelection(): void
@@ -1084,6 +1086,16 @@ export function createMailActions(set: SetState, get: Get): MailActions {
       return job
     },
 
+    async loadMailPictures(id) {
+      const before = mail().bodies[id]
+      if (!before?.hidden_pictures || !webMailOf(id)) return
+      const body = await getClient()
+        .mail.pictures(id)
+        .catch(() => null)
+      // The conversation can be read again meanwhile. What was not found stays as it was.
+      patch((m) => (body && m.bodies[id] === before ? { bodies: { ...m.bodies, [id]: body } } : {}))
+    },
+
     moveMailCursor(delta) {
       const m = mail()
       const { ids, more } = listOf(m, m.showing)
@@ -1172,7 +1184,7 @@ export function createMailActions(set: SetState, get: Get): MailActions {
         'folder' in to
           ? m.folder_id === to.folder.id
           : start.folders[m.mailbox_id]?.find((f) => f.id === m.folder_id)?.role === to.role
-      const inPage = !('role' in to) || (to.role !== 'archive' && to.role !== 'trash')
+      const inPage = 'role' in to && to.role !== 'archive' && to.role !== 'trash'
       if (inPage && all.some(webMailOf)) get().showToast(IN_PAGE, { tone: 'error' })
       const list = all.flatMap((id) => {
         const m = start.messages[id]

@@ -1,5 +1,6 @@
 // Imitates the web mail of Outlook and Gmail for mail-web.mjs: the structure of the pages as they
 // are known (roles, data attributes, order), with made-up mail. One https server plays all hosts.
+import { Buffer } from 'node:buffer'
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { createServer } from 'node:https'
@@ -22,6 +23,12 @@ const choose = (host, next, name) => `<!doctype html><title>Pick an account</tit
 <input type="hidden" name="next" value="${next.replace(/"/g, '&quot;')}">
 <div role="button" tabindex="0" data-test-id="${name}@example.com" onclick="this.closest('form').submit()">${name}@example.com Signed in</div>
 <div role="button" tabindex="0" id="otherTile">Use another account</div></form>`
+
+/** What the folders in the address of the page are called here. */
+const FOLDERS = { sentitems: 'sent', junkemail: 'junk', deleteditems: 'trash' }
+/** One dark pixel. */
+export const LOGO =
+  'iVBORw0KGgoAAAANSUhEUgAAADAAAAAwAQMAAABtzGvEAAAABlBMVEUfnooSO12N/3PAAAAAFklEQVR42mPgBwMGkqn/YEA6NcztAwDtPJfhB12GGwAAAABJRU5ErkJggg=='
 
 function mailbox(name, count) {
   const inbox = Array.from({ length: count }, (_, i) => ({
@@ -85,8 +92,17 @@ export async function startMailServer(options = {}) {
   const hosts = new Set()
   const sends = []
 
-  const act = (box, { op, key: id, mail }) => {
+  const act = (box, { op, key: id, mail, to }) => {
     const found = box.inbox.find((m) => m.key === id)
+    if (op === 'move') {
+      const places = [...Object.values(box).filter(Array.isArray), ...Object.values(box.nested)]
+      const from = places.find((list) => list.some((m) => m.key === id))
+      const [moved] = from.splice(
+        from.findIndex((m) => m.key === id),
+        1,
+      )
+      ;(box[to] ?? box[FOLDERS[to]] ?? box.nested[to]).unshift(moved)
+    }
     if (op === 'seen' && found) found.unread = false
     if (op === 'unread' && found) found.unread = true
     if ((op === 'archive' || op === 'trash') && found) {
@@ -162,6 +178,15 @@ export async function startMailServer(options = {}) {
       }
       if (url.pathname === '/fixture/state') {
         return reply(200, 'application/json', JSON.stringify(user(name)))
+      }
+      if (url.pathname === '/fixture/logo.png') {
+        response.writeHead(200, { 'Content-Type': 'image/png' })
+        return response.end(Buffer.from(LOGO, 'base64'))
+      }
+      if (url.pathname === '/fixture/file') {
+        return reply(200, 'application/pdf', `%PDF of ${url.searchParams.get('key')}`, {
+          'Content-Disposition': 'attachment; filename="report.pdf"',
+        })
       }
       if (url.pathname === '/fixture/act') {
         act(user(name), JSON.parse(text))

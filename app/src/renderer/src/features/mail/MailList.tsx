@@ -27,7 +27,7 @@ import type { Mailbox, MailMessage } from '@/api/mail'
 import type { MailWebState } from '@shared/ipc'
 import { useNow } from '@/hooks/useNow'
 import { hasMod, isTypingTarget } from '@/lib/keys'
-import { personName, viewKey, webMailOf, type MailFilter } from '@/lib/mail'
+import { pageDoesMore, personName, viewKey, webMailOf, type MailFilter } from '@/lib/mail'
 import { folderLabel } from '@/lib/mailFolders'
 import { showMailKey } from '@/lib/mailKeys'
 import { formatRelative } from '@/lib/time'
@@ -363,12 +363,13 @@ function ServerSearch() {
   )
 }
 
-/** The mailbox of these mails, or null when they are of several or in the page of a web mailbox. */
+/** The mailbox of these mails, or null when they are of several or Atrium cannot move them there. */
 function mailboxOf(ids: readonly string[]): string | null {
-  const { messages } = useStore.getState().mail
+  const { messages, boxes: all } = useStore.getState().mail
   const boxes = new Set(ids.map((id) => messages[id]?.mailbox_id))
   const [first] = boxes
-  return boxes.size === 1 && first && !ids.some(webMailOf) ? first : null
+  if (boxes.size !== 1 || !first) return null
+  return !ids.some(webMailOf) || pageDoesMore(all.find((b) => b.id === first)) ? first : null
 }
 
 /** What hangs on the pointer while mail is dragged. */

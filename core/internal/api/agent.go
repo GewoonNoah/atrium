@@ -27,7 +27,7 @@ func (s *Server) agentHandler(api *http.ServeMux) http.Handler {
 	route("GET /v1/agent/status", s.agentStatus)
 	route("POST /v1/agent/requests", s.agentAsk)
 	route("GET /v1/agent/requests/{id}", s.agentCheck)
-	s.agentMailRoutes(route)
+	s.agentMailRoutes(mux, route)
 	route("POST /v1/agent/files", s.agentFile)
 	mux.HandleFunc("POST /v1/agent/app", s.agentApp)
 	for _, call := range agentCalls {

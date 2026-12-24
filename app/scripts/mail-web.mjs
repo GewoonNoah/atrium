@@ -20,7 +20,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { openDisplay } from './fixtures/display.mjs'
-import { startMailServer } from './fixtures/mail-server.mjs'
+import { LOGO, startMailServer } from './fixtures/mail-server.mjs'
 
 const started = Date.now()
 const results = []
@@ -796,6 +796,7 @@ const testData = jobPart(
   9362,
   {
     plain: { lang: 'nl', count: 12, tree: true },
+    twice: { lang: 'en', count: 6, tree: true, data: true, twice: 'Subject 1 ', files: 'window' },
     data: { lang: 'nl', count: 60, tree: true, tabs: true, data: true, hover: true },
   },
   [],
@@ -918,6 +919,64 @@ const testData = jobPart(
       assert(!inbox.includes(far), 'it is still there')
       const { messages } = await page.run('data', 'list', { limit: 100 })
       same(keys(messages).toSorted(), keys(inbox).toSorted(), 'the inbox')
+    })
+    const text = (file) => Buffer.from(file.data, 'base64').toString()
+    await step('the pictures inside a mail', async () => {
+      const { inbox } = server.user('data')
+      const { pictures } = await page.run('data', 'pictures', { key: inbox[1].key })
+      const want = [{ cid: 'logo.png@01DB', type: 'image/png', data: LOGO }]
+      same(pictures, want, 'the pictures')
+    })
+    await step('a file of a mail, and nothing stays behind', async () => {
+      const { inbox } = server.user('data')
+      const left = () => readdirSync(tmpdir()).filter((n) => n.startsWith('atrium-file-')).length
+      const before = left()
+      const from = Date.now()
+      const first = await page.run('data', 'file', { key: inbox[1].key, name: 'report.pdf' })
+      const ms = Date.now() - from
+      same([first.name, first.type], ['report.pdf', 'application/pdf'], 'the file')
+      same(text(first), `%PDF of ${inbox[1].key}`, 'what is in it')
+      await page.show('data')
+      const next = await page.run('data', 'file', { key: inbox[4].key, name: 'report.pdf' })
+      same(text(next), `%PDF of ${inbox[4].key}`, 'the same from the hidden page')
+      await page.evaluate('window.atrium.mailWebHide()')
+      same(left(), before, 'files on the disk')
+      const other = { key: inbox[1].key, name: 'x.pdf' }
+      await page.refused(page.run('data', 'file', other), /does not show that file/)
+      return `${ms} ms`
+    })
+    await step('a file in a window of its own, and never one of two', async () => {
+      const { inbox } = server.user('twice')
+      const ask = ({ key }) => page.run('twice', 'file', { key, name: 'report.pdf' })
+      same(text(await ask(inbox[2])), `%PDF of ${inbox[2].key}`, 'the file')
+      await page.refused(ask(inbox[1]), /several files/)
+    })
+    await step('to a folder inside others, and back to the inbox', async () => {
+      const { inbox, nested, sent } = server.user('data')
+      const near = inbox.filter((m) => !m.other)
+      const some = [near[1], near[3]]
+      const keys = some.map(({ key }) => ({ key }))
+      const to = 'Postvak IN > Customers > Halden'
+      const from = Date.now()
+      const { done, left, error } = await page.run('data', 'move', { keys, to })
+      const ms = Date.now() - from
+      same([done.length, left, error ?? ''], [2, [], ''], 'the answer')
+      assert(
+        some.every((m) => nested.Halden.includes(m) && !inbox.includes(m)),
+        'not all are in the folder',
+      )
+      same(nested['Halden Group'].length, 1, 'the folder with almost the same name')
+      const back = { key: some[0].key, near: { path: to }, folder: 'inbox' }
+      await page.run('data', 'move', back)
+      assert(inbox.includes(some[0]), 'it is not back')
+      await page.run('data', 'move', { key: some[1].key, near: { path: to }, to })
+      assert(nested.Halden.includes(some[1]), 'it left the folder that it was in already')
+      const all = () => JSON.stringify([inbox, nested, sent].map((l) => JSON.stringify(l).length))
+      const before = all()
+      const vague = { key: near[5].key, to: 'Halden' }
+      await page.refused(page.run('data', 'move', vague), /no folder “Halden”/)
+      same(all(), before, 'mail moved after all')
+      return `2 in ${ms} ms`
     })
     await step('a mail opens with an answer, and never over another one', async () => {
       const { inbox } = server.user('data')

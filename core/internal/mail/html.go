@@ -68,10 +68,19 @@ func (c *cleaner) walk(n *html.Node, depth int) {
 }
 
 func (c *cleaner) attributes(n *html.Node) {
+	// Outlook on the web shows its own picture until it has the real one, and says here which that is.
+	own := ""
+	for _, a := range n.Attr {
+		if v := strings.TrimSpace(a.Val); a.Key == "originalsrc" && len(v) > 4 && strings.EqualFold(v[:4], "cid:") {
+			own = c.inline(v[4:])
+		}
+	}
 	kept := n.Attr[:0]
 	for _, a := range n.Attr {
 		key := strings.ToLower(a.Key)
 		switch {
+		case key == "src" && own != "":
+			continue
 		case strings.HasPrefix(key, "on"), key == "srcdoc", key == "action", key == "formaction", key == "ping", key == "target", key == "srcset", key == "autofocus":
 			continue
 		case key == "href":
@@ -88,6 +97,9 @@ func (c *cleaner) attributes(n *html.Node) {
 		kept = append(kept, a)
 	}
 	n.Attr = kept
+	if own != "" {
+		n.Attr = append(n.Attr, html.Attribute{Key: "src", Val: own})
+	}
 	if n.DataAtom == atom.A {
 		n.Attr = append(n.Attr, html.Attribute{Key: "target", Val: "_blank"}, html.Attribute{Key: "rel", Val: "noopener noreferrer"})
 	}

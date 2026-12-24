@@ -1,9 +1,10 @@
-import { readdir, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
   app,
   session,
   type BrowserWindow,
+  type DownloadItem,
   type Session,
   type WebContents,
   type WebPreferences,
@@ -23,6 +24,63 @@ const MAX_WINDOWS = 5
 /** Pages a person looks at. Only these may start a download; one that Atrium drives may not. */
 const userPages = new WeakSet<WebContents>()
 const ready = new Map<string, Session>()
+/** Pages where Atrium just pressed Download. The next file of such a page is for Atrium. */
+const expected = new Map<WebContents, (item: DownloadItem) => void>()
+
+export interface Expected {
+  file: Promise<{ type: string; data: Buffer }>
+  /** Ends it, and takes away what was on the disk. */
+  stop: () => Promise<void>
+}
+
+/** Takes the next file that a page downloads, of at most `max` bytes, instead of saving it. */
+export async function expectFile(contents: WebContents, max: number): Promise<Expected> {
+  const dir = await mkdtemp(join(app.getPath('temp'), 'atrium-file-'))
+  const path = join(dir, 'file')
+  let busy: DownloadItem | undefined
+  let take: (item: DownloadItem) => void = () => undefined
+  const file = new Promise<{ type: string; data: Buffer }>((resolve, reject) => {
+    take = (item) => {
+      expected.delete(contents)
+      busy = item
+      item.setSavePath(path)
+      let large = false
+      const check = (): void => {
+        large ||= Math.max(item.getReceivedBytes(), item.getTotalBytes()) > max
+        if (large) item.cancel()
+      }
+      item.on('updated', check)
+      item.once('done', (_event, state) => {
+        busy = undefined
+        if (large) reject(new Error('This file is too large to get from here.'))
+        else if (state !== 'completed') reject(new Error('The page did not give this file.'))
+        else {
+          const type = item.getMimeType()
+          readFile(path).then((data) => resolve({ type, data }), reject)
+        }
+      })
+      check()
+    }
+  })
+  // Nobody may be waiting for it any more.
+  file.catch(() => undefined)
+  expected.set(contents, take)
+  return {
+    file,
+    stop: async () => {
+      if (expected.get(contents) === take) expected.delete(contents)
+      busy?.cancel()
+      await rm(dir, { recursive: true, force: true }).catch(() => undefined)
+    },
+  }
+}
+
+/** A page can open a file in a new window to download it. */
+function opensFile(contents: WebContents, url: string): boolean {
+  if (!expected.has(contents) || !isHttps(url)) return false
+  contents.downloadURL(url)
+  return true
+}
 
 /** Everything a page of a mailbox gets: no preload, so never the bridge of Atrium. */
 export const pagePreferences = (ses: Session): WebPreferences => ({
@@ -47,6 +105,8 @@ export async function mailSession(id: string): Promise<Session> {
     ses.setPermissionCheckHandler((_wc, permission) => permission === COPY)
     ses.setDevicePermissionHandler(() => false)
     ses.on('will-download', (event, item, contents) => {
+      const take = contents && expected.get(contents)
+      if (take) return take(item)
       if (!contents || !userPages.has(contents)) {
         event.preventDefault()
         return
@@ -101,10 +161,13 @@ function guardNavigation(contents: WebContents): void {
   contents.on('will-attach-webview', (event) => event.preventDefault())
 }
 
-/** A page that Atrium drives by itself opens nothing and saves nothing. */
+/** A page that Atrium drives by itself opens nothing, and saves only a file that Atrium asked for. */
 export function guardHelper(contents: WebContents): void {
   guardNavigation(contents)
-  contents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  contents.setWindowOpenHandler(({ url }) => {
+    opensFile(contents, url)
+    return { action: 'deny' }
+  })
 }
 
 /** A page a person uses. Windows it opens share its sign-in and are in `windows` while open. */
@@ -118,6 +181,7 @@ export function guardUserPage(
     userPages.add(page)
     guardNavigation(page)
     page.setWindowOpenHandler(({ url }): WindowOpenHandlerResponse => {
+      if (opensFile(page, url)) return { action: 'deny' }
       const target = popupTarget(box, url, page.getURL())
       if (target === 'deny' || !inView()) return { action: 'deny' }
       if (target === 'browser') {

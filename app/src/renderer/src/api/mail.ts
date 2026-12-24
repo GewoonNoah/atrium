@@ -553,6 +553,8 @@ export function mailClient(http: Http) {
     /** The cleaned HTML of a mail, for a frame. */
     frameUrl: (id: string, images: boolean) =>
       http.mediaUrl(message(id, '/frame'), images ? { images: 1 } : undefined),
+    /** Gets the pictures inside a mail from the page of its web mailbox, and gives the mail with them. */
+    pictures: (id: string) => post<MailBody>(message(id, '/pictures'), {}),
     /** The same as text, for the browser version. */
     frame: async (id: string) => (await http.blob(message(id, '/frame'))).text(),
     fileUrl: (id: string, part: string) => http.mediaUrl(file(id, part)),

@@ -217,6 +217,7 @@ type Message struct {
 	hasBody    bool
 	size       int64
 	html       string
+	inside     []Attachment // pictures in the HTML that are no files of the message
 
 	seen      bool // read on the server; Unread can also be true because a snoozed mail came back
 	sort      int64

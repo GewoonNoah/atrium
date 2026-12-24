@@ -143,6 +143,14 @@ export const COMMANDS = {
   replyAll:
     '^(reply (to )?all|allen (be)?antwoorden|iedereen beantwoorden|allen antworten|répondre à tous|responder a todos|rispondi a tutti)$',
   forward: '^(forward|doorsturen|weiterleiten|transférer|reenviar|inoltra|encaminhar)$',
+  moveTo:
+    '^(move( to)?|verplaatsen( naar)?|verschieben( (nach|in))?|déplacer( vers)?|mover( a)?|sposta( in)?)$',
+  // Below the folders that were used last, in the menu of the button to move.
+  otherFolder:
+    '(another|different|other) folder|andere map|ander(en|er|em) ordner|autre dossier|otra carpeta|carpeta (diferente|distinta)|altra cartella',
+  moveNow: '^(move|verplaatsen|verschieben|déplacer|mover|sposta)$',
+  cancel: '^(cancel|annuleren|abbrechen|annuler|cancelar|annulla)$',
+  download: '^(download|downloaden|herunterladen|télécharger|descargar|scarica|baixar|transferir)$',
   // Not the button with the filters: "Search filters, All folders, 0 filters applied".
   everywhere:
     '^(search|zoek(en)?|suchen?|rechercher|buscar|cerca|procurar|pesquisar)\\b[^,]*\\b(all|alle|allen|tous|todas|todos|tutte)\\b',
@@ -531,6 +539,59 @@ export function foldersNamed(folders: MailWebFolder[], asked: string): MailWebFo
     if (found.length > 0) return found
   }
   return []
+}
+
+/** The name of the inbox in the tree, as the page calls it. */
+export function inboxName(facts: PageFacts): string {
+  const inbox = inboxOf(facts.folders, facts.url)
+  return inbox ? nameOfFolder(inbox) : ''
+}
+
+/** A row of the window in which Outlook asks where a mail has to go. */
+export interface MoveRow {
+  title: string
+  level: number
+  expanded?: boolean
+  /** The folder that the mail is in now. */
+  disabled: boolean
+}
+export type MoveStep = 'here' | { row: number; how: 'choose' | 'expand' } | null
+
+/**
+ * What to press to choose a folder, by its whole key. null when it is not there, or not for sure: a
+ * mail must never end up in another folder than the one that was asked for.
+ */
+export function moveStep(rows: MoveRow[], key: string): MoveStep {
+  const bare = (text: string): string => tidy(text).toLowerCase()
+  const want = bare(key)
+  // The mailbox itself is the first row. Another one, such as an archive, has its name in the keys.
+  const rooted = rows[0]?.level === 1 && (rows[0].expanded !== undefined || rows[1]?.level === 2)
+  const above: { level: number; path: string }[] = []
+  let mailboxes = 0
+  // A favourite says nothing about where a folder is, so what is below those never counts.
+  let favourites = false
+  const paths = rows.map(({ title, level }) => {
+    if (level === 1) favourites = NOT_FOLDERS.test(tidy(title))
+    if (favourites) return null
+    while (above.length > 0 && above.at(-1)!.level >= level) above.pop()
+    const own = rooted && level === 1 && (mailboxes += 1) === 1
+    const parent = above.at(-1)?.path ?? ''
+    const path = own ? '' : [parent, bare(title)].filter(Boolean).join(INSIDE)
+    above.push({ level, path })
+    return path
+  })
+  const hits = paths.flatMap((path, i) => (path && path === want ? [i] : []))
+  if (hits.length > 1) return null
+  const [hit] = hits
+  if (hit !== undefined) return rows[hit]!.disabled ? 'here' : { row: hit, how: 'choose' }
+  const closed = rows
+    .flatMap((row, i) => {
+      const path = paths[i] ?? null
+      return path === null || row.expanded !== false ? [] : [{ i, path }]
+    })
+    .filter(({ path }) => !path || want.startsWith(path + INSIDE))
+    .sort((a, b) => b.path.length - a.path.length)[0]
+  return closed ? { row: closed.i, how: 'expand' } : null
 }
 
 const isDate = (leaf: Leaf): boolean =>

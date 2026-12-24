@@ -19,7 +19,12 @@ const ACTIONS: readonly string[] = [
   'trash',
   'unread',
   'seen',
+  'move',
+  'pictures',
+  'file',
 ]
+/** These are about one mail, so never about several. */
+const ONE: readonly string[] = ['read', 'pictures', 'file']
 
 type Fields = Record<string, unknown>
 type Address = { name?: string; email: string }
@@ -201,9 +206,20 @@ export function parseJob(value: unknown): MailWebJob | null {
     if (!isText(value.text, 500) || !value.text.trim()) return null
     return { ...job, text: value.text.trim() }
   }
+  if (action === 'move') {
+    if (value.to) {
+      if (!isText(value.to, 1000) || !value.to.trim()) return null
+      job.to = value.to.trim()
+    } else if (value.folder === 'inbox') job.folder = 'inbox'
+    else return null
+  }
+  if (action === 'file') {
+    if (!isText(value.name, 300) || !value.name.trim()) return null
+    job.name = value.name.trim()
+  }
   if (value.keys) {
     // One or the other, and reading goes one by one.
-    const keys = action === 'read' || value.key ? null : parseKeys(value.keys)
+    const keys = ONE.includes(action) || value.key ? null : parseKeys(value.keys)
     return keys ? { ...job, keys } : null
   }
   if (!isKey(value.key)) return null

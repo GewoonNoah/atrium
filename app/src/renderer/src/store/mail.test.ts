@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AtriumClient } from '@/api/http'
-import type { Mailbox, MailFolder, MailMessage, MailQuery } from '@/api/mail'
+import type { Mailbox, MailBody, MailFolder, MailMessage, MailQuery } from '@/api/mail'
 import type { Chat } from '@/api/types'
 import { setClient } from '@/api/session'
 import { inboxKeys, mailBeside } from './selectors'
@@ -93,6 +93,7 @@ const api = {
   mark: vi.fn(async (ids: string[], change: Partial<MailMessage>) => {
     server = server.map((m) => (ids.includes(m.id) ? { ...m, ...change } : m))
   }),
+  pictures: vi.fn(async (id: string): Promise<MailBody> => Promise.reject(new Error(id))),
   move: vi.fn(async (ids: string[], to: { role?: string; folder_id?: string }) => {
     moves += 1
     server = server.map((m) =>
@@ -503,6 +504,36 @@ describe('web mailboxes', () => {
     await get().moveMail(['web:w1:a', 'm1'], { role: 'archive' })
     expect(api.move.mock.calls.map(([ids]) => ids)).toEqual([['m1'], ['web:w1:a']])
     expect(get().toast?.undo).toBeUndefined()
+  })
+
+  it('moves mail to a folder of the page', async () => {
+    vi.useRealTimers()
+    get().adoptMail([web('a')])
+    api.move.mockClear()
+    const ann = { ...folders[0]!, id: 'Clients > Ann', mailbox_id: 'w1', name: 'Clients > Ann' }
+    await get().moveMail(['web:w1:a'], { folder: ann })
+    expect(api.move).toHaveBeenCalledWith(['web:w1:a'], { folder_id: 'Clients > Ann' })
+  })
+
+  it('gets the pictures of an open mail once they are asked for', async () => {
+    vi.useRealTimers()
+    page('outlook')
+    server = [web('a')]
+    get().adoptMail(server)
+    await get().loadMailBody('web:w1:a', true)
+    await get().loadMailPictures('web:w1:a')
+    expect(api.pictures).not.toHaveBeenCalled() // nothing is hidden
+    const body = get().mail.bodies['web:w1:a']!
+    const hidden = { ...body, hidden_pictures: true }
+    const show = () =>
+      useStore.setState((s) => ({ mail: { ...s.mail, bodies: { 'web:w1:a': hidden } } }))
+    show()
+    api.pictures.mockRejectedValueOnce(new Error('No'))
+    await get().loadMailPictures('web:w1:a')
+    expect(get().mail.bodies['web:w1:a']).toBe(hidden)
+    api.pictures.mockResolvedValueOnce(body)
+    await get().loadMailPictures('web:w1:a')
+    expect(get().mail.bodies['web:w1:a']).toBe(body)
   })
 })
 
