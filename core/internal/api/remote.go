@@ -65,6 +65,7 @@ var remoteRoutes = map[string]bool{
 	"POST /v1/history":                           true,
 	"GET /v1/style":                              true,
 	"PUT /v1/style":                              true,
+	"POST /v1/style/check":                       true,
 	"GET /v1/stats/chats":                        true,
 	"GET /v1/stats/years/{year}":                 true,
 	"GET /v1/messages":                           true,

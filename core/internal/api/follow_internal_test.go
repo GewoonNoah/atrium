@@ -64,15 +64,10 @@ func TestFollowedRoutes(t *testing.T) {
 		t.Errorf("went elsewhere: %v", there.paths)
 	}
 
-	// An agent hears why it can do nothing, instead of using accounts that are not on the screen.
-	w := httptest.NewRecorder()
-	if s.agentHandler(mux).ServeHTTP(w, httptest.NewRequest("GET", "/v1/agent/chats", nil)); w.Code != http.StatusConflict || len(there.paths) != 0 {
-		t.Errorf("agent: %d %v", w.Code, there.paths)
-	}
-
 	// The mail is still the one of this computer, for agents too. Without a mail service there is
-	// no such route, which is another answer than "elsewhere".
-	for path, want := range map[string]int{"/v1/agent/mail/mailboxes": http.StatusForbidden, "/v1/agent/requests/x": http.StatusNotFound, "/v1/agent/mailbox": http.StatusConflict} {
+	// no such route. What agents do in the chats is in agentthere_test.go.
+	w := httptest.NewRecorder()
+	for path, want := range map[string]int{"/v1/agent/mail/mailboxes": http.StatusForbidden, "/v1/agent/requests/x": http.StatusNotFound} {
 		w = httptest.NewRecorder()
 		if s.agentHandler(mux).ServeHTTP(w, httptest.NewRequest("GET", path, nil)); w.Code != want || len(there.paths) != 0 {
 			t.Errorf("agent, %s: %d %v", path, w.Code, there.paths)

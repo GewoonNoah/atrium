@@ -149,6 +149,11 @@ func (s *Server) agentServe(w http.ResponseWriter, r *http.Request, api *http.Se
 		fail(err)
 		return
 	}
+	from := s.shown()
+	if from != "" && !opensThere(call.pattern) && !ownRoutes[call.pattern] {
+		fail(onlyHere())
+		return
+	}
 	limit := int64(maxJSONBody)
 	if call.notice == "group_photo" {
 		limit = maxAvatar
@@ -176,12 +181,13 @@ func (s *Server) agentServe(w http.ResponseWriter, r *http.Request, api *http.Se
 		fail(&apiError{http.StatusNotFound, "not_found", "Not found"})
 		return
 	}
+	to := s.agentTarget(api, call, body)
 	if err = s.checkMark(r, call, body); err != nil {
 		fail(err)
 		return
 	}
 	if call.notice != alwaysAsk && (call.notice == "" || level != agent.LevelAsk || quietRead(call, body)) {
-		api.ServeHTTP(w, inner)
+		to.ServeHTTP(w, inner)
 		return
 	}
 	act, err := s.describe(r, call, body)
@@ -194,8 +200,13 @@ func (s *Server) agentServe(w http.ResponseWriter, r *http.Request, api *http.Se
 		if err != nil {
 			return nil, err
 		}
-		var rec recorder
-		api.ServeHTTP(&rec, req)
+		if s.shown() != from {
+			return nil, errors.New("Atrium shows other chats now, so nothing was done") //nolint:revive,staticcheck // a sentence for people
+		}
+		rec, err := record(to, req)
+		if err != nil {
+			return nil, err
+		}
 		return rec.result()
 	})
 }
@@ -228,19 +239,19 @@ func (s *Server) checkMark(r *http.Request, call agentCall, body []byte) error {
 	ctx, id := r.Context(), r.PathValue("id")
 	switch call.notice {
 	case "edit":
-		msg, err := s.Store.GetMessage(ctx, id)
+		msg, err := s.shownMessage(ctx, id)
 		if err != nil {
 			return err
 		}
 		id = msg.ChatID
 	case "reschedule":
-		planned, err := s.Store.GetScheduled(ctx, id)
+		planned, err := s.shownScheduled(ctx, id)
 		if err != nil {
 			return err
 		}
 		id = planned.ChatID
 	}
-	chat, err := s.Store.GetChat(ctx, id)
+	chat, err := s.shownChat(ctx, id)
 	if err != nil || chat.Agents {
 		return err
 	}
@@ -352,7 +363,7 @@ func (s *Server) describe(r *http.Request, call agentCall, body []byte) (agent.A
 		return *in.Text
 	}
 	inChat := func(chatID string) (*model.Chat, error) {
-		chat, err := s.Store.GetChat(ctx, chatID)
+		chat, err := s.shownChat(ctx, chatID)
 		if err == nil {
 			act.Chat, act.Network = chat.Title, chat.Network
 		}
@@ -368,12 +379,12 @@ func (s *Server) describe(r *http.Request, call agentCall, body []byte) (agent.A
 			return act, err
 		}
 		if ref := cmp.Or(in.ReplyTo, in.ThreadRoot); ref != "" {
-			if to, err := s.Store.GetMessage(ctx, ref); err == nil {
+			if to, err := s.shownMessage(ctx, ref); err == nil {
 				act.Was = messageText(to)
 			}
 		}
 	case strings.HasPrefix(path, "messages/"):
-		if msg, err = s.Store.GetMessage(ctx, id); err != nil {
+		if msg, err = s.shownMessage(ctx, id); err != nil {
 			return act, err
 		}
 		if chat, err = inChat(msg.ChatID); err != nil {
@@ -381,13 +392,13 @@ func (s *Server) describe(r *http.Request, call agentCall, body []byte) (agent.A
 		}
 		act.Was = messageText(msg)
 	case strings.HasPrefix(path, "accounts/"):
-		acc, err := s.Store.GetAccount(ctx, id)
+		acc, err := s.shownAccount(ctx, id)
 		if err != nil {
 			return act, err
 		}
 		act.Network = acc.Network
 	case strings.HasPrefix(path, "scheduled/"):
-		planned, err := s.Store.GetScheduled(ctx, id)
+		planned, err := s.shownScheduled(ctx, id)
 		if err != nil {
 			return act, err
 		}
@@ -429,11 +440,11 @@ func (s *Server) describe(r *http.Request, call agentCall, body []byte) (agent.A
 	case "send":
 		act.Text = text()
 		if in.MediaID != "" {
-			meta, err := s.Store.GetMediaMeta(ctx, in.MediaID)
+			name, err := s.shownFile(ctx, in.MediaID)
 			if err != nil {
 				return act, badRequest("That file is not in Atrium")
 			}
-			act.File = cmp.Or(meta.Name, "file")
+			act.File = cmp.Or(name, "file")
 		}
 	case "schedule":
 		act.Text = text()
@@ -502,12 +513,7 @@ func messageText(m *model.Message) string {
 // names looks people up by their id, in a chat or in what the account knows. Someone who is in
 // neither keeps the id.
 func (s *Server) names(ctx context.Context, accountID string, chat *model.Chat, ids ...string) []string {
-	var people []model.Person
-	if chat != nil {
-		people, _ = s.Backend.Members(ctx, chat)
-	} else {
-		people, _ = s.Backend.AccountPeople(ctx, accountID)
-	}
+	people, _ := s.shownPeople(ctx, accountID, chat)
 	out := []string{}
 	for _, id := range ids {
 		name := id

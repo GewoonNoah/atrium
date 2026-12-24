@@ -84,10 +84,12 @@ Networks that you do not move stay connected on the computer. Sign them out ther
 do not need them twice: some networks limit the number of devices.
 
 While an app shows the chats of an always-on Atrium, these still belong to the computer
-itself: your mail, backups, AI agents, the Atrium account and desktop settings. Without a
-connection to the server the app shows no chats, and tells about new mail only once it is
-back. AI agents can use your mail then, but no chats until the app shows those of the
-computer again.
+itself: your mail, backups, the Atrium account and desktop settings. Without a connection to the
+server the app shows no chats, and tells about new mail only once it is back.
+
+AI agents on the computer work in the chats that the app shows, so in those of the always-on Atrium.
+What they may do, and the questions they ask you, stay on the computer: see
+[ai-agents.md](ai-agents.md#with-atrium-in-the-cloud).
 
 ## Stopping
 

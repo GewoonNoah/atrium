@@ -8,6 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- AI agents work with Atrium in the cloud too: they read and send in the chats that the app shows, also when those come from an always-on Atrium or another computer. The questions before something is sent are still asked on your own computer ([docs/ai-agents.md](docs/ai-agents.md#with-atrium-in-the-cloud)).
 - Mail of Outlook on the web opens in Atrium itself, with the whole conversation, from All inboxes, Today, search and your chats. You no longer wait for its page. Answering and files still go through the page, one click away. Not yet tested with a real account ([docs/mail.md](docs/mail.md)).
 - AI agents are much quicker with Outlook on the web: they read a whole conversation at once, archive, trash or mark up to 25 mails in one go, and find mail with files.
 - Answer a message from a group in private: right-click it and choose **Reply privately**. The chat with who wrote it opens with the message quoted. On WhatsApp it is a real quote, on other networks the text goes above your answer. Not yet tested with a real account.

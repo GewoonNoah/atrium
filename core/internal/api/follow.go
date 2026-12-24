@@ -41,12 +41,12 @@ var ownRoutes = map[string]bool{
 }
 
 // followed sends on what is about chats and networks. The rest, such as the account, backups and
-// AI agents, stays on this computer.
+// what AI agents may do, stays on this computer. Their calls are in agentthere.go.
 func (s *Server) followed(mux *http.ServeMux) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if s.following() {
 			_, pattern := mux.Handler(r)
-			if (remoteRoutes[pattern] || connectRoutes[pattern]) && !ownRoutes[pattern] {
+			if opensThere(pattern) {
 				s.passOn(w, r)
 				return
 			}

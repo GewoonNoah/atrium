@@ -42,6 +42,16 @@ Anyone who can write to you can put text in front of your agent. Atrium tells th
 
 What an agent reads goes to the company behind its model, unless the model runs on your computer. That includes what other people wrote to you.
 
+## With Atrium in the cloud
+
+Agents work in the chats that the app shows. When you chose an [always-on Atrium](always-on.md), Atrium in the cloud or another computer in Settings, Cloud and browser, they read and send there. The level, the questions to you and your mail stay on the computer that the agent runs on, and so does the switch: an agent somewhere else gets no access through it.
+
+- Starting an agent by itself on a new message (`save_trigger`) and moving accounts only work with the chats of the computer itself.
+- Adding and removing an account, and cleaning up files, work with an always-on Atrium, not with another computer.
+- `check_writing` needs this version on the other side too.
+- When you change which chats the app shows, open questions of agents are dropped.
+- Without a connection agents can use your mail, but no chats.
+
 ## The tools
 
 | | Tools |

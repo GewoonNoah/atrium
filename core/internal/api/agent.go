@@ -38,23 +38,7 @@ func (s *Server) agentHandler(api *http.ServeMux) http.Handler {
 	mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) {
 		writeError(w, http.StatusForbidden, "forbidden", "An AI agent may not use this part of Atrium")
 	})
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// The person sees other chats than the ones here, so an agent would read and send in
-		// accounts that are not on the screen.
-		if s.following() && !agentHere(r) {
-			writeError(w, http.StatusConflict, "elsewhere", "Atrium shows the chats of another computer or an always-on Atrium now, which AI agents "+
-				"cannot use. The user can change that in Atrium: Settings, Cloud and browser, Which chats this app shows")
-			return
-		}
-		mux.ServeHTTP(w, r)
-	})
-}
-
-// agentHere says what agents can do while the chats come from elsewhere: the mail is still the one of
-// this computer.
-func agentHere(r *http.Request) bool {
-	path := r.URL.Path
-	return path == "/v1/agent/status" || strings.HasPrefix(path, "/v1/agent/mail/") || r.Method == http.MethodGet && strings.HasPrefix(path, "/v1/agent/requests/")
+	return mux
 }
 
 // agentRoutes are for the app: the switch, and answering what an agent asked.
@@ -78,6 +62,12 @@ func (s *Server) agentStatus(w http.ResponseWriter, r *http.Request) (any, error
 		return nil, err
 	}
 	out := health.(map[string]any)
+	if s.following() {
+		// The accounts are those that the agent works with. Without a connection the rest still
+		// counts: the mail is the one of this computer.
+		there, err := fromThere[map[string]any](r.Context(), s, "/v1/health")
+		out["accounts"], out["always_on"], out["chats_offline"] = there["accounts"], there["always_on"], err != nil
+	}
 	out["level"] = s.Agent.Level()
 	return out, nil
 }
@@ -135,9 +125,17 @@ func (s *Server) agentAsk(w http.ResponseWriter, r *http.Request) (any, error) {
 	}
 	// Only what was asked for: the rest of a Request is not up to the agent.
 	ask := agent.Request{Action: in.Action}
+	if in.Action == agent.ActionAdd || in.Action == agent.ActionRemove {
+		if err := s.canConnectThere(r.Context()); err != nil {
+			return nil, err
+		}
+	}
 	switch in.Action {
 	case agent.ActionAdd:
-		networks := s.Backend.Networks()
+		networks, err := s.shownNetworks(r.Context())
+		if err != nil {
+			return nil, err
+		}
 		i := slices.IndexFunc(networks, func(n model.Network) bool { return n.ID == in.Network })
 		if i < 0 || networks[i].Status != "available" {
 			return nil, badRequest("Atrium cannot connect that network. See the list of networks")
@@ -147,12 +145,15 @@ func (s *Server) agentAsk(w http.ResponseWriter, r *http.Request) (any, error) {
 		}
 		ask.Network, ask.FlowID = in.Network, in.FlowID
 	case agent.ActionRemove:
-		acc, err := s.Store.GetAccount(r.Context(), in.AccountID)
+		acc, err := s.shownAccount(r.Context(), in.AccountID)
 		if err != nil {
 			return nil, err
 		}
 		ask.Network, ask.AccountID = acc.Network, acc.ID
 	case agent.ActionMove:
+		if s.following() {
+			return nil, onlyHere()
+		}
 		if in.Source != "" && in.Source != "beeper" {
 			return nil, badRequest("The source is beeper, or empty with a list of accounts")
 		}

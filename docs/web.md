@@ -119,7 +119,8 @@ connection. Nothing is connected twice and the sync server cannot read any of it
 What you read, send, pin or archive is then the same on both, because there is one Atrium that does
 it. The first computer has to be on, with Atrium running. While it is off the other one shows no
 chats. Choose **This computer** to go back. Networks are connected and removed on the computer
-itself. Mail and AI agents stay with each computer.
+itself. Mail stays with each computer, and so does what AI agents may do: an agent works in the chats
+that the app beside it shows ([ai-agents.md](ai-agents.md#with-atrium-in-the-cloud)).
 
 ## On a phone
 

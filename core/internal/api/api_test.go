@@ -42,6 +42,14 @@ func serveWith(t *testing.T, tune func(*media.Store)) *httptest.Server {
 
 func serveOptions(t *testing.T, tune func(*media.Store), agents *agent.Access) *httptest.Server {
 	t.Helper()
+	ts := httptest.NewServer(newDemo(t, tune, func(o *api.Options) { o.Agent = agents }).Handler())
+	t.Cleanup(ts.Close)
+	return ts
+}
+
+// newDemo is an API with the sample chats, before it listens.
+func newDemo(t *testing.T, tune func(*media.Store), change func(*api.Options)) *api.Server {
+	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	dir := t.TempDir()
 	hub := events.NewHub()
@@ -61,14 +69,15 @@ func serveOptions(t *testing.T, tune func(*media.Store), agents *agent.Access) *
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv, err := api.New(api.Options{Log: zerolog.Nop(), Store: st, Media: md, Hub: hub, Backend: backend,
-		Scheduler: schedule.New(zerolog.Nop(), st, backend), Token: token, Demo: true, DataDir: dir, Agent: agents})
+	options := api.Options{Log: zerolog.Nop(), Store: st, Media: md, Hub: hub, Backend: backend,
+		Scheduler: schedule.New(zerolog.Nop(), st, backend), Token: token, Demo: true, DataDir: dir}
+	change(&options)
+	srv, err := api.New(options)
 	if err != nil {
 		t.Fatal(err)
 	}
-	ts := httptest.NewServer(srv.Handler())
-	t.Cleanup(func() { ts.Close(); cancel(); time.Sleep(20 * time.Millisecond); _ = st.Close() })
-	return ts
+	t.Cleanup(func() { cancel(); time.Sleep(20 * time.Millisecond); _ = st.Close() })
+	return srv
 }
 
 func call(t *testing.T, ts *httptest.Server, method, path string, body any, out any) int {
