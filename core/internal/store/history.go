@@ -20,39 +20,32 @@ func (s *Store) EndHistory(ctx context.Context, chatID string) error {
 	return err
 }
 
-// HistoryTodo lists the chats of a network that may have older messages: people before groups, and
-// what was used last first. total counts the finished ones too.
-func (s *Store) HistoryTodo(ctx context.Context, network string) (todo []*model.Chat, total int, err error) {
-	if err = s.r.QueryRowContext(ctx, `SELECT count(*) FROM chats WHERE network = ? AND kind IN ('dm', 'group')`, network).Scan(&total); err != nil {
-		return nil, 0, err
-	}
+// HistoryChat is a chat that may have older messages than the ones here.
+type HistoryChat struct {
+	ID, RoomID string
+	// Ended says that the very first message is here.
+	Ended bool
+}
+
+// HistoryChats lists the chats of a network: people before groups, and what was used last first.
+func (s *Store) HistoryChats(ctx context.Context, network string) ([]HistoryChat, error) {
 	rows, err := s.r.QueryContext(ctx, `
-		SELECT id FROM chats c WHERE network = ? AND kind IN ('dm', 'group')
-			AND NOT EXISTS (SELECT 1 FROM history_ends h WHERE h.chat_id = c.id)
-		ORDER BY kind = 'group', last_activity_at DESC`, network)
+		SELECT c.id, c.room_id, h.chat_id IS NOT NULL FROM chats c LEFT JOIN history_ends h ON h.chat_id = c.id
+		WHERE c.network = ? AND c.kind IN ('dm', 'group')
+		ORDER BY c.kind = 'group', c.last_activity_at DESC`, network)
 	if err != nil {
-		return nil, 0, err
+		return nil, err
 	}
-	var ids []string
+	var out []HistoryChat
 	for rows.Next() {
-		var id string
-		if err = rows.Scan(&id); err != nil {
+		var c HistoryChat
+		if err = rows.Scan(&c.ID, &c.RoomID, &c.Ended); err != nil {
 			_ = rows.Close()
-			return nil, 0, err
+			return nil, err
 		}
-		ids = append(ids, id)
+		out = append(out, c)
 	}
-	if err = errors.Join(rows.Err(), rows.Close()); err != nil {
-		return nil, 0, err
-	}
-	for _, id := range ids {
-		c, err := s.GetChat(ctx, id)
-		if err != nil {
-			return nil, 0, err
-		}
-		todo = append(todo, c)
-	}
-	return todo, total, nil
+	return out, errors.Join(rows.Err(), rows.Close())
 }
 
 // CountNetworkMessages is how many messages of a network are here.
@@ -81,5 +74,12 @@ func (s *Store) SetCoreState(ctx context.Context, name, value string) error {
 	return err
 }
 
-// PublishHistory tells the app how far the import of older messages is.
-func (s *Store) PublishHistory(h model.HistoryImport) { s.emit("history.updated", h) }
+// PublishHistory tells the app how far the import of older messages of a network is. An app from before
+// there was more than WhatsApp takes every history.updated for that, so the others have their own name.
+func (s *Store) PublishHistory(h model.HistoryImport) {
+	name := "history.updated"
+	if h.Source != model.HistoryFromPhone {
+		name = "history.network"
+	}
+	s.emit(name, h)
+}

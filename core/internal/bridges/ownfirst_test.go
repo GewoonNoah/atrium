@@ -50,7 +50,7 @@ func importWhileSending(t *testing.T, quiet, stuck time.Duration) (m *Manager, c
 	if _, err := m.SendText(ctx, chat, model.Outgoing{Text: "Me first"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := m.SetHistoryImport(ctx, true, true); err != nil {
+	if err := m.SetHistoryImport(ctx, "", true, true); err != nil {
 		t.Fatal(err)
 	}
 	return m, count, release
@@ -74,7 +74,7 @@ func TestAMessageWithoutAnAnswerDoesNotStopTheImport(t *testing.T) {
 func TestAWaitingImportCanBeStopped(t *testing.T) {
 	m, _, _ := importWhileSending(t, time.Hour, time.Hour)
 	ctx := context.Background()
-	if err := m.SetHistoryImport(ctx, false, false); err != nil {
+	if err := m.SetHistoryImport(ctx, "", false, false); err != nil {
 		t.Fatal(err)
 	}
 	eventually(t, "it to stop", func() (bool, bool) {

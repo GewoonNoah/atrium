@@ -24,6 +24,7 @@ import { announceMessage } from '@/lib/arrivals'
 import { isQuiet } from '@/lib/prefs'
 import { td } from '@/lib/i18n'
 import { loadLater } from '@/lib/later'
+import { withHistory } from '@/lib/history'
 import { isSwitching, settleSample } from '@/lib/sample'
 import { playSound } from '@/lib/sound'
 import { applyEvent, applyEvents, indexById, patchPast } from './reducers'
@@ -229,8 +230,9 @@ export function createConnectionActions(set: Set, get: Get): ConnectionActions {
     // Subscribe first, load second: nothing that happens in between can be missed.
     stream = client.openStream({
       onEvent: (event) => {
-        if (event.type === 'history.updated') {
-          set({ history: event.data as HistoryImport })
+        if (event.type === 'history.updated' || event.type === 'history.network') {
+          const news = event.data as HistoryImport
+          set((s) => (s.history ? { history: withHistory(s.history, news) } : s))
           return
         }
         if (event.type === 'rules.updated') {

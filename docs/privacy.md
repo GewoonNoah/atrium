@@ -29,6 +29,8 @@ Reading your accounts from Beeper stays on this computer: Atrium asks the Beeper
 
 With an Instagram account connected, Atrium also asks Instagram for the stories of the people you follow: about once an hour, and when you open the Status page (at most every ten minutes). They are stored on your computer and removed after 24 hours.
 
+When you choose a network under **All your messages** (Numbers), Atrium asks that network, or for WhatsApp your phone, for the older messages of your chats until it has them all. They are stored like the others.
+
 That is all. There is no Atrium account you have to create, no server of ours that the app contacts unless you open or use sync, no analytics, no crash reports and no ads. The app does not load images or fonts from the internet: its content security policy only allows the local core.
 
 **Send to T3 Code** (only shown when that app is on your computer) hands the messages you choose to T3 Code, which gives them to the AI service you use there once you press send. Files go along as a copy in the `atrium-t3code` folder of your temporary files, and copies older than a week are removed the next time. To show your threads, Atrium reads their titles from T3 Code's own files on your computer; they go nowhere.

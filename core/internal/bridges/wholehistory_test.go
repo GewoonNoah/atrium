@@ -47,12 +47,12 @@ func TestTheWholeHistoryComesIn(t *testing.T) {
 	if st, err := m.HistoryImport(ctx); err != nil || st.State != model.HistoryIdle || st.Chats != 1 || st.Done != 0 {
 		t.Fatalf("before: %+v %v", st, err)
 	}
-	if err := m.SetHistoryImport(ctx, true, true); err != nil {
+	if err := m.SetHistoryImport(ctx, "", true, true); err != nil {
 		t.Fatal(err)
 	}
 	st := eventually(t, "the end", func() (model.HistoryImport, bool) {
 		st, _ := m.HistoryImport(ctx)
-		return st, st.State == model.HistoryDone
+		return st.HistoryImport, st.State == model.HistoryDone
 	})
 	if count() != pages+1 || st.Done != 1 || st.Messages != pages+1 {
 		t.Errorf("%d messages, %+v", count(), st)
@@ -166,7 +166,7 @@ func historyIs(t *testing.T, m *Manager, what string, ok func(model.HistoryImpor
 	t.Helper()
 	return eventually(t, what, func() (model.HistoryImport, bool) {
 		st, err := m.HistoryImport(context.Background())
-		return st, err == nil && ok(st)
+		return st.HistoryImport, err == nil && ok(st.HistoryImport)
 	})
 }
 
@@ -183,7 +183,7 @@ func TestWhatIsHereNeedsNoPhone(t *testing.T) {
 	if st, err := m.HistoryImport(ctx); err != nil || st.State != model.HistoryIdle || st.Waiting != 7 {
 		t.Fatalf("before: %+v %v", st, err)
 	}
-	if err := m.SetHistoryImport(ctx, true, false); err != nil {
+	if err := m.SetHistoryImport(ctx, "", true, false); err != nil {
 		t.Fatal(err)
 	}
 	st := historyIs(t, m, "the end", func(st model.HistoryImport) bool { return st.State == model.HistoryIdle })
@@ -203,7 +203,7 @@ func TestWhatIsHereWaitsForTheConnection(t *testing.T) {
 	historyBack = 100 * time.Millisecond
 	net.give(t, "1@lid", time.Now().Add(-time.Hour), 3)
 	net.offline.Store(true)
-	if err := m.SetHistoryImport(context.Background(), true, false); err != nil {
+	if err := m.SetHistoryImport(context.Background(), "", true, false); err != nil {
 		t.Fatal(err)
 	}
 	st := historyIs(t, m, "it to say so", func(st model.HistoryImport) bool { return st.State == model.HistoryOffline })
@@ -222,7 +222,7 @@ func TestAChatThatFailsHoldsUpNothing(t *testing.T) {
 		net.broken = "1@lid"
 		net.give(t, "1@lid", time.Now().Add(-time.Hour), 3)
 		net.give(t, "2@lid", time.Now().Add(-time.Hour), 3)
-		if err := m.SetHistoryImport(context.Background(), true, askPhone); err != nil {
+		if err := m.SetHistoryImport(context.Background(), "", true, askPhone); err != nil {
 			t.Fatal(err)
 		}
 		st := historyIs(t, m, "the end", func(st model.HistoryImport) bool { return st.State == model.HistoryIdle })
@@ -239,11 +239,11 @@ func TestAChatWithNothingToAskForDoesNotKeepItGoing(t *testing.T) {
 	client.mu.Lock()
 	client.older = 3
 	client.mu.Unlock()
-	if err := m.SetHistoryImport(context.Background(), true, true); err != nil {
+	if err := m.SetHistoryImport(context.Background(), "", true, true); err != nil {
 		t.Fatal(err)
 	}
-	st := historyIs(t, m, "the end", func(st model.HistoryImport) bool { return st.State == model.HistoryIdle })
-	if st.Messages != 2+3 || st.Done != 1 {
+	st := historyIs(t, m, "the end", func(st model.HistoryImport) bool { return st.State == model.HistoryDone })
+	if st.Messages != 2+3 || st.Done != 2 {
 		t.Errorf("after: %+v", st)
 	}
 }
@@ -254,7 +254,7 @@ func TestThePhoneIsOnlyAskedAfterAYes(t *testing.T) {
 	client.mu.Lock()
 	client.older = 3
 	client.mu.Unlock()
-	if err := m.SetHistoryImport(ctx, true, false); err != nil {
+	if err := m.SetHistoryImport(ctx, "", true, false); err != nil {
 		t.Fatal(err)
 	}
 	eventually(t, "the end of the local import", func() (bool, bool) {
@@ -286,10 +286,10 @@ func TestTheImportCanBeStopped(t *testing.T) {
 	client.mu.Lock()
 	client.older = 1000
 	client.mu.Unlock()
-	if err := m.SetHistoryImport(ctx, true, true); err != nil {
+	if err := m.SetHistoryImport(ctx, "", true, true); err != nil {
 		t.Fatal(err)
 	}
-	if err := m.SetHistoryImport(ctx, false, false); err != nil {
+	if err := m.SetHistoryImport(ctx, "", false, false); err != nil {
 		t.Fatal(err)
 	}
 	eventually(t, "it to stop", func() (bool, bool) {

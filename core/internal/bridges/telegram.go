@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"go.mau.fi/mautrix-telegram/pkg/connector"
 	"maunium.net/go/mautrix/bridgev2"
@@ -42,8 +43,8 @@ func parseTelegramKeys(id, hash string) (telegramKeys, error) {
 
 func init() {
 	Register(Connector{
-		Network: "telegram",
-		Flows:   []string{connector.LoginFlowIDQR, connector.LoginFlowIDPhone},
+		Network: "telegram", HistoryPause: 3 * time.Second,
+		Flows: []string{connector.LoginFlowIDQR, connector.LoginFlowIDPhone},
 		New: configured(func() bridgev2.NetworkConnector { return &connector.TelegramConnector{} }, `
 api_id: 0
 api_hash: ""

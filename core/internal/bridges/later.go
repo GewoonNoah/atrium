@@ -108,6 +108,8 @@ type laterQueue struct {
 
 	better chan struct{} // slots for the better version of a file that is here, see swapMedia
 	paging sync.Mutex    // one page of history at a time, see fetchPage
+	// pagingLarge is the same for a page with a large file, which holds up only other large ones.
+	pagingLarge sync.Mutex
 }
 
 func newLaterQueue() *laterQueue {
@@ -488,7 +490,7 @@ func (m *Manager) askLater(ctx context.Context, msg *model.Message, ref string) 
 		if a.State == model.MediaFailed || a.State == model.MediaGone {
 			nb.mx.later.askAgain(ref)
 		}
-		if isPage(ref) {
+		if isPage(ref) || isSpared(ref) {
 			return m.askPage(ctx, msg, a)
 		}
 		a.State, a.Why = model.MediaQueued, ""

@@ -60,6 +60,12 @@ type Connector struct {
 	// HistoryOnPhone is set when older messages come from the user's own phone, so all of them can
 	// be asked for without bothering a server, see wholehistory.go.
 	HistoryOnPhone bool
+	// HistoryHere is set when the network hands over all there is while linking. What was not imported
+	// then is on this computer.
+	HistoryHere bool
+	// HistoryPause is set when the network has the older messages itself: how long the import of all of
+	// them waits between two pages, see slowhistory.go.
+	HistoryPause time.Duration
 	// TypingNeedsViewer is set when the network only tells who is typing while the user has a chat
 	// open, see viewing.go.
 	TypingNeedsViewer bool
@@ -125,8 +131,8 @@ type Manager struct {
 
 	// retries holds the means to fetch files again that were not downloaded for lack of disk space.
 	retries mediaRetries
-	// history is the import of everything, see wholehistory.go.
-	history historyImport
+	// history has the import of everything of each network that gives older messages, see wholehistory.go.
+	history []*historyImport
 	// stories remembers when Instagram was asked for them, see stories.go.
 	stories storyKeeper
 	// aside sends typing and read receipts next to the queue of a chat, see aside.go.
@@ -146,7 +152,7 @@ type Manager struct {
 }
 
 func NewManager(log zerolog.Logger, st *store.Store, md *media.Store, dataDir string) *Manager {
-	return &Manager{
+	m := &Manager{
 		log:     log.With().Str("component", "bridges").Logger(),
 		store:   st,
 		media:   md,
@@ -154,6 +160,12 @@ func NewManager(log zerolog.Logger, st *store.Store, md *media.Store, dataDir st
 		nets:    make(map[string]*netBridge),
 		logins:  make(map[string]*loginSession),
 	}
+	for _, c := range registry {
+		if c.historySource() != "" {
+			m.history = append(m.history, &historyImport{conn: c})
+		}
+	}
+	return m
 }
 
 // AccountID is the stable API ID of a login on a network.
@@ -346,6 +358,19 @@ func (m *Manager) waitStarted(network string) {
 	m.mu.RUnlock()
 	if done != nil {
 		<-done
+	}
+}
+
+// hasStarted says whether a network is done starting, also when that failed.
+func (m *Manager) hasStarted(network string) bool {
+	m.mu.RLock()
+	done := m.started[network]
+	m.mu.RUnlock()
+	select {
+	case <-done:
+		return true
+	default:
+		return done == nil
 	}
 }
 

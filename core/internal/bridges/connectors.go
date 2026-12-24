@@ -2,6 +2,7 @@ package bridges
 
 import (
 	"fmt"
+	"time"
 
 	bluesky "go.mau.fi/mautrix-bluesky/pkg/connector"
 	discord "go.mau.fi/mautrix-discord/pkg/connector"
@@ -40,6 +41,11 @@ var WebHost = webhost.New()
 // before somebody writes. For an inbox that is a hole, so the limits below are far higher. They are
 // not off: an account with thousands of chats would ask so much at once that it stands out.
 //
+// HistoryPause is for the import of all older messages (slowhistory.go). It is our own guess of what each
+// network finds normal, on the safe side: none of them tells. Instagram, LinkedIn and X lock accounts that
+// look automated, and Instagram takes five questions for a page. Telegram and Discord say it when they
+// are asked too much, and the connectors listen to that.
+//
 // disable_view_once keeps photos and videos that may be opened once out of the store: the sender
 // chose that they do not stay. The chat shows a card that says so instead. A person can choose to
 // keep them after all (keep.go). That works where a network sends them to linked devices and the
@@ -68,25 +74,26 @@ history_sync:
 		Network:         "instagram",
 		Flows:           []string{instagram.FlowIDCookies, instagram.FlowIDWebNative, instagram.FlowIDAndroidNative},
 		CanMarkViewOnce: true,
+		HistoryPause:    time.Minute,
 		New: configured(func() bridgev2.NetworkConnector { return &instagram.IGConnector{} }, `
 disable_view_once: true
 thread_backfill: {batch_count: 100, batch_delay: 3s, max_concurrent: 1}
 `),
 	})
 	Register(Connector{
-		Network: "messenger", TypingNeedsViewer: true, StandIn: messengerStandIn,
+		Network: "messenger", TypingNeedsViewer: true, StandIn: messengerStandIn, HistoryPause: 30 * time.Second,
 		Flows: []string{messenger.FlowIDFacebookCookies, messenger.FlowIDMessengerCookies},
 		New:   configured(func() bridgev2.NetworkConnector { return &messenger.MetaConnector{} }, "marketplace_space: false\ndisable_view_once: true\n"),
 	})
 	Register(Connector{
-		Network: "slack",
+		Network: "slack", HistoryPause: 3 * time.Second,
 		// The website first: with only an email address Slack often asks for a captcha.
 		Flows: []string{slack.LoginFlowIDAuthToken, slack.LoginFlowIDEmail},
 		New:   configured(func() bridgev2.NetworkConnector { return &slack.SlackConnector{} }, ""),
 	})
 	Register(Connector{
-		Network: "discord",
-		Flows:   []string{discord.LoginFlowIDRemoteAuth, discord.LoginFlowIDBrowser, discord.LoginFlowIDMachine},
+		Network: "discord", HistoryPause: 4 * time.Second,
+		Flows: []string{discord.LoginFlowIDRemoteAuth, discord.LoginFlowIDBrowser, discord.LoginFlowIDMachine},
 		// Only direct messages come in until the user picks servers, see spaces.go.
 		// Messages to strangers stay off: Discord restricts accounts that send them.
 		New: configured(func() bridgev2.NetworkConnector { return &discord.DiscordConnector{} }, `
@@ -97,8 +104,8 @@ log_when_dropping_messages: false
 `),
 	})
 	Register(Connector{
-		Network: "linkedin",
-		Flows:   []string{linkedin.FlowIDCookies, linkedin.FlowIDPassword},
+		Network: "linkedin", HistoryPause: 30 * time.Second,
+		Flows: []string{linkedin.FlowIDCookies, linkedin.FlowIDPassword},
 		New: configured(func() bridgev2.NetworkConnector { return &linkedin.LinkedInConnector{} }, `
 displayname_template: "{{ with .Organization }}{{ . }}{{ else }}{{ .FirstName }} {{ .LastName }}{{ end }}"
 archive_tag: m.lowpriority
@@ -106,7 +113,7 @@ sync: {create_limit: 500}
 `),
 	})
 	Register(Connector{
-		Network: "twitter", TypingNeedsViewer: true,
+		Network: "twitter", TypingNeedsViewer: true, HistoryPause: 30 * time.Second,
 		Flows: []string{twitter.LoginFlowIDCookies, twitter.LoginFlowIDPassword},
 		New: configured(func() bridgev2.NetworkConnector { return &twitter.TwitterConnector{} }, `
 displayname_template: "{{ .DisplayName }}"
@@ -116,7 +123,7 @@ x: true
 `),
 	})
 	Register(Connector{
-		Network: "gmessages",
+		Network: "gmessages", HistoryPause: 3 * time.Second,
 		New: configured(func() bridgev2.NetworkConnector { return &gmessages.GMConnector{} }, `
 device_meta: {os: Atrium, browser: OTHER, type: TABLET}
 initial_chat_sync_count: 200

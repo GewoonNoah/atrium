@@ -224,8 +224,8 @@ export interface UiState {
   statusSeen: Record<string, number>
   /** New stories are being fetched. */
   statusBusy: boolean
-  /** The import of all older messages; null until someone looks at it. */
-  history: HistoryImport | null
+  /** The import of all older messages, per network; null until someone looks at it. */
+  history: HistoryImport[] | null
   /** Goes up when the rules or the words that notify changed. */
   rulesVersion: number
   /**

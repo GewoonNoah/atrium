@@ -11,6 +11,7 @@ import (
 	"go.mau.fi/mautrix-whatsapp/pkg/waid"
 	"go.mau.fi/whatsmeow/types"
 	"maunium.net/go/mautrix/bridgev2"
+	"maunium.net/go/mautrix/bridgev2/database"
 	"maunium.net/go/mautrix/bridgev2/networkid"
 	"maunium.net/go/mautrix/bridgev2/simplevent"
 	"maunium.net/go/mautrix/id"
@@ -286,6 +287,10 @@ var (
 	pagePause = 5 * time.Second
 )
 
+// noteWait is how long the bridge gets to note a message that Atrium has already. It does that a moment
+// later, for a page of an import once all of it is here.
+const noteWait = time.Second
+
 var (
 	errNotOnPage = errors.New("the message is not on the page of history")
 	// errNoFile is for a message that is there while its file did not come: the connector puts a
@@ -378,7 +383,7 @@ func (m *Manager) foundMark(_ string, a *model.Attachment) bool {
 func (m *Manager) lostMark(network string, a *model.Attachment) bool {
 	switch {
 	case m.foundMark(network, a):
-	case isPage(a.RetryRef) && a.State == model.MediaQueued:
+	case (isPage(a.RetryRef) || isSpared(a.RetryRef)) && a.State == model.MediaQueued:
 		a.State = model.MediaOnDemand // Atrium stopped while it was being fetched
 	case a.ID == "" || a.State != "" || !m.media.Lost(a.ID):
 		return false
@@ -390,7 +395,7 @@ func (m *Manager) lostMark(network string, a *model.Attachment) bool {
 	return true
 }
 
-// askPage fetches a lost file because a person looks at it.
+// askPage fetches a lost file, or one that waits (see sparing.go), because a person looks at it.
 func (m *Manager) askPage(ctx context.Context, msg *model.Message, a model.Attachment) (*model.Message, error) {
 	if a.State == model.MediaQueued {
 		return msg, nil // on its way
@@ -407,20 +412,33 @@ func (m *Manager) askPage(ctx context.Context, msg *model.Message, a model.Attac
 	return out, err
 }
 
-// fetchPage gets one lost file back. One at a time: the page of one message often has the files of
-// the next ones too, which then need no question of their own.
+// isAsked finds the file that someone asked for, as long as it is on its way.
+func isAsked(ref string) func(a model.Attachment) bool {
+	return func(a model.Attachment) bool { return a.RetryRef == ref && a.State == model.MediaQueued }
+}
+
+// fetchPage gets one lost file back, or one that waits. One at a time: the page of one message often
+// has the files of the next ones too, which then need no question of their own.
 func (m *Manager) fetchPage(ctx context.Context, nb *netBridge, msgID, ref string) {
-	nb.mx.later.paging.Lock()
-	defer nb.mx.later.paging.Unlock()
+	turn := &nb.mx.later.paging
+	if size, _ := parseSpared(ref); size > laterFrom {
+		turn = &nb.mx.later.pagingLarge
+	}
+	turn.Lock()
+	defer turn.Unlock()
 	msg, err := m.store.GetMessage(ctx, msgID)
 	if err != nil {
 		return
 	}
-	at := slices.IndexFunc(msg.Attachments, func(a model.Attachment) bool { return a.RetryRef == ref && a.State == model.MediaQueued })
+	at := slices.IndexFunc(msg.Attachments, isAsked(ref))
 	if at < 0 {
 		return
 	}
 	a := msg.Attachments[at]
+	if isSpared(ref) {
+		m.fetchSpared(ctx, nb, msg, a)
+		return
+	}
 	asked, got := !m.media.Has(a.ID), a.ID
 	if asked {
 		got, err = m.pageFile(ctx, nb, msg)
@@ -432,10 +450,8 @@ func (m *Manager) fetchPage(ctx context.Context, nb *netBridge, msgID, ref strin
 		a.State, a.RetryRef = "", ""
 	case err == nil: // the network gave other bytes for the same file
 		a.ID, a.State, a.RetryRef = got, "", ""
-	case errors.Is(err, errNotAFile), errors.Is(err, errNotOnPage) && nb.mx.later.failed(ref) >= laterSure:
-		a.State, a.RetryRef = model.MediaGone, ""
 	default:
-		a.State = model.MediaFailed
+		a = nb.mx.later.missing(a, err)
 	}
 	if err != nil {
 		m.log.Debug().Err(err).Str("network", nb.network).Str("state", a.State).Msg("A lost file did not come back")
@@ -456,48 +472,80 @@ func (m *Manager) fetchPage(ctx context.Context, nb *netBridge, msgID, ref strin
 	sleep(ctx, pagePause)
 }
 
-// pageFile asks for the page of history that has a message, which stores its files, and answers the
-// one of this message. errNotAFile means that the connector cannot ask for it at all.
-func (m *Manager) pageFile(ctx context.Context, nb *netBridge, msg *model.Message) (string, error) {
+// missing is what a file becomes that did not come with its page.
+func (q *laterQueue) missing(a model.Attachment, err error) model.Attachment {
+	a.State = model.MediaFailed
+	if errors.Is(err, errNotAFile) || errors.Is(err, errNotOnPage) && q.failed(a.RetryRef) >= laterSure {
+		a.State, a.RetryRef = model.MediaGone, ""
+	}
+	return a
+}
+
+// historyPage is a page of history with a message that is here already.
+type historyPage struct {
+	portal   *bridgev2.Portal
+	part     *database.Message // that message, as the bridge knows it
+	messages []*bridgev2.BackfillMessage
+}
+
+// pageWith asks for the page of history that has a message and those after it up to a moment, which
+// stores the files on it of the sizes that are wanted. errNotAFile means that the connector cannot
+// ask for it at all.
+func (m *Manager) pageWith(ctx context.Context, nb *netBridge, msg *model.Message, until int64, count int, wanted func(size int64) bool) (*historyPage, error) {
 	chat, err := m.store.GetChat(ctx, msg.ChatID)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	_, ul, err := m.connectedLogin(ctx, chat.AccountID)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	api, ok := ul.Client.(bridgev2.BackfillingNetworkAPI)
 	if !ok {
-		return "", errNotAFile
+		return nil, errNotAFile
 	}
 	portal, err := nb.br.GetPortalByMXID(ctx, id.RoomID(chat.RoomID))
 	if err != nil || portal == nil {
-		return "", errors.Join(store.ErrNotFound, err)
+		return nil, errors.Join(store.ErrNotFound, err)
 	}
 	part, err := nb.br.DB.Message.GetPartByMXID(ctx, EventIDFromMessage(msg.ID))
+	if err == nil && part == nil && sleep(ctx, noteWait) {
+		part, err = nb.br.DB.Message.GetPartByMXID(ctx, EventIDFromMessage(msg.ID))
+	}
 	if err != nil {
-		return "", err
+		return nil, err
 	} else if part == nil {
-		return "", errNotAFile
+		return nil, errNotAFile
 	}
-	// The page before the next message; the newest ones when there is none.
-	newer, err := nb.br.DB.Message.GetFirstNonFakePartAfterTime(ctx, portal.PortalKey, part.Timestamp.Add(time.Second))
+	// The page before the next message; the newest ones when there is none. The bridge knows the time
+	// more precisely than Atrium, so the next one is at least a millisecond later.
+	newer, err := nb.br.DB.Message.GetFirstNonFakePartAfterTime(ctx, portal.PortalKey, time.UnixMilli(until+1))
+	if err != nil {
+		return nil, err
+	}
+	ctx = context.WithValue(nb.mx.log.WithContext(ctx), wantedFiles{}, wanted)
+	resp, err := api.FetchMessages(ctx, bridgev2.FetchMessagesParams{Portal: portal, AnchorMessage: newer, Forward: newer == nil, Count: count})
+	if err != nil || resp == nil {
+		return nil, errors.Join(errors.New("no page of history"), err)
+	}
+	return &historyPage{portal, part, resp.Messages}, nil
+}
+
+// pageFile asks for the page of history that has a message, which stores its files, and answers the
+// one of this message.
+func (m *Manager) pageFile(ctx context.Context, nb *netBridge, msg *model.Message) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, historyTimeout)
+	defer cancel()
+	page, err := m.pageWith(ctx, nb, msg, msg.Timestamp+time.Second.Milliseconds(), 20, func(int64) bool { return true })
 	if err != nil {
 		return "", err
 	}
-	ctx, cancel := context.WithTimeout(nb.mx.log.WithContext(ctx), historyTimeout)
-	defer cancel()
-	resp, err := api.FetchMessages(ctx, bridgev2.FetchMessagesParams{Portal: portal, AnchorMessage: newer, Forward: newer == nil, Count: 20})
-	if err != nil || resp == nil {
-		return "", errors.Join(errors.New("no page of history"), err)
-	}
-	for _, sent := range resp.Messages {
-		if sent.ID != part.ID || sent.ConvertedMessage == nil {
+	for _, sent := range page.messages {
+		if sent.ID != page.part.ID || sent.ConvertedMessage == nil {
 			continue
 		}
 		for _, p := range sent.Parts {
-			if p.ID != part.PartID || p.Content == nil {
+			if p.ID != page.part.PartID || p.Content == nil {
 				continue
 			}
 			uri := p.Content.URL

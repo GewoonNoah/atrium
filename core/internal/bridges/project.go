@@ -324,9 +324,13 @@ func (mx *localMX) previews(mc *event.MessageEventContent) []model.LinkPreview {
 		if p == nil {
 			continue
 		}
+		image := mediaIDFromURI(p.ImageURL)
+		if _, spared := parseSpared(image); spared {
+			image = "" // a preview does without
+		}
 		lp := model.LinkPreview{
 			URL: firstNonEmpty(p.CanonicalURL, p.MatchedURL), Title: p.Title, Description: p.Description, SiteName: p.SiteName,
-			ImageURL: model.MediaURL(mediaIDFromURI(p.ImageURL)), Width: int(p.ImageWidth), Height: int(p.ImageHeight),
+			ImageURL: model.MediaURL(image), Width: int(p.ImageWidth), Height: int(p.ImageHeight),
 		}
 		if lp.URL != "" && (lp.Title != "" || lp.ImageURL != "") {
 			out = append(out, lp)
@@ -381,7 +385,8 @@ func (mx *localMX) attachments(ctx context.Context, mc *event.MessageEventConten
 	}
 	a := model.Attachment{ID: mid, Kind: kind, Name: model.CleanFileName(firstNonEmpty(mc.FileName, mc.Body))}
 	_, later := parseLater(mid)
-	if later {
+	size, spared := parseSpared(mid)
+	if later || spared {
 		a.ID, a.RetryRef = "", mid
 	}
 	if mc.Info != nil {
@@ -398,8 +403,10 @@ func (mx *localMX) attachments(ctx context.Context, mc *event.MessageEventConten
 	}
 	if later {
 		a.State = laterState(a.Size)
+	} else if spared {
+		a.State, a.Size = model.MediaOnDemand, size
 	}
-	if a.Mime == "" && !later {
+	if a.Mime == "" && a.ID != "" {
 		if meta, err := mx.m.store.GetMediaMeta(ctx, mid); err == nil {
 			a.Mime = meta.Mime
 		}
