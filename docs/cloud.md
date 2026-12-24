@@ -106,6 +106,8 @@ of the service. That is what makes the choice show up in the app and the browser
   law asks of you before you offer it to others.
 - A backup has everything in it that the server has, sealed, and keeps it after somebody turned it
   off. Backups from before the version that seals still have it as it was: remove those.
+- `deploy/cloud/Dockerfile.upload` is for a server that cannot compile the program itself: `.github/workflows/cloud.yml`
+  builds it, and brings the newest beta to the service of Infaris every day.
 - After every restart the accounts wait for one of their devices. Restart it when people are awake.
 - At its first start this version seals the folders of an older one. That needs free space for a
   second copy of the largest database, and the account starts when it is done. When it is interrupted

@@ -1,0 +1,117 @@
+name: Cloud
+
+# Keeps Atrium in the cloud (docs/cloud.md) up to date, every day:
+#   1. pick the newest beta; stop when the core did not change since the version that is live
+#   2. build it here, because the build server has too little memory, and start it as a test
+#   3. upload it and check that it is live and answers
+# Once a day and in daytime: after every update the accounts wait until one of their devices has
+# Atrium open. It never goes back to older code, because that may not be able to read the folders.
+# A version that somebody uploaded by hand has no commit, so it is not known what is in it. Then the
+# run fails until it is started by hand (Actions, Cloud, Run workflow), which replaces that version.
+# Needs the secret INFARIS_HOSTING_TOKEN and the variable INFARIS_HOSTING_SITE, see CONTRIBUTING.md.
+on:
+  schedule:
+    - cron: "7 9 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloud
+  cancel-in-progress: false
+
+jobs:
+  update:
+    name: update
+    if: >-
+      github.ref == 'refs/heads/main' && vars.INFARIS_HOSTING_SITE != '' &&
+      (github.event_name == 'workflow_dispatch' || vars.AUTO_CLOUD != 'false')
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      CLI: "@infaris/guard-cli@1.20.0"
+      SITE: ${{ vars.INFARIS_HOSTING_SITE }}
+      ADDRESS: https://atrium-cloud.infaris.app
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Pick the version
+        id: pick
+        env:
+          INFARIS_HOSTING_TOKEN: ${{ secrets.INFARIS_HOSTING_TOKEN }}
+          BY_HAND: ${{ github.event_name == 'workflow_dispatch' }}
+        run: |
+          set -o pipefail
+          npx -y "$CLI" hosting deploys --site "$SITE" --json > "$RUNNER_TEMP/deploys.json"
+          live="$(node scripts/cloud-live.mjs < "$RUNNER_TEMP/deploys.json")"
+          sh scripts/cloud-pick.sh "$live" "$BY_HAND" | tee -a "$GITHUB_OUTPUT"
+      - name: Get that version
+        if: steps.pick.outputs.go == 'true'
+        env:
+          SHA: ${{ steps.pick.outputs.sha }}
+        run: |
+          mkdir "$RUNNER_TEMP/upload"
+          cp deploy/cloud/Dockerfile.upload "$RUNNER_TEMP/upload/Dockerfile"
+          cp scripts/cloud-live.mjs "$RUNNER_TEMP/"
+          git checkout --quiet --detach "$SHA"
+      - if: steps.pick.outputs.go == 'true'
+        uses: ./.github/actions/go
+        with:
+          cache: linux-amd64
+      - name: Build
+        if: steps.pick.outputs.go == 'true'
+        working-directory: core
+        env:
+          CGO_ENABLED: "0"
+          GOOS: linux
+          GOARCH: amd64
+          VERSION: ${{ steps.pick.outputs.version }}
+          VERSION_PKG: github.com/IAMichan/atrium/core/internal/version
+        run: |
+          go build -trimpath -tags nodynamic -ldflags "-s -w -X $VERSION_PKG.Version=$VERSION" \
+            -o "$RUNNER_TEMP/upload/atriumd" ./cmd/atriumd
+          cd "$RUNNER_TEMP/upload"
+          sha256sum atriumd > atriumd.sha256
+          gzip -9 atriumd
+          ls -l
+      - name: Start it as a test
+        if: steps.pick.outputs.go == 'true'
+        run: |
+          docker build -t cloud-test "$RUNNER_TEMP/upload"
+          docker run -d --name cloud --read-only --tmpfs /tmp --cap-drop ALL \
+            --security-opt no-new-privileges --memory 512m -e ATRIUM_CLOUD_SYNC=https://sync.example.org \
+            -p 127.0.0.1:8090:8080 cloud-test
+          curl -fsS --retry 30 --retry-delay 1 --retry-all-errors http://127.0.0.1:8090/healthz || { docker logs cloud; exit 1; }
+          docker exec cloud /atriumd cloud -healthcheck
+          docker stop cloud
+          test "$(docker inspect -f '{{.State.ExitCode}}' cloud)" = 0
+      - name: Upload
+        if: steps.pick.outputs.go == 'true'
+        env:
+          INFARIS_HOSTING_TOKEN: ${{ secrets.INFARIS_HOSTING_TOKEN }}
+          SHA: ${{ steps.pick.outputs.sha }}
+          VERSION: ${{ steps.pick.outputs.version }}
+        run: |
+          npx -y "$CLI" hosting deploy "$RUNNER_TEMP/upload" --site "$SITE" \
+            --commit "$SHA" --message "Atrium $VERSION" --json
+      - name: Check that it is live
+        if: steps.pick.outputs.go == 'true'
+        env:
+          INFARIS_HOSTING_TOKEN: ${{ secrets.INFARIS_HOSTING_TOKEN }}
+          SHA: ${{ steps.pick.outputs.sha }}
+          VERSION: ${{ steps.pick.outputs.version }}
+        run: |
+          live=""
+          for _ in $(seq 20); do
+            live="$(npx -y "$CLI" hosting deploys --site "$SITE" --json | node "$RUNNER_TEMP/cloud-live.mjs")" || live=""
+            if [ "$live" = "$SHA" ] && [ "$(curl -fsS -m 10 "$ADDRESS/healthz")" = ok ]; then
+              echo "Atrium in the cloud runs $VERSION." | tee -a "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            sleep 15
+          done
+          echo "::error::$VERSION was uploaded, but is not live or does not answer (live: ${live:-unknown})"
+          exit 1

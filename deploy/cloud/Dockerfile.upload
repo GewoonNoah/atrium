@@ -1,0 +1,25 @@
+# Atrium in the cloud, with the program compiled beforehand: compiling it needs more memory than a
+# build server of Infaris Cloud has. .github/workflows/cloud.yml makes the folder for it, with
+# atriumd.gz and atriumd.sha256. The rest is the same as in Dockerfile.
+
+FROM alpine:3 AS files
+RUN apk add --no-cache ca-certificates
+COPY atriumd.gz atriumd.sha256 /out/
+RUN cd /out && gunzip atriumd.gz && sha256sum -c atriumd.sha256 && chmod 755 atriumd \
+ && mkdir -p data tmp && chown 10001:10001 data && chmod 700 data && chmod 1777 tmp
+
+FROM scratch
+COPY --from=files /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
+COPY --from=files /out/atriumd /atriumd
+COPY --from=files /out/tmp /tmp
+COPY --from=files --chown=10001:10001 /out/data /data
+USER 10001:10001
+ENV ATRIUM_DATA=/data \
+    PORT=8080
+EXPOSE 8080
+VOLUME ["/data"]
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+  CMD ["/atriumd", "cloud", "-healthcheck"]
+STOPSIGNAL SIGTERM
+ENTRYPOINT ["/atriumd"]
+CMD ["cloud"]

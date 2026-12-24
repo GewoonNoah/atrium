@@ -133,6 +133,24 @@ If anything fails, the run stops and the last release stays the latest one.
 | Make the newest beta stable now      | **Actions, Stable, Run workflow**                                            |
 | Choose the number of the next beta   | **Actions, Beta, Run workflow**, or push a tag such as `v0.2.0-beta.101`     |
 
+### Atrium in the cloud
+
+The Cloud workflow brings the newest beta to [atrium-cloud.infaris.app](docs/cloud.md) every day at 09:07 UTC, when the core changed. It builds the program itself, starts it as a test, uploads it and checks that it is live. When something fails the run fails and GitHub mails about it; nothing is rolled back by itself, because older code may not be able to read the folders.
+
+It needs one thing, once: a deploy token of only that site. This makes one and puts it in the secret `INFARIS_HOSTING_TOKEN`, with the site in the variable `INFARIS_HOSTING_SITE`:
+
+```sh
+npx -y @infaris/guard-cli hosting deploy-tokens create --name github --site atrium-cloud --github IAMichan/atrium
+```
+
+| To do this                                      | Use                                                                                            |
+| ----------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| Update now                                      | **Actions, Cloud, Run workflow**                                                               |
+| Turn daily updates off                          | Repository variable `AUTO_CLOUD` = `false`                                                     |
+| Go on after a version that was uploaded by hand | Check that the newest beta has everything that is in it, then **Actions, Cloud, Run workflow** |
+
+### Versions
+
 A version gets betas for a day. The first beta after that starts the next version, so `v0.2.0-beta.101` can follow `v0.1.0-beta.117` before `v0.1.0` is out. The first beta of a version is number 101, because GitHub sorts the releases page as text and would show `beta.9` above `beta.12`. Only the last beta of a version can become stable: `v0.1.0` counts as newer than all its betas, so nobody on a beta ever goes back to older code.
 
 Close a `release-blocker` as completed when it is fixed: only betas made after that can become stable. Close it as not planned when it was a false alarm: then the betas that were waiting still count.
