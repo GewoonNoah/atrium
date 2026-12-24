@@ -39,6 +39,8 @@ type Store struct {
 	tsIndex atomic.Bool
 	// sharedIndex is set once messages_files and messages_links both exist; see Shared.
 	sharedIndex atomic.Bool
+	// senderIndex is set once messages_sender exists: searches for what somebody wrote need it.
+	senderIndex atomic.Bool
 	cancel      context.CancelFunc
 	bg          sync.WaitGroup
 	unwatch     func() // see dbidle
@@ -303,6 +305,9 @@ var slowIndexes = []struct{ name, ddl string }{
 	{"messages_pending", `CREATE INDEX IF NOT EXISTS messages_pending ON messages(ts) WHERE ` + isPending},
 	{"messages_files", `CREATE INDEX IF NOT EXISTS messages_files ON messages(ts) WHERE ` + hasFiles},
 	{"messages_links", `CREATE INDEX IF NOT EXISTS messages_links ON messages(ts) WHERE ` + hasLink},
+	// With the stored name and whether it is mine, so that the senders called something are found in
+	// the index alone.
+	{"messages_sender", `CREATE INDEX IF NOT EXISTS messages_sender ON messages(sender_id, ts, sender_name, is_me)`},
 }
 
 // viewOnceRepair turns view-once messages that an earlier version stored as a long notice into the
@@ -332,11 +337,16 @@ func secureSearch(ctx context.Context, w *sql.DB) error {
 }
 
 func (s *Store) startBackground() {
-	var have int
-	_ = s.w.QueryRow(`SELECT count(*) FROM sqlite_master WHERE type = 'index' AND name = 'messages_ts'`).Scan(&have)
-	s.tsIndex.Store(have == 1)
-	_ = s.w.QueryRow(`SELECT count(*) FROM sqlite_master WHERE type = 'index' AND name IN ('messages_files', 'messages_links')`).Scan(&have)
-	s.sharedIndex.Store(have == 2)
+	// The indexes searches ask for by name, each set once it is there.
+	ready := map[string]*atomic.Bool{"messages_ts": &s.tsIndex, "messages_sender": &s.senderIndex}
+	for name, there := range ready {
+		var have int
+		_ = s.w.QueryRow(`SELECT count(*) FROM sqlite_master WHERE type = 'index' AND name = ?`, name).Scan(&have)
+		there.Store(have == 1)
+	}
+	var both int
+	_ = s.w.QueryRow(`SELECT count(*) FROM sqlite_master WHERE type = 'index' AND name IN ('messages_files', 'messages_links')`).Scan(&both)
+	s.sharedIndex.Store(both == 2)
 	ctx, cancel := context.WithCancel(context.Background())
 	s.cancel = cancel
 	s.bg.Add(1)
@@ -350,8 +360,8 @@ func (s *Store) startBackground() {
 			if _, err := s.w.ExecContext(ctx, ix.ddl); err != nil {
 				return
 			}
-			if ix.name == "messages_ts" {
-				s.tsIndex.Store(true)
+			if there := ready[ix.name]; there != nil {
+				there.Store(true)
 			}
 		}
 		s.sharedIndex.Store(true)

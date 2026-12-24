@@ -63,7 +63,9 @@ const composerEvent =
     window.dispatchEvent(new CustomEvent(name))
   }
 
+/** The messages on the screen of the open chat. */
 const openMessages = (s: AppState): Message[] => {
+  if (s.past && s.past.key === s.activeKey) return s.past.messages
   const c = s.activeKey ? conversationByKey(s, s.activeKey, Date.now()) : null
   return mergeTimeline((c?.chatIds ?? []).map((id) => s.messages[id]))
 }
@@ -157,6 +159,8 @@ export const hotkeyActions: Record<HotkeyId, (s: AppState) => void> = {
   replyUp: (s) => stepReply(s, -1),
   replyDown: (s) => stepReply(s, 1),
   reactLast: (s) => {
+    // In old messages the last one is not on the screen, and a reaction reaches people.
+    if (s.past && s.past.key === s.activeKey) return
     const last = openMessages(s).findLast((m) => !m.sender.is_me && !m.deleted && isSettled(m))
     const emoji = favourites(s.prefs.quickReactions)[0]
     if (last && emoji && s.chats[last.chat_id]?.capabilities.react)

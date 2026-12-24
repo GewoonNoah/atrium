@@ -10,9 +10,9 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/IAMichan/atrium/core/internal/events"
+	"github.com/IAMichan/atrium/core/internal/model"
 	"modernc.org/sqlite"
 )
 
@@ -100,7 +100,7 @@ func TestQueryPlans(t *testing.T) {
 	var batch []NewMessage
 	for i := 0; i < 8000; i++ {
 		batch = append(batch, NewMessage{
-			ID: fmt.Sprintf("m%05d", i), ChatID: chats[i%len(chats)], SenderID: fmt.Sprintf("p%d", i%7),
+			ID: fmt.Sprintf("m%05d", i), ChatID: chats[i%len(chats)], SenderID: fmt.Sprintf("p%d", i%97), // more senders than chats, as on a real account
 			SenderName: "Person", Timestamp: int64(1_700_000_000_000 + i*1000), Text: fmt.Sprintf("meeting about coffee %d", i),
 			CountUnread: i%5 == 0,
 		})
@@ -113,16 +113,15 @@ func TestQueryPlans(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for i := 0; i < 200 && !(s.tsIndex.Load() && s.sharedIndex.Load()); i++ { // the slow indexes are part of the plans
-		time.Sleep(50 * time.Millisecond)
-	}
+	waitForIndexes(t, s) // the slow indexes are part of the plans
 
 	type op struct {
 		name string
 		run  func() error
+		uses string // an index one of its statements must read
 	}
 	ops := []op{
-		{"chat list, inbox", func() error { _, _, e := s.ListChats(ctx, ChatFilter{Filter: "inbox", Limit: 20}); return e }},
+		{"chat list, inbox", func() error { _, _, e := s.ListChats(ctx, ChatFilter{Filter: "inbox", Limit: 20}); return e }, ""},
 		{"chat list, next page", func() error {
 			_, next, e := s.ListChats(ctx, ChatFilter{Filter: "inbox", Limit: 5})
 			if e != nil {
@@ -130,37 +129,51 @@ func TestQueryPlans(t *testing.T) {
 			}
 			_, _, e = s.ListChats(ctx, ChatFilter{Filter: "inbox", Limit: 5, Cursor: next})
 			return e
-		}},
-		{"chat list, unread", func() error { _, _, e := s.ListChats(ctx, ChatFilter{Filter: "unread", Limit: 20}); return e }},
-		{"chat list, archived", func() error { _, _, e := s.ListChats(ctx, ChatFilter{Filter: "archived", Limit: 20}); return e }},
-		{"open a chat", func() error { _, _, e := s.ListMessages(ctx, []string{chats[3]}, 0, 50); return e }},
-		{"page older messages", func() error { _, _, e := s.ListMessages(ctx, []string{chats[3]}, 1_700_004_000_000, 50); return e }},
-		{"search a word", func() error { _, e := s.SearchMessages(ctx, SearchQuery{Text: "coffee", Limit: 30}); return e }},
+		}, ""},
+		{"chat list, unread", func() error { _, _, e := s.ListChats(ctx, ChatFilter{Filter: "unread", Limit: 20}); return e }, ""},
+		{"chat list, archived", func() error { _, _, e := s.ListChats(ctx, ChatFilter{Filter: "archived", Limit: 20}); return e }, ""},
+		{"open a chat", func() error { _, _, e := s.ListMessages(ctx, []string{chats[3]}, 0, 50); return e }, ""},
+		{"page older messages", func() error { _, _, e := s.ListMessages(ctx, []string{chats[3]}, 1_700_004_000_000, 50); return e }, ""},
+		{"jump to a message", func() error {
+			_, e := s.PageMessages(ctx, []string{chats[3]}, 0, 0, 1_700_004_000_000, 100)
+			return e
+		}, ""},
+		{"page newer messages", func() error {
+			_, e := s.PageMessages(ctx, []string{chats[3]}, 0, 1_700_004_000_000, 0, 50)
+			return e
+		}, ""},
+		{"search a word", func() error { _, e := s.SearchMessages(ctx, SearchQuery{Text: "coffee", Limit: 30}); return e }, ""},
 		{"search with filters", func() error {
 			_, e := s.SearchMessages(ctx, SearchQuery{Text: "meeting", From: "Person 1", Limit: 30})
 			return e
-		}},
-		{"search filters only", func() error { _, e := s.SearchMessages(ctx, ParseSearch("from:me before:2030-01-01")); return e }},
-		{"search chats by title", func() error { _, e := s.SearchChats(ctx, "Person", 20); return e }},
-		{"contacts", func() error { _, e := s.ListContacts(ctx, "Per", 50); return e }},
-		{"failed files", func() error { _, e := s.RetryFailedMedia(ctx, "whatsapp"); return e }},
-		{"photos of all chats", func() error { _, _, e := s.Shared(ctx, SharedQuery{Kind: SharedMedia}); return e }},
-		{"files of all chats", func() error { _, _, e := s.Shared(ctx, SharedQuery{Kind: SharedFiles}); return e }},
-		{"links of all chats", func() error { _, _, e := s.Shared(ctx, SharedQuery{Kind: SharedLinks}); return e }},
+		}, ""},
+		{"search filters only", func() error { _, e := s.SearchMessages(ctx, ParseSearch("from:me before:2030-01-01")); return e }, ""},
+		{"search chats by title", func() error { _, e := s.SearchChats(ctx, "Person", 20); return e }, ""},
+		{"search in a chat", func() error { _, e := s.SearchMessages(ctx, ParseSearch(`in:"Person 3"`)); return e }, "SEARCH m USING INDEX messages_chat_ts"},
+		{"search from somebody", func() error { _, e := s.SearchMessages(ctx, ParseSearch(`from:"Person 3"`)); return e }, "SEARCH m USING INDEX messages_sender"},
+		{"names of the busiest senders", func() error {
+			s.nameSenders(ctx, chats[0], []model.NameCount{{Name: "p0"}})
+			return nil
+		}, "messages_chat_ts (chat_id=?)"},
+		{"contacts", func() error { _, e := s.ListContacts(ctx, "Per", 50); return e }, ""},
+		{"failed files", func() error { _, e := s.RetryFailedMedia(ctx, "whatsapp"); return e }, ""},
+		{"photos of all chats", func() error { _, _, e := s.Shared(ctx, SharedQuery{Kind: SharedMedia}); return e }, ""},
+		{"files of all chats", func() error { _, _, e := s.Shared(ctx, SharedQuery{Kind: SharedFiles}); return e }, ""},
+		{"links of all chats", func() error { _, _, e := s.Shared(ctx, SharedQuery{Kind: SharedLinks}); return e }, ""},
 		{"photos of one chat", func() error {
 			_, _, e := s.Shared(ctx, SharedQuery{Kind: SharedMedia, ChatIDs: []string{chats[3]}})
 			return e
-		}},
+		}, ""},
 		{"links of one chat", func() error {
 			_, _, e := s.Shared(ctx, SharedQuery{Kind: SharedLinks, ChatIDs: []string{chats[3]}})
 			return e
-		}},
-		{"get a chat", func() error { _, e := s.GetChat(ctx, chats[0]); return e }},
+		}, ""},
+		{"get a chat", func() error { _, e := s.GetChat(ctx, chats[0]); return e }, ""},
 	}
 
 	// A full scan of one of these tables is the regression. Scans of tiny helper tables, json_each
 	// and the full-text table are fine, and so is "named": part of a name can only be found by
-	// reading every identity, which those searches do once.
+	// reading every identity, chat or stored name (in an index alone), which those searches do once.
 	bad := regexp.MustCompile(`(?m)\bSCAN (messages|m|chats|c|contacts|identities|i|o)( AS \w+)?\s*$`)
 	badIdx := regexp.MustCompile(`(?m)\bSCAN (messages|m|chats|c)( AS \w+)? USING (COVERING )?INDEX (\w+)`)
 	// Walking the newest rows along an index is how big searches stay fast; they stop at the limit.
@@ -186,6 +199,7 @@ func TestQueryPlans(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		used := o.uses == ""
 		for _, q := range list {
 			args := make([]any, len(seen[q]))
 			for i, a := range seen[q] {
@@ -206,6 +220,7 @@ func TestQueryPlans(t *testing.T) {
 			}
 			_ = rows.Close()
 			text := plan.String()
+			used = used || strings.Contains(text, o.uses)
 			// A co-routine is a limited sub-select; its result is read back with a plain SCAN.
 			for _, alias := range []string{"c", "m"} {
 				if strings.Contains(text, "CO-ROUTINE "+alias+"\n") {
@@ -225,6 +240,27 @@ func TestQueryPlans(t *testing.T) {
 				}
 			}
 		}
+		if !used {
+			t.Errorf("%s: does not read %s", o.name, o.uses)
+		}
 		_ = plain.Close()
+	}
+
+	// A chat or somebody who is not there: the messages are not read at all.
+	for _, search := range []string{"in:nowhere", "from:nobody", "in:nowhere meeting"} {
+		spy.mu.Lock()
+		spy.on, spy.seen, spy.list = true, map[string][]driver.NamedValue{}, nil
+		spy.mu.Unlock()
+		if _, err := s.SearchMessages(ctx, ParseSearch(search)); err != nil {
+			t.Fatal(err)
+		}
+		spy.mu.Lock()
+		spy.on = false
+		for _, q := range spy.list {
+			if strings.Contains(q, "FROM messages m") || strings.Contains(q, textMatches) {
+				t.Errorf("%s: still searches the messages: %s", search, strings.Join(strings.Fields(q), " "))
+			}
+		}
+		spy.mu.Unlock()
 	}
 }

@@ -37,6 +37,8 @@ export const useStore = create<AppState>()((set, get) => {
     activeKey: null,
     openedUnread: 0,
     highlightId: null,
+    unreadHeld: null,
+    jumps: 0,
     cursorKey: null,
     selected: [],
     dropped: null,

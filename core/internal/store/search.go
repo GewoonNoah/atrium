@@ -91,6 +91,22 @@ func splitQuoted(s string) []string {
 // newest messages are walked instead, which ends after a few dozen steps.
 const denseHits = 4000
 
+// denseRows does the same for from:. Senders with up to this many messages are read through their
+// index and sorted; with more, walking the newest messages finds a page sooner.
+var denseRows = 5000 // a variable for the tests
+
+// chatsNamed are the chats in: means, sendersNamed everybody from: can mean: by the name of the
+// person, or by the name stored with a message, which is all there is of some. Not by the name on my
+// own messages: from: leaves those out, and counting their many would make every such name busy.
+const (
+	chatsNamed = `SELECT named.id AS v FROM chats named
+		LEFT JOIN identities o ON named.kind = 'dm' AND o.network = named.network AND o.remote_id = named.other_remote_id
+		WHERE named.hidden = 0 AND (named.title LIKE ?1 ESCAPE '\' OR named.custom_title LIKE ?1 ESCAPE '\' OR o.name LIKE ?1 ESCAPE '\')`
+	sendersNamed = `SELECT remote_id AS v FROM identities AS named WHERE name LIKE ?1 ESCAPE '\'
+		UNION SELECT sender_id FROM messages AS named INDEXED BY messages_sender
+			WHERE is_me = 0 AND sender_name LIKE ?1 ESCAPE '\'`
+)
+
 // SearchMessages runs a search over all messages, newest first.
 //
 // It works in two steps: first only the ids of the page are found (narrow
@@ -110,20 +126,34 @@ func (s *Store) SearchMessages(ctx context.Context, q SearchQuery) ([]*model.Mes
 		args = append(args, vals...)
 	}
 	joins := ""
+	// The chats of in: and the senders of from: as JSON lists, when they were looked up first.
+	var chats, senders string
 	if strings.EqualFold(q.From, "me") {
 		add("m.is_me = 1")
 	} else if q.From != "" {
 		like := "%" + escapeLike(q.From) + "%"
 		joins += ` LEFT JOIN identities i ON i.network = c.network AND i.remote_id = m.sender_id`
 		add(`m.is_me = 0 AND (i.name LIKE ? ESCAPE '\' OR m.sender_name LIKE ? ESCAPE '\')`, like, like)
+		// Without the index the test above does it alone, over every message.
+		if s.senderIndex.Load() {
+			ids, n, err := s.valueList(ctx, sendersNamed, like)
+			if err != nil || n == 0 {
+				return []*model.Message{}, err
+			}
+			senders = ids
+			add("m.sender_id IN (SELECT value FROM json_each(?))", senders)
+		}
 	}
 	if q.In != "" {
 		if id := networks.Find(q.In); id != "" {
 			add("c.network = ?", id)
 		} else {
-			like := "%" + escapeLike(q.In) + "%"
-			joins += ` LEFT JOIN identities o ON c.kind = 'dm' AND o.network = c.network AND o.remote_id = c.other_remote_id`
-			add(`(c.title LIKE ? ESCAPE '\' OR o.name LIKE ? ESCAPE '\')`, like, like)
+			ids, n, err := s.valueList(ctx, chatsNamed, "%"+escapeLike(q.In)+"%")
+			if err != nil || n == 0 {
+				return []*model.Message{}, err
+			}
+			chats = ids
+			add("m.chat_id IN (SELECT value FROM json_each(?))", chats)
 		}
 	}
 	switch q.Has {
@@ -143,9 +173,10 @@ func (s *Store) SearchMessages(ctx context.Context, q SearchQuery) ([]*model.Mes
 	if len(q.ChatIDs) > 0 {
 		add("m.chat_id IN ("+placeholders(len(q.ChatIDs))+")", anySlice(q.ChatIDs)...)
 	}
-	// The messages are walked newest first by their time when that is the
-	// cheap way (no chat given: those use the index of their chat).
-	walk := s.tsIndex.Load() && len(q.ChatIDs) == 0
+	index, err := s.searchIndex(ctx, len(q.ChatIDs) > 0, chats, senders)
+	if err != nil {
+		return nil, err
+	}
 
 	from := `FROM messages m`
 	var lead []any
@@ -169,9 +200,7 @@ func (s *Store) SearchMessages(ctx context.Context, q SearchQuery) ([]*model.Mes
 			} else {
 				add("(m.rowid IN ("+textMatches+") OR m.rowid IN (SELECT value FROM json_each(?)))", fq, voice)
 			}
-			if walk {
-				from = `FROM messages m INDEXED BY messages_ts`
-			}
+			from += index
 		case spoken == 0:
 			from = `FROM json_each(?) f CROSS JOIN messages m ON m.rowid = f.value`
 			lead = append(lead, hits)
@@ -179,8 +208,8 @@ func (s *Store) SearchMessages(ctx context.Context, q SearchQuery) ([]*model.Mes
 			from = `FROM (SELECT value FROM json_each(?) UNION SELECT value FROM json_each(?)) f CROSS JOIN messages m ON m.rowid = f.value`
 			lead = append(lead, hits, voice)
 		}
-	} else if walk {
-		from = `FROM messages m INDEXED BY messages_ts`
+	} else {
+		from += index
 	}
 	idq := `SELECT m.rowid ` + from + ` JOIN chats c ON c.id = m.chat_id` + joins +
 		` WHERE ` + strings.Join(where, " AND ") + ` ORDER BY m.ts DESC LIMIT ?`
@@ -194,6 +223,53 @@ func (s *Store) SearchMessages(ctx context.Context, q SearchQuery) ([]*model.Mes
 	}
 	// As one JSON value, so that the statement is the same for every number of hits.
 	return s.queryMessages(ctx, msgSelect+` WHERE m.rowid IN (SELECT value FROM json_each(?)) ORDER BY m.ts DESC, m.rowid DESC`, ids)
+}
+
+// searchIndex says which index leads a search that does not start from the hits of its text.
+// Reading chats is cheap however many messages they hold: they are in order of time, so SQLite
+// leaves each one as soon as the rest of it is too old for the page. That does not hold for the
+// senders, whose messages are looked at one by one.
+func (s *Store) searchIndex(ctx context.Context, inChats bool, chats, senders string) (string, error) {
+	const byChat = ` INDEXED BY messages_chat_ts`
+	if inChats {
+		return byChat, nil
+	}
+	if senders != "" {
+		const bySender = ` INDEXED BY messages_sender`
+		few, err := s.fewRows(ctx, bySender, "sender_id", senders)
+		if err != nil || few {
+			return bySender, err
+		}
+	}
+	if chats != "" {
+		if senders == "" {
+			return byChat, nil
+		}
+		// With a sender who wrote a lot, only small chats are worth reading in full.
+		few, err := s.fewRows(ctx, byChat, "chat_id", chats)
+		if err != nil || few {
+			return byChat, err
+		}
+	}
+	// The messages are walked newest first by their time, which ends at the limit.
+	if s.tsIndex.Load() {
+		return ` INDEXED BY messages_ts`, nil
+	}
+	return "", nil
+}
+
+// fewRows says whether at most denseRows messages have one of the values in the column.
+func (s *Store) fewRows(ctx context.Context, index, column, values string) (bool, error) {
+	var n int
+	err := s.r.QueryRowContext(ctx, `SELECT count(*) FROM (SELECT 1 FROM messages`+index+
+		` WHERE `+column+` IN (SELECT value FROM json_each(?)) LIMIT ?)`, values, denseRows+1).Scan(&n)
+	return n <= denseRows, err
+}
+
+// valueList runs a query for a column v and returns it as one JSON list, with how many there are.
+func (s *Store) valueList(ctx context.Context, q string, args ...any) (list string, n int, err error) {
+	err = s.r.QueryRowContext(ctx, `SELECT json_group_array(v), count(*) FROM (`+q+`)`, args...).Scan(&list, &n)
+	return list, n, err
 }
 
 // idList runs a query for row ids and returns them as one JSON list, with how many there are.

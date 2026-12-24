@@ -26,7 +26,7 @@ import { td } from '@/lib/i18n'
 import { loadLater } from '@/lib/later'
 import { isSwitching, settleSample } from '@/lib/sample'
 import { playSound } from '@/lib/sound'
-import { applyEvent, applyEvents, indexById } from './reducers'
+import { applyEvent, applyEvents, indexById, patchPast } from './reducers'
 import { chatKey } from './conversations'
 import { conversationByKey, conversationKeyOfChat } from './selectors'
 import { answerAgentApp } from './agentApp'
@@ -137,12 +137,16 @@ export function createConnectionActions(set: Set, get: Get): ConnectionActions {
     const batch = queue
     queue = []
     queuedIds = new Set()
-    set((s) =>
-      applyEvents(
+    set((s) => {
+      const beyond = new Set(batch.filter((e) => isBeyond(s, e)))
+      const next = applyEvents(
         s,
-        batch.filter((e) => !isBeyond(s, e)),
-      ),
-    )
+        batch.filter((e) => !beyond.has(e)),
+      )
+      // Too old for the newest messages, but it can be what the old window shows.
+      const old = [...beyond].map((e) => e.data as Message)
+      return { ...next, past: patchPast(next.past, old) }
+    })
   }
 
   function enqueue(event: StreamEvent): void {
@@ -492,6 +496,7 @@ export function createConnectionActions(set: Set, get: Get): ConnectionActions {
         const message = event.data as Message
         const known =
           queuedIds.has(message.id) ||
+          !!state.past?.messages.some((m) => m.id === message.id) ||
           state.messages[message.chat_id]?.some(
             (m) =>
               // A line such as "could not be read" did not notify: what takes its place is new.

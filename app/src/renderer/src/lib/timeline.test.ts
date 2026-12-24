@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { message } from '@/testing/fixtures'
 import {
+  movedOn,
   buildTimeline,
   findFirstUnreadId,
   type TimelineItem,
@@ -293,5 +294,16 @@ describe('buildTimeline: messages of agents', () => {
       options({ hideAgents: true }),
     )
     expect(shape(items)).toEqual(['day', 'agents', 'day', 'agents'])
+  })
+})
+
+describe('movedOn', () => {
+  it('lets go of a highlight once the reader moved after it was shown', () => {
+    const placed = { id: 'm1', at: 1000 }
+    expect(movedOn(null, 'm1', 2000)).toBe(false)
+    expect(movedOn(placed, 'm1', 900)).toBe(false)
+    expect(movedOn(placed, 'm1', 1200)).toBe(true)
+    // Another message is a new jump.
+    expect(movedOn(placed, 'm2', 1200)).toBe(false)
   })
 })

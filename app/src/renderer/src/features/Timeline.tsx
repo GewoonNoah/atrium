@@ -17,8 +17,17 @@ import { NetworkBadge, useNetwork } from '@/components/NetworkBadge'
 import { useNow } from '@/hooks/useNow'
 import type { Conversation } from '@/lib/merge'
 import { findMoments, type Moment } from '@/lib/moments'
-import { buildTimeline, findFirstUnreadId, holds, type TimelineItem } from '@/lib/timeline'
+import {
+  buildTimeline,
+  findFirstUnreadId,
+  holds,
+  movedOn,
+  type Placed,
+  type TimelineItem,
+} from '@/lib/timeline'
 import { useStore } from '@/store'
+import type { PastWindow } from '@/store/reducers'
+import type { TimelineMeta } from '@/store/types'
 import { MessageRow } from './MessageRow'
 import { AgentRun } from './thread-parts/Agents'
 import { HistoryStart } from './thread-parts/HistoryStart'
@@ -36,6 +45,8 @@ interface Props {
   merged: boolean
   /** The conversation that the choices for this chat are kept under. */
   choiceKey: string
+  /** `messages` are old ones that were jumped to, with newer ones not loaded after them. */
+  past: PastWindow | null
 }
 
 /** Per message of yours: the people in a group who have read up to it. */
@@ -76,9 +87,13 @@ function useSeenBy(conversation: Conversation, messages: Message[]): Map<string,
   }, [groupIds, messages, receipts])
 }
 
-export function Timeline({ conversation, messages, merged, choiceKey }: Props) {
+export function Timeline({ conversation, messages, merged, choiceKey, past }: Props) {
   const { key } = conversation
-  const meta = useStore((s) => s.timelines[key])
+  const newest = useStore((s) => s.timelines[key])
+  const meta: TimelineMeta | undefined = past
+    ? { status: 'ready', hasMore: past.hasMore, loadingMore: past.loadingOlder }
+    : newest
+  const detached = !!past
   const openedUnread = useStore((s) => s.openedUnread)
   const highlightId = useStore((s) => s.highlightId)
   const hideDeleted = useStore((s) => s.prefs.hideDeleted)
@@ -106,7 +121,7 @@ export function Timeline({ conversation, messages, merged, choiceKey }: Props) {
 
   // The divider stays where it was when the conversation was opened.
   const [divider, setDivider] = useState<{ id?: string; count: number } | null>(null)
-  if (ready && !divider && messages.length > 0) {
+  if (!detached && ready && !divider && messages.length > 0) {
     setDivider({ id: findFirstUnreadId(messages, openedUnread), count: openedUnread })
   }
 
@@ -132,7 +147,7 @@ export function Timeline({ conversation, messages, merged, choiceKey }: Props) {
   }, [])
 
   const last = messages.findLast((m) => !(hideDeleted && m.deleted))
-  const statusId = last?.sender.is_me && !last.deleted ? last.id : undefined
+  const statusId = !detached && last?.sender.is_me && !last.deleted ? last.id : undefined
   // When the other person read your last message; a group shows its faces instead.
   const readAt = useStore((s) => {
     if (!statusId || !last || conversation.kind !== 'dm') return undefined
@@ -144,7 +159,11 @@ export function Timeline({ conversation, messages, merged, choiceKey }: Props) {
 
   const scroller = useRef<HTMLDivElement>(null)
   const list = useRef<VirtualizerHandle>(null)
-  const atBottom = useRef(true)
+  /** Following the end. Never in old messages: their end is not the end of the chat. */
+  const atBottom = useRef(!detached)
+  const wasDetached = useRef(detached)
+  const detachedNow = useRef(detached)
+  detachedNow.current = detached
   const lastTop = useRef(0)
   /** When the reader last used wheel, keys, touch or the scrollbar. Only that lets go of the end. */
   const lastInput = useRef(0)
@@ -180,10 +199,14 @@ export function Timeline({ conversation, messages, merged, choiceKey }: Props) {
     const isNew = previousLast.current !== undefined && lastId !== previousLast.current
     previousFirst.current = firstId
     previousLast.current = lastId
+    // Messages that are paged in are not news, also the last page that reaches the newest.
+    const paged = detached || wasDetached.current
+    wasDetached.current = detached
+    if (paged) return
     if (isNew && lastIsMe) atBottom.current = true
     else if (isNew && !atBottom.current) setNewBelow((n) => n + 1)
     if (atBottom.current) toBottom()
-  }, [items, firstId, lastId, lastIsMe, toBottom, typingName])
+  }, [items, firstId, lastId, lastIsMe, toBottom, typingName, detached])
 
   // Where to start: at the end when the unread part fits in the window, otherwise with the
   // divider near the top. Rows, images and fonts settle after the first paint, so the choice
@@ -205,7 +228,7 @@ export function Timeline({ conversation, messages, merged, choiceKey }: Props) {
   const unreadCount = divider?.count ?? 0
   const place = useCallback(() => {
     const handle = list.current
-    if (!handle || !opening.current || handle.viewportSize === 0) return
+    if (!handle || !opening.current || handle.viewportSize === 0 || detachedNow.current) return
     const index = dividerIndexRef.current
     if (index >= 0 && handle.scrollSize - handle.getItemOffset(index) > handle.viewportSize - 24) {
       atBottom.current = false
@@ -309,8 +332,18 @@ export function Timeline({ conversation, messages, merged, choiceKey }: Props) {
 
   const maybeLoadOlder = useCallback(() => {
     const el = scroller.current
-    if (el && el.scrollTop < LOAD_OLDER_AT) void useStore.getState().loadOlder(key)
+    if (!el || el.scrollTop >= LOAD_OLDER_AT) return
+    const s = useStore.getState()
+    if (detachedNow.current) void s.loadPast(false)
+    else void s.loadOlder(key)
   }, [key])
+
+  const maybeLoadNewer = useCallback(() => {
+    const el = scroller.current
+    if (!el || !detachedNow.current) return
+    if (el.scrollHeight - el.scrollTop - el.clientHeight < LOAD_OLDER_AT)
+      void useStore.getState().loadPast(true)
+  }, [])
 
   const onScroll = (): void => {
     const el = scroller.current
@@ -320,16 +353,21 @@ export function Timeline({ conversation, messages, merged, choiceKey }: Props) {
     const movedUp = el.scrollTop < lastTop.current - 1
     lastTop.current = el.scrollTop
     const byReader = pointerHeld.current || Date.now() - lastInput.current < 500
-    if (near) atBottom.current = true
+    if (near && !detached) atBottom.current = true
     else if (movedUp && byReader) atBottom.current = false
     setShowJump(!atBottom.current)
     if (near) setNewBelow(0)
     followMoment()
     maybeLoadOlder()
+    maybeLoadNewer()
+    if (near && !detached) useStore.getState().sawLatest()
   }
 
   useEffect(() => {
-    const go = (): void => toBottom(true)
+    const go = (): void => {
+      if (detachedNow.current) useStore.getState().toLatest()
+      else toBottom(true)
+    }
     window.addEventListener('atrium:latest', go)
     return () => window.removeEventListener('atrium:latest', go)
   }, [toBottom])
@@ -342,15 +380,39 @@ export function Timeline({ conversation, messages, merged, choiceKey }: Props) {
     return () => cancelAnimationFrame(frame)
   }, [canLoadMore, items.length, maybeLoadOlder])
 
+  // The same for the newer end of old messages; and an end that shows without scrolling is read.
+  const held = useStore((s) => s.unreadHeld !== null)
   useEffect(() => {
-    if (!highlightId) return
+    const frame = requestAnimationFrame(() => {
+      maybeLoadNewer()
+      const el = scroller.current
+      if (!held || detached || !el) return
+      if (el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_BOTTOM)
+        useStore.getState().sawLatest()
+    })
+    return () => cancelAnimationFrame(frame)
+    // By the messages, not the rows: a page of answers in a thread adds no row.
+  }, [messages.length, items.length, detached, held, maybeLoadNewer])
+
+  const placed = useRef<Placed | null>(null)
+  useEffect(() => {
+    if (!highlightId) {
+      placed.current = null
+      return
+    }
     const index = items.findIndex((i) => holds(i, highlightId))
     if (index < 0) return
     atBottom.current = false
+    opening.current = false
     setShowJump(true)
+    const go = (): void => {
+      if (movedOn(placed.current, highlightId, lastInput.current)) return
+      placed.current = { id: highlightId, at: Date.now() }
+      list.current?.scrollToIndex(index, { align: 'center' })
+    }
     // Twice: the second pass corrects for rows that were only estimated during the first.
-    list.current?.scrollToIndex(index, { align: 'center' })
-    const again = setTimeout(() => list.current?.scrollToIndex(index, { align: 'center' }), 60)
+    go()
+    const again = setTimeout(go, 60)
     const done = setTimeout(() => useStore.getState().clearHighlight(), 2200)
     return () => {
       clearTimeout(again)
@@ -362,6 +424,11 @@ export function Timeline({ conversation, messages, merged, choiceKey }: Props) {
   const [heard, setHeard] = useState('')
   const lastHeard = useRef<string | undefined>(undefined)
   useEffect(() => {
+    // Old messages are not news.
+    if (detached) {
+      lastHeard.current = undefined
+      return
+    }
     if (
       lastHeard.current !== undefined &&
       lastId !== lastHeard.current &&
@@ -371,7 +438,7 @@ export function Timeline({ conversation, messages, merged, choiceKey }: Props) {
       setHeard(`${last.sender.name}: ${last.text || 'sent an attachment'}`)
     }
     lastHeard.current = lastId
-  }, [lastId, last])
+  }, [lastId, last, detached])
 
   // Arrow keys walk through the messages; Enter on one opens its menu.
   const onKeyDown = (event: ReactKeyboardEvent): void => {
@@ -438,7 +505,7 @@ export function Timeline({ conversation, messages, merged, choiceKey }: Props) {
         aria-label="Messages"
       >
         <div className="timeline-spacer" />
-        {ready && !meta.hasMore && <HistoryStart conversation={conversation} />}
+        {!detached && ready && !meta.hasMore && <HistoryStart conversation={conversation} />}
         {
           <Virtualizer
             key={epoch}
@@ -468,7 +535,7 @@ export function Timeline({ conversation, messages, merged, choiceKey }: Props) {
           </Virtualizer>
         }
         <div className="timeline-foot" aria-live="polite">
-          {typingName && (
+          {typingName && !detached && (
             <span className="typing">
               <span className="typing-dots" aria-hidden="true">
                 <i />
@@ -484,7 +551,14 @@ export function Timeline({ conversation, messages, merged, choiceKey }: Props) {
       <div className="sr-only" role="status" aria-live="polite">
         {heard}
       </div>
-      {showJump && (
+      {detached ? (
+        <button type="button" className="jump" onClick={() => useStore.getState().toLatest()}>
+          <ArrowDown size={16} />
+          <span>To the latest messages</span>
+          {conversation.unread > 0 && <span>{conversation.unread} new</span>}
+        </button>
+      ) : null}
+      {!detached && showJump && (
         <button
           type="button"
           className="jump"

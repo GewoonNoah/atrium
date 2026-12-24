@@ -42,8 +42,11 @@ export function T3Dialog({ chatKey, message }: { chatKey: string; message?: Mess
     }
   }, [chatKey, conversation, lists])
 
+  // A message far back, after a jump, is only in the old messages.
+  const past = useStore((s) => s.past)
   const messages = useMemo(() => {
-    const all = mergeTimeline((conversation?.chatIds ?? []).map((id) => lists[id])).filter(
+    const old = message && past?.messages.some((m) => m.id === message.id) ? past.messages : null
+    const all = (old ?? mergeTimeline((conversation?.chatIds ?? []).map((id) => lists[id]))).filter(
       (m) =>
         !m.deleted &&
         (m.id === message?.id || (m.kind !== 'system' && m.kind !== 'notice')) &&
@@ -52,7 +55,7 @@ export function T3Dialog({ chatKey, message }: { chatKey: string; message?: Mess
     if (!message) return all.slice(-count)
     const end = all.findIndex((m) => m.id === message.id)
     return end < 0 ? [message] : all.slice(Math.max(0, end + 1 - count), end + 1)
-  }, [conversation, lists, message, count])
+  }, [conversation, lists, message, count, past])
 
   const files = t3FilesOf(messages)
 

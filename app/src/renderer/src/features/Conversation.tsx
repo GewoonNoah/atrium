@@ -58,7 +58,9 @@ export function Conversation() {
   const key = conversation?.key
   /** The one account that is picked in the header, for the conversation it was picked in. */
   const [picked, setPicked] = useState<{ key: string; chatId: string } | null>(null)
-  if (picked && picked.key !== key) setPicked(null)
+  // Old messages that were jumped to are of the whole conversation, not of one account.
+  const past = useStore((s) => !!s.past && s.past.key === key)
+  if (picked && (picked.key !== key || past)) setPicked(null)
 
   // In a narrow window a panel is a sheet that hides the chat, so it never opens on its own:
   // not at start and not when another chat opens. The saved choice for wide windows stays.
@@ -94,7 +96,10 @@ export function Conversation() {
         key={conversation.key}
         conversation={conversation}
         lane={lane}
-        onLane={(chatId) => setPicked(chatId ? { key: conversation.key, chatId } : null)}
+        onLane={(chatId) => {
+          if (past) useStore.getState().toLatest()
+          setPicked(chatId ? { key: conversation.key, chatId } : null)
+        }}
       >
         {sheet && (
           <Sheet label={side ? 'Panel' : 'Details'} onClose={closeSheet}>
@@ -194,6 +199,15 @@ function Thread({ conversation, lane, onLane, children }: ThreadProps) {
     const all = mergeTimeline(lists)
     return from === undefined ? all : all.filter((m) => m.timestamp >= from)
   }, [lists, from])
+  const past = useStore((s) => (s.past?.key === conversation.key ? s.past : null))
+  const jumps = useStore((s) => s.jumps)
+  // An account that joins the conversation is not in the old messages.
+  const stale = !!past && [...past.chatIds].sort().join(' ') !== shownChats
+  useEffect(() => {
+    if (stale && !lane) useStore.getState().toLatest()
+  }, [stale, lane])
+  // The composer stays with the newest messages: that is where an answer goes.
+  const onScreen = past?.messages ?? messages
   const lastIncoming = messages.findLast((m) => !m.sender.is_me)?.chat_id
   const picked = pickedChatId && conversation.chatIds.includes(pickedChatId) ? pickedChatId : null
   // Opened from the inbox of one account: answer from that account.
@@ -208,13 +222,14 @@ function Thread({ conversation, lane, onLane, children }: ThreadProps) {
         conversation={conversation}
         lane={lane}
         onLane={onLane}
-        agents={messages.some((m) => m.agent)}
+        agents={onScreen.some((m) => m.agent)}
       />
       <Notices accountId={target?.account_id} />
       <Timeline
-        key={lane ?? 'all'}
+        key={`${lane ?? 'all'}:${jumps}`}
         conversation={shown}
-        messages={messages}
+        messages={onScreen}
+        past={past}
         merged={!lane}
         choiceKey={conversation.key}
       />
@@ -227,7 +242,7 @@ function Thread({ conversation, lane, onLane, children }: ThreadProps) {
           onSwitch={setPickedChatId}
         />
       )}
-      <SelectionBar messages={messages} />
+      <SelectionBar messages={onScreen} />
       {children}
     </main>
   )

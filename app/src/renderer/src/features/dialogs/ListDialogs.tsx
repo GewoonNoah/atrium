@@ -4,6 +4,7 @@ import { getClient } from '@/api/session'
 import type { Edit, Message, Reminder } from '@/api/types'
 import { formatClock, formatDayLabel } from '@/lib/time'
 import { useNow } from '@/hooks/useNow'
+import { patchPast } from '@/store/reducers'
 import { useStore } from '@/store'
 import { Empty, ErrorLine, Loading, Modal, clip, closeDialog, errorMessage, useAction } from './kit'
 import { WhenPicker, describeWhen } from './When'
@@ -228,6 +229,7 @@ export function BookmarksDialog() {
               ),
             }
           : s.messages,
+        past: patchPast(s.past, [saved]),
       }))
       setState((s) => ({ ...s, list: s.list.filter((m) => m.id !== message.id) }))
     } catch (e) {

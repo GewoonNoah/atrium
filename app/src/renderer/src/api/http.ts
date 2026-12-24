@@ -304,10 +304,18 @@ export function createHttpClient(
     exportChat: async (id: string, format: 'txt' | 'json') =>
       (await raw('GET', chat(id, '/export'), { query: { format } })).blob(),
 
-    messages: (query: { chatIds: string[]; before?: number; limit?: number }) =>
-      get<{ messages: Message[]; has_more: boolean }>('/v1/messages', {
+    messages: (query: {
+      chatIds: string[]
+      before?: number
+      after?: number
+      around?: number
+      limit?: number
+    }) =>
+      get<{ messages: Message[]; has_more: boolean; has_newer?: boolean }>('/v1/messages', {
         chat_ids: query.chatIds.join(','),
         before: query.before,
+        after: query.after,
+        around: query.around,
         limit: query.limit ?? 50,
       }),
     message: (id: string) => get<Message>(message(id)),
@@ -428,11 +436,13 @@ export function createHttpClient(
     suggestions: () => get<MergeSuggestion[]>('/v1/contacts/suggestions'),
     dismissSuggestion: (id: string) => post<void>(`/v1/contacts/suggestions/${enc(id)}/dismiss`),
 
-    search: (q: string, options: { limit?: number; chatIds?: string[] } = {}) =>
-      get<SearchResult>('/v1/search', {
-        q,
-        limit: options.limit ?? 30,
-        chat_ids: options.chatIds?.join(','),
+    search: (
+      q: string,
+      options: { limit?: number; chatIds?: string[]; signal?: AbortSignal } = {},
+    ) =>
+      request<SearchResult>('GET', '/v1/search', {
+        query: { q, limit: options.limit ?? 30, chat_ids: options.chatIds?.join(',') },
+        signal: options.signal,
       }),
 
     // Account and sync (optional).

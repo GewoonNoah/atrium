@@ -220,6 +220,80 @@ func (s *Store) ListMessages(ctx context.Context, chatIDs []string, before int64
 	return out, hasMore, err
 }
 
+// ListMessagesAfter returns about limit messages newer than after from one or
+// more chats, oldest first, and whether there are newer ones still. Like a page
+// back, it is extended with every message that shares the timestamp of its
+// newest one, so paging on "after" never skips any.
+func (s *Store) ListMessagesAfter(ctx context.Context, chatIDs []string, after int64, limit int) ([]*model.Message, bool, error) {
+	if limit <= 0 || limit > 200 {
+		limit = 50
+	}
+	if len(chatIDs) == 0 {
+		return []*model.Message{}, false, nil
+	}
+	in := `m.chat_id IN (` + placeholders(len(chatIDs)) + `)`
+	cutoff := int64(math.MaxInt64)
+	err := s.r.QueryRowContext(ctx, `SELECT m.ts FROM messages m WHERE `+in+` AND m.ts > ? ORDER BY m.ts LIMIT 1 OFFSET ?`,
+		append(anySlice(chatIDs), after, limit-1)...).Scan(&cutoff)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return nil, false, err
+	}
+	out, err := s.queryMessages(ctx, msgSelect+` WHERE `+in+` AND m.ts > ? AND m.ts <= ? ORDER BY m.ts, m.rowid`,
+		append(anySlice(chatIDs), after, cutoff)...)
+	if err != nil || cutoff == math.MaxInt64 {
+		return out, false, err
+	}
+	newer, err := s.hasMessage(ctx, chatIDs, `m.ts > ?`, cutoff)
+	return out, newer, err
+}
+
+// MessageWindow is a stretch of a timeline, with whether it goes on at either end.
+type MessageWindow struct {
+	Messages []*model.Message `json:"messages"`
+	HasMore  bool             `json:"has_more"`
+	HasNewer bool             `json:"has_newer"`
+}
+
+// PageMessages returns one stretch of the timeline of some chats: around a
+// moment (about half of limit before it, the rest from it on), after one, or
+// else before one (0 = the newest).
+func (s *Store) PageMessages(ctx context.Context, chatIDs []string, before, after, around int64, limit int) (w MessageWindow, err error) {
+	switch {
+	case around > 0:
+		if limit <= 0 || limit > 200 {
+			limit = 100
+		}
+		half := max(1, limit/2)
+		var older, newer []*model.Message
+		if older, w.HasMore, err = s.ListMessages(ctx, chatIDs, around, half); err != nil {
+			return w, err
+		}
+		newer, w.HasNewer, err = s.ListMessagesAfter(ctx, chatIDs, around-1, half)
+		w.Messages = append(older, newer...)
+	case after > 0:
+		if w.Messages, w.HasNewer, err = s.ListMessagesAfter(ctx, chatIDs, after, limit); err != nil {
+			return w, err
+		}
+		w.HasMore, err = s.hasMessage(ctx, chatIDs, `m.ts <= ?`, after)
+	default:
+		if w.Messages, w.HasMore, err = s.ListMessages(ctx, chatIDs, before, limit); err != nil || before <= 0 {
+			return w, err
+		}
+		w.HasNewer, err = s.hasMessage(ctx, chatIDs, `m.ts >= ?`, before)
+	}
+	return w, err
+}
+
+// hasMessage says whether one of the chats has a message at such a time.
+func (s *Store) hasMessage(ctx context.Context, chatIDs []string, when string, ts int64) (found bool, err error) {
+	if len(chatIDs) == 0 {
+		return false, nil
+	}
+	err = s.r.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM messages m WHERE m.chat_id IN (`+placeholders(len(chatIDs))+`) AND `+when+`)`,
+		append(anySlice(chatIDs), ts)...).Scan(&found)
+	return found, err
+}
+
 // CountMessages is how many messages of a chat are stored.
 func (s *Store) CountMessages(ctx context.Context, chatID string) (n int, err error) {
 	err = s.r.QueryRowContext(ctx, `SELECT COUNT(*) FROM messages WHERE chat_id = ?`, chatID).Scan(&n)

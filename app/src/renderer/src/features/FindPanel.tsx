@@ -5,6 +5,7 @@ import type { Message } from '@/api/types'
 import { NetworkBadge } from '@/components/NetworkBadge'
 import { usePhone } from '@/hooks/useNarrow'
 import { useNow } from '@/hooks/useNow'
+import { laterSearch } from '@/lib/laterSearch'
 import type { Conversation } from '@/lib/merge'
 import { isPhone } from '@/lib/screen'
 import { formatRelative } from '@/lib/time'
@@ -44,23 +45,16 @@ export function FindPanel({ conversation }: { conversation: Conversation }) {
       setIndex(-1)
       return
     }
-    let stale = false
-    const timer = setTimeout(() => {
-      getClient()
-        .search(q, { limit: 100, chatIds: idsKey.split(',').slice(0, MAX_CHATS) })
-        .then(
-          (result) => {
-            if (stale) return
-            setFound({ query: q, hits: result.messages, status: 'ready' })
-            setIndex(-1)
-          },
-          () => !stale && setFound({ query: q, hits: [], status: 'error' }),
-        )
-    }, DELAY_MS)
-    return () => {
-      stale = true
-      clearTimeout(timer)
-    }
+    const chatIds = idsKey.split(',').slice(0, MAX_CHATS)
+    return laterSearch(
+      DELAY_MS,
+      (signal) => getClient().search(q, { limit: 100, chatIds, signal }),
+      (result) => {
+        setFound({ query: q, hits: result.messages, status: 'ready' })
+        setIndex(-1)
+      },
+      () => setFound({ query: q, hits: [], status: 'error' }),
+    )
   }, [q, idsKey])
 
   const hits = found?.hits ?? []

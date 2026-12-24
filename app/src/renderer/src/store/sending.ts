@@ -3,7 +3,7 @@ import type { Attachment, Chat, Message, Outgoing } from '@/api/types'
 import { imageSize } from '@/lib/files'
 import { newTxnId } from '@/lib/id'
 import { mapUrl } from '@/lib/location'
-import { markFailed, omit, removeMessage, upsertMessages } from './reducers'
+import { markFailed, omit, removeMessage, showMessage } from './reducers'
 import { conversationKeyOfChat } from './selectors'
 import type { Get, Set } from './slice'
 import type { Actions } from './types'
@@ -61,13 +61,18 @@ const attachmentKind = (mime: string): Attachment['kind'] => {
 }
 
 export function createSendingActions(set: Set, get: Get): SendingActions {
-  const put = (message: Message): void =>
-    set((s) => ({ messages: upsertMessages(s.messages, [message]) }))
+  const put = (message: Message): void => set((s) => showMessage(s, message))
 
   /** Puts the core's answer in the list, unless the news that it failed was faster. */
   const accept = (answer: Message): void => {
     const now = get().messages[answer.chat_id]?.find((m) => m.id === answer.id)
     if (answer.status !== 'pending' || now?.status !== 'failed') put(answer)
+  }
+
+  /** What is sent goes under the newest message, so that is where you are then. */
+  const followSend = (chatId: string): void => {
+    const key = conversationKeyOfChat(get(), chatId)
+    if (key && (get().past?.key === key || get().unreadHeld === key)) get().toLatest()
   }
 
   async function attempt(chatId: string, txn: string, send: Send): Promise<void> {
@@ -105,10 +110,13 @@ export function createSendingActions(set: Set, get: Get): SendingActions {
     const txn = newTxnId()
     const list = get().messages[chat.id] ?? []
     const answers = (m: Message): boolean => m.id === out.reply_to
+    const old = get().past?.messages.find(answers)
     // A private answer quotes a message of a group.
     const quoted = out.reply_to
-      ? (list.find(answers) ?? Object.values(get().messages).flat().find(answers))
+      ? (old ?? list.find(answers) ?? Object.values(get().messages).flat().find(answers))
       : undefined
+    // An answer in a thread is not part of the timeline.
+    if (!out.thread_root) followSend(chat.id)
     put({
       id: `pending:${txn}`,
       chat_id: chat.id,
@@ -222,6 +230,7 @@ export function createSendingActions(set: Set, get: Get): SendingActions {
     },
 
     async forward(message, chatIds) {
+      chatIds.forEach(followSend)
       const results = await Promise.allSettled(
         chatIds.map((id) => getClient().forward(message.id, id, newTxnId())),
       )

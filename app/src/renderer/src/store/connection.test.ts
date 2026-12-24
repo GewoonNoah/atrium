@@ -249,3 +249,32 @@ describe('isBeyond', () => {
     expect(isBeyond(closed, event('m9', 900))).toBe(false)
   })
 })
+
+describe('old messages on the screen', () => {
+  it('takes a change to one, and keeps it out of the newest messages', async () => {
+    const old = message('old', { chat_id: 'c1', timestamp: 10 })
+    useStore.setState({
+      chats: { c1: fullChat('c1') },
+      messages: { c1: [message('now', { chat_id: 'c1', timestamp: 900 })] },
+      timelines: {
+        'chat:c1': { status: 'ready', hasMore: true, loadingMore: false, from: 900 },
+      },
+      past: {
+        key: 'chat:c1',
+        chatIds: ['c1'],
+        messages: [old],
+        from: 10,
+        to: 10,
+        hasMore: false,
+        loadingOlder: false,
+        loadingNewer: false,
+      },
+    })
+    useStore
+      .getState()
+      .handleEvent({ seq: 1, type: 'message.upserted', data: { ...old, text: 'edited' } })
+    await vi.waitFor(() => expect(useStore.getState().past?.messages[0]?.text).toBe('edited'))
+    const { messages } = useStore.getState()
+    expect(messages.c1?.map((m) => m.id)).not.toContain('old')
+  })
+})

@@ -583,3 +583,47 @@ describe('edit, delete, react, bookmark, typing', () => {
     expect(client.setViewing).toHaveBeenCalledWith('c1', true)
   })
 })
+
+describe('sending from old messages', () => {
+  const quoted = message('old', { chat_id: 'c1', text: 'back then', timestamp: 5 })
+
+  beforeEach(() => {
+    state.past = {
+      key: 'chat:c1',
+      chatIds: ['c1'],
+      messages: [quoted],
+      from: 5,
+      to: 5,
+      hasMore: false,
+      loadingOlder: false,
+      loadingNewer: false,
+    }
+    state.toLatest = vi.fn(() => {
+      state.past = null
+    })
+  })
+
+  it('goes to the latest messages and keeps the quote', async () => {
+    await actions.sendText('c1', 'yes', { reply_to: 'old' })
+    expect(state.toLatest).toHaveBeenCalled()
+    expect(client.sendMessage).toHaveBeenCalled()
+  })
+
+  it('goes to the latest when something is forwarded into the chat', async () => {
+    client.forward?.mockResolvedValue(served('t'))
+    await actions.forward(quoted, ['c1'])
+    expect(state.toLatest).toHaveBeenCalled()
+  })
+
+  it('stays for an answer in a thread, and for another chat', async () => {
+    await actions.sendText('c1', 'yes', { thread_root: 'old' })
+    await actions.sendText('g1', 'hi')
+    expect(state.toLatest).not.toHaveBeenCalled()
+  })
+
+  it('shows the quoted text at once', async () => {
+    state.prefs = { ...state.prefs, undoSend: 5 }
+    void actions.sendText('c1', 'yes', { reply_to: 'old' })
+    expect(list()[0]?.reply_to?.text).toBe('back then')
+  })
+})

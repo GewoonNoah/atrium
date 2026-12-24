@@ -276,11 +276,12 @@ func (s *Server) listMessages(_ http.ResponseWriter, r *http.Request) (any, erro
 		return nil, badRequest("chat_ids must hold 1 to 20 chats")
 	}
 	before, _ := strconv.ParseInt(r.URL.Query().Get("before"), 10, 64)
-	msgs, more, err := s.Store.ListMessages(r.Context(), ids, before, queryInt(r, "limit"))
-	if err != nil {
-		return nil, err
+	after, _ := strconv.ParseInt(r.URL.Query().Get("after"), 10, 64)
+	around, _ := strconv.ParseInt(r.URL.Query().Get("around"), 10, 64)
+	if min(before, 1)+min(after, 1)+min(around, 1) > 1 {
+		return nil, badRequest("Use one of before, after and around")
 	}
-	return map[string]any{"messages": msgs, "has_more": more}, nil
+	return s.Store.PageMessages(r.Context(), ids, before, after, around, queryInt(r, "limit"))
 }
 
 func (s *Server) sendMessage(w http.ResponseWriter, r *http.Request) (any, error) {

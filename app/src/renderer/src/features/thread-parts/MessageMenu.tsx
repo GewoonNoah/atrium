@@ -26,6 +26,7 @@ import type { Message } from '@/api/types'
 import { EmojiGrid } from '@/components/EmojiGrid'
 import { T3Icon } from '@/components/T3Icon'
 import { keysOf, showCombo, type HotkeyId } from '@/lib/hotkeys'
+import { removePast } from '@/store/reducers'
 import { useStore } from '@/store'
 import { favourites } from '@/lib/prefs'
 import { canReplyPrivately, replyPrivately } from '../chatActions'
@@ -251,7 +252,11 @@ export function MessageMenu({
       'discard',
       <Trash2 size={15} />,
       'Discard',
-      () => useStore.setState((s) => ({ messages: dropFailed(s.messages, message) })),
+      () =>
+        useStore.setState((s) => ({
+          messages: dropFailed(s.messages, message),
+          past: removePast(s.past, message.id),
+        })),
       { danger: true },
     )
   }

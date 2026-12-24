@@ -143,7 +143,10 @@ function SystemHooks(): null {
   // Messages that arrive in the open conversation are read as soon as the window has focus.
   const active = useActiveConversation()
   const view = useStore((s) => s.view)
-  const key = view === 'inbox' && active && active.unread > 0 ? active.key : null
+  // After a jump to an old message the new ones are not on the screen yet.
+  const held = useStore((s) => s.unreadHeld)
+  const key =
+    view === 'inbox' && active && active.unread > 0 && active.key !== held ? active.key : null
   useEffect(() => {
     if (!key) return
     const read = (): void => {

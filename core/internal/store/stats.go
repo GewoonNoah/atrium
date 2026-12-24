@@ -327,10 +327,11 @@ func (s *Store) eachStat(ctx context.Context, loc *time.Location, where string, 
 func (s *Store) nameSenders(ctx context.Context, chatID string, people []model.NameCount) {
 	for i := range people {
 		var name string
+		// "+sender_id" keeps this on the index of the chat: that of the sender holds all their chats.
 		_ = s.r.QueryRowContext(ctx, `
 			SELECT COALESCE(
 				(SELECT NULLIF(i.name, '') FROM identities i JOIN chats c ON c.network = i.network WHERE c.id = ?1 AND i.remote_id = ?2),
-				(SELECT NULLIF(sender_name, '') FROM messages WHERE chat_id = ?1 AND sender_id = ?2 ORDER BY ts DESC LIMIT 1), '')`,
+				(SELECT NULLIF(sender_name, '') FROM messages WHERE chat_id = ?1 AND +sender_id = ?2 ORDER BY ts DESC LIMIT 1), '')`,
 			chatID, people[i].Name).Scan(&name)
 		if name != "" {
 			people[i].Name = name

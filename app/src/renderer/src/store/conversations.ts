@@ -3,6 +3,7 @@ import type { Chat, ChatPatch } from '@/api/types'
 import { newTxnId } from '@/lib/id'
 import { privacyOf } from '@/lib/prefs'
 import { formatWake } from '@/lib/time'
+import { cancelJump, chatKey, chatsMark, createJumpActions } from './jump'
 import { omit, upsertMessages } from './reducers'
 import {
   conversationByKey,
@@ -22,7 +23,6 @@ type ConversationActions = Pick<
   | 'openConversation'
   | 'closeConversation'
   | 'openChat'
-  | 'openMessage'
   | 'clearHighlight'
   | 'adoptChats'
   | 'loadTimeline'
@@ -50,20 +50,18 @@ type ConversationActions = Pick<
 >
 
 const PAGE = 50
-/** Paging back to a search hit: big pages, with a ceiling so it always ends. */
-const SEEK_PAGE = 200
-const SEEK_PAGES = 50
 
 /** The timeline of one chat on its own, also when it is part of a merged conversation. */
-export const chatKey = (chatId: string): string => `chat:${chatId}`
-
-const chatsMark = (chatIds: string[]): string => [...chatIds].sort().join(' ')
+export { chatKey }
 
 function applyPatch(chat: Chat, patch: ChatPatch): Chat {
   return { ...chat, ...patch }
 }
 
-export function createConversationActions(set: Set, get: Get): ConversationActions {
+export function createConversationActions(
+  set: Set,
+  get: Get,
+): ConversationActions & ReturnType<typeof createJumpActions> {
   const targetKey = (key?: string): string | null => key ?? get().cursorKey ?? get().activeKey
   const target = (key?: string): Conversation | null => {
     const k = targetKey(key)
@@ -107,15 +105,22 @@ export function createConversationActions(set: Set, get: Get): ConversationActio
   }
 
   return {
-    openConversation(key, how) {
+    ...createJumpActions(set, get),
+
+    openConversation(key, how, jumping) {
       const previous = get().activeKey
       if (how !== 'history' && previous && previous !== key) {
         set((s) => ({ back: [...s.back, previous].slice(-50), ahead: [] }))
       }
       const reopened = get().activeKey === key
       const unread = conversationByKey(get(), key, Date.now())?.unread ?? 0
-      const { mail } = get()
+      const { mail, past, jumps } = get()
+      // A jump within the chat keeps the old messages on the screen, to look for its own there.
+      const keep = jumping && reopened
+      if (!jumping) cancelJump()
       set({
+        unreadHeld: jumping ? key : null,
+        ...(past && !keep && { past: null, jumps: jumps + 1 }),
         // A chat takes the place of the mail that was open beside the list.
         ...(mail.beside && { mail: { ...mail, beside: false, openId: null } }),
         activeKey: key,
@@ -135,15 +140,18 @@ export function createConversationActions(set: Set, get: Get): ConversationActio
             : null,
       })
       void get().loadTimeline(key)
-      get().markConversationRead(key)
+      if (!jumping) get().markConversationRead(key)
     },
 
     closeConversation() {
       const { activeKey, soloKey } = get()
       if (!activeKey || soloKey) return false
+      cancelJump()
       // The cursor stays on its row, so the arrows go on from there and Back opens it again.
       set((s) => ({
         activeKey: null,
+        past: null,
+        unreadHeld: null,
         cursorKey: activeKey,
         back: [...s.back, activeKey].slice(-50),
         ahead: [],
@@ -180,7 +188,7 @@ export function createConversationActions(set: Set, get: Get): ConversationActio
       }
     },
 
-    openChat(chatId) {
+    openChat(chatId, jumping) {
       if (get().chats[chatId]?.kind === 'status') {
         set({ view: 'status' })
         return
@@ -194,58 +202,7 @@ export function createConversationActions(set: Set, get: Get): ConversationActio
         (accountFilter && chat?.account_id !== accountFilter)
       )
         set({ networkFilter: null, accountFilter: null })
-      get().openConversation(key)
-    },
-
-    async openMessage(message) {
-      get().openChat(message.chat_id)
-      if (get().chats[message.chat_id]?.kind === 'status') return
-      const key = get().activeKey
-      const conversation = key ? conversationByKey(get(), key, Date.now()) : null
-      if (!key || !conversation) return
-      const has = (): boolean =>
-        get().messages[message.chat_id]?.some((m) => m.id === message.id) ?? false
-      let before: number | undefined
-      try {
-        for (let page = 0; page < SEEK_PAGES && !has(); page += 1) {
-          const result = await getClient().messages({
-            chatIds: conversation.chatIds,
-            before,
-            limit: SEEK_PAGE,
-          })
-          if (get().activeKey !== key) return
-          const from = result.messages[0]?.timestamp ?? before
-          const lane = chatKey(message.chat_id)
-          const reached = (meta?: TimelineMeta): Partial<TimelineMeta> =>
-            from !== undefined && (meta?.from === undefined || from < meta.from)
-              ? { hasMore: result.has_more, from }
-              : {}
-          set((s) => ({
-            messages: upsertMessages(s.messages, result.messages),
-            timelines: {
-              ...s.timelines,
-              [key]: {
-                hasMore: result.has_more,
-                ...s.timelines[key],
-                ...reached(s.timelines[key]),
-                status: 'ready',
-                loadingMore: false,
-                chats: chatsMark(conversation.chatIds),
-              },
-              // The same messages, when only this account is shown.
-              ...(s.timelines[lane] && {
-                [lane]: { ...s.timelines[lane], ...reached(s.timelines[lane]) },
-              }),
-            },
-          }))
-          before = from
-          if (!result.has_more || before === undefined) break
-        }
-      } catch {
-        get().showToast('Could not load that message', { tone: 'error' })
-        return
-      }
-      if (has()) set({ highlightId: message.id })
+      get().openConversation(key, undefined, jumping)
     },
 
     clearHighlight: () => set({ highlightId: null }),

@@ -192,6 +192,10 @@ export interface UiState {
   activeKey: string | null
   /** Unread count when the active conversation was opened; places the "New" divider. */
   openedUnread: number
+  /** The conversation whose new messages stay unread until somebody gets to them, after a jump. */
+  unreadHeld: string | null
+  /** Counts the moves to old messages and back: the timeline starts again after each. */
+  jumps: number
   /** Message to scroll to and flash once it is in the timeline. */
   highlightId: string | null
   cursorKey: string | null
@@ -302,10 +306,11 @@ export interface Actions {
   setPrivateByDefault(on: boolean): void
   setDraft(key: string, text: string): void
 
-  openConversation(key: string, how?: 'history'): void
+  openConversation(key: string, how?: 'history', jumping?: boolean): void
   /** Back to the empty pane. Returns false when no chat was open or the window is for one chat. */
   closeConversation(): boolean
-  openChat(chatId: string): void
+  /** `jumping` is for a jump to a message: what is new is not read by getting there. */
+  openChat(chatId: string, jumping?: boolean): void
   /** Opens the conversation of a search hit and pages back until the message is loaded. */
   openMessage(message: Pick<Message, 'id' | 'chat_id'>): Promise<void>
   openReminder(reminder: Reminder): Promise<void>
@@ -316,6 +321,12 @@ export interface Actions {
   /** Loads the messages of a chat that is about to open. */
   preloadTimeline(key: string): void
   loadOlder(key: string): Promise<void>
+  /** The page before or after what the old window shows. */
+  loadPast(newer: boolean): Promise<void>
+  /** Leaves the old messages for the newest ones. */
+  toLatest(): void
+  /** The end of the timeline is on the screen: what was new there is read now. */
+  sawLatest(): void
   /** Fetches messages from the network that are older than what is stored here. */
   loadHistory(key: string): Promise<void>
   markConversationRead(key: string): void

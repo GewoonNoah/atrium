@@ -18,7 +18,26 @@ export interface TypingState {
   at: number
 }
 
+/**
+ * A stretch of old messages that is shown instead of the newest ones, after a jump. It is kept
+ * apart from `messages`: that list always runs up to the newest message, and this one does not.
+ */
+export interface PastWindow {
+  /** The conversation it is shown in, and the chats it was made of. */
+  key: string
+  chatIds: string[]
+  /** Oldest first. */
+  messages: Message[]
+  /** It holds everything stored from the first of these times up to the second. */
+  from: number
+  to: number
+  hasMore: boolean
+  loadingOlder: boolean
+  loadingNewer: boolean
+}
+
 export interface DataState {
+  past: PastWindow | null
   networks: Record<string, Network>
   accounts: Record<string, Account>
   chats: Record<string, Chat>
@@ -41,6 +60,7 @@ export const emptyData: DataState = {
   contacts: {},
   suggestions: [],
   messages: {},
+  past: null,
   typing: {},
   labels: {},
   reminders: {},
@@ -166,6 +186,41 @@ function upsertPage(list: Message[] | undefined, incoming: Message[]): Message[]
   return sorted ? next : next.sort(byTime)
 }
 
+/**
+ * Changes what the old window holds, and adds what arrives for the time it covers. Anything newer
+ * stays out: between it and the window there are messages that are not loaded.
+ */
+export function patchPast(past: PastWindow | null, incoming: Message[]): PastWindow | null {
+  if (!past) return past
+  let messages = past.messages
+  for (const message of incoming) {
+    if (!past.chatIds.includes(message.chat_id)) continue
+    const within = message.timestamp >= past.from && message.timestamp <= past.to
+    if (within || messages.some((m) => m.id === message.id))
+      messages = upsertMessage(messages, message)
+  }
+  return messages === past.messages ? past : { ...past, messages }
+}
+
+/**
+ * Takes in a message that was asked for here, such as one with a new reaction. One of the old
+ * window does not go into the newest messages, where it would stand alone after a gap.
+ */
+export function showMessage(
+  state: Pick<DataState, 'messages' | 'past'>,
+  message: Message,
+): Pick<DataState, 'messages' | 'past'> {
+  const past = patchPast(state.past, [message])
+  const onlyOld =
+    past !== state.past && !state.messages[message.chat_id]?.some((m) => m.id === message.id)
+  return { past, messages: onlyOld ? state.messages : upsertMessages(state.messages, [message]) }
+}
+
+export function removePast(past: PastWindow | null, id: string): PastWindow | null {
+  if (!past?.messages.some((m) => m.id === id)) return past
+  return { ...past, messages: past.messages.filter((m) => m.id !== id) }
+}
+
 export function removeMessage(
   messages: Record<string, Message[]>,
   chatId: string,
@@ -225,15 +280,18 @@ export function applyEvent(state: DataState, event: StreamEvent, now = Date.now(
     }
     case 'chat.removed': {
       const { id } = data as { id: string }
-      return { ...state, chats: omit(state.chats, id), messages: omit(state.messages, id) }
+      const past = state.past?.chatIds.includes(id) ? null : state.past
+      return { ...state, past, chats: omit(state.chats, id), messages: omit(state.messages, id) }
     }
     case 'message.upserted': {
       const message = data as Message
-      return { ...state, messages: upsertMessages(state.messages, [message]) }
+      const past = patchPast(state.past, [message])
+      return { ...state, past, messages: upsertMessages(state.messages, [message]) }
     }
     case 'message.removed': {
       const { id, chat_id } = data as { id: string; chat_id: string }
-      return { ...state, messages: removeMessage(state.messages, chat_id, id) }
+      const past = removePast(state.past, id)
+      return { ...state, past, messages: removeMessage(state.messages, chat_id, id) }
     }
     case 'typing': {
       if (!isRecord(data)) return state
@@ -303,7 +361,10 @@ export function applyEvents(state: DataState, events: StreamEvent[], now = Date.
   let messages: Message[] = []
   const flush = (): void => {
     if (hasChats) next = { ...next, chats: { ...next.chats, ...chats } }
-    if (messages.length > 0) next = { ...next, messages: upsertMessages(next.messages, messages) }
+    if (messages.length > 0) {
+      const past = patchPast(next.past, messages)
+      next = { ...next, past, messages: upsertMessages(next.messages, messages) }
+    }
     chats = {}
     hasChats = false
     messages = []

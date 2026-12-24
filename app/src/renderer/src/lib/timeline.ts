@@ -191,3 +191,16 @@ export function buildTimeline(messages: Message[], options: TimelineOptions): Ti
   }
   return items
 }
+
+/** A highlight that was brought into view, and when. */
+export interface Placed {
+  id: string
+  at: number
+}
+
+/**
+ * Whether the reader moved on after `id` was brought into view. Pages that load while they scroll
+ * must not pull them back to it.
+ */
+export const movedOn = (placed: Placed | null, id: string, lastInput: number): boolean =>
+  placed?.id === id && lastInput > placed.at

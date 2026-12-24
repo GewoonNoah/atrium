@@ -8,6 +8,7 @@ import { Avatar } from '@/components/Avatar'
 import { Dialog } from '@/components/Dialog'
 import { NetworkBadge } from '@/components/NetworkBadge'
 import { useActiveConversation, useAllConversations } from '@/hooks/useConversations'
+import { laterSearch } from '@/lib/laterSearch'
 import type { Conversation } from '@/lib/merge'
 import { joinNames, networkInfo } from '@/lib/networks'
 import { isTouch } from '@/lib/screen'
@@ -161,17 +162,11 @@ function useSearch(query: string, enabled: boolean): SearchResult {
   })
   useEffect(() => {
     if (!enabled) return
-    let stale = false
-    const timer = setTimeout(() => {
-      getClient()
-        .search(query, { limit: MAX_MESSAGES })
-        .then((result) => !stale && setFound({ query, result }))
-        .catch(() => undefined)
-    }, SEARCH_DELAY_MS)
-    return () => {
-      stale = true
-      clearTimeout(timer)
-    }
+    return laterSearch(
+      SEARCH_DELAY_MS,
+      (signal) => getClient().search(query, { limit: MAX_MESSAGES, signal }),
+      (result) => setFound({ query, result }),
+    )
   }, [query, enabled])
   return enabled ? found.result : EMPTY
 }

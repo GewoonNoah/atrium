@@ -144,6 +144,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- Searching with `from:` or `in:` is much faster when few or no messages match, and typing on stops the earlier search.
 - Voice messages that are not downloaded yet look like voice messages. They come in when you see them, and a press on play starts them as soon as they are here.
 - Files show what they are, with a coloured badge, pages and size. One press downloads and opens them. In Shared and Files you also see which files are not here yet, and can fetch them there.
 - Videos show a still picture and their length everywhere, and GIFs that were sent as a video play in the chat, without sound and only while you see them.
@@ -200,6 +201,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- Opening an older message from search, saved messages, Files, a quote or a reminder did nothing when more than about 10,000 newer messages came after it. It now opens at once, however far back it is. From there you can scroll both ways, or go back with **To the latest messages**; new messages stay unread until you get to them. A message that is gone says so.
+- Searching with `in:` finds a chat by the name you gave it yourself.
 - Albums of 2, 4, 5 or more photos stacked their photos far too large, one below the other. They are side by side again, and a photo that is not here yet keeps its place among the others.
 - Photos and files that are gone from this computer no longer load for ever. Instagram photos and videos are fetched again when you look at them, other files when you press Download. When a network cannot send a file again, Atrium says that it is no longer available. Fetching from Instagram is not yet tested with a real account.
 - Your phone is only blamed for a WhatsApp file that did not come when it really did not answer.
