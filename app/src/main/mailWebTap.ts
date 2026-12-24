@@ -56,6 +56,8 @@ export const TAP = String.raw`(() => {
     html: i.UniqueBody && typeof i.UniqueBody.Value === 'string' && i.UniqueBody.Value.length < LONG ? i.UniqueBody.Value : '',
     draft: i.IsDraft === true,
     unread: i.IsRead === false,
+    // Outlook says no when there are only pictures in the text.
+    attached: i.HasAttachments !== false,
     files: (Array.isArray(i.Attachments) ? i.Attachments : []).slice(0, 100).filter((a) => a && a.IsInline !== true)
       .map((a) => ({ name: text(a.Name, 300), type: text(a.ContentType, 200), size: Number(a.Size) || 0 })),
   })
@@ -64,12 +66,13 @@ export const TAP = String.raw`(() => {
     const first = items.find((i) => i && i.ConversationId && i.ConversationId.Id)
     if (!first) return
     const key = text(first.ConversationId.Id, 2048)
-    const known = new Map((talks.get(key) || []).map((i) => [i.id, i]))
+    const old = talks.get(key)
+    const known = new Map((old ? old.items : []).map((i) => [i.id, i]))
     const now = items.filter(Boolean).map(item)
     // Now and then only a part comes, without the text that was there before.
     for (const i of now) if (!i.html && known.has(i.id)) i.html = known.get(i.id).html
     talks.delete(key)
-    talks.set(key, now)
+    talks.set(key, { at: Date.now(), items: now })
     if (talks.size > TALKS) talks.delete(talks.keys().next().value)
   }
   const look = (message) => {
@@ -98,7 +101,10 @@ export const TAP = String.raw`(() => {
   Object.defineProperty(window, '${NAME}', {
     value: {
       lists: () => { const all = lists; lists = []; return all },
-      talk: (key) => talks.get(key) || null,
+      talk: (key, after) => {
+        const found = talks.get(key)
+        return found && found.at > after ? found : null
+      },
     },
   })
 })()`
@@ -106,6 +112,6 @@ export const TAP = String.raw`(() => {
 /** The lists that came since the last time. */
 export const TAKE_LISTS = `window.${NAME} ? window.${NAME}.lists() : null`
 
-/** The mails of one conversation, when Outlook has loaded them. */
-export const takeTalk = (key: string): string =>
-  `window.${NAME} ? window.${NAME}.talk(${JSON.stringify(key).replace(/[<\u2028\u2029]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`)}) : null`
+/** The mails of one conversation, when Outlook has loaded them later than `after`. */
+export const takeTalk = (key: string, after: number): string =>
+  `window.${NAME} ? window.${NAME}.talk(${JSON.stringify(key).replace(/[<\u2028\u2029]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`)}, ${Number(after)}) : null`

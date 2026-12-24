@@ -14,10 +14,10 @@ const (
 	JobList    = "list"    // the messages in the list of the page
 	JobSearch  = "search"  // the same, after a search
 	JobFolders = "folders" // all folders, also those inside others
-	JobRead    = "read"    // the text of one message
+	JobRead    = "read"    // the text of one message, or with Whole of its conversation
 	JobSend    = "send"    // fill in a mail and send it
 	JobDraft   = "draft"   // fill in a mail and leave it with the drafts
-	JobArchive = "archive" // and the rest change one message
+	JobArchive = "archive" // and the rest change one message, or several with Keys
 	JobTrash   = "trash"
 	JobUnread  = "unread"
 	JobSeen    = "seen"
@@ -36,19 +36,29 @@ type Job struct {
 	ID        string `json:"id"`
 	MailboxID string `json:"mailbox_id"`
 	Action    string `json:"action"`
-	Text      string `json:"text,omitempty"`   // what to search for
-	Key       string `json:"key,omitempty"`    // which message, from an earlier list
-	Limit     int    `json:"limit,omitempty"`  // how many messages
-	Folder    string `json:"folder,omitempty"` // the role of the folder to look in; a search without it goes through all
-	Near      *Near  `json:"near,omitempty"`   // where the message of Key was seen
-	Path      string `json:"path,omitempty"`   // a folder by its key or its name, instead of Folder
-	ReplyAll  bool   `json:"reply_all,omitempty"`
+	Text      string `json:"text,omitempty"` // what to search for
+	Key       string `json:"key,omitempty"`  // which message, from an earlier list
+	// Keys are several messages of this mailbox to change at once, instead of Key.
+	Keys []JobKey `json:"keys,omitempty"`
+	// Whole asks for all messages of the conversation, with who wrote them and their HTML.
+	Whole    bool   `json:"whole,omitempty"`
+	Limit    int    `json:"limit,omitempty"`  // how many messages
+	Folder   string `json:"folder,omitempty"` // the role of the folder to look in; a search without it goes through all
+	Near     *Near  `json:"near,omitempty"`   // where the message of Key was seen
+	Path     string `json:"path,omitempty"`   // a folder by its key or its name, instead of Folder
+	ReplyAll bool   `json:"reply_all,omitempty"`
 	// Quiet is for work that nobody waits for. It stops when somebody needs a page.
 	Quiet bool      `json:"quiet,omitempty"`
 	Mail  *Outgoing `json:"mail,omitempty"` // with a Key it answers that message, as a draft
 	// Signature goes under a mail when the page puts none there by itself.
 	Signature string   `json:"signature,omitempty"`
 	Picture   *Picture `json:"picture,omitempty"` // of the signature
+}
+
+// JobKey is one of several messages.
+type JobKey struct {
+	Key  string `json:"key"`
+	Near *Near  `json:"near,omitempty"`
 }
 
 // Near tells where a message was seen. A page has no address for a message outside the inbox, so to
@@ -58,6 +68,8 @@ type Near struct {
 	Folder  string `json:"folder,omitempty"`
 	Path    string `json:"path,omitempty"`
 	Subject string `json:"subject,omitempty"`
+	// Tab is the part of the inbox that it is in, "focused" or "other", when there are two.
+	Tab string `json:"tab,omitempty"`
 }
 
 type answer struct {

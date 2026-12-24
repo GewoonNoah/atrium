@@ -23,6 +23,9 @@ type Part struct {
 // Conversation gives all messages that belong together, the oldest first, from the inbox, the sent
 // mail, the archive and other folders. With server it first gets what is not on this computer.
 func (s *Service) Conversation(ctx context.Context, id string, server bool) ([]Part, error) {
+	if _, _, web := SplitWebID(id); web {
+		return s.webConversation(ctx, id)
+	}
 	m, err := s.db.message(ctx, id)
 	if err != nil {
 		return nil, err

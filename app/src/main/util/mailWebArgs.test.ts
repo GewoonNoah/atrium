@@ -93,6 +93,30 @@ describe('parseJob', () => {
       parseJob({ ...job, action: 'read', key: 'k', near: { folder: '../calendar' } }),
     ).toBeNull()
   })
+  it('takes several mails to change, and a whole mail only to read', () => {
+    const job = { id: 'j', mailbox_id: 'm1' }
+    const tab = (value: unknown): unknown =>
+      parseJob({ ...job, action: 'read', key: 'k', near: { tab: value } })?.near
+    expect(tab('other')).toEqual({ tab: 'other' })
+    expect(tab('found')).toBeUndefined()
+    const keys = [{ key: 'a', near: { folder: 'archive' } }, { key: 'b' }, { key: 'a' }]
+    expect(parseJob({ ...job, action: 'archive', keys })).toEqual({
+      ...{ ...job, action: 'archive' },
+      keys: [{ key: 'a', near: { folder: 'archive' } }, { key: 'b' }],
+    })
+    const many = (n: number): object[] => Array.from({ length: n }, (_, i) => ({ key: `k${i}` }))
+    expect(parseJob({ ...job, action: 'seen', keys: many(25) })?.keys).toHaveLength(25)
+    for (const wrong of [many(0), many(26), 'a', ['a'], [{ key: '' }], [{ key: 'x'.repeat(3000) }]])
+      expect(parseJob({ ...job, action: 'seen', keys: wrong })).toBeNull()
+    const lost = [{ key: 'a', near: { folder: '../calendar' } }]
+    expect(parseJob({ ...job, action: 'trash', keys: lost })).toBeNull()
+    expect(parseJob({ ...job, action: 'trash', key: 'a', keys })).toBeNull()
+    expect(parseJob({ ...job, action: 'read', keys })).toBeNull()
+
+    expect(parseJob({ ...job, action: 'read', key: 'k', whole: true })?.whole).toBe(true)
+    expect(parseJob({ ...job, action: 'read', key: 'k', whole: 'yes' })).not.toHaveProperty('whole')
+    expect(parseJob({ ...job, action: 'trash', key: 'k', whole: true })).not.toHaveProperty('whole')
+  })
   it('needs a key or a text where there must be one', () => {
     const job = { id: 'j', mailbox_id: 'm1' }
     expect(parseJob({ ...job, action: 'read' })).toBeNull()

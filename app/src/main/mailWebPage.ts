@@ -1,8 +1,8 @@
 import type { WebContents } from 'electron'
 import type { MailWebBox } from '../shared/ipc'
 import { MAIL_WORLD, mailCall, type MailCall } from './mailWebScript'
-import { TAKE_LISTS, TAP } from './mailWebTap'
-import { MailData } from './util/mailWebData'
+import { TAKE_LISTS, TAP, takeTalk } from './mailWebTap'
+import { MailData, parseTalk, type Talk } from './util/mailWebData'
 import { parseRow, type MailRow, type PageFacts, type RawRow } from './util/mailWebRead'
 import { onProvider } from './util/mailWebUrls'
 
@@ -106,6 +106,11 @@ export class MailPage {
     return rows.map((row) => this.data.exact(row))
   }
 
+  /** The mails of a conversation that Outlook loaded later than `after`, with their text. */
+  async talk(key: string, after = 0): Promise<Talk | null> {
+    return this.kind === 'outlook' ? parseTalk(await this.inPage(takeTalk(key, after))) : null
+  }
+
   /** The start of the text on the page. */
   async text(): Promise<string> {
     if (!this.alive) return ''
@@ -121,12 +126,16 @@ export class MailPage {
   }
 
   /** Asks again until there is an answer, or gives null at `until` (a time) or when the page ends. */
-  async poll<T>(ask: () => Promise<T | null | false>, until: number): Promise<T | null> {
+  async poll<T>(
+    ask: () => Promise<T | null | false>,
+    until: number,
+    step = STEP_MS,
+  ): Promise<T | null> {
     while (this.alive) {
       const answer = await ask()
       if (answer) return answer
-      if (Date.now() + STEP_MS > until) return null
-      await wait(STEP_MS)
+      if (Date.now() + step > until) return null
+      await wait(step)
     }
     return null
   }

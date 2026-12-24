@@ -370,8 +370,32 @@ describe('web mailboxes', () => {
     ])
   })
 
-  it('opens a message in its own page', () => {
-    event('mail.mailbox', box('w1', { kind: 'web', state: 'web' }))
+  const page = (provider: string) =>
+    event('mail.mailbox', box('w1', { kind: 'web', state: 'web', provider }))
+  /** Shows a list with these in all inboxes. */
+  const showList = async (...messages: MailMessage[]) => {
+    api.list.mockResolvedValueOnce({ messages, more: false })
+    get().openMail({ mailbox: null, folder: null })
+    await vi.waitFor(() =>
+      expect(get().mail.lists[get().mail.showing]?.ids.length).toBe(messages.length),
+    )
+  }
+  const opened = () => api.get.mock.calls.map(([id]) => id)
+
+  it('opens a message here, and marks it as read', async () => {
+    vi.useRealTimers()
+    page('outlook')
+    server = [web('a:b')]
+    get().adoptMail(server)
+    get().openMessageMail('web:w1:a:b')
+    expect(get().mail.openId).toBe('web:w1:a:b')
+    await vi.waitFor(() => expect(get().mail.bodies['web:w1:a:b']?.text).toBe('Hi'))
+    expect(get().mail.messages['web:w1:a:b']?.unread).toBe(false)
+    expect(mailWebOpen).not.toHaveBeenCalled()
+  })
+
+  it('opens a message of Gmail in its own page', () => {
+    page('gmail-web')
     get().openMailPage('today')
     get().openMessageMail('web:w1:a:b')
     expect(mailWebOpen).toHaveBeenCalledWith('w1', 'a:b')
@@ -379,15 +403,85 @@ describe('web mailboxes', () => {
     expect(api.get).not.toHaveBeenCalled()
   })
 
-  it('is never opened by going through the list or by what happens to other mail', async () => {
+  it('opens the page of any of them when asked, with an answer or without', () => {
+    page('outlook')
+    get().adoptMail([web('a', { folder: 'Clients > Ann' })])
+    get().openInPage('web:w1:a')
+    expect(mailWebOpen).toHaveBeenLastCalledWith('w1', 'a', 'Clients > Ann', 'Mail 1')
+    // An older mail of the conversation is in the same place.
+    get().openInPage('web:w1:a~0123456789abcdef', 'replyAll')
+    expect(mailWebOpen).toHaveBeenLastCalledWith('w1', 'a', 'Clients > Ann', 'Mail 1', 'replyAll')
+    expect(get().mail).toMatchObject({ openId: null, view: { mailbox: 'w1' } })
+  })
+
+  it('closes the chat for a message from the inbox', () => {
+    page('outlook')
+    get().adoptMail([web('a')])
+    get().setView('inbox')
+    get().openInboxMail('web:w1:a')
+    expect(get()).toMatchObject({ activeKey: null, mail: { beside: true, openId: 'web:w1:a' } })
+    expect(mailBeside(get())).toBe(true)
+  })
+
+  it('never loads a message ahead', async () => {
+    page('outlook')
+    expect(await get().loadMailBody('web:w1:a')).toBeNull()
+    expect(api.peek).not.toHaveBeenCalled()
+    expect(api.get).not.toHaveBeenCalled()
+  })
+
+  it('reads a conversation again when something new came in it', async () => {
     vi.useRealTimers()
+    page('outlook')
+    server = [web('a', { date: 100 })]
+    get().adoptMail(server)
+    await get().loadMailBody('web:w1:a', true)
+    await get().loadMailBody('web:w1:a', true)
+    expect(opened()).toEqual(['web:w1:a'])
+    server = [web('a', { date: 200 })]
+    get().adoptMail(server)
+    await get().loadMailBody('web:w1:a', true)
+    await get().loadMailBody('web:w1:a', true)
+    expect(opened()).toEqual(['web:w1:a', 'web:w1:a'])
+    expect(get().mail.bodies['web:w1:a']?.date).toBe(200)
+  })
+
+  it('opens only the one where the keys rest', async () => {
+    vi.useRealTimers()
+    page('outlook')
+    server = [mail(1), web('a', { date: 9998 }), web('b', { date: 9997 })]
+    await showList(...server)
+    get().openMessageMail('m1')
+    get().moveMailCursor(1)
+    expect(get().mail.openId).toBe('web:w1:a')
+    get().moveMailCursor(1)
+    expect(get().mail.openId).toBe('web:w1:b')
+    await vi.waitFor(() => expect(opened()).toEqual(['m1', 'web:w1:b']))
+  })
+
+  it('opens after the mail before it is archived, and goes with its conversation', async () => {
+    vi.useRealTimers()
+    page('outlook')
+    server = [mail(1), web('a', { date: 9998 }), mail(3)]
+    await showList(...server)
+    get().openMessageMail('m1')
+    void get().moveMail(['m1'], { role: 'archive' })
+    expect(get().mail.openId).toBe('web:w1:a')
+    const older = 'web:w1:a~0123456789abcdef'
+    get().adoptMail([web('a~0123456789abcdef', { unread: false })])
+    server.push(web('a~0123456789abcdef', { unread: false }))
+    get().openMessageMail(older)
+    api.move.mockClear()
+    await get().moveMail([older], { role: 'archive' })
+    expect(api.move.mock.calls).toEqual([[['web:w1:a'], { role: 'archive' }]])
+    expect(get().mail.openId).toBe('m3')
+  })
+
+  it('in Gmail is never opened by going through the list or by other mail', async () => {
+    vi.useRealTimers()
+    page('gmail-web')
     server = [mail(1), mail(3)]
-    api.list.mockResolvedValueOnce({
-      messages: [mail(1), web('a', { date: 9998 }), mail(3)],
-      more: false,
-    })
-    get().openMail({ mailbox: null, folder: null })
-    await vi.waitFor(() => expect(get().mail.lists[get().mail.showing]?.ids.length).toBe(3))
+    await showList(mail(1), web('a', { date: 9998 }), mail(3))
     get().openMessageMail('m1')
     get().moveMailCursor(1)
     expect(get().mail).toMatchObject({ openId: 'm1', cursorId: 'web:w1:a' })

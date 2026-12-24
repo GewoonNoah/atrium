@@ -302,8 +302,11 @@ func TestAWebMailboxThroughTheApp(t *testing.T) {
 			}
 			jobs <- j
 			answer := map[string]any{"data": map[string]any{"messages": []map[string]any{{"key": "k:1", "from": "Ann", "subject": "Hi", "unread": true}}}}
-			if j.Action == mail.JobSend {
+			switch j.Action {
+			case mail.JobSend:
 				answer = map[string]any{"error": "You are signed out"}
+			case mail.JobRead:
+				answer = map[string]any{"data": map[string]any{"parts": []map[string]any{{"id": "p1", "from": map[string]any{"name": "Ann"}, "text": "The text"}}}}
 			}
 			call(t, ts, "POST", "/v1/mail/jobs/"+j.ID, answer, nil)
 		}
@@ -319,7 +322,7 @@ func TestAWebMailboxThroughTheApp(t *testing.T) {
 	if text, failed := c.mail("read_mail", map[string]any{"id": page.Messages[0].ID}, nil); failed {
 		t.Errorf("read: %q", text)
 	}
-	if j := <-jobs; j.Key != "k:1" || j.MailboxID != box.ID || j.Action != "read" {
+	if j := <-jobs; j.Key != "k:1" || j.MailboxID != box.ID || j.Action != "read" || !j.Whole {
 		t.Errorf("job: %+v", j)
 	}
 	if text, failed := c.mail("send_mail", map[string]any{"mailbox_id": box.ID, "to": []string{"x@example.com"}, "subject": "Hi", "text": "a"}, nil); !failed || !strings.Contains(text, "signed out") {

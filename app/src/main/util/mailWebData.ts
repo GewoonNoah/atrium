@@ -5,6 +5,7 @@
  *
  * Pure, no electron imports. What comes in is from a page, so nothing about it is taken for granted.
  */
+import type { MailWebPart, MailWebWhole } from '../../shared/ipc'
 import { tidy, type MailRow } from './mailWebRead'
 
 interface Person {
@@ -49,20 +50,24 @@ const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'obj
 const text = (v: unknown, max: number): string => (typeof v === 'string' ? v.slice(0, max) : '')
 const same = (a: string, b: string): boolean => tidy(a).toLowerCase() === tidy(b).toLowerCase()
 
+export function parsePerson(raw: unknown): Person {
+  const { name, email } = isObject(raw) ? raw : {}
+  const address = text(email, 320)
+  return {
+    name: tidy(text(name, 300)),
+    email: /^[^\s<>;,]+@[^\s<>;,]+$/.test(address) ? address : '',
+  }
+}
+
 function parseData(raw: unknown): DataRow | null {
   if (!isObject(raw)) return null
   const key = text(raw.key, 2048)
-  const last = isObject(raw.last) ? raw.last : {}
   const date = Date.parse(text(raw.date, 40))
   if (!key || !Number.isFinite(date)) return null
-  const email = text(last.email, 320)
   return {
     key,
     names: (Array.isArray(raw.names) ? raw.names : []).map((n) => tidy(text(n, 300))),
-    last: {
-      name: tidy(text(last.name, 300)),
-      email: /^[^\s<>;,]+@[^\s<>;,]+$/.test(email) ? email : '',
-    },
+    last: parsePerson(raw.last),
     subject: tidy(text(raw.subject, 1000)),
     snippet: tidy(text(raw.snippet, 1000)).slice(0, 500),
     date,
@@ -213,6 +218,16 @@ export class MailData {
     }
   }
 
+  /** Outlook hands its mail to this page in a way that Atrium can see. */
+  get works(): boolean {
+    return this.rows.size > 0
+  }
+
+  /** When the newest mail of a conversation came, as far as a list said so. */
+  dateOf(key: string): number {
+    return this.rows.get(key)?.date ?? 0
+  }
+
   /** Atrium moved it away: the page can take a while to load its list again. */
   forget(key: string): void {
     for (const list of this.lists) {
@@ -233,4 +248,84 @@ export class MailData {
     this.lists = []
     this.rows.clear()
   }
+}
+
+/** A conversation as Outlook loaded it. */
+export interface Talk {
+  /** When it came. */
+  at: number
+  parts: MailWebPart[]
+}
+
+const MAX_PARTS = 500
+const MAX_HTML = 6_000_000
+/** What one answer holds: a conversation with more than this loses the text of its oldest mails. */
+export const MAX_WHOLE = 16_000_000
+
+const people = (raw: unknown): Person[] =>
+  (Array.isArray(raw) ? raw.slice(0, 200) : []).map(parsePerson).filter((p) => p.name || p.email)
+
+/** A picture in the text is a file too: the text then names it as `cid:<name>@…`. */
+function parseFiles(raw: unknown, html: string): MailWebPart['files'] {
+  const lower = html.toLowerCase()
+  const out: MailWebPart['files'] = []
+  for (const file of Array.isArray(raw) ? raw.slice(0, 100) : []) {
+    if (!isObject(file)) continue
+    const name = tidy(text(file.name, 300))
+    if (!name || lower.includes(`cid:${name.toLowerCase()}`)) continue
+    const size = Number(file.size)
+    out.push({
+      ...{ name, type: text(file.type, 200) },
+      size: Number.isFinite(size) && size > 0 ? Math.round(size) : 0,
+    })
+  }
+  return out
+}
+
+function parsePart(raw: unknown): MailWebPart | null {
+  if (!isObject(raw)) return null
+  const id = text(raw.id, 1000)
+  if (!id) return null
+  const html = typeof raw.html === 'string' && raw.html.length <= MAX_HTML ? raw.html : ''
+  const snippet = tidy(text(raw.snippet, 1000)).slice(0, 500)
+  const date = Date.parse(text(raw.date, 40))
+  return {
+    ...{ id, from: parsePerson(raw.from), to: people(raw.to), cc: people(raw.cc) },
+    date: Number.isFinite(date) ? date : 0,
+    subject: tidy(text(raw.subject, 1000)),
+    ...{ snippet, html, text: html ? '' : snippet },
+    draft: raw.draft === true,
+    unread: raw.unread === true,
+    files: raw.attached === false ? [] : parseFiles(raw.files, html),
+  }
+}
+
+/** The mails of a conversation, the oldest first. null when it makes no sense. */
+export function parseTalk(raw: unknown): Talk | null {
+  if (!isObject(raw) || typeof raw.at !== 'number' || !Array.isArray(raw.items)) return null
+  const parts = raw.items.slice(-MAX_PARTS).map(parsePart)
+  if (parts.length === 0 || parts.some((part) => !part)) return null
+  const sorted = (parts as MailWebPart[]).sort((a, b) => a.date - b.date)
+  return { at: raw.at, parts: sorted }
+}
+
+/** Whether the text of the newest mail is there, and nothing newer than `date` is missing. */
+export function isWhole({ parts }: Talk, date: number): boolean {
+  // The page can show a time without its seconds.
+  const newest = parts.filter((part) => !part.draft).at(-1) ?? parts.at(-1)
+  return !!newest?.html && (parts.at(-1)?.date ?? 0) >= date - 60_000
+}
+
+/** One answer of at most `max` bytes: the oldest mails keep only their first words. */
+export function wholeOf(subject: string, parts: MailWebPart[], max = MAX_WHOLE): MailWebWhole {
+  const sizeOf = (part: MailWebPart): number =>
+    Buffer.byteLength(part.html) + Buffer.byteLength(part.text)
+  let size = parts.reduce((sum, part) => sum + sizeOf(part), 0)
+  const fitting = parts.map((part) => {
+    if (size <= max) return part
+    const short = { ...part, html: '', text: part.snippet }
+    size -= sizeOf(part) - sizeOf(short)
+    return short
+  })
+  return { subject: subject || (parts.find((part) => part.subject)?.subject ?? ''), parts: fitting }
 }

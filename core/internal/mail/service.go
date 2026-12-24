@@ -53,6 +53,7 @@ type Service struct {
 	demo    bool
 	rich    bool
 	jobs    *Jobs
+	talks   webTalks
 
 	mu      sync.Mutex
 	ctx     context.Context
@@ -626,6 +627,7 @@ func (s *Service) Drop(ctx context.Context, id string) error {
 	if _, err = s.db.w.ExecContext(ctx, `DELETE FROM mailboxes WHERE id = ?`, id); err != nil {
 		return err
 	}
+	s.talks.forget(id)
 	s.hub.Publish("mail.removed", map[string]string{"id": id})
 	return nil
 }
@@ -815,6 +817,13 @@ func (s *Service) SearchServer(ctx context.Context, q Query) error {
 
 // Get gives a message with its text, and downloads that when it is not here yet.
 func (s *Service) Get(ctx context.Context, id string) (*Message, error) {
+	if _, _, web := SplitWebID(id); web {
+		t, i, err := s.webRead(ctx, id, nil)
+		if err != nil {
+			return nil, err
+		}
+		return &t.parts[i].Message, nil
+	}
 	m, err := s.db.message(ctx, id)
 	if err != nil {
 		return nil, err
@@ -863,6 +872,9 @@ func (m *Message) HasRemote() bool {
 
 // File downloads a file of a message.
 func (s *Service) File(ctx context.Context, id, part string) (*Attachment, []byte, error) {
+	if _, _, web := SplitWebID(id); web {
+		return nil, nil, invalid("Atrium cannot get the files of a web mailbox. They are in its page: open the mail there")
+	}
 	m, err := s.db.message(ctx, id)
 	if err != nil {
 		return nil, nil, err

@@ -9,6 +9,7 @@ import {
   quoteMail,
   replyPeople,
   replySubject,
+  webMailOf,
 } from '@/lib/mail'
 import type { MailDraft } from '@/lib/mailDrafts'
 import { formatClock, formatWake } from '@/lib/time'
@@ -31,6 +32,8 @@ export type AnswerKind = 'reply' | 'replyAll' | 'forward'
 
 export async function answerMail(id: string, kind: AnswerKind): Promise<void> {
   const s = useStore.getState()
+  // The page of a web mailbox sends with its own signature and drafts, so the answer is written there.
+  if (webMailOf(id)) return s.openInPage(id, kind)
   // One answer per mail: go on with the one that was started.
   const started = s.mail.drafts.find(
     (d) => d.state === 'writing' && (kind === 'forward' ? d.forward === id : d.replyTo === id),

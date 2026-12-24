@@ -208,6 +208,8 @@ type Message struct {
 	Text        string       `json:"text,omitempty"`
 	HasHTML     bool         `json:"has_html,omitempty"`
 	Attachments []Attachment `json:"attachments,omitempty"`
+	// HiddenPictures says that there are pictures inside the mail that only the page of its web mailbox can show.
+	HiddenPictures bool `json:"hidden_pictures,omitempty"`
 
 	uid        uint32
 	messageID  string

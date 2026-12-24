@@ -8,7 +8,7 @@ import {
   type Conversation,
   type InboxFilter,
 } from '@/lib/merge'
-import { ALL_INBOXES, viewKey, type MailView } from '@/lib/mail'
+import { ALL_INBOXES, viewKey, webMailOf, type MailView } from '@/lib/mail'
 import { mailOfRow, mixRows } from '@/lib/mixed'
 import type { AppState } from './types'
 
@@ -105,6 +105,14 @@ export function mixedMore(state: MixState): boolean {
 /** The rows of the inbox from top to bottom: chats, with mail between them when that is on. */
 export const inboxKeys = (state: AppState, now: number): string[] =>
   mixRows(visibleConversations(state, now), mixedMail(state), mixedMore(state)).map((r) => r.key)
+
+/** Whether a mail opens here. Gmail in its own page has to be read there. */
+export function readsHere(state: Pick<AppState, 'mail'>, id: string): boolean {
+  const web = webMailOf(id)
+  if (!web) return true
+  const box = state.mail.boxes.find((b) => b.id === web.mailbox)
+  return !!box && box.provider !== 'gmail-web'
+}
 
 /** A mail, or the answer to it, is open beside the chats. */
 export const mailBeside = (state: Pick<AppState, 'view' | 'activeKey' | 'mail'>): boolean =>

@@ -7,6 +7,7 @@ import {
   emailsIn,
   formatAddress,
   forwardSubject,
+  listedMail,
   mailPeople,
   matchPeople,
   mergePage,
@@ -18,6 +19,7 @@ import {
   sameMail,
   viewKey,
   viewQuery,
+  webMailOf,
 } from './mail'
 
 const mail = (id: string, patch: Partial<MailMessage> = {}): MailMessage => ({
@@ -36,6 +38,16 @@ const mail = (id: string, patch: Partial<MailMessage> = {}): MailMessage => ({
 const noor = { name: 'Noor', email: 'noor@example.com' }
 const jan = { name: 'Jan', email: 'jan@example.com' }
 const me = { name: 'Me', email: 'me@example.com' }
+
+describe('mail in a web mailbox', () => {
+  it('finds the key of a conversation, also from an older mail in it', () => {
+    expect(webMailOf('m1')).toBeNull()
+    expect(webMailOf('web:w1:a:b~c')).toEqual({ mailbox: 'w1', key: 'a:b~c' })
+    expect(webMailOf('web:w1:a:b~0123456789abcdef')).toEqual({ mailbox: 'w1', key: 'a:b' })
+    expect(listedMail('web:w1:a:b~0123456789abcdef')).toBe('web:w1:a:b')
+    expect(listedMail('m1')).toBe('m1')
+  })
+})
 
 describe('addresses', () => {
   it('reads names, quotes and several separators', () => {

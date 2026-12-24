@@ -88,8 +88,8 @@ const bridge: AtriumBridge = {
   mailWebFolder: (id, key, change) => ipcRenderer.invoke(IPC.mailWebFolder, id, key, change),
   mailWebSignOut: (id) => ipcRenderer.invoke(IPC.mailWebSignOut, id),
   mailWebRun: (job) => ipcRenderer.invoke(IPC.mailWebRun, job),
-  mailWebOpen: (id, key, folder, subject) =>
-    ipcRenderer.send(IPC.mailWebOpen, id, key, folder, subject),
+  mailWebOpen: (id, key, folder, subject, answer) =>
+    ipcRenderer.send(IPC.mailWebOpen, id, key, folder, subject, answer),
   mailWebCheck: () => ipcRenderer.send(IPC.mailWebCheck),
   onMailWebRecent: (listener) => subscribe<MailWebRecent>(IPC.mailWebRecent, listener),
   onMailWebState: (listener) => subscribe<MailWebState>(IPC.mailWebState, listener),

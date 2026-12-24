@@ -8,7 +8,7 @@ vi.stubGlobal('window', globalThis)
 vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {}, removeItem: () => {} })
 vi.stubGlobal('document', { hasFocus: () => true })
 const { useStore } = await import('@/store')
-const { changePlanned, planMail, savePlanned } = await import('./compose')
+const { answerMail, changePlanned, planMail, savePlanned } = await import('./compose')
 
 const get = () => useStore.getState()
 const planned = (patch: Partial<PlannedMail> = {}): PlannedMail => ({
@@ -91,4 +91,15 @@ it('changes a planned mail for the version that was on screen, with the files th
   await savePlanned(draft.id, 'now')
   expect(get().mail.drafts).toEqual([])
   expect(get().toast?.text).toBe('Sent')
+})
+
+it('answers mail of a web mailbox in its page', async () => {
+  const mailWebOpen = vi.fn()
+  vi.stubGlobal('atrium', { mailWebOpen })
+  const web = { ...box, id: 'w1', kind: 'web', provider: 'outlook' } as Mailbox
+  useStore.setState((s) => ({ mail: { ...s.mail, boxes: [box, web] } }))
+  await answerMail('web:w1:a', 'forward')
+  expect(mailWebOpen).toHaveBeenCalledWith('w1', 'a', undefined, undefined, 'forward')
+  expect(get().mail.drafts).toEqual([])
+  vi.stubGlobal('atrium', undefined)
 })

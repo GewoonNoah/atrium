@@ -19,7 +19,8 @@ import (
 const maxMailBody = 40 << 20
 
 // mailMediaPath are the mail routes that a frame or a picture loads, with the media token.
-var mailMediaPath = regexp.MustCompile(`^/v1/mail/(messages/[A-Za-z0-9-]+/(frame|files/[0-9.]+)|mailboxes/[A-Za-z0-9-]+/signature/frame)$`)
+// The path is still escaped here: the id of a mail in a web mailbox can have a slash in it.
+var mailMediaPath = regexp.MustCompile(`^/v1/mail/(messages/([A-Za-z0-9-]+|web(:|%3[Aa])[A-Za-z0-9%:+=~_.-]+)/(frame|files/[0-9.]+)|mailboxes/[A-Za-z0-9-]+/signature/frame)$`)
 
 // mailError turns the errors of the mail part into answers.
 func mailError(err error) error {
@@ -33,6 +34,8 @@ func mailError(err error) error {
 		return &apiError{http.StatusNotFound, "not_found", "That is not there (any more)"}
 	case errors.Is(err, mail.ErrDuplicate), errors.Is(err, mail.ErrWeb):
 		return &apiError{http.StatusConflict, "conflict", sentence(firstLine(err))}
+	case errors.Is(err, mail.ErrNotRead):
+		return &apiError{http.StatusConflict, "not_opened", sentence(firstLine(err))}
 	case errors.Is(err, mail.ErrOffline), errors.Is(err, mail.ErrNoApp):
 		return &apiError{http.StatusServiceUnavailable, "offline", sentence(firstLine(err))}
 	case errors.Is(err, mail.ErrPassword):
@@ -223,12 +226,16 @@ func (s *Server) listMail(_ http.ResponseWriter, r *http.Request) (any, error) {
 }
 
 func (s *Server) getMail(_ http.ResponseWriter, r *http.Request) (any, error) {
-	m, err := s.Mail.Get(r.Context(), r.PathValue("id"))
+	id, peek := r.PathValue("id"), r.URL.Query().Get("peek") == "1"
+	if _, _, web := mail.SplitWebID(id); web && peek && !s.Mail.WebKept(r.Context(), id) {
+		return nil, mail.ErrNotRead // a page only works for what somebody opens
+	}
+	m, err := s.Mail.Get(r.Context(), id)
 	if err != nil {
 		return nil, err
 	}
 	// The app loads the next mail ahead; that is not reading it.
-	if r.URL.Query().Get("peek") != "1" {
+	if !peek {
 		s.Mail.Opened(r.Context(), m.ID)
 	}
 	return struct {
@@ -293,6 +300,9 @@ func decodeMail(w http.ResponseWriter, r *http.Request) (mail.Outgoing, error) {
 	return out, nil
 }
 
+// maxJobBody has room for a conversation with its HTML.
+const maxJobBody = 24 << 20
+
 func (s *Server) finishMailJob(w http.ResponseWriter, r *http.Request) (any, error) {
 	var in struct {
 		Data  json.RawMessage `json:"data"`
@@ -300,7 +310,7 @@ func (s *Server) finishMailJob(w http.ResponseWriter, r *http.Request) (any, err
 		// MaybeSent: Send was pressed, and the page did not show what came of it.
 		MaybeSent bool `json:"maybe_sent"`
 	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8<<20)).Decode(&in); err != nil {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxJobBody)).Decode(&in); err != nil {
 		return nil, badRequest("Invalid JSON body")
 	}
 	return nil, s.Mail.Jobs().Finish(r.PathValue("id"), in.Data, in.Error, in.MaybeSent)

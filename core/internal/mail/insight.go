@@ -70,8 +70,10 @@ func (s *Service) Insight(ctx context.Context, id string) (*Insight, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err = s.db.loadHeaders(ctx, m); err != nil {
-		return nil, err
+	if !m.Web { // the page does not give the headers
+		if err = s.db.loadHeaders(ctx, m); err != nil {
+			return nil, err
+		}
 	}
 	box, err := s.db.mailbox(ctx, m.MailboxID)
 	if err != nil {
@@ -101,12 +103,23 @@ func (s *Service) Insight(ctx context.Context, id string) (*Insight, error) {
 	if i := slices.IndexFunc(c.people, func(k Known) bool { return strings.EqualFold(k.Email, m.From.Email) }); i >= 0 {
 		out.Sent = c.people[i].Sent
 	}
+	first := true
+	if m.Web {
+		if m.From.Email == "" {
+			m.From.Name = "" // without an address there is nothing to compare the name with
+		}
+		n, sure, err := s.webReceived(ctx, m)
+		if err != nil {
+			return nil, err
+		}
+		out.Received, first = out.Received+n, sure
+	}
 	c.received, c.sent = out.Received, out.Sent
 	if c.auth != nil && c.auth.DMARC != "" && c.auth.DMARC != "none" {
 		ok := c.auth.DMARC == "pass"
 		out.Verified = &ok
 	}
-	out.Warnings = c.warnings()
+	out.Warnings = slices.DeleteFunc(c.warnings(), func(w Warning) bool { return w.Kind == WarnFirst && !first })
 	return out, nil
 }
 

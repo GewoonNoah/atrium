@@ -367,7 +367,7 @@ func (s *Server) authorized(r *http.Request) bool {
 	case r.URL.Path == "/v1/stream":
 		// A single-use ticket, never the API token itself.
 		return s.tickets.take(r.URL.Query().Get("ticket"), time.Now())
-	case strings.HasPrefix(r.URL.Path, "/v1/media/"), mailMediaPath.MatchString(r.URL.Path):
+	case strings.HasPrefix(r.URL.Path, "/v1/media/"), mailMediaPath.MatchString(r.URL.EscapedPath()):
 		// Only the media token: the API token in a media URL is refused.
 		return tokensEqual(r.URL.Query().Get("token"), MediaToken(s.Token))
 	}

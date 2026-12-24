@@ -1,6 +1,7 @@
 import { Copy, Languages, ListChecks, X } from 'lucide-react'
 import { useState } from 'react'
 import type { MailBody, MailPart } from '@/api/mail'
+import { webMailOf } from '@/lib/mail'
 import { conversationAsText, summarizeMail, translateMail } from '@/lib/mailAi'
 import { useStore } from '@/store'
 import { useAiReady } from '../chatActions'
@@ -31,7 +32,10 @@ export function useAiHelp(body: MailBody | undefined, parts: MailPart[]): AiHelp
       if (what === 'translation') return translateMail(body.text ?? '')
       if (what === 'summary') return summarizeMail(conversationAsText([body]))
       const { loadMailBody } = useStore.getState()
-      const all = await Promise.all(parts.slice(-MAX_MAILS).map((p) => loadMailBody(p.id)))
+      // Its page opened the whole conversation of a web mailbox already.
+      const all = await Promise.all(
+        parts.slice(-MAX_MAILS).map((p) => loadMailBody(p.id, !!webMailOf(p.id))),
+      )
       return summarizeMail(conversationAsText(all.filter((b) => b !== null)))
     }
     work()

@@ -56,6 +56,9 @@ func TestWebMailIsInTheOneInbox(t *testing.T) {
 	if got := news(); got != "" {
 		t.Errorf("the first look is no news: %s", got)
 	}
+	if got := s.WebNear(t.Context(), box.ID, "4"); got != (Near{Subject: "S4", Tab: "other"}) {
+		t.Errorf("where to look: %+v", got)
+	}
 	if got := list(Query{Unread: true, MailboxID: box.ID}); got != "S1,S4" {
 		t.Errorf("unread: %s", got)
 	}

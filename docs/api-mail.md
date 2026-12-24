@@ -1,6 +1,6 @@
 # Mail API
 
-The mail part of the core API: mailboxes, reading, sending, and the functions around them. The rules for access, errors and the stream are those of [api.md](api.md). Times are Unix milliseconds. Everything here is about Gmail and IMAP mailboxes, unless it says that web mailboxes work too: those run in the page of their provider, and the core only knows their name and address, and the newest lines of their inbox. Those are in the lists, the overview and `mail.new` as messages with `web: true` and an id like `web:<mailbox>:<key>`. They have no text, folder or star. `mark` (only `unread`) and `move` (only to the archive or the trash, at most 25 at a time) do it in the page, so that the app has to be open.
+The mail part of the core API: mailboxes, reading, sending, and the functions around them. The rules for access, errors and the stream are those of [api.md](api.md). Times are Unix milliseconds. Everything here is about Gmail and IMAP mailboxes, unless it says that web mailboxes work too: those run in the page of their provider, and the core only knows their name and address, and the newest lines of their inbox. Those are in the lists, the overview and `mail.new` as messages with `web: true` and an id like `web:<mailbox>:<key>`. In a list they have no text or star. The text of Outlook on the web can be read too, see [Reading web mail](#reading-web-mail). `mark` (only `unread`) and `move` (only to the archive or the trash, at most 25 at a time) do it in the page, so that the app has to be open.
 
 A route that changes something and has nothing to give back answers `204`, or `{"ok": true}` for the routes from [Overview](#overview) on.
 
@@ -11,6 +11,7 @@ A route that changes something and has nothing to give back answers `204`, or `{
 | `400 bad_request` | Something in the request is wrong. `message` says what, in words for a person. |
 | `404 not_found` | It is not there (any more). The id of a message changes when it moves to another folder. |
 | `409 conflict` | The mailbox is there already, or runs in its own page. |
+| `409 not_opened` | Only with `peek=1`: the text of this web mail is not in memory. |
 | `422 needs_password` | The server refused the password. |
 | `503 offline` | The mailbox is not connected, or the page of a web mailbox did not answer. |
 
@@ -54,14 +55,14 @@ A route that changes something and has nothing to give back answers `204`, or `{
 | `POST /v1/mail/search` | the same query, with `q` | Lets the servers search too, then answers like the list, with `not_searched`: `[{mailbox_id, name, error}]` for the mailboxes where that did not work |
 | `GET /v1/mail/index` | | `{enabled, mailboxes: [{mailbox_id, name, done, messages, ready, total}]}`: how far each mailbox can be searched on this computer. Of `ready` messages the text is there. With `web: true` it is Outlook on the web: only the lines of its lists are there, and the numbers count the mail in its folders. A message that a search found there has a `folder`, such as `Inbox > Clients > Ann`. |
 | `PUT /v1/mail/index` | `{enabled}` | The same. Off stops getting more; what is there stays. |
-| `GET /v1/mail/messages/{id}` | `peek=1` | The message with `text`, `has_html`, `attachments`, `remote_images`. It counts as opened, not as read. With `peek=1`, for loading ahead, it does not count as opened. |
+| `GET /v1/mail/messages/{id}` | `peek=1` | The message with `text`, `has_html`, `attachments`, `remote_images`. It counts as opened, not as read. With `peek=1`, for loading ahead, it does not count as opened. Also for [web mail](#reading-web-mail). |
 | `GET /v1/mail/messages/{id}/frame` | `token` (media token), `images=1` | The HTML as a page for a frame, without scripts and connections |
 | `GET /v1/mail/messages/{id}/files/{part}` | `token` (media token) | A file |
 | `POST /v1/mail/mark` | `{ids, unread?, starred?}` | |
 | `POST /v1/mail/move` | `{ids, role?, folder_id?}` | `role` is `archive`, `trash`, `junk` or `inbox` |
 | `POST /v1/mail/send` | `Outgoing` | |
 | `POST /v1/mail/drafts` | `Outgoing` | |
-| `POST /v1/mail/jobs/{id}` | `{data}` or `{error}` | The answer of the app to a `mail.job` |
+| `POST /v1/mail/jobs/{id}` | `{data}` or `{error}`, at most 24 MB | The answer of the app to a `mail.job`, see [web mail](#reading-web-mail) |
 
 - Without `folder` and `role` the list is the inbox. With `q` it looks everywhere except in junk and trash.
 - `q` can have the filters `from:`, `to:`, `subject:`, `after:`, `before:` (days, as `2026-01-31`) and `has:file`, and words in double quotes that belong together. The Dutch and German names work too. What is no filter is text.
@@ -69,6 +70,25 @@ A route that changes something and has nothing to give back answers `204`, or `{
 - `bcc` is only there in your own mail and drafts, when the server knows it.
 - New in a message: `list` (from a mailing list or newsletter), `snoozed_until`, and `returned_at` for mail that came back from a snooze.
 - `Outgoing` is `{mailbox_id, to, cc, bcc, subject, text, reply_to_id?, forward_id?, files?, remind_days?}`. People are `{name?, email}`, files `{name, type, data}` in base64, at most 25 MB together. `remind_days` starts a [reminder](#waiting-for-an-answer) once it is sent; not for web mailboxes.
+
+### Reading web mail
+
+Mail of Outlook on the web can be read with the same routes: `GET /messages/{id}`, `/frame`, `/conversation` and `/insight`. The core asks the app for the whole conversation in one `mail.job`. The text is kept in memory only, of the last 60 conversations, and is asked again when newer mail comes in the conversation. Mail of Gmail on the web answers `409 conflict`: that is read in its page.
+
+- The id of the newest message is that of the conversation, `web:<mailbox>:<key>`. The others have `~` and 16 hexadecimal digits after it. `mark` and `move` always change the whole conversation, whichever id is given, at most 25 messages at a time.
+- With `peek=1` nothing happens in the page. When the text is not in memory the answer is `409 not_opened`.
+- `hidden_pictures` is true when there are pictures inside the mail that only its page can show.
+- `attachments` has names and sizes. A file itself is only in the page, so `/files/{part}` answers `400`, and `/invite` answers `404`.
+- A sender without a mail address, which happens inside an organisation, has only a `name`.
+
+Two kinds of `mail.job` have an answer of their own:
+
+| Job | `data` |
+| --- | --- |
+| `{action: "read", key, near?, whole: true}` | `{subject, parts: [{id, from: {name, email}, to, cc, date, subject, snippet, html, text, draft, unread, files: [{name, type, size}]}]}`, the oldest first |
+| `{action: "archive", keys: [{key, near?}]}`, also `trash`, `seen` and `unread` | `{done: [key], left: [key], error?}`. What is left without an error is asked again in a next job. A single message comes with `key` instead of `keys`. |
+
+`near` says where a message was seen: `{text?, folder?, path?, subject?, tab?}`. `tab` is the part of the inbox, `focused` or `other`, when Outlook has two.
 
 ## Overview
 
@@ -313,6 +333,9 @@ A question is an `agent.request`. The person answers with `POST /v1/agent-reques
 | `mail_add`, `mail_remove` | `mailboxes` or `mailbox_id` |
 
 An agent cannot attach files. Ids of web mailboxes look like `web:<mailbox>:<key>` and work in the list, reading, `change` and `/drafts`; not in the functions from [Overview](#overview) on.
+
+- `GET /messages/{id}` for Outlook on the web gives the whole conversation at once: `{id, mailbox_id, web, subject, from, date, date_text, unread, folder?, text, mails, attachments?, hidden_pictures?}`. `text` has all mails, the oldest first, with a line above each that says who wrote it and when. `mails` is `[{id, from, to?, cc?, date?, unread?, files?}]`, where `files` are names. With an `id` from `mails` it gives that one. Of a long conversation the oldest text is left out after 100,000 bytes. Gmail on the web gives what its page shows: `subject`, `from`, `date_text` and `text`.
+- `POST /change` takes at most 25 messages of web mailboxes. When it does not work for all, the error says how many are done.
 
 - `GET /messages` with `q` looks further when nothing is known here, or with `server=1`: on the mail servers and in the pages of web mailboxes. With `role` it lists that folder, also in web mailboxes. `not_searched` (`[{mailbox_id?, name, error}]`) has the mailboxes where that did not work.
 - `POST /drafts` with `reply_to_id` and without people fills in who the answer is for; `reply_all` adds the others. In a web mailbox the page does that, so there `to`, `cc`, `bcc` and `subject` have to be empty. The answer is `{status, to}`.

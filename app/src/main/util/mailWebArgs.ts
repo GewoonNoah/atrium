@@ -5,6 +5,8 @@ import { isPlace, onProvider } from './mailWebUrls'
 const MAX_BOXES = 100
 const MAX_RECIPIENTS = 100
 const MAX_TEXT = 1_000_000
+/** As many mails as one job changes. The core cuts more in pieces. */
+const MAX_KEYS = 25
 const PROVIDERS: readonly string[] = ['outlook', 'outlook-live', 'gmail-web', 'owa']
 const ACTIONS: readonly string[] = [
   'list',
@@ -124,7 +126,27 @@ function parseNear(value: unknown): MailWebJob['near'] | null {
     if (!isPlace(value.folder)) return null
     near.folder = value.folder
   }
+  if (value.tab) {
+    if (value.tab !== 'focused' && value.tab !== 'other') return null
+    near.tab = value.tab
+  }
   return near
+}
+
+const isKey = (value: unknown): value is string => isText(value, 2048) && !!value
+
+function parseKeys(value: unknown): MailWebJob['keys'] | null {
+  if (!Array.isArray(value) || value.length < 1 || value.length > MAX_KEYS) return null
+  const out: NonNullable<MailWebJob['keys']> = []
+  for (const item of value as unknown[]) {
+    if (!isObject(item) || !isKey(item.key)) return null
+    const near = item.near ? parseNear(item.near) : undefined
+    if (near === null) return null
+    // Twice the same one would fail the second time, when it is gone already.
+    if (out.some(({ key }) => key === item.key)) continue
+    out.push({ key: item.key, ...(near && { near }) })
+  }
+  return out
 }
 
 export function parseJob(value: unknown): MailWebJob | null {
@@ -179,6 +201,15 @@ export function parseJob(value: unknown): MailWebJob | null {
     if (!isText(value.text, 500) || !value.text.trim()) return null
     return { ...job, text: value.text.trim() }
   }
-  if (!isText(value.key, 2048) || !value.key) return null
-  return { ...job, key: value.key }
+  if (value.keys) {
+    // One or the other, and reading goes one by one.
+    const keys = action === 'read' || value.key ? null : parseKeys(value.keys)
+    return keys ? { ...job, keys } : null
+  }
+  if (!isKey(value.key)) return null
+  return {
+    ...job,
+    key: value.key,
+    ...(action === 'read' && value.whole === true && { whole: true }),
+  }
 }

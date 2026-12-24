@@ -19,6 +19,7 @@ import type { StreamEvent } from '@/api/types'
 import { newTxnId } from '@/lib/id'
 import {
   ALL_INBOXES,
+  listedMail,
   mergePage,
   personName,
   sameMail,
@@ -45,7 +46,7 @@ import { playSound } from '@/lib/sound'
 import { formatWake } from '@/lib/time'
 import { mailOfRow, mailRowKey } from '@/lib/mixed'
 import { omit } from './reducers'
-import { inboxKeys, mailBeside, mixedView } from './selectors'
+import { inboxKeys, mailBeside, mixedView, readsHere } from './selectors'
 import type { Get, Set as SetState } from './slice'
 import { mailHere } from '@/lib/home'
 
@@ -136,12 +137,17 @@ export interface MailActions {
   searchMailServers(): Promise<void>
   loadMailFolders(mailbox: string): Promise<void>
   openMessageMail(id: string): void
+  /** Opens a mail of a web mailbox in the page of that mailbox, with an answer started or not. */
+  openInPage(id: string, answer?: 'reply' | 'replyAll' | 'forward'): void
   closeMessageMail(): void
   /** Opens a mail from the inbox, beside the list. */
   openInboxMail(id: string): void
   /** Goes one step back in the mail beside the chats; false when there is none. */
   closeInboxMail(): boolean
-  /** Without `read` it is only loaded ahead, and does not count as opened. */
+  /**
+   * Without `read` it is only loaded ahead, and does not count as opened. In a web mailbox loading
+   * is opening, so there that only gives what was read before.
+   */
   loadMailBody(id: string, read?: boolean): Promise<MailBody | null>
   moveMailCursor(delta: 1 | -1): void
   selectMail(id: string, range?: boolean): void
@@ -180,6 +186,8 @@ const MAX_LISTS = 24
 const MAX_BODIES = 40
 const MAX_BULK = 500
 const SETTLE_MS = 120
+/** How long the keys rest on a mail of a web mailbox before its page opens it. */
+const REST_MS = 250
 /** How long mail that left stays hidden on a page, which reads itself again in the meantime. */
 const LEFT_MS = 1000
 /** A sign-in code is of no use after this. */
@@ -288,6 +296,8 @@ export function createMailActions(set: SetState, get: Get): MailActions {
   const opening = new Map<string, Promise<MailBody | null>>()
   /** Loaded ahead, and not looked at yet. */
   const peeked = new Set<string>()
+  /** The date in the list of mail in web mailboxes, when it was read. */
+  const readUpTo = new Map<string, number>()
   const jobs = new Set<string>()
   /** Web mailboxes whose page told a number since Atrium started. */
   const counted = new Set<string>()
@@ -296,6 +306,7 @@ export function createMailActions(set: SetState, get: Get): MailActions {
   let settle: ReturnType<typeof setTimeout> | undefined
   let preload: ReturnType<typeof setTimeout> | undefined
   let more: ReturnType<typeof setTimeout> | undefined
+  let resting: ReturnType<typeof setTimeout> | undefined
   const touched = new Set<string>()
 
   const overlaid = (m: MailMessage): MailMessage => {
@@ -442,6 +453,11 @@ export function createMailActions(set: SetState, get: Get): MailActions {
 
   const isWeb = (place: MailPlace): boolean =>
     !!place.mailbox && mail().boxes.find((b) => b.id === place.mailbox)?.kind === 'web'
+
+  /** The page of a web mailbox marks and moves whole conversations, so an older mail stands for its own. */
+  const listed = (ids: readonly string[]): string[] => [
+    ...new Set(ids.map((id) => (mail().messages[listedMail(id)] ? listedMail(id) : id))),
+  ]
 
   /** Asks the servers for news. What they have comes back as events. */
   function refresh(place: MailPlace): void {
@@ -604,10 +620,23 @@ export function createMailActions(set: SetState, get: Get): MailActions {
     )
   }
 
+  /**
+   * Opens a mail that somebody did not point at: the next one after another. The page of a web
+   * mailbox needs seconds for each and marks it as read, so there only the one they stay at opens.
+   */
+  function openNext(id: string): void {
+    if (!webMailOf(id) || mail().bodies[id]) return get().openMessageMail(id)
+    patch({ openId: id, cursorId: id, selected: NONE })
+    clearTimeout(resting)
+    resting = setTimeout(() => {
+      if (mail().openId === id && !mail().composing) get().openMessageMail(id)
+    }, REST_MS)
+  }
+
   /** Takes mail off the screen at once; the servers follow. Gives the mail that opens next. */
   function takeOut(ids: ReadonlySet<string>): void {
     const start = mail()
-    const wasOpen = !!start.openId && ids.has(start.openId)
+    const wasOpen = !!start.openId && ids.has(listedMail(start.openId))
     const inInbox = get().view === 'inbox' && (start.beside || !!mixedView(get()))
     // A page does not have the neighbours of the list behind it.
     const next = start.page || inInbox ? null : neighbour(ids)
@@ -629,12 +658,14 @@ export function createMailActions(set: SetState, get: Get): MailActions {
     if (inInbox) {
       if (!ids.has(mailOfRow(get().cursorKey) ?? '')) return
       set({ cursorKey: row })
-      const onward = wasOpen && start.beside && !start.composing
-      if (onward && row && !webMailOf(mailOfRow(row) ?? '')) get().openCursor()
+      if (!wasOpen || !start.beside || start.composing || !row) return
+      const nextMail = mailOfRow(row)
+      if (!nextMail) get().openCursor()
+      else if (readsHere(get(), nextMail)) openNext(nextMail)
       return
     }
-    // Mail of a web mailbox opens in another place, and is read there: only after a click.
-    if (wasOpen && next && !webMailOf(next) && !start.composing) get().openMessageMail(next)
+    // Mail that opens in its own page leaves this list: only after a click.
+    if (wasOpen && next && readsHere(get(), next) && !start.composing) openNext(next)
   }
 
   function outAgain(ids: ReadonlySet<string>, now = false): void {
@@ -944,20 +975,26 @@ export function createMailActions(set: SetState, get: Get): MailActions {
       if (folders) patch((m) => ({ folders: { ...m.folders, [mailbox]: folders } }))
     },
 
-    openMessageMail(id) {
+    openInPage(id, answer) {
       const web = webMailOf(id)
-      if (web) {
-        // First the message, so that a page that still has to load starts there.
-        const known = mail().messages[id]
-        if (known?.folder) {
-          window.atrium?.mailWebOpen?.(web.mailbox, web.key, known.folder, known.subject)
-        } else window.atrium?.mailWebOpen?.(web.mailbox, web.key)
-        if (mail().composing) get().closeComposer()
-        get().openMail({ mailbox: web.mailbox, folder: null })
-        // The place can be the same as behind the page that was open.
-        patch({ page: null })
-        return
-      }
+      if (!web) return
+      // First the message, so that a page that still has to load starts there.
+      const known = mail().messages[listedMail(id)] ?? mail().messages[id]
+      const place: [folder?: string, subject?: string] = known?.folder
+        ? [known.folder, known.subject]
+        : []
+      if (answer) {
+        window.atrium?.mailWebOpen?.(web.mailbox, web.key, place[0], place[1], answer)
+      } else window.atrium?.mailWebOpen?.(web.mailbox, web.key, ...place)
+      if (mail().composing) get().closeComposer()
+      get().openMail({ mailbox: web.mailbox, folder: null })
+      // The place can be the same as behind the page that was open.
+      patch({ page: null, openId: null })
+    },
+
+    openMessageMail(id) {
+      if (!readsHere(get(), id)) return get().openInPage(id)
+      clearTimeout(resting)
       const m = mail()
       if (m.composing) get().closeComposer()
       patch({ openId: id, cursorId: id, selected: NONE })
@@ -978,7 +1015,7 @@ export function createMailActions(set: SetState, get: Get): MailActions {
     closeMessageMail: () => patch({ openId: null, beside: false }),
 
     openInboxMail(id) {
-      if (!webMailOf(id)) {
+      if (readsHere(get(), id)) {
         // The chat would count new messages as read while someone reads mail.
         get().closeConversation()
         patch({ beside: true })
@@ -995,9 +1032,15 @@ export function createMailActions(set: SetState, get: Get): MailActions {
     },
 
     loadMailBody(id, looking = false) {
-      if (webMailOf(id)) return Promise.resolve(null)
+      const web = webMailOf(id)
       const client = getClient().mail
-      const have = mail().bodies[id]
+      const date = mail().messages[id]?.date ?? 0
+      let have: MailBody | undefined = mail().bodies[id]
+      if (web && looking && have && date > (readUpTo.get(id) ?? 0)) {
+        // Something new came in this conversation. Everything about the old one goes with it.
+        have = undefined
+        patch((m) => ({ bodies: omit(m.bodies, id) }))
+      }
       const running = have ? Promise.resolve(have) : opening.get(id)
       if (running) {
         // It is here already; now the core hears that somebody looks at it.
@@ -1005,10 +1048,14 @@ export function createMailActions(set: SetState, get: Get): MailActions {
           void running.then(() => client.get(id)).catch(() => undefined)
         return running
       }
+      if (web && !looking) return Promise.resolve(null)
       if (!looking) peeked.add(id)
+      // Trying again shows that it is busy.
+      else if (mail().problems[id]) patch((m) => ({ problems: omit(m.problems, id) }))
       const job = (looking ? client.get(id) : client.peek(id))
         .then(
           (body) => {
+            if (web) readUpTo.set(id, Math.max(date, body.date))
             patch((m) => {
               const keep = Object.entries(m.bodies)
               const old = keep.slice(0, Math.max(0, keep.length - MAX_BODIES + 1))
@@ -1016,8 +1063,11 @@ export function createMailActions(set: SetState, get: Get): MailActions {
               for (const [key] of old) if (key !== m.openId) delete bodies[key]
               return {
                 bodies,
-                // A message from a notification may not be in any list yet.
-                messages: adopted(m.messages, [body]),
+                // A message from a notification may not be in any list yet. A row of a web mailbox is
+                // about a whole conversation, so that stays as its page wrote it.
+                messages: adopted(m.messages, [
+                  web && m.messages[id] ? { ...m.messages[id], unread: body.unread } : body,
+                ]),
                 problems: omit(m.problems, id),
               }
             })
@@ -1044,8 +1094,8 @@ export function createMailActions(set: SetState, get: Get): MailActions {
       if (!id) return
       if (more && next > ids.length - 10) void get().loadMoreMail()
       // With a mail open the keys go from mail to mail; otherwise only the mark moves.
-      if (m.openId && !m.composing && !webMailOf(id)) {
-        if (id !== m.openId) get().openMessageMail(id)
+      if (m.openId && !m.composing && readsHere(get(), id)) {
+        if (id !== m.openId) openNext(id)
       } else patch({ cursorId: id })
     },
 
@@ -1069,7 +1119,8 @@ export function createMailActions(set: SetState, get: Get): MailActions {
 
     clearMailSelection: () => patch({ selected: NONE }),
 
-    async markMail(all, change) {
+    async markMail(wanted, change) {
+      const all = listed(wanted)
       const keys = Object.keys(change) as (keyof typeof change)[]
       const ids = all.filter((id) => {
         const m = mail().messages[id]
@@ -1113,8 +1164,9 @@ export function createMailActions(set: SetState, get: Get): MailActions {
       })
     },
 
-    async moveMail(all, to) {
+    async moveMail(wanted, to) {
       const start = mail()
+      const all = listed(wanted)
       const role = 'role' in to ? to.role : to.folder.role
       const inTarget = (m: MailMessage): boolean =>
         'folder' in to

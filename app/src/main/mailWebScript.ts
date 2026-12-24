@@ -256,6 +256,11 @@ function bodies(kind) {
   const labelled = list.length ? list : all('[aria-label]').filter((el) => BODY.test(attr(el, 'aria-label')) && shown(el) && !el.isContentEditable)
   return labelled.filter((el) => !labelled.some((other) => other !== el && other.contains(el)))
 }
+/** The text of the open mail. A draft opens to go on writing, so there it is in the editor. */
+function openText(kind) {
+  const list = bodies(kind)
+  return list.length || kind === 'gmail' ? list : [bodyEditor()].filter(Boolean)
+}
 function pressNamed(list, pattern, act) {
   const re = new RegExp(pattern, 'iu')
   const able = list.filter((el) => shown(el) && !el.disabled && attr(el, 'aria-disabled') !== 'true')
@@ -401,9 +406,7 @@ return {
     return true
   },
   message(kind, id) {
-    let list = bodies(kind)
-    // A draft opens to go on writing, so its text is in the editor.
-    if (!list.length && kind !== 'gmail') list = [bodyEditor()].filter(Boolean)
+    const list = openText(kind)
     const selected = rowElements(kind).filter((el) => attr(el, 'aria-selected') === 'true')
     const heading = all('h1,h2,h3,[role=heading]').filter((el) => shown(el) && clean(el.textContent) && !el.closest('[role=tree],[role=listbox],[role=banner],[role=navigation]'))
     const title = kind === 'gmail'
@@ -421,6 +424,12 @@ return {
       date: dates[0] ? dates[0].title : '',
       text: list.map((el) => el.innerText.replace(ICONS, '').replace(/\n{3,}/g, '\n\n').trim()).filter(Boolean).join('\n\n---\n\n').slice(0, 100000),
     }
+  },
+  /** The open mail as its sender made it, as far as the page shows that. */
+  html(kind) {
+    const list = openText(kind)
+    const html = list.map((el) => el.innerHTML).join('<hr>')
+    return { html: html.length < 6000000 ? html : '', draft: list.some((el) => el.isContentEditable) }
   },
   /** A button of the row itself, or one of the toolbar while only this message is selected. */
   command(kind, id, pattern, act) {
@@ -584,6 +593,7 @@ export type MailCall =
   | 'nudge'
   | 'open'
   | 'message'
+  | 'html'
   | 'command'
   | 'button'
   | 'menu'

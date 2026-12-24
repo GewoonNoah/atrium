@@ -1,18 +1,21 @@
 import { freemem, totalmem } from 'node:os'
 import { BrowserWindow, WebContentsView, net } from 'electron'
 import type {
+  MailWebAnswer,
   MailWebBounds,
   MailWebBox,
+  MailWebChanged,
   MailWebDoubt,
   MailWebFolderChange,
   MailWebJob,
   MailWebRecent,
   MailWebSettings,
   MailWebState,
+  MailWebWhole,
   SignInChoices,
 } from '../shared/ipc'
 import { openTree, toFolder } from './mailWebFolders'
-import { MailJob, type JobPage } from './mailWebJobs'
+import { MailJob, type JobPage, type Part } from './mailWebJobs'
 import { MailPage, wait } from './mailWebPage'
 import { pickAccount, signIn, type SignInResult } from './mailWebSignIn'
 import { OnePassword } from './onePassword'
@@ -93,6 +96,14 @@ const AFTER_SEND_MS = 12_000
 /** A change in a page that is awake: longer than this and the hidden page would have been as fast. */
 const QUICK_MS = 15_000
 const QUICK = ['archive', 'trash', 'seen', 'unread'] as const
+/** The hidden page needs a while to load, so with less than this left it does not start. */
+const HIDDEN_NEEDS_MS = 5000
+/** Reading a mail in a page that is awake, before the hidden page tries it. */
+const AWAKE_READ_MS = 10_000
+/** Going back to the part of the inbox that was open: how long after the last job, and at most. */
+const BACK_AFTER_MS = 1500
+const BACK_MS = 5000
+const ANSWERS: readonly MailWebAnswer[] = ['reply', 'replyAll', 'forward']
 /** A search in a page that is awake, before the hidden page tries it. */
 const AWAKE_SEARCH_MS = 15_000
 /** How long a person must have been away from a page before Atrium searches in it. */
@@ -128,6 +139,11 @@ interface Awake {
   used: boolean
   /** Atrium is reading its inbox. */
   reading: boolean
+  /** Atrium selected the mail that is open there, and nobody has looked at the page since. */
+  opened: boolean
+  /** The part of the inbox to go back to, after a job in the other one. */
+  part?: Part
+  backTimer?: ReturnType<typeof setTimeout>
   /** How much work needs it to draw while it is out of sight. */
   drawing: number
   /** Atrium made it show its folders. Once: after that it is up to the person. */
@@ -376,8 +392,11 @@ export class MailWeb {
     this.restart(page)
   }
 
-  /** Opens a message in the page that the person sees next. `folder` and `subject` help to find it. */
-  open(id: unknown, key: unknown, folder?: unknown, subject?: unknown): void {
+  /**
+   * Opens a message in the page that the person sees next. `folder` and `subject` help to find it,
+   * and `answer` starts an answer to it.
+   */
+  open(id: unknown, key: unknown, folder?: unknown, subject?: unknown, answer?: unknown): void {
     const box = isMailId(id) ? this.boxes.get(id) : undefined
     if (!box || typeof key !== 'string' || !key || key.length > 2048) return
     const short = (text: unknown): string | undefined =>
@@ -385,6 +404,13 @@ export class MailWeb {
     const near = { path: short(folder), subject: short(subject) }
     const page = this.awake.get(box.id)
     const url = messageUrl(box, key, page?.page.url)
+    const how = ANSWERS.find((known) => known === answer)
+    if (how) {
+      if (!page && url && !near.path) this.startAt.set(box.id, url)
+      const { path, subject: about } = near
+      void this.showFrom(box, key, { ...(path && { path }), ...(about && { subject: about }) }, how)
+      return
+    }
     // Outlook has an address only for mail in the inbox.
     if (near.path && box.provider !== 'gmail-web') {
       void this.showFrom(box, key, {
@@ -409,22 +435,26 @@ export class MailWeb {
 
   private showing = 0
 
-  /** Opens a mail in the folder where the archive has it, in the page of the person. */
+  /** Opens a mail in the folder where it was seen, in the page of the person. */
   private async showFrom(
     box: MailWebBox,
     key: string,
-    near: { path: string; subject?: string },
+    near: { path?: string; subject?: string },
+    answer?: MailWebAnswer,
   ): Promise<void> {
     const turn = (this.showing += 1)
     const page = await this.readyPage(box.id, Date.now() + SHOW_MS)
     if (!page || page.composing || this.showing !== turn) return
+    // What is known of it can be seconds old.
+    if (answer && (await page.page.facts())?.composing !== false) return
     page.used = true
     const state: JobPage = {
       ...{ page: page.page, at: 'browsing', pressedSend: false },
       // Another mail was chosen, or the person went on to something else.
       stopped: () => this.showing !== turn || page.composing || this.awake.get(box.id) !== page,
     }
-    await new MailJob(box, state, Date.now() + SHOW_MS).show(key, near).catch(() => false)
+    const job = new MailJob(box, state, Date.now() + SHOW_MS)
+    await (answer ? job.answer(key, near, answer) : job.show(key, near)).catch(() => false)
     if (this.awake.get(box.id) === page) this.look(page, LOOK_MS.loading)
   }
 
@@ -473,25 +503,66 @@ export class MailWeb {
 
     if (job.quiet) return this.runQuiet(box, job)
     const until = Date.now() + JOB_MS
-    const awake = job.action === 'search' ? this.searchAwake(box, job) : this.quick(box, job)
-    const answer = awake
-      .then((done) => done ?? this.runHidden(box, job, until))
-      .then((done) => {
-        this.changed(job)
-        return done
-      })
+    const answer = this.answerTo(box, job, until).then((done) => {
+      this.changed(job, done)
+      return done
+    })
     this.jobs.set(job.id, answer)
     if (this.jobs.size > 200) this.jobs.delete(this.jobs.keys().next().value ?? '')
     return answer
   }
 
+  /** First in the page that is awake, and what cannot be done there in the hidden one. */
+  private async answerTo(box: MailWebBox, job: MailWebJob, until: number): Promise<unknown> {
+    if (job.keys) return this.changeAll(box, job, job.keys, until)
+    const awake =
+      job.action === 'search'
+        ? this.searchAwake(box, job)
+        : job.whole
+          ? this.readAwake(box, job)
+          : this.quick(box, job)
+    return (await awake) ?? this.runHidden(box, job, until)
+  }
+
   /** What Outlook loaded before a change is old now, in every page of the mailbox. */
-  private changed({ mailbox_id: id, action, key }: MailWebJob): void {
-    if (!key) return
+  private changed({ mailbox_id: id, action, key, keys }: MailWebJob, answer: unknown): void {
     const helper = this.helper?.box.id === id ? this.helper.page : undefined
+    const done = keys ? (answer as MailWebChanged).done : key ? [key] : []
     for (const page of [this.awake.get(id)?.page, helper]) {
-      if (action === 'archive' || action === 'trash') page?.data.forget(key)
-      if (action === 'seen' || action === 'unread') page?.data.mark(key, action === 'unread')
+      for (const one of done) {
+        if (action === 'archive' || action === 'trash') page?.data.forget(one)
+        if (action === 'seen' || action === 'unread') page?.data.mark(one, action === 'unread')
+      }
+    }
+    // Other mail came up in the list, which would show here only after a while.
+    const awake = this.awake.get(id)
+    if (awake && done.length > 0 && (action === 'archive' || action === 'trash')) {
+      this.look(awake, LOOK_MS.visible)
+    }
+  }
+
+  /** Changes several mails. What was done is always told, also when the rest did not work. */
+  private async changeAll(
+    box: MailWebBox,
+    job: MailWebJob,
+    keys: NonNullable<MailWebJob['keys']>,
+    until: number,
+  ): Promise<MailWebChanged> {
+    const change = QUICK.find((action) => action === job.action)
+    const first = change
+      ? await this.inAwake(box, until, true, (work) => work.quickAll(keys, change))
+      : null
+    if (first?.error || first?.left.length === 0) return first
+    const done = first?.done ?? []
+    const left = keys.filter(({ key }) => !done.includes(key))
+    try {
+      const rest = (await this.runHidden(box, { ...job, keys: left }, until)) as MailWebChanged
+      return { ...rest, done: [...done, ...rest.done] }
+    } catch (e) {
+      // Only out of time: the rest can go in a next job.
+      const late = done.length > 0 && Date.now() > until - HIDDEN_NEEDS_MS
+      const error = e instanceof Error ? e.message : String(e)
+      return { done, left: left.map(({ key }) => key), ...(!late && { error }) }
     }
   }
 
@@ -525,19 +596,101 @@ export class MailWeb {
    */
   private async quick(box: MailWebBox, job: MailWebJob): Promise<{ done: true } | null> {
     const change = QUICK.find((action) => action === job.action)
+    const { key } = job
+    if (!change || !key) return null
+    const part = job.near?.tab
+    // Nothing else may work there while it goes to the other part of the inbox.
+    return this.inAwake(box, Date.now() + QUICK_MS, !!part, (work) => work.quick(key, change, part))
+  }
+
+  /**
+   * Works in the inbox of the page that is awake, when nobody looks at it. null when that is not
+   * there, or not free. `alone`: more than one press, so nothing else may work there meanwhile.
+   */
+  private async inAwake<T>(
+    box: MailWebBox,
+    until: number,
+    alone: boolean,
+    task: (work: MailJob) => Promise<T | null>,
+  ): Promise<T | null> {
     const page = this.awake.get(box.id)
-    if (!change || !job.key || !page || page.page.kind === 'gmail') return null
+    if (!page || page.page.kind === 'gmail') return null
+    // Reading the inbox stops for a job, and another job is soon done.
+    const hold = alone || page.reading
+    if (hold) this.jobsWaiting += 1
+    try {
+      for (let i = 0; page.reading && i < 20; i += 1) await wait(100)
+      return await this.workIn(page, until, alone, task)
+    } finally {
+      if (hold) this.jobsWaiting -= 1
+      // Mostly more follows for the same mail, such as marking it as read.
+      if (page.part) {
+        if (page.backTimer) clearTimeout(page.backTimer)
+        page.backTimer = setTimeout(() => void this.backToPart(page), BACK_AFTER_MS)
+      }
+    }
+  }
+
+  /** Shows the part of the inbox again that was open before a job, once no other job waits. */
+  private async backToPart(page: Awake): Promise<void> {
+    const { box, part } = page
+    if (!part || page.reading || page.composing || this.jobsWaiting > 0) return
+    page.part = undefined
+    if (this.awake.get(box.id) !== page || !this.draw(page)) return
+    page.reading = true
+    try {
+      const state: JobPage = {
+        ...{ page: page.page, at: 'inbox', pressedSend: false },
+        // A job that comes now waits for the rows: halfway they are still those of the other part.
+        stopped: () => this.awake.get(box.id) !== page,
+      }
+      await new MailJob(box, state, Date.now() + BACK_MS).toPart(part)
+    } catch {
+      // The part is chosen by then. Only its rows were not waited for.
+    } finally {
+      page.reading = false
+      this.drawn(page)
+    }
+  }
+
+  private async workIn<T>(
+    page: Awake,
+    until: number,
+    alone: boolean,
+    task: (work: MailJob) => Promise<T | null>,
+  ): Promise<T | null> {
+    const { box } = page
+    if (this.awake.get(box.id) !== page) return null
     if (this.visible?.id === box.id || page.reading || page.composing) return null
     if (page.windows.size > 0 || this.state(box.id).status !== 'ready') return null
     if (!this.draw(page)) return null
+    if (alone) page.reading = true
+    const state: JobPage = {
+      ...{ page: page.page, at: 'inbox', pressedSend: false },
+      stopped: () => this.visible?.id === box.id || this.awake.get(box.id) !== page,
+    }
     try {
       const facts = await page.page.facts()
       if (!facts || facts.composing || !showsInbox(box, facts)) return null
-      const state: JobPage = { page: page.page, at: 'inbox', pressedSend: false }
-      return await new MailJob(box, state, Date.now() + QUICK_MS).quick(job.key, change)
+      const done = await task(new MailJob(box, state, until))
+      // Somebody who came to look at the page meanwhile has the last word.
+      if (state.opened && this.visible?.id !== box.id) page.opened = true
+      return done
     } finally {
+      page.part ??= state.part
+      if (alone) page.reading = false
       this.drawn(page)
     }
+  }
+
+  /**
+   * Reads a conversation in the page that is awake: what Outlook loaded is there at once, and else a
+   * press on the row loads it. null when the hidden page has to do it.
+   */
+  private readAwake(box: MailWebBox, job: MailWebJob): Promise<MailWebWhole | null> {
+    return this.inAwake(box, Date.now() + AWAKE_READ_MS, true, (work) =>
+      work.wholeHere(job.key ?? '', job.near?.tab).catch(() => null),
+    )
   }
 
   /**
@@ -588,7 +741,7 @@ export class MailWeb {
       page.page.call<boolean>('atTop', kind),
       page.page.call<RawRow[]>('rows', kind),
     ])
-    return top === true && !!rows && !rows.some((row) => row.selected)
+    return top === true && !!rows && (page.opened || !rows.some((row) => row.selected))
   }
 
   private runHidden(box: MailWebBox, job: MailWebJob, until: number): Promise<unknown> {
@@ -598,7 +751,7 @@ export class MailWeb {
       if (!this.boxes.has(box.id)) throw new Error('That mailbox is not in Atrium any more.')
       const rest = (this.helper?.restUntil ?? 0) - Date.now()
       if (rest > 0) await wait(rest)
-      if (Date.now() > until - 5000) {
+      if (Date.now() > until - HIDDEN_NEEDS_MS) {
         throw new Error('Atrium was busy with other mail. Nothing was done; try again in a moment.')
       }
       const helper = await this.openHelper(box)
@@ -606,7 +759,8 @@ export class MailWeb {
       let ok = false
       try {
         const result = await new MailJob(box, helper, until).run(job)
-        ok = true
+        // After a failure the next job gets a new page.
+        ok = !(job.keys && (result as MailWebChanged).error)
         return result
       } catch (error) {
         // An error loses everything but its text on the way to the window, and this must not get lost.
@@ -724,6 +878,7 @@ export class MailWeb {
       tabs: new Map(),
       used: false,
       reading: false,
+      opened: false,
       drawing: 0,
       treeOpened: false,
     }
@@ -766,6 +921,10 @@ export class MailWeb {
     this.watch(win)
     page.lastUsed = Date.now()
     page.used = true
+    page.opened = false
+    void this.backToPart(page)
+    // Later it would take the list away from under somebody who reads there.
+    page.part = undefined
     const [width = 0, height = 0] = win.getContentSize()
     const zoom = win.webContents.getZoomFactor()
     page.view.setBounds(viewBounds(this.visible.bounds, zoom, { width, height }))
@@ -863,6 +1022,7 @@ export class MailWeb {
   private async observe(page: Awake): Promise<void> {
     const { box } = page
     const here = (): boolean => this.awake.get(box.id) === page
+    if (this.visible?.id !== box.id) await this.backToPart(page)
     const facts = await page.page.facts()
     if (!here()) return
     if (!page.page.alive) {

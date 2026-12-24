@@ -142,6 +142,7 @@ export const COMMANDS = {
   reply: '^(reply|beantwoorden|antwoorden|antworten|répondre|responder|rispondi)$',
   replyAll:
     '^(reply (to )?all|allen (be)?antwoorden|iedereen beantwoorden|allen antworten|répondre à tous|responder a todos|rispondi a tutti)$',
+  forward: '^(forward|doorsturen|weiterleiten|transférer|reenviar|inoltra|encaminhar)$',
   // Not the button with the filters: "Search filters, All folders, 0 filters applied".
   everywhere:
     '^(search|zoek(en)?|suchen?|rechercher|buscar|cerca|procurar|pesquisar)\\b[^,]*\\b(all|alle|allen|tous|todas|todos|tutte)\\b',

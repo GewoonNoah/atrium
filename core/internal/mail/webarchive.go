@@ -372,6 +372,9 @@ func (d *db) archiveList(ctx context.Context, q Query) ([]Message, error) {
 	if !search.Before.IsZero() {
 		add(`l.date < ?`, search.Before.UnixMilli())
 	}
+	if search.Files {
+		add(`l.files = 1`)
+	}
 	if q.Unread {
 		add(`l.unread = 1`)
 	}

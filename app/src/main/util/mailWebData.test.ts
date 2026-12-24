@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { MailData } from './mailWebData'
+import { MailData, isWhole, parseTalk, wholeOf } from './mailWebData'
 import type { MailRow } from './mailWebRead'
 
 const NOW = Date.parse('2026-12-22T12:00:00Z')
@@ -116,5 +116,75 @@ describe('a row of the page', () => {
     const known = loaded(packet(0, 1, 1, { rows }))
     expect(known.exact(row(0, { from: 'Anna' })).from).toBe('Anna')
     expect(known.exact(row(0, { from: 'Jan' })).from).toBe('Jan')
+  })
+})
+
+describe('a conversation that Outlook loaded', () => {
+  const item = (n: number, more: object = {}): object => ({
+    ...{ id: `i${n}`, from: { name: `Sender ${n}`, email: `s${n}@example.com` } },
+    ...{ to: [{ name: 'Me', email: 'me@example.com' }, {}], cc: null },
+    ...{ date: new Date(time(n)).toISOString(), subject: `Subject ${n}`, snippet: `Words ${n}` },
+    ...{ html: `<html><p>Mail ${n}</p></html>`, draft: false, unread: false, attached: true },
+    ...{ files: [], ...more },
+  })
+  const talk = (...items: unknown[]): ReturnType<typeof parseTalk> => parseTalk({ at: NOW, items })
+  const partsOf = (...items: unknown[]): NonNullable<ReturnType<typeof parseTalk>>['parts'] =>
+    talk(...items)?.parts ?? []
+
+  it('goes from the oldest to the newest', () => {
+    const parts = partsOf(item(1), item(5), item(3))
+    expect(parts.map((part) => part.id)).toEqual(['i5', 'i3', 'i1'])
+    expect(parts[2]).toMatchObject({
+      ...{ from: { name: 'Sender 1', email: 's1@example.com' }, date: time(1), text: '' },
+      ...{ to: [{ name: 'Me', email: 'me@example.com' }], cc: [] },
+    })
+  })
+  it('leaves out files that are only pictures in the text', () => {
+    const files = [
+      { name: 'Logo.png', type: 'image/png', size: 10 },
+      { name: 'plan.pdf', type: 'application/pdf', size: 20 },
+    ]
+    const html = '<img src="data:," originalsrc="cid:logo.png@01DB">'
+    expect(partsOf(item(1, { files, html }))[0]?.files).toEqual([files[1]])
+    expect(partsOf(item(1, { files }))[0]?.files).toEqual(files)
+    expect(partsOf(item(1, { files, attached: false }))[0]?.files).toEqual([])
+    const odd = [null, { name: 5 }, { name: 'a', type: {}, size: -1 }]
+    expect(partsOf(item(1, { files: odd }))[0]?.files).toEqual([{ name: 'a', type: '', size: 0 }])
+  })
+  it('takes nothing that makes no sense', () => {
+    for (const raw of [null, [], {}, { at: 'x', items: [item(1)] }, { at: NOW, items: [] }])
+      expect(parseTalk(raw)).toBeNull()
+    expect(talk(item(1), 'x')).toBeNull()
+    expect(talk(item(1, { id: '' }))).toBeNull()
+    expect(
+      partsOf(item(1, { from: { name: 'A', email: 'a b@x' }, date: 'soon' }))[0],
+    ).toMatchObject({
+      ...{ from: { name: 'A', email: '' }, date: 0 },
+    })
+  })
+  it('is whole with the text of the newest mail and nothing newer in the list', () => {
+    const known = talk(item(5), item(1))!
+    expect(isWhole(known, time(1))).toBe(true)
+    expect(isWhole(known, 0)).toBe(true)
+    expect(isWhole(known, time(0))).toBe(false)
+    expect(isWhole(talk(item(5), item(1, { html: '' }))!, time(1))).toBe(false)
+    // An answer that is not sent yet can be empty.
+    expect(isWhole(talk(item(5), item(1, { html: '', draft: true }))!, time(1))).toBe(true)
+  })
+  it('loses the text of the oldest mails first when it is too long', () => {
+    const html = 'é'.repeat(50)
+    const parts = partsOf(item(1, { html }), item(2, { html }), item(3, { html }))
+    expect(wholeOf('', parts, 300).parts.every((part) => part.html)).toBe(true)
+    const { subject, parts: short } = wholeOf('', parts, 220)
+    expect(subject).toBe('Subject 3')
+    expect(short.map((part) => [part.html, part.text])).toEqual([
+      ['', 'Words 3'],
+      [html, ''],
+      [html, ''],
+    ])
+  })
+  it('knows when the newest mail came', () => {
+    const known = loaded(packet(0, 5, 5))
+    expect([known.dateOf('k3'), known.dateOf('k9')]).toEqual([time(3), 0])
   })
 })

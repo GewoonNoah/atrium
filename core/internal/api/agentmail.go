@@ -310,17 +310,14 @@ func withWebIDs(out map[string]any, mailboxID string, unreadOnly bool) map[strin
 
 func (s *Server) agentReadMail(_ http.ResponseWriter, r *http.Request) (any, error) {
 	id := r.PathValue("id")
-	if box, key, ok := mail.SplitWebID(id); ok {
-		return s.webJob(r.Context(), mail.Job{MailboxID: box, Action: mail.JobRead, Key: key, Near: s.near(r.Context(), box, key)})
+	if _, _, ok := mail.SplitWebID(id); ok {
+		return s.agentReadWeb(r.Context(), id)
 	}
 	m, err := s.Mail.Get(r.Context(), id)
 	if err != nil {
 		return nil, err
 	}
-	const most = 100_000
-	if len(m.Text) > most {
-		m.Text = strings.ToValidUTF8(m.Text[:most], "") + "\n[…]"
-	}
+	m.Text = cutText(m.Text, maxAgentText)
 	return m, nil
 }
 
@@ -339,7 +336,9 @@ func (s *Server) agentChangeMail(w http.ResponseWriter, r *http.Request) (any, e
 		if action == "" {
 			return nil, badRequest("In a web mailbox you can only archive, trash, or mark as read or unread")
 		}
-		if err := s.changeWeb(r.Context(), web, action); err != nil {
+		limited, cancel := context.WithTimeout(r.Context(), webTogether)
+		defer cancel()
+		if err := s.changeWeb(limited, web, action); err != nil {
 			return nil, err
 		}
 	}

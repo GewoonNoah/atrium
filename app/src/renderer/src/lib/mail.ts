@@ -26,11 +26,28 @@ export interface MailView extends MailPlace {
   search: string
 }
 
-/** Mail in a web mailbox: its text and most of what can be done with it are in the page. */
+/**
+ * Mail in a web mailbox: most of what can be done with it is in the page. The page only knows whole
+ * conversations, so the older mails of one ("web:<mailbox>:<key>~<which>") have its key too.
+ */
 export function webMailOf(id: string): { mailbox: string; key: string } | null {
-  const [, mailbox, key] = /^web:([^:]+):([^]+)$/.exec(id) ?? []
+  const [, mailbox, key] = /^web:([^:]+):([^]+?)(?:~[0-9a-f]{16})?$/.exec(id) ?? []
   return mailbox && key ? { mailbox, key } : null
 }
+
+/** What a list has for a mail: an older mail in the page of a web mailbox goes with its conversation. */
+export function listedMail(id: string): string {
+  const web = webMailOf(id)
+  return web ? `web:${web.mailbox}:${web.key}` : id
+}
+
+/** The button that opens a mail in the page of its mailbox. */
+export const pageLabel = (box: Pick<Mailbox, 'provider'> | undefined): string =>
+  box?.provider === 'outlook' || box?.provider === 'outlook-live'
+    ? 'Open in Outlook'
+    : box?.provider === 'gmail-web'
+      ? 'Open in Gmail'
+      : 'Open in its page'
 
 export const viewKey = (v: MailView): string =>
   [v.mailbox ?? '', v.folder ?? '', v.filter, v.search.trim()].join('\n')

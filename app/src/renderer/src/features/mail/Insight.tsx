@@ -105,9 +105,11 @@ export function InsightLines({
         <p className="mail-quiet">
           <Newspaper size={13} aria-hidden="true" />
           <span>This is a newsletter.</span>
-          <button className="link-btn" onClick={() => void askLeave(m.id)}>
-            Unsubscribe
-          </button>
+          {!m.web && (
+            <button className="link-btn" onClick={() => void askLeave(m.id)}>
+              Unsubscribe
+            </button>
+          )}
         </p>
       )}
     </>

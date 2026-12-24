@@ -203,9 +203,10 @@ func (d *db) dense(ctx context.Context, match string) (bool, error) {
 }
 
 // webWhere is the same for the lines of web mailboxes, which have less in them. known is false when
-// a line cannot tell.
+// a line cannot tell. A line without files can be from before that was looked at, so what this finds
+// is right, and the page can have more.
 func (q Search) webWhere() (cond string, args []any, known bool) {
-	if len(q.To) > 0 || q.Files {
+	if len(q.To) > 0 {
 		return "", nil, false
 	}
 	conds := []string{`1 = 1`}
@@ -234,6 +235,9 @@ func (q Search) webWhere() (cond string, args []any, known bool) {
 	}
 	if !q.Before.IsZero() {
 		conds, args = append(conds, `date < ?`), append(args, q.Before.UnixMilli())
+	}
+	if q.Files {
+		conds = append(conds, `files = 1`)
 	}
 	return strings.Join(conds, " AND "), args, true
 }

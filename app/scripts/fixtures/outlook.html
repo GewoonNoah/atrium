@@ -74,6 +74,7 @@
           trash: 'Deleted Items',
           reply: 'Reply',
           replyAll: 'Reply all',
+          forward: 'Forward',
           waiting: 'Searching...',
           wider: 'Search in all folders',
           filters: 'Search filters, All folders, 0 other filters applied',
@@ -102,6 +103,7 @@
           trash: 'Verwijderde items',
           reply: 'Beantwoorden',
           replyAll: 'Allen beantwoorden',
+          forward: 'Doorsturen',
           waiting: 'Zoeken...',
           wider: 'Zoeken in alle mappen',
           filters: 'Zoekfilters, Alle mappen, 0 andere filters toegepast',
@@ -130,6 +132,7 @@
           trash: 'Gelöschte Elemente',
           reply: 'Antworten',
           replyAll: 'Allen antworten',
+          forward: 'Weiterleiten',
           waiting: 'Suche läuft…',
           wider: 'In allen Ordnern suchen',
           filters: 'Suchfilter, Alle Ordner, 0 andere Filter',
@@ -457,10 +460,42 @@
           while (toldRows > 0 && toldRows < Math.min(loaded, all.length))
             send(toldRows - 1, toldRows + 49)
         }
+        // The whole conversation of the mail that opens, once: after that the page has it.
+        const toldTalks = new Set()
+        function tellTalk(m) {
+          if (!settings.data || toldTalks.has(m.key)) return
+          toldTalks.add(m.key)
+          const item = (id, more) => ({
+            ...{ ItemId: { Id: `${m.key}-${id}` }, ConversationId: { Id: m.key } },
+            ...{ ToRecipients: [mailbox('Me', 'me@example.com').Mailbox], CcRecipients: [] },
+            ...{ IsRead: true, IsDraft: false, HasAttachments: false, Attachments: [] },
+            ...more,
+          })
+          const file = (Name, ContentType) => ({ Name, ContentType, Size: 1200, IsInline: null })
+          const first = item(1, {
+            ...{ From: mailbox('Colleague', 'colleague@example.com'), Subject: m.subject },
+            DateTimeReceived: new Date(Date.parse(exactly(m)) - 86_400_000).toISOString(),
+            ...{ Preview: 'The first mail', Attachments: [file('line.png', 'image/png')] },
+            UniqueBody: { Value: '<html><body><p>The first mail</p></body></html>' },
+          })
+          const last = item(2, {
+            ...{ From: mailbox(m.from, m.email), Subject: `Re: ${m.subject}`, IsRead: !m.unread },
+            ...{ DateTimeReceived: exactly(m), Preview: m.snippet, HasAttachments: true },
+            Attachments: [file('logo.png', 'image/png'), file('report.pdf', 'application/pdf')],
+            UniqueBody: {
+              Value: `<html><head><script>window.bad = true<\/script></head><body><p>${m.body}</p>
+                <img src="https://pictures.example.com/seen.png">
+                <img data-imagetype="AttachmentByCid" originalsrc="cid:logo.png@01DB" src="data:,"></body></html>`,
+            },
+          })
+          const edges = [first, last].map((i) => ({ node: { Items: [i] } }))
+          setTimeout(() => tell({ conversation: { conversationNodes: { edges } } }), 200)
+        }
         async function change(op, key) {
           await act({ op, key })
           await load()
-          if (op === 'archive' || op === 'trash') selected = visible()[0]?.key
+          // Only for the mail that was selected, another one goes with that one still open.
+          if ((op === 'archive' || op === 'trash') && selected === key) selected = visible()[0]?.key
           draw()
         }
         // From the inbox it searches in all folders, and from another one only in that.
@@ -684,6 +719,7 @@
             .find((x) => x.key === reading)
           if (m && pane.dataset.key !== m.key) {
             pane.dataset.key = m.key
+            tellTalk(m)
             pane.replaceChildren()
             setTimeout(
               () =>
@@ -694,9 +730,10 @@
                     m.subject,
                   ),
                   ...[
-                    [w.reply, [m.email]],
-                    [w.replyAll, [m.email, 'colleague@example.com']],
-                  ].map(([label, to]) =>
+                    [w.reply, 'Re', [m.email]],
+                    [w.replyAll, 'Re', [m.email, 'colleague@example.com']],
+                    [w.forward, 'Fw', []],
+                  ].map(([label, about, to]) =>
                     el(
                       'div',
                       {
@@ -705,7 +742,7 @@
                         onclick: () =>
                           compose({
                             to: to.join(','),
-                            subject: `Re: ${m.subject}`,
+                            subject: `${about}: ${m.subject}`,
                             key: m.key,
                             pane,
                           }),

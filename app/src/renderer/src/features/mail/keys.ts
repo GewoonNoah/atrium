@@ -1,3 +1,4 @@
+import { webMailOf } from '@/lib/mail'
 import { mailKeyOf, type MailKey } from '@/lib/mailKeys'
 import { useStore, type AppState } from '@/store'
 import { inboxMail } from '@/store/selectors'
@@ -158,10 +159,11 @@ export function onInboxMailKey(combo: string): boolean {
   if (s.selected.length > 0 || !inboxMail(s)) return false
   const action = mailKeyOf(combo, s.prefs.hotkeys)
   if (!action || !IN_INBOX.has(action)) return false
-  // An answer is written beside the list, so the mail comes there first.
+  // An answer is written beside the list, so the mail comes there first. In a web mailbox it is
+  // written in the page.
   const id = inboxMail(s)
-  if (id && /^(reply|replyAll|forward|about)$/.test(action) && s.mail.openId !== id)
-    s.openInboxMail(id)
+  const here = id && webMailOf(id) ? /^about$/ : /^(reply|replyAll|forward|about)$/
+  if (id && here.test(action) && s.mail.openId !== id) s.openInboxMail(id)
   mailActions[action](useStore.getState())
   return true
 }

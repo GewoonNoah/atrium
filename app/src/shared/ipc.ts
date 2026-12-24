@@ -181,6 +181,16 @@ export interface MailWebBounds {
 /** The folders that a job can look in, whatever the page calls them. */
 export type MailWebPlace = 'inbox' | 'sent' | 'drafts' | 'archive' | 'junk' | 'trash'
 
+/** Where a message was seen. */
+export interface MailWebNear {
+  text?: string
+  folder?: MailWebPlace
+  path?: string
+  subject?: string
+  /** The part of the inbox that it is in, when there are two. */
+  tab?: 'focused' | 'other'
+}
+
 /** Something to do in the page of a web mailbox, from the core ("mail.job"). */
 export interface MailWebJob {
   id: string
@@ -198,13 +208,17 @@ export interface MailWebJob {
     | 'seen'
   text?: string
   key?: string
+  /** Several mails to archive, throw away or mark at once, instead of `key`. */
+  keys?: { key: string; near?: MailWebNear }[]
+  /** Reads the whole conversation of `key`, with the text as the sender made it. */
+  whole?: boolean
   limit?: number
   /** Where to list or search. Without it: the inbox, and a search goes through all folders. */
   folder?: MailWebPlace
   /** Any other folder, by the key of it or only its name. */
   path?: string
   /** Where the message of `key` was seen, to find it again when it is not in the inbox. */
-  near?: { text?: string; folder?: MailWebPlace; path?: string; subject?: string }
+  near?: MailWebNear
   /** For a draft that answers the message of `key`: to everybody, not only to the sender. */
   reply_all?: boolean
   /** Goes under a new mail or an answer when the page puts no signature there by itself. */
@@ -220,6 +234,39 @@ export interface MailWebJob {
     subject: string
     text: string
   }
+}
+
+/** What to start with a message that opens in the page. */
+export type MailWebAnswer = 'reply' | 'replyAll' | 'forward'
+
+/** One mail of a conversation, with its text as the sender made it: never safe to show like that. */
+export interface MailWebPart {
+  id: string
+  from: { name: string; email: string }
+  to: { name: string; email: string }[]
+  cc: { name: string; email: string }[]
+  /** 0 when it is not known. */
+  date: number
+  subject: string
+  snippet: string
+  html: string
+  text: string
+  draft: boolean
+  unread: boolean
+  files: { name: string; type: string; size: number }[]
+}
+
+/** The answer to a job that reads a whole conversation, the oldest mail first. */
+export interface MailWebWhole {
+  subject: string
+  parts: MailWebPart[]
+}
+
+/** The answer to a job that changes several mails. `left` without an error: there was no time. */
+export interface MailWebChanged {
+  done: string[]
+  left: string[]
+  error?: string
 }
 
 /** The answer to a job that pressed Send without seeing what came of it: it may have been sent. */
@@ -390,8 +437,14 @@ export interface AtriumBridge {
   mailWebLogins(id: string, address: string): Promise<SignInChoices>
   /** Signs in on the page with one of them, through the 1Password app. */
   mailWebSignIn(id: string, ref: string): Promise<'done' | 'partly' | 'stuck' | 'passkey'>
-  /** Opens one message in the page of a mailbox, as soon as that is shown. */
-  mailWebOpen(id: string, key: string, folder?: string, subject?: string): void
+  /** Opens one message in the page of a mailbox, as soon as that is shown, and starts an answer. */
+  mailWebOpen(
+    id: string,
+    key: string,
+    folder?: string,
+    subject?: string,
+    answer?: MailWebAnswer,
+  ): void
   /** Looks for new mail in all web mailboxes now. */
   mailWebCheck(): void
   /** Forgets the sign-in of a mailbox on this computer. */

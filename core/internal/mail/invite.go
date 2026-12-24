@@ -144,6 +144,9 @@ func calendarFile(list []Attachment) *Attachment {
 
 // Invite reads the invitation in a message. It changes nothing.
 func (s *Service) Invite(ctx context.Context, id string) (*Invite, error) {
+	if _, _, web := SplitWebID(id); web {
+		return nil, ErrNotFound // the file is in the page
+	}
 	m, err := s.Get(ctx, id)
 	if err != nil {
 		return nil, err

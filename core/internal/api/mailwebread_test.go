@@ -1,0 +1,246 @@
+package api_test
+
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/IAMichan/atrium/core/internal/api"
+	"github.com/IAMichan/atrium/core/internal/events"
+	"github.com/IAMichan/atrium/core/internal/mail"
+)
+
+// webPage is the app for tests: answer gives what is found in the page of a mailbox.
+func webPage(t *testing.T, ts *httptest.Server, hub *events.Hub, answer func(mail.Job) map[string]any) (jobs func() []mail.Job) {
+	t.Helper()
+	_, _, ch, stop := hub.Subscribe(0)
+	t.Cleanup(stop)
+	var mu sync.Mutex
+	var seen []mail.Job
+	go func() {
+		for e := range ch {
+			if j, ok := e.Data.(mail.Job); ok {
+				mu.Lock()
+				seen = append(seen, j)
+				mu.Unlock()
+				call(t, ts, "POST", "/v1/mail/jobs/"+j.ID, answer(j), nil)
+			}
+		}
+	}()
+	return func() []mail.Job {
+		mu.Lock()
+		defer mu.Unlock()
+		out := seen
+		seen = nil
+		return out
+	}
+}
+
+func addWebBox(t *testing.T, ts *httptest.Server, provider, name string) string {
+	t.Helper()
+	var box mail.Mailbox
+	call(t, ts, "POST", "/v1/mail/mailboxes", map[string]string{"provider": provider, "email": name + "@org.example", "name": name}, &box)
+	if box.ID == "" {
+		t.Fatalf("no mailbox %s", name)
+	}
+	return box.ID
+}
+
+func TestReadingWebMailInAtriumAndByAnAgent(t *testing.T) {
+	t.Parallel()
+	ts, dir, hub := serveMail(t)
+	setAgent(t, ts, "full")
+	box, gmail := addWebBox(t, ts, "outlook", "org"), addWebBox(t, ts, "gmail-web", "g")
+	large := strings.Repeat("a", 9<<20) // more than the answer to a job could be before
+	jobs := webPage(t, ts, hub, func(j mail.Job) map[string]any {
+		if !j.Whole {
+			return map[string]any{"data": map[string]any{"subject": "Hi", "from": "Ann", "date_text": "Mon", "text": "From Gmail"}}
+		}
+		ann := map[string]any{"name": "Ann", "email": "ann@example.com"}
+		return map[string]any{"data": map[string]any{"subject": "Contract", "parts": []map[string]any{
+			{"id": "1", "from": ann, "to": []any{map[string]any{"name": "", "email": "org@org.example"}}, "date": 1_700_000_000_000, "html": `<html><p>Here it is</p><!--` + large + `--></html>`,
+				"files": []any{map[string]any{"name": "contract.pdf", "type": "application/pdf", "size": 10}}},
+			{"id": "2", "from": map[string]any{"name": "Org", "email": "org@org.example"}, "to": []any{ann}, "date": 1_700_000_600_000, "html": `<html><p>Thank you</p></html>`},
+		}}}
+	})
+	id := mail.WebID(box, "AAQ/b+c==")
+	path := "/v1/mail/messages/" + url.PathEscape(id)
+	var problem struct{ Error struct{ Code string } }
+	if status := call(t, ts, "GET", path+"?peek=1", nil, &problem); status != http.StatusConflict || problem.Error.Code != "not_opened" {
+		t.Errorf("loading ahead: %d %+v", status, problem)
+	}
+	if n := len(jobs()); n != 0 {
+		t.Errorf("loading ahead gave %d jobs", n)
+	}
+	var one mail.Message
+	if status := call(t, ts, "GET", path, nil, &one); status != 200 || one.Text != "Thank you" || one.ID != id {
+		t.Fatalf("reading: %d %+v", status, one)
+	}
+	if status := call(t, ts, "GET", path+"?peek=1", nil, &one); status != 200 {
+		t.Errorf("loading ahead what is here: %d", status)
+	}
+	var parts []mail.Part
+	if status := call(t, ts, "GET", path+"/conversation", nil, &parts); status != 200 || len(parts) != 2 || !parts[1].Mine {
+		t.Fatalf("conversation: %d %+v", status, parts)
+	}
+	for _, escaped := range []string{url.PathEscape(parts[0].ID), strings.NewReplacer(":", "%3A", "+", "%2B", "=", "%3D").Replace(url.PathEscape(parts[0].ID))} {
+		res, err := http.Get(ts.URL + "/v1/mail/messages/" + escaped + "/frame?token=" + api.MediaToken(token))
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, _ := io.ReadAll(res.Body)
+		_ = res.Body.Close()
+		if res.StatusCode != 200 || !strings.Contains(string(body), "Here it is") {
+			t.Errorf("frame of %s: %d", escaped, res.StatusCode)
+		}
+	}
+	if res, err := http.Get(ts.URL + path + "?token=" + api.MediaToken(token)); err != nil || res.StatusCode != http.StatusUnauthorized {
+		t.Errorf("the token of a frame opened the text: %v", err)
+	}
+	if status := call(t, ts, "GET", "/v1/mail/messages/"+url.PathEscape(mail.WebID(gmail, "k")), nil, nil); status != http.StatusConflict {
+		t.Errorf("Gmail on the web: %d", status)
+	}
+	if n := len(jobs()); n != 1 {
+		t.Errorf("%d jobs for one conversation", n)
+	}
+
+	c := startMCP(t, dir)
+	var read struct {
+		Subject, From, Text string
+		DateText            string `json:"date_text"`
+		Mails               []struct {
+			ID    string
+			From  mail.Address
+			To    []mail.Address
+			Date  int64
+			Files []string
+		}
+		Attachments []mail.Attachment
+	}
+	if text, failed := c.mail("read_mail", map[string]any{"id": id}, &read); failed {
+		t.Fatal(text)
+	}
+	if read.Subject != "Contract" || read.From != "Org <org@org.example>" || read.DateText == "" || len(read.Mails) != 2 || read.Mails[0].To[0].Email != "org@org.example" ||
+		!slices.Equal(read.Mails[0].Files, []string{"contract.pdf"}) || len(read.Attachments) != 1 {
+		t.Errorf("an agent: %+v", read)
+	}
+	if first, last := strings.Index(read.Text, "Here it is"), strings.Index(read.Text, "Thank you"); first < 0 || last < first || !strings.Contains(read.Text, "--- Ann <ann@example.com>, 20") {
+		t.Errorf("an agent: %q", read.Text)
+	}
+	if text, failed := c.mail("read_mail", map[string]any{"id": read.Mails[0].ID}, &read); failed || read.Text != "Here it is" || len(read.Mails) != 1 {
+		t.Errorf("one mail of it: %s", text)
+	}
+	if n := len(jobs()); n != 0 {
+		t.Errorf("%d jobs for what is here", n)
+	}
+	if text, failed := c.mail("read_mail", map[string]any{"id": mail.WebID(gmail, "k")}, &read); failed || read.Text != "From Gmail" || read.DateText != "Mon" {
+		t.Errorf("Gmail on the web: %s", text)
+	}
+}
+
+func TestChangingSeveralWebMailsAtOnce(t *testing.T) {
+	t.Parallel()
+	ts, dir, hub := serveMail(t)
+	setAgent(t, ts, "full")
+	one, two, out := addWebBox(t, ts, "outlook", "one"), addWebBox(t, ts, "outlook", "two"), addWebBox(t, ts, "outlook", "out")
+	jobs := webPage(t, ts, hub, func(j mail.Job) map[string]any {
+		var done, left []string
+		for i, k := range j.Keys {
+			// Two at a time, and never the one that does not move.
+			if i < 2 && k.Key != "stuck" {
+				done = append(done, k.Key)
+			} else {
+				left = append(left, k.Key)
+			}
+		}
+		data := map[string]any{"done": done, "left": left}
+		switch {
+		case len(j.Keys) == 0:
+			data = map[string]any{"done": true}
+		case j.MailboxID == out:
+			data = map[string]any{"done": done, "left": left, "error": "You are signed out."}
+		}
+		return map[string]any{"data": data}
+	})
+	fill := func(box string, keys ...string) (ids []string) {
+		t.Helper()
+		rows := []map[string]any{}
+		for i, k := range keys {
+			rows = append(rows, map[string]any{"key": k, "from": "Ann", "subject": "About " + k, "date": 1_700_000_000_000 - i*60_000, "unread": true})
+			ids = append(ids, mail.WebID(box, k))
+		}
+		if status := call(t, ts, "PUT", "/v1/mail/mailboxes/"+box+"/recent", map[string]any{"complete": true, "messages": rows}, nil); status >= 300 {
+			t.Fatalf("recent: %d", status)
+		}
+		return ids
+	}
+	left := func(box string) string {
+		var page struct{ Messages []struct{ ID string } }
+		call(t, ts, "GET", "/v1/mail/messages?mailbox="+box, nil, &page)
+		var keys []string
+		for _, m := range page.Messages {
+			_, key, _ := mail.SplitWebID(m.ID)
+			keys = append(keys, key)
+		}
+		return strings.Join(keys, ",")
+	}
+	c := startMCP(t, dir)
+
+	ids := append(fill(one, "a", "b", "c", "d", "e"), fill(two, "z")...)
+	ids = append(ids, ids[0]+"~0123456789abcdef") // another mail of a conversation that is in it
+	if text, failed := c.mail("change_mail", map[string]any{"ids": ids, "change": "archive"}, nil); failed {
+		t.Fatalf("archive: %s", text)
+	}
+	seen := jobs()
+	var sizes []int
+	for _, j := range seen {
+		if j.MailboxID == one {
+			sizes = append(sizes, len(j.Keys))
+			if j.Key != "" || j.Keys[0].Near == nil || !strings.HasPrefix(j.Keys[0].Near.Subject, "About ") {
+				t.Errorf("job: %+v", j)
+			}
+		} else if j.Key != "z" || len(j.Keys) != 0 {
+			t.Errorf("a single one: %+v", j)
+		}
+	}
+	if !slices.Equal(sizes, []int{5, 3, 1}) || left(one)+left(two) != "" {
+		t.Errorf("rounds of %v, left %q and %q", sizes, left(one), left(two))
+	}
+
+	// A page that stops halfway: what was done is done, and it says so.
+	ids = fill(one, "stuck", "b", "c")
+	status, text := failing(t, ts, "/v1/mail/move", map[string]any{"ids": ids, "role": "trash"})
+	if status != http.StatusBadRequest || !strings.Contains(text, "2 of 3 are done") || left(one) != "stuck" {
+		t.Errorf("stuck: %d %s, left %q", status, text, left(one))
+	}
+	jobs()
+	ids = append(fill(out, "a", "b", "c"), fill(two, "x", "y")...)
+	status, text = failing(t, ts, "/v1/mail/mark", map[string]any{"ids": ids, "unread": false})
+	if status != http.StatusBadRequest || !strings.Contains(text, "4 of 5 are done") || !strings.Contains(text, "signed out") {
+		t.Errorf("signed out: %d %s", status, text)
+	}
+	if n := len(jobs()); n != 2 {
+		t.Errorf("%d jobs, also after an error", n)
+	}
+	var many []string
+	for i := range 26 {
+		many = append(many, mail.WebID(one, fmt.Sprint(i)))
+	}
+	if status, _ = failing(t, ts, "/v1/mail/move", map[string]any{"ids": many, "role": "archive"}); status != http.StatusBadRequest || len(jobs()) != 0 {
+		t.Errorf("26 at once: %d", status)
+	}
+}
+
+func failing(t *testing.T, ts *httptest.Server, path string, body any) (int, string) {
+	t.Helper()
+	var raw json.RawMessage
+	status := call(t, ts, "POST", path, body, &raw)
+	return status, string(raw)
+}

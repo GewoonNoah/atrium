@@ -101,7 +101,7 @@ var mailToolsExtra = []tool{
 	readTool("mail_overview", "Mail overview",
 		"A morning overview of all mailboxes in one answer: unread mail (people first, mailing lists as a number), sent mail that nobody answered, planned mail, what comes back from snooze today, and what needs the user. Start here for \"what is new\".", "/mail/overview"),
 	extraTool("read_mail_conversation", "Read a conversation",
-		"All mails that belong to one mail, oldest first, from inbox, sent and archive. It has no texts: use read_mail for those.",
+		"All mails that belong to one mail, oldest first, from inbox, sent and archive. It has no texts: use read_mail for those. Not for a web mailbox: there read_mail gives the whole conversation.",
 		object([]string{"id"}, props{"id": typed("string", "The id of any mail of it, from list_mail."), "search_server": typed("boolean", "Also get older parts from the mail server.")}), hints(true, false),
 		func(ctx context.Context, c *client, in extraInput) (any, error) {
 			id, err := needID("id", in.ID)

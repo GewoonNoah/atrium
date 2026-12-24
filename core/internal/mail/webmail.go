@@ -12,11 +12,12 @@ import (
 
 // The newest mail of web mailboxes, so that they are in the one inbox, in a search and in the
 // overview with the others. The app reads who, what and when from the list in the page while that is
-// open, and when it looks whether there is new mail. What is in a mail stays in the page. The rest of
-// the mailbox is in webarchive.go.
+// open, and when it looks whether there is new mail. What is in a mail is never stored, see webread.go.
+// The rest of the mailbox is in webarchive.go.
 
 const (
-	// WebPrefix marks the id of a message in a web mailbox: "web:<mailbox>:<key of the page>".
+	// WebPrefix marks the id of a message in a web mailbox: "web:<mailbox>:<key of the page>". The key is
+	// that of a conversation. Its newest message has this id, the others get "~" and a mark after it.
 	WebPrefix = "web:"
 
 	maxWebPage = 200
@@ -56,13 +57,13 @@ type WebPage struct {
 // WebID makes the id of a message in a web mailbox.
 func WebID(mailboxID, key string) string { return WebPrefix + mailboxID + ":" + key }
 
-// SplitWebID takes it apart.
+// SplitWebID takes it apart. The mark of one message in the conversation is left out.
 func SplitWebID(id string) (mailboxID, key string, ok bool) {
 	rest, ok := strings.CutPrefix(id, WebPrefix)
 	if !ok {
 		return "", "", false
 	}
-	return strings.Cut(rest, ":")
+	return strings.Cut(webPart.ReplaceAllString(rest, ""), ":")
 }
 
 // foundBy is how a search is remembered.
@@ -219,7 +220,7 @@ func (s *Service) WebNear(ctx context.Context, mailboxID, key string) Near {
 	var tab string
 	err := s.db.r.QueryRowContext(ctx, `SELECT tab, subject, found FROM web_messages WHERE mailbox_id = ? AND key = ?`, mailboxID, key).Scan(&tab, &n.Subject, &n.Text)
 	if err == nil && tab != tabFound {
-		n.Text = "" // it is in the inbox
+		n.Text, n.Tab = "", tab // it is in the inbox
 		return n
 	}
 	var path, subject string
@@ -241,12 +242,14 @@ func (s *Service) ForgetWeb(ctx context.Context, mailboxID string) error {
 			return err
 		}
 	}
+	s.talks.forget(mailboxID)
 	s.webChanged(mailboxID)
 	return nil
 }
 
 // WebDone takes over what a job did to a message, before the page is looked at again.
 func (s *Service) WebDone(ctx context.Context, mailboxID, key, action string) error {
+	s.talks.done(WebID(mailboxID, key), action)
 	query, args := `UPDATE web_messages SET unread = ? WHERE mailbox_id = ? AND key = ?`, []any{action == JobUnread, mailboxID, key}
 	if action == JobArchive || action == JobTrash {
 		query, args = `DELETE FROM web_messages WHERE mailbox_id = ? AND key = ?`, args[1:]

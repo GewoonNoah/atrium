@@ -794,9 +794,100 @@ const testArchive = jobPart(
 const testData = jobPart(
   'data',
   9362,
-  { data: { lang: 'nl', count: 60, tree: true, tabs: true, data: true } },
+  {
+    plain: { lang: 'nl', count: 12, tree: true },
+    data: { lang: 'nl', count: 60, tree: true, tabs: true, data: true, hover: true },
+  },
   [],
   async ({ page, server, step }) => {
+    const mailPages = async () => (await targets(9362)).filter((t) => t.url.includes('/mail/'))
+    const whole = async (id, { key }, near) => {
+      const from = Date.now()
+      const answer = await page.run(id, 'read', { key, whole: true, ...(near && { near }) })
+      return { ...answer, ms: Date.now() - from }
+    }
+    /** What Outlook loads for every mail in the imitation. */
+    const checkWhole = ({ subject, parts }, mail) => {
+      same([subject, parts.length], [mail.subject, 2], 'the conversation')
+      const [first, last] = parts
+      same([first.from.email, first.files], ['colleague@example.com', []], 'the first mail')
+      same(last.from, { name: mail.from, email: mail.email }, 'the sender')
+      same(last.to, [{ name: 'Me', email: 'me@example.com' }], 'who got it')
+      same(last.date - first.date, 86_400_000, 'the order')
+      const report = { name: 'report.pdf', type: 'application/pdf', size: 1200 }
+      same(last.files, [report], 'the files without the picture in the text')
+      for (const part of ['<script', 'https://pictures.example.com/', 'cid:logo.png', mail.body])
+        assert(last.html.includes(part), `no ${part} in ${last.html}`)
+    }
+    await step('a whole conversation from the page that is awake', async () => {
+      const mail = server.user('data').inbox[1]
+      const first = await whole('data', mail)
+      checkWhole(first, mail)
+      const again = await whole('data', mail)
+      checkWhole(again, mail)
+      same((await mailPages()).length, 1, 'pages')
+      return `${first.ms} ms, and again in ${again.ms} ms`
+    })
+    await step('a mail in the other part of the inbox, and back to the first part', async () => {
+      const { inbox, trash } = server.user('data')
+      const near = { tab: 'other' }
+      const mail = inbox[2]
+      const first = await whole('data', mail, near)
+      checkWhole(first, mail)
+      const put = [inbox[5], inbox[6], inbox[8]]
+      const keys = put.map(({ key, other }) => ({
+        key,
+        near: { tab: other ? 'other' : 'focused' },
+      }))
+      const from = Date.now()
+      const { done, left } = await page.run('data', 'trash', { keys })
+      const ms = Date.now() - from
+      same([done.length, left], [3, []], 'the answer')
+      assert(
+        put.every((m) => trash.includes(m)),
+        'not all are thrown away',
+      )
+      const pages = await mailPages()
+      same(pages.length, 1, 'pages')
+      const selected = `document.querySelector('[role=tab][aria-selected=true]').innerText`
+      await page.poll(
+        async () => /Prioriteit/.test(await inTarget(pages[0], selected)) || 'the other part',
+        'the first part',
+      )
+      return `${first.ms} ms, 3 thrown away in ${ms} ms`
+    })
+    await step('the same from the hidden page, while somebody looks at the other', async () => {
+      const mail = server.user('data').inbox[3]
+      await page.show('data')
+      const first = await whole('data', mail)
+      checkWhole(first, mail)
+      const next = await whole('data', server.user('data').inbox[4])
+      checkWhole(next, server.user('data').inbox[4])
+      await page.evaluate('window.atrium.mailWebHide()')
+      const old = server.user('data').nested.Years[90]
+      const deep = await whole('data', old, { path: 'Postvak IN > Customers > Years' })
+      checkWhole(deep, old)
+      return `${first.ms} ms with a new page, then ${next.ms} ms, from a folder ${deep.ms} ms`
+    })
+    await step('several mails at once, in view and far below', async () => {
+      const { inbox, trash } = server.user('data')
+      const near = inbox.filter((m) => !m.other)
+      const keys = [near[2], near[30], near[4]].map(({ key }) => ({ key }))
+      const from = Date.now()
+      const { done, left, error } = await page.run('data', 'trash', { keys })
+      const ms = Date.now() - from
+      same([done.length, left, error ?? ''], [3, [], ''], 'the answer')
+      assert(
+        done.every((key) => trash.some((m) => m.key === key)),
+        'not all are thrown away',
+      )
+      const gone = { key: 'AAQkADgone0000000000000000' }
+      const some = [gone, { key: near[5].key }]
+      const half = await page.run('data', 'trash', { keys: some })
+      same([half.done, half.left], [[near[5].key], [gone.key]], 'half of it')
+      assert(/is not in .* any more/.test(half.error), `odd error: ${half.error}`)
+      return `3 in ${ms} ms`
+    })
     const years = { path: 'Postvak IN > Customers > Years', limit: 5000, quiet: true }
     const keys = (list) => list.map((m) => m.key)
     await step('a long folder comes from what Outlook loaded, in order', async () => {
@@ -822,11 +913,56 @@ const testData = jobPart(
     })
     await step('a mail that was put away is not in the next list', async () => {
       const { inbox } = server.user('data')
-      const far = inbox.filter((m) => !m.other)[35]
+      const far = inbox.filter((m) => !m.other).at(-2)
       await page.run('data', 'trash', { key: far.key })
       assert(!inbox.includes(far), 'it is still there')
       const { messages } = await page.run('data', 'list', { limit: 100 })
       same(keys(messages).toSorted(), keys(inbox).toSorted(), 'the inbox')
+    })
+    await step('a mail opens with an answer, and never over another one', async () => {
+      const { inbox } = server.user('data')
+      const open = (m, how) =>
+        page.evaluate(
+          `window.atrium.mailWebOpen(...${JSON.stringify(['data', m.key, '', m.subject, how])})`,
+        )
+      const written = async () => {
+        for (const target of await mailPages()) {
+          const subject = await inTarget(
+            target,
+            `[...document.querySelectorAll('input[maxlength="255"]')].map((i) => i.value).join()`,
+          )
+          if (subject) return subject
+        }
+        return ''
+      }
+      await page.show('data')
+      await open(inbox[1], 'forward')
+      const want = `Fw: ${inbox[1].subject}`
+      await page.poll(async () => (await written()) === want || (await written()), 'the forward')
+      await open(inbox[4], 'reply')
+      await sleep(2500)
+      same(await written(), want, 'what somebody is writing')
+      await page.evaluate('window.atrium.mailWebHide()')
+    })
+    await step('a whole mail from the page itself, without what Outlook loaded', async () => {
+      const { inbox } = server.user('plain')
+      const check = ({ subject, parts }, mail) => {
+        same([subject, parts.length], [mail.subject, 1], 'the mail')
+        same(parts[0].from, { name: mail.from, email: mail.email }, 'the sender')
+        same(new Date(parts[0].date).getDate(), 22, 'the day')
+        assert(parts[0].html.includes(`<div>${mail.body.split('\n').at(-1)}</div>`), parts[0].html)
+        same(parts[0].text.replace(/\n+/g, '\n'), mail.body.replace(/\n+/g, '\n'), 'the text')
+      }
+      await page.show('plain')
+      await page.until('plain', 'ready')
+      const hidden = await whole('plain', inbox[1])
+      check(hidden, inbox[1])
+      await page.evaluate('window.atrium.mailWebHide()')
+      const awake = await whole('plain', inbox[3])
+      check(awake, inbox[3])
+      const again = await whole('plain', inbox[3])
+      check(again, inbox[3])
+      return `hidden ${hidden.ms} ms, awake ${awake.ms} ms, again ${again.ms} ms`
     })
   },
 )

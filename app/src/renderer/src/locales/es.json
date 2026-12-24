@@ -3917,5 +3917,9 @@
   "Version of {0}": "Versión del {0}",
   "The version of {0} is ready.": "La versión del {0} está lista.",
   "Could not look for a new version. Check your connection and try again.": "No se pudo buscar una versión nueva. Comprueba tu conexión y vuelve a intentarlo.",
-  "Atrium looks for new versions by itself.": "Atrium busca versiones nuevas por sí solo."
+  "Atrium looks for new versions by itself.": "Atrium busca versiones nuevas por sí solo.",
+  "Open in Outlook": "Abrir en Outlook",
+  "Open in Gmail": "Abrir en Gmail",
+  "Open in its page": "Abrir en su propia página",
+  "Some pictures in this mail only show in its own page.": "Algunas imágenes de este correo solo se ven en su propia página."
 }

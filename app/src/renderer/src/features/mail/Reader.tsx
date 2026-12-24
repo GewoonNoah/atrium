@@ -3,6 +3,7 @@ import {
   ArrowLeft,
   Clock,
   Download,
+  ExternalLink,
   File as FileIcon,
   Filter,
   Forward,
@@ -26,7 +27,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { getClient } from '@/api/session'
 import type { MailAddress, MailAttachment, MailBody, MailMessage } from '@/api/mail'
 import { Popover } from '@/components/Popover'
-import { formatAddress, personName } from '@/lib/mail'
+import { formatAddress, pageLabel, personName, webMailOf } from '@/lib/mail'
 import { isReadyAnswer } from '@/lib/mailAnswers'
 import { showMailKey, type MailKey } from '@/lib/mailKeys'
 import { plainText } from '@/lib/richtext'
@@ -53,24 +54,31 @@ import { HtmlFrame } from '@/components/HtmlFrame'
 import { MailFace } from './MailFace'
 
 export function Reader({ id }: { id: string }) {
-  const m = useStore((s) => s.mail.messages[id])
+  const row = useStore((s) => s.mail.messages[id])
   const body = useStore((s) => s.mail.bodies[id])
   const problem = useStore((s) => s.mail.problems[id])
-  const box = useStore((s) => s.mail.boxes.find((b) => b.id === m?.mailbox_id))
+  const box = useStore((s) => s.mail.boxes.find((b) => b.id === row?.mailbox_id))
   const [images, setImages] = useState(false)
   const about = useStore((s) => s.mail.about)
-  const { loadMailBody } = useStore.getState()
+  const { loadMailBody, openInPage, openMessageMail } = useStore.getState()
+  const web = !!webMailOf(id)
+  // The list of a web mailbox does not know everyone, nor the time to the minute.
+  const m: MailMessage | undefined =
+    row && web && body
+      ? { ...row, from: body.from, to: body.to, cc: body.cc, date: body.date, web }
+      : row
   const insight = useInsight(id, !!body)
   const parts = useConversation(id, !!body)
   const help = useAiHelp(body, parts)
-  const invite = useInvite(body)
+  // The files of a web mailbox stay in its page, and an invitation is one.
+  const invite = useInvite(web ? undefined : body)
   const setAbout = (on: boolean): void =>
     useStore.setState((s) => ({ mail: { ...s.mail, about: on } }))
 
   if (!m) {
     return (
       <section className="mail-reader" aria-label="Mail">
-        {problem !== null ? (
+        {problem !== undefined ? (
           <div className="empty">
             <h2>This mail is not here any more</h2>
             <p>{problem}</p>
@@ -100,6 +108,7 @@ export function Reader({ id }: { id: string }) {
           talk={parts.length > 1}
           mine={mine}
           about={about}
+          page={web ? pageLabel(box) : null}
           onAbout={() => setAbout(!about)}
         />
         <header className="mail-head">
@@ -125,7 +134,12 @@ export function Reader({ id }: { id: string }) {
             </div>
             <time dateTime={new Date(m.date).toISOString()}>{mailWhen(m.date)}</time>
           </div>
-          {files.length > 0 && <Files id={id} files={files} />}
+          {files.length > 0 &&
+            (web ? (
+              <PageFiles files={files} label={pageLabel(box)} onOpen={() => openInPage(id)} />
+            ) : (
+              <Files id={id} files={files} />
+            ))}
         </header>
         <InsightLines m={m} insight={insight} images={images} />
         <InviteCard state={invite} />
@@ -139,6 +153,14 @@ export function Reader({ id }: { id: string }) {
             </span>
             <button className="btn" onClick={() => setImages(true)}>
               Load images
+            </button>
+          </div>
+        )}
+        {body?.hidden_pictures && (
+          <div className="mail-notice">
+            <span>Some pictures in this mail only show in its own page.</span>
+            <button className="btn" onClick={() => openInPage(id)}>
+              {pageLabel(box)}
             </button>
           </div>
         )}
@@ -164,9 +186,17 @@ export function Reader({ id }: { id: string }) {
           <div className="empty">
             <h2>This mail could not be opened</h2>
             <p>{problem}</p>
-            <button className="btn" onClick={() => void loadMailBody(id)}>
+            <button
+              className="btn"
+              onClick={() => (web ? openMessageMail(id) : void loadMailBody(id))}
+            >
               Try again
             </button>
+            {web && (
+              <button className="btn" onClick={() => openInPage(id)}>
+                {pageLabel(box)}
+              </button>
+            )}
           </div>
         ) : (
           <div className="empty">
@@ -222,6 +252,7 @@ function Toolbar({
   talk,
   mine,
   about,
+  page,
   onAbout,
 }: {
   m: MailMessage
@@ -230,17 +261,20 @@ function Toolbar({
   talk: boolean
   mine: boolean
   about: boolean
+  /** For a web mailbox: what the button that opens its page says. */
+  page: string | null
   onAbout: () => void
 }) {
   const role = useStore(
     (s) => s.mail.folders[m.mailbox_id]?.find((f) => f.id === m.folder_id)?.role,
   )
-  const { moveMail, closeMessageMail, loadMailFolders, snoozeMail, openDialog } =
+  const { moveMail, closeMessageMail, loadMailFolders, snoozeMail, openDialog, openInPage } =
     useStore.getState()
-  // Which folder this is in decides what the buttons do.
+  const web = page !== null
+  // Which folder this is in decides what the buttons do. The page of a web mailbox does not tell.
   useEffect(() => {
-    if (!useStore.getState().mail.folders[m.mailbox_id]) void loadMailFolders(m.mailbox_id)
-  }, [m.mailbox_id, loadMailFolders])
+    if (!web && !useStore.getState().mail.folders[m.mailbox_id]) void loadMailFolders(m.mailbox_id)
+  }, [web, m.mailbox_id, loadMailFolders])
   const ids = [m.id]
   const several = (m.to?.length ?? 0) + (m.cc?.length ?? 0) > 1
   return (
@@ -283,17 +317,21 @@ function Toolbar({
             action="forward"
             onClick={() => void answerMail(m.id, 'forward')}
           />
-          {help.ready && !mine && role !== 'sent' && <PrepareTool id={m.id} />}
+          {help.ready && !web && !mine && role !== 'sent' && <PrepareTool id={m.id} />}
         </>
       )}
       <span className="mail-tools-gap" />
-      <Tool
-        icon={Star}
-        label={m.starred ? 'Remove the star' : 'Add a star'}
-        action="star"
-        on={m.starred}
-        onClick={() => toggleStar(ids)}
-      />
+      {web ? (
+        <Tool icon={ExternalLink} label={page} onClick={() => openInPage(m.id)} />
+      ) : (
+        <Tool
+          icon={Star}
+          label={m.starred ? 'Remove the star' : 'Add a star'}
+          action="star"
+          on={m.starred}
+          onClick={() => toggleStar(ids)}
+        />
+      )}
       {role === 'inbox' && (
         <Tool
           icon={m.snoozed_until ? Undo2 : Clock}
@@ -332,7 +370,7 @@ function Toolbar({
           onClick={() => void moveMail(ids, { role: 'trash' })}
         />
       )}
-      <MoveMenu ids={ids} mailbox={m.mailbox_id} from={m.folder_id} />
+      {!web && <MoveMenu ids={ids} mailbox={m.mailbox_id} from={m.folder_id} />}
       <Tool
         icon={PanelRight}
         label="About this person"
@@ -366,7 +404,7 @@ function Toolbar({
                 void shareMail(m.id)
               }}
             />
-            {role !== 'junk' && (
+            {!web && role !== 'junk' && (
               <MenuButton
                 icon={ShieldAlert}
                 label="Move to junk"
@@ -376,7 +414,7 @@ function Toolbar({
                 }}
               />
             )}
-            {!mine && role !== 'drafts' && (
+            {!web && !mine && role !== 'drafts' && (
               <MenuButton
                 icon={Filter}
                 label="Make a rule of this…"
@@ -386,7 +424,7 @@ function Toolbar({
                 }}
               />
             )}
-            {m.list && (
+            {!web && m.list && (
               <MenuButton
                 icon={Newspaper}
                 label="Unsubscribe…"
@@ -528,6 +566,35 @@ function WebMailBody({ id, title, images }: { id: string; title: string; images:
         <span className="spinner" role="status" aria-label="Opening" />
       )}
     </div>
+  )
+}
+
+/** The files of a mail in a web mailbox. Only its page can get them. */
+function PageFiles({
+  files,
+  label,
+  onOpen,
+}: {
+  files: MailAttachment[]
+  label: string
+  onOpen: () => void
+}) {
+  return (
+    <ul className="mail-files" aria-label="Files">
+      {files.map((a, i) => (
+        <li key={a.part || i}>
+          <button className="mail-file" title={label} onClick={onOpen}>
+            <FileIcon size={18} aria-hidden="true" />
+            <span>
+              <b className="truncate">
+                <bdi>{a.name || 'File'}</bdi>
+              </b>
+              {a.size > 0 && <small>{formatFileSize(a.size)}</small>}
+            </span>
+          </button>
+        </li>
+      ))}
+    </ul>
   )
 }
 

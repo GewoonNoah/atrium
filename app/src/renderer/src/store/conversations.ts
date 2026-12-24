@@ -9,9 +9,9 @@ import {
   conversationKeyOfChat,
   mergeTimeline,
   inboxKeys,
+  readsHere,
   visibleConversations,
 } from './selectors'
-import { webMailOf } from '@/lib/mail'
 import type { Conversation } from '@/lib/merge'
 import { mailOfRow } from '@/lib/mixed'
 import type { Get, Set } from './slice'
@@ -100,8 +100,8 @@ export function createConversationActions(set: Set, get: Get): ConversationActio
     const wasActive = get().activeKey === key
     set({ cursorKey: next })
     if (wasActive) {
-      // Mail of a web mailbox opens in another place: only after a click.
-      if (next && !webMailOf(mailOfRow(next) ?? '')) get().openCursor()
+      // Mail that opens in its own page leaves the inbox: only after a click.
+      if (next && readsHere(get(), mailOfRow(next) ?? '')) get().openCursor()
       else set({ activeKey: null })
     }
   }
