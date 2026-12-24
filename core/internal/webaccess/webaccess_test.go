@@ -2,6 +2,7 @@ package webaccess_test
 
 import (
 	"bytes"
+	"compress/flate"
 	"context"
 	"encoding/binary"
 	"encoding/json"
@@ -152,9 +153,30 @@ func dial(t *testing.T, login *sync.WebLogin, host string) (*websocket.Conn, str
 	return conn, url
 }
 
+// join connects the way the page does: without a ticket, and with a first message instead.
+func join(t *testing.T, server, token, host string) *websocket.Conn {
+	t.Helper()
+	conn, _, err := websocket.Dial(context.Background(), server+"/v1/relay/client", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn.SetReadLimit(1 << 20)
+	t.Cleanup(func() { _ = conn.CloseNow() })
+	raw, _ := json.Marshal(proto.RelayJoin{Token: token, Host: host})
+	if err = conn.Write(context.Background(), websocket.MessageText, raw); err != nil {
+		t.Fatal(err)
+	}
+	return conn
+}
+
 func open(t *testing.T, login *sync.WebLogin, host string) *browser {
 	t.Helper()
 	conn, _ := dial(t, login, host)
+	return greet(t, login, host, conn)
+}
+
+func greet(t *testing.T, login *sync.WebLogin, host string, conn *websocket.Conn) *browser {
+	t.Helper()
 	offer, hello := crypt.OfferChannel(login.DataKey, host)
 	ctx := context.Background()
 	if err := conn.Write(ctx, websocket.MessageBinary, hello); err != nil {
@@ -225,10 +247,16 @@ func (b *browser) request(id uint32, req string, body []byte) (status int, out [
 	}
 }
 
+var testList = `["` + strings.Repeat("the same words again ", 5000) + `"]`
+
 func testAPI() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /hello", func(w http.ResponseWriter, r *http.Request) { _, _ = fmt.Fprint(w, "hi ", r.URL.Query().Get("q")) })
 	mux.HandleFunc("POST /echo", func(w http.ResponseWriter, r *http.Request) { _, _ = io.Copy(w, r.Body) })
+	mux.HandleFunc("GET /list", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		_, _ = fmt.Fprint(w, testList)
+	})
 	mux.HandleFunc("POST /ignore", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusTeapot) })
 	return mux
 }
@@ -298,6 +326,55 @@ func TestBrowserUsesTheComputer(t *testing.T) {
 	}
 	_ = b.conn.CloseNow()
 	until(t, "the browser is gone", c.state(sync.WebOnline, 0))
+}
+
+// Many at once: the first finds a connection of the computer ready, the others wait for one.
+func TestBrowsersWithoutATicket(t *testing.T) {
+	t.Parallel()
+	c, login := connected(t)
+	conns := make([]*websocket.Conn, 4)
+	for i := range conns {
+		conns[i] = join(t, login.Server, login.Token, login.DeviceID)
+	}
+	for i, conn := range conns {
+		b := greet(t, login, login.DeviceID, conn)
+		if code, out := b.request(1, `{"method":"GET","path":"/hello?q=you"}`, nil); code != 200 || string(out) != "hi you" {
+			t.Fatalf("browser %d: %d %q", i, code, out)
+		}
+	}
+	until(t, "all of them count", c.state(sync.WebOnline, len(conns)))
+	ctx, stop := context.WithTimeout(context.Background(), 10*time.Second)
+	defer stop()
+	for _, x := range []struct {
+		token, host string
+		code        websocket.StatusCode
+	}{{"a token that nobody has", login.DeviceID, 4401}, {login.Token, "elsewhere", 4404}, {strings.Repeat("x", 5000), "", 0}} {
+		_, _, err := join(t, login.Server, x.token, x.host).Read(ctx)
+		if got := websocket.CloseStatus(err); err == nil || ctx.Err() != nil || (x.code != 0 && got != x.code) {
+			t.Errorf("%s: %d, %v", x.host, got, err)
+		}
+	}
+}
+
+// A browser that says so gets lists packed; one from before that gets them as they are.
+func TestPackedAnswers(t *testing.T) {
+	t.Parallel()
+	_, login := connected(t)
+	b := open(t, login, login.DeviceID)
+	if _, out := b.request(1, `{"method":"GET","path":"/list"}`, nil); string(out) != testList {
+		t.Fatalf("not packed: %d bytes", len(out))
+	}
+	b.send(8, 0, []byte{1, 1})
+	_, out := b.request(2, `{"method":"GET","path":"/list"}`, nil)
+	if len(out) > len(testList)/10 {
+		t.Errorf("packed: %d bytes", len(out))
+	}
+	if plain, err := io.ReadAll(flate.NewReader(bytes.NewReader(out))); err != nil || string(plain) != testList {
+		t.Errorf("unpacked: %d bytes, %v", len(plain), err)
+	}
+	if _, out = b.request(3, `{"method":"GET","path":"/hello?q=you"}`, nil); string(out) != "hi you" {
+		t.Errorf("a small answer: %q", out)
+	}
 }
 
 func (b *browser) closed() {

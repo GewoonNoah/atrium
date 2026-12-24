@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto'
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { brotliCompressSync, constants, gzipSync } from 'node:zlib'
 import react from '@vitejs/plugin-react'
-import { defineConfig } from 'vite'
+import { build, defineConfig, type Rollup } from 'vite'
 import { i18n } from './i18n/plugin.mts'
 
 /** The name of a file in /assets, with its content in it: those are kept for a year. */
@@ -41,6 +42,40 @@ const manifest = named(
     })),
   }),
 )
+/** A script and everything it cannot start without. */
+function needs(bundle: Rollup.OutputBundle, file: string, found = new Set<string>()): Set<string> {
+  const chunk = bundle[file]
+  if (chunk?.type === 'chunk' && !found.has(file)) {
+    found.add(file)
+    for (const next of chunk.imports) needs(bundle, next, found)
+  }
+  return found
+}
+
+/** src/web/start.ts in one file. Taken out of the app it would wait for half of the app. */
+async function startScript() {
+  const built = (await build({
+    configFile: false,
+    logLevel: 'warn',
+    resolve: { alias },
+    build: {
+      write: false,
+      target: 'es2022',
+      rollupOptions: {
+        input: resolve(__dirname, 'src/renderer/src/web/start.ts'),
+        output: { format: 'iife' },
+      },
+    },
+  })) as Rollup.RollupOutput
+  return named('start', 'js', built.output[0].code)
+}
+
+const alias = {
+  '@shared': resolve(__dirname, 'src/shared'),
+  '@': resolve(__dirname, 'src/renderer/src'),
+}
+let start: ReturnType<typeof named>
+
 const HEAD = [
   '<meta name="robots" content="noindex" />',
   '<meta name="theme-color" content="#ffffff" />',
@@ -71,8 +106,11 @@ export default defineConfig({
     {
       name: 'atrium-web-install',
       apply: 'build',
+      async buildStart() {
+        start = await startScript()
+      },
       generateBundle() {
-        for (const { fileName, source } of [manifest, touchIcon, ...icons])
+        for (const { fileName, source } of [start, manifest, touchIcon, ...icons])
           this.emitFile({ type: 'asset', fileName, source })
       },
       // After Vite, which would look for these files in the source.
@@ -84,21 +122,45 @@ export default defineConfig({
             tag: 'meta',
             attrs: {
               name: 'atrium-build',
-              content: `${buildId(Object.keys(bundle ?? {}))} ${Date.now()}`,
+              content: `${buildId([start.fileName, ...Object.keys(bundle ?? {})])} ${Date.now()}`,
             },
           },
+          // Next to the app instead of after it: what connects, and the page around the app.
+          { tag: 'script', attrs: { async: true, src: `/${start.fileName}` } },
+          ...Object.values(bundle ?? {})
+            .filter((c) => c.type === 'chunk' && c.name === 'WebApp')
+            .flatMap((c) => [...needs(bundle ?? {}, c.fileName)])
+            .map((file) => ({
+              tag: 'link',
+              attrs: { rel: 'modulepreload', crossorigin: true, href: `/${file}` },
+            })),
           { tag: 'link', attrs: { rel: 'manifest', href: `/${manifest.fileName}` } },
           { tag: 'link', attrs: { rel: 'apple-touch-icon', href: `/${touchIcon.fileName}` } },
         ],
       },
     },
+    {
+      name: 'atrium-web-pack',
+      apply: 'build',
+      // The sync server gives these copies to every browser that takes them (syncserver/web.go).
+      writeBundle({ dir }) {
+        const assets = join(dir ?? '', 'assets')
+        for (const file of readdirSync(assets)) {
+          if (!/\.(js|css|svg)$/.test(file)) continue
+          const source = readFileSync(join(assets, file))
+          if (source.length < 1024) continue
+          const params = { [constants.BROTLI_PARAM_SIZE_HINT]: source.length }
+          writeFileSync(join(assets, `${file}.br`), brotliCompressSync(source, { params }))
+          writeFileSync(join(assets, `${file}.gz`), gzipSync(source, { level: 9 }))
+        }
+      },
+    },
   ],
   define: { 'import.meta.env.VITE_ATRIUM_WEB': 'true' },
-  resolve: {
-    alias: {
-      '@shared': resolve(__dirname, 'src/shared'),
-      '@': resolve(__dirname, 'src/renderer/src'),
-    },
+  resolve: { alias },
+  build: {
+    outDir: resolve(__dirname, 'out-web'),
+    emptyOutDir: true,
+    target: 'es2022',
   },
-  build: { outDir: resolve(__dirname, 'out-web'), emptyOutDir: true, target: 'es2022' },
 })

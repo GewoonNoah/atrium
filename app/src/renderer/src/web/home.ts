@@ -1,6 +1,7 @@
 import type { Transport } from '@/api/http'
 import { openReconnectingStream } from '@/api/stream'
 import type { StreamHandle } from '@/api/client'
+import type { Health } from '@/api/types'
 import { useHome, type MailState } from '@/lib/home'
 import { useStore } from '@/store'
 import { computers } from './account'
@@ -46,11 +47,12 @@ export class Home {
   private stream: StreamHandle | null = null
   private timer: ReturnType<typeof setTimeout> | undefined
   private busy = false
+  /** The chats come from an always-on Atrium. Not known until the first look. */
+  private alwaysOn: boolean | undefined
 
   constructor(
     private session: WebSession,
     private main: Tunnel,
-    private alwaysOn: boolean,
   ) {
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible') void this.look()
@@ -83,6 +85,11 @@ export class Home {
   }
 
   private async find(): Promise<Candidate | null> {
+    if (this.alwaysOn === undefined) {
+      const res = await this.main.fetch('/v1/health', { method: 'GET' })
+      if (!res.ok) throw new Error(`status ${res.status}`)
+      this.alwaysOn = ((await res.json()) as Health).always_on ?? false
+    }
     if (!this.alwaysOn) return this.ask(this.main)
     // The one in use stays as long as it is good, so nothing jumps to another computer.
     const now = this.at && (await this.ask(this.at))
@@ -94,7 +101,8 @@ export class Home {
       list.map((c) => {
         let tunnel = this.known.get(c.id)
         if (!tunnel) {
-          tunnel = new Tunnel(this.session, c.id, sessionEnded)
+          tunnel = new Tunnel(this.session, c.id)
+          tunnel.onSignedOut = sessionEnded
           this.known.set(c.id, tunnel)
         }
         return this.ask(tunnel)

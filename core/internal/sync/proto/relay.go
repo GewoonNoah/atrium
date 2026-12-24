@@ -28,7 +28,20 @@ type RelayTicketResponse struct {
 	Ticket string `json:"ticket"`
 }
 
-// RelayNotice tells a computer that a browser waits for it.
+// RelayJoin is the first message, as text, of a browser that connects without a ticket. It can
+// send what it has for the computer right behind it, so nothing waits for an answer in between.
+type RelayJoin struct {
+	Token string `json:"token"`
+	Host  string `json:"host"`
+}
+
+// RelayRefused plus the HTTP status is the code that closes the WebSocket of such a browser. The
+// reason is the code of the error.
+const RelayRefused = 4000
+
+// RelayNotice tells a computer that a browser waits for it, or that it can open a connection for
+// the next one already.
 type RelayNotice struct {
-	Open string `json:"open"` // the id to answer on
+	Open  string `json:"open,omitempty"`  // the id to answer on
+	Spare bool   `json:"spare,omitempty"` // connect to /v1/relay/spare
 }

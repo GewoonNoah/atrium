@@ -11,7 +11,16 @@ const FILE = /^\/~computer\/v1\/(media\/|mail\/messages\/[^/]+\/files\/)/
 /** Players ask for "everything from here"; they get this much and come back for more. */
 const PIECE = 2 << 20
 
-self.addEventListener('install', () => void self.skipWaiting())
+self.addEventListener('install', (event) => {
+  void self.skipWaiting()
+  // The page itself does not wait for this worker to start. Only some browsers can do this.
+  event
+    .addRoutes?.([
+      { condition: { requestMode: 'navigate' }, source: 'network' },
+      { condition: { urlPattern: '/assets/*' }, source: 'network' },
+    ])
+    .catch(() => undefined)
+})
 self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()))
 self.addEventListener('message', (event) => {
   if (event.data?.type === 'claim') event.waitUntil(self.clients.claim())

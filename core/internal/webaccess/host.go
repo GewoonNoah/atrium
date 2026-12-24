@@ -157,27 +157,41 @@ func (h *Host) connect(ctx context.Context, login *sync.WebLogin) string {
 		}
 		dead.Reset(silence)
 		var n proto.RelayNotice
-		if json.Unmarshal(raw, &n) != nil || n.Open == "" {
+		if json.Unmarshal(raw, &n) != nil {
 			continue
 		}
-		wg.Go(func() { h.answer(ctx, login, n.Open) })
+		if n.Open != "" {
+			wg.Go(func() { h.answer(ctx, login, "/v1/relay/accept/"+n.Open, helloTime) })
+		}
+		if n.Spare {
+			wg.Go(func() { h.answer(ctx, login, "/v1/relay/spare", silence) })
+		}
 	}
 }
 
-// answer serves one browser.
-func (h *Host) answer(ctx context.Context, login *sync.WebLogin, id string) {
-	conn, _, err := dial(ctx, login, "/v1/relay/accept/"+id, nil, nil)
+// answer serves one browser. It may still have to come: patience is how long the server can say
+// nothing at all, not even a ping, until the browser did.
+func (h *Host) answer(ctx context.Context, login *sync.WebLogin, path string, patience time.Duration) {
+	wctx, giveUp := context.WithCancel(ctx)
+	defer giveUp()
+	dead := time.AfterFunc(patience, giveUp)
+	defer dead.Stop()
+	conn, _, err := dial(wctx, login, path, nil, func() {
+		if patience == silence {
+			dead.Reset(silence)
+		}
+	})
 	if err != nil {
 		h.Log.Debug().Err(err).Msg("Browser access: the browser was gone")
 		return
 	}
 	defer func() { _ = conn.CloseNow() }()
-	hctx, stop := context.WithTimeout(ctx, helloTime)
-	defer stop()
-	_, hello, err := conn.Read(hctx)
+	_, hello, err := conn.Read(wctx)
 	if err != nil {
 		return
 	}
+	hctx, stop := context.WithTimeout(ctx, helloTime)
+	defer stop()
 	ch, reply, err := crypt.AnswerChannel(login.DataKey, login.DeviceID, hello)
 	if err != nil {
 		h.Log.Warn().Msg("Browser access: refused a connection that does not have the key of this account")

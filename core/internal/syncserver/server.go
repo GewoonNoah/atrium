@@ -425,8 +425,8 @@ func (s *Server) Handler() http.Handler {
 	// It still reads, so the device learns that its key is outdated and asks for the password once.
 	current := func(p string, h func(u *user, w http.ResponseWriter, r *http.Request) (any, error)) {
 		authed(p, func(u *user, w http.ResponseWriter, r *http.Request) (any, error) {
-			if u.SessionEpoch < u.KeyEpoch {
-				return nil, conflict("epoch_stale", "The key of this account was replaced. Enter your password once to continue.")
+			if err := u.isCurrent(); err != nil {
+				return nil, err
 			}
 			return h(u, w, r)
 		})
@@ -448,6 +448,7 @@ func (s *Server) Handler() http.Handler {
 		current("GET /v1/relay/hosts", s.relayHosts)
 		current("POST /v1/relay/ticket", s.relayTicket)
 		current("GET /v1/relay/accept/{id}", s.relayAccept)
+		current("GET /v1/relay/spare", s.relaySpare)
 		route("GET /v1/relay/client", 60, s.relayClient)
 	}
 	route("GET /v1/auth", 60, s.authInfo)
@@ -498,6 +499,13 @@ type user struct {
 	Used                int64
 }
 
+func (u *user) isCurrent() error {
+	if u.SessionEpoch < u.KeyEpoch {
+		return conflict("epoch_stale", "The key of this account was replaced. Enter your password once to continue.")
+	}
+	return nil
+}
+
 func (s *Server) hash(b []byte) []byte { return crypt.ServerHash(s.pepper, b) }
 
 func tokenHash(token string) []byte { h := sha256.Sum256([]byte(token)); return h[:] }
@@ -507,6 +515,11 @@ func (s *Server) auth(r *http.Request) (*user, error) {
 	if !ok || len(tok) < 20 {
 		return nil, &apiErr{401, "unauthorized", "Sign in again"}
 	}
+	return s.authToken(r, tok)
+}
+
+// authToken gives the user of a token. r is only asked where it came from.
+func (s *Server) authToken(r *http.Request, tok string) (*user, error) {
 	u := &user{}
 	var last int64
 	err := s.db.QueryRowContext(r.Context(), `

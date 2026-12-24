@@ -8,7 +8,7 @@ import { AuthCard, Field, Problem, useSubmit } from '@/features/sync/authKit'
 import { EmailFlow } from '@/features/sync/EmailFlow'
 import { syncError } from '@/features/sync/forms'
 import { CloudTerms } from '@/features/sync/Cloud'
-import type { Health, SyncCloud } from '@/api/types'
+import type { SyncCloud } from '@/api/types'
 import { reopen, watchWebUpdate } from '@/lib/webUpdate'
 import { useStore } from '@/store'
 import {
@@ -24,6 +24,7 @@ import {
 } from './account'
 import { Home } from './home'
 import { Arcade } from './Arcade'
+import type { Line } from './line'
 import { MEDIA_BASE, serveMedia } from './media'
 import { followBackButton } from './backButton'
 import { followNotifications } from './push'
@@ -326,23 +327,20 @@ function Computers({ session, onReady }: { session: WebSession; onReady: () => v
   const [error, setError] = useState<string | null>(null)
   const [joining, setJoining] = useState(false)
   const busy = useRef(false)
+  const ready = useRef(false)
 
-  const join = async (id: string): Promise<void> => {
+  const join = async (id: string, begun?: Promise<Line>): Promise<void> => {
     if (busy.current) return
     busy.current = true
     setJoining(true)
     try {
       // It may be the cloud, which waits for its key after it started again.
-      const tunnel = new Tunnel(
-        session,
-        id,
-        sessionEnded,
-        () => void keepCloud(session).catch(() => undefined),
-      )
+      const tunnel = new Tunnel(session, id, begun)
+      tunnel.onSignedOut = sessionEnded
+      tunnel.onUnreachable = () => void keepCloud(session).catch(() => undefined)
       await tunnel.connect()
       chooseComputer(id)
-      const health = (await (await tunnel.fetch('/v1/health', { method: 'GET' })).json()) as Health
-      const home = new Home(session, tunnel, health.always_on ?? false)
+      const home = new Home(session, tunnel)
       await serveMedia(home.tunnelFor)
       const client = createHttpClient(
         { baseUrl: MEDIA_BASE, token: '', version: '' },
@@ -351,6 +349,7 @@ function Computers({ session, onReady }: { session: WebSession; onReady: () => v
       await useStore.getState().connect(client)
       void home.look()
       reopen()
+      ready.current = true
       onReady()
     } catch (e) {
       setError(syncError(e))
@@ -388,7 +387,14 @@ function Computers({ session, onReady }: { session: WebSession; onReady: () => v
       }
       if (alive) timer = setTimeout(() => void look(), LOOK_AGAIN)
     }
-    void look()
+    // The computer of last time needs no list. When it is not there, the list says what is.
+    const early = window.atriumEarly
+    delete window.atriumEarly
+    if (early)
+      void joinRef
+        .current(early.host, early.line)
+        .then(() => (alive && !ready.current ? look() : undefined))
+    else void look()
     return () => {
       alive = false
       clearTimeout(timer)

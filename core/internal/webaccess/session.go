@@ -2,6 +2,7 @@ package webaccess
 
 import (
 	"bytes"
+	"compress/flate"
 	"context"
 	"encoding/binary"
 	"encoding/json"
@@ -29,7 +30,7 @@ const (
 	kindResponse = 5  // computer: JSON of response
 	kindListen   = 6  // browser: JSON of listen; the events follow
 	kindEvent    = 7  // computer: JSON of an event
-	kindHello    = 8  // browser: the first message, empty
+	kindHello    = 8  // browser: the first message, with what it can do (flowHello, leanHello)
 	kindPart     = 9  // computer: a piece of an event that is too large for one message; kindEvent ends it
 	kindMore     = 10 // browser: it used this many bytes (4, big endian) of a body and has room for them again
 )
@@ -42,8 +43,16 @@ const (
 	// window is how much of one body may be on its way without the other side having used it, so
 	// a video that is paused holds nothing else up. Both sides say in what they send first that
 	// they know about it: the hello of the browser is flowHello, and the response has Flow.
-	window      = 1 << 20
-	flowHello   = 1
+	window    = 1 << 20
+	flowHello = 1
+	// leanWindow is the window for a browser whose hello has leanHello after flowHello: it says what
+	// it used in smaller steps. Everything on its way is in front of the answer to a message that is
+	// being sent, so it is as little as keeps a normal line busy. Such a browser also unpacks
+	// answers that are deflated (Deflate in the response).
+	leanWindow = 384 << 10
+	leanHello  = 1
+	// smallest is from where packing an answer is worth it.
+	smallest    = 1 << 10
 	writeWithin = 60 * time.Second
 )
 
@@ -60,6 +69,7 @@ type response struct {
 	Status  int               `json:"status"`
 	Headers map[string]string `json:"headers"`
 	Flow    bool              `json:"flow,omitempty"`
+	Deflate bool              `json:"deflate,omitempty"` // the body is packed (RFC 1951)
 }
 
 type listen struct {
@@ -75,6 +85,7 @@ type exchange struct {
 
 	mu   gosync.Mutex
 	room int           // bytes that may still be sent
+	most int           // what room starts with and never passes
 	more chan struct{} // closed when room grew
 }
 
@@ -100,7 +111,7 @@ func (x *exchange) take(ctx context.Context, n int) error {
 func (x *exchange) give(n uint32) {
 	x.mu.Lock()
 	defer x.mu.Unlock()
-	x.room = int(min(int64(x.room)+int64(n), window))
+	x.room = int(min(int64(x.room)+int64(n), int64(x.most)))
 	close(x.more)
 	x.more = make(chan struct{})
 }
@@ -115,6 +126,7 @@ type session struct {
 	mu   gosync.Mutex
 	open map[uint32]*exchange
 	flow bool // the browser says what it used
+	lean bool // it does so in small steps, and unpacks answers
 }
 
 func newSession(h *Host, conn *websocket.Conn, ch *crypt.Channel) *session {
@@ -175,6 +187,7 @@ func (s *session) handle(ctx context.Context, wg *gosync.WaitGroup, kind byte, i
 	switch kind {
 	case kindHello:
 		s.flow = len(content) > 0 && content[0] == flowHello
+		s.lean = s.flow && len(content) > 1 && content[1] == leanHello
 		return true
 	case kindMore:
 		if len(content) != 4 {
@@ -259,7 +272,11 @@ func (s *session) begin(ctx context.Context, id uint32) (context.Context, *excha
 		return nil, nil
 	}
 	xctx, cancel := context.WithCancel(ctx)
-	x := &exchange{cancel: cancel, room: window, more: make(chan struct{})}
+	most := window
+	if s.lean {
+		most = leanWindow
+	}
+	x := &exchange{cancel: cancel, room: most, most: most, more: make(chan struct{})}
 	s.open[id] = x
 	return xctx, x
 }
@@ -304,34 +321,64 @@ type answer struct {
 	ctx    context.Context
 	id     uint32
 	header http.Header
+	status int
 	sent   bool
 	buf    bytes.Buffer
+	pack   *flate.Writer // into buf; nil when the body goes as it is
 	err    error
 }
+
+var packers = gosync.Pool{New: func() any {
+	w, _ := flate.NewWriter(io.Discard, flate.BestSpeed) // only fails for a level that does not exist
+	return w
+}}
 
 func (a *answer) Header() http.Header { return a.header }
 
 func (a *answer) WriteHeader(status int) {
+	if a.status == 0 {
+		a.status = status
+	}
+}
+
+// begin sends the status and headers. It waits for the first piece of the body, which tells
+// whether packing is worth it.
+//
+// Packing before sealing lets the length of an answer say something about what is in it. Whoever
+// sees the lengths (the sync server) could only use that by getting the same answer many times
+// with text of their own in it, so photos and small answers stay out of it and lists go packed.
+func (a *answer) begin(first int) {
 	if a.sent {
 		return
 	}
 	a.sent = true
-	out := response{Status: status, Headers: map[string]string{}, Flow: a.s.flow}
+	a.WriteHeader(http.StatusOK)
+	out := response{Status: a.status, Headers: map[string]string{}, Flow: a.s.flow}
 	for _, k := range passed {
 		if v := a.header.Get(k); v != "" {
 			out.Headers[k] = v
 		}
+	}
+	if a.s.lean && first >= smallest && a.status == http.StatusOK && strings.HasPrefix(a.header.Get("Content-Type"), "application/json") {
+		out.Deflate = true
+		delete(out.Headers, "Content-Length")
+		a.pack, _ = packers.Get().(*flate.Writer)
+		a.pack.Reset(&a.buf)
 	}
 	raw, _ := json.Marshal(out)
 	a.err = a.s.send(a.ctx, kindResponse, a.id, raw)
 }
 
 func (a *answer) Write(p []byte) (int, error) {
-	a.WriteHeader(http.StatusOK)
+	a.begin(len(p))
 	if a.err != nil {
 		return 0, a.err
 	}
-	a.buf.Write(p)
+	if a.pack != nil {
+		_, _ = a.pack.Write(p) // into memory
+	} else {
+		a.buf.Write(p)
+	}
 	for a.buf.Len() >= pieceSize {
 		if a.err = a.data(a.buf.Next(pieceSize)); a.err != nil {
 			return 0, a.err
@@ -350,9 +397,14 @@ func (a *answer) data(p []byte) error {
 }
 
 func (a *answer) end() error {
-	a.WriteHeader(http.StatusOK)
-	if a.err == nil && a.buf.Len() > 0 {
-		a.err = a.data(a.buf.Bytes())
+	a.begin(0)
+	if a.pack != nil {
+		_ = a.pack.Close()
+		packers.Put(a.pack)
+		a.pack = nil
+	}
+	for a.err == nil && a.buf.Len() > 0 {
+		a.err = a.data(a.buf.Next(pieceSize))
 	}
 	if a.err != nil {
 		return a.err

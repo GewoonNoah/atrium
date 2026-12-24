@@ -1,7 +1,9 @@
 import { ApiError } from '@/api/client'
 import type { StreamSocket } from '@/api/stream'
-import { call, isSignedOut } from './account'
-import { concat, offerChannel, text, utf8, type Bytes, type Channel } from './crypto'
+import { isSignedOut } from './account'
+import { concat, text, utf8, type Bytes, type Channel } from './crypto'
+import { openLine, type Line, type NoLine } from './line'
+import { FILE } from './media'
 import type { WebSession } from './session'
 
 /**
@@ -20,15 +22,25 @@ const PART = 9
 const MORE = 10
 /** In the hello: this side says how much of an answer it used, so a paused video holds nothing up. */
 const FLOW = 1
+/**
+ * After it in the hello: this side unpacks answers, and says what it used in small steps, so the
+ * computer keeps less on its way. What a person asks for then does not wait behind photos.
+ */
+const LEAN = typeof DecompressionStream === 'undefined' ? 0 : 1
 /** Say it in steps of this size; well below what the computer sends without hearing anything. */
-const MORE_STEP = 256 * 1024
+const MORE_STEP = 64 * 1024
 
 const PIECE = 48 * 1024
 /** Below what the computer takes, so a request that was cancelled cannot get in the way. */
 const AT_ONCE = 32
-/** Stop reading a file to send while this much still waits to go out. */
-const HIGH_WATER = 1 << 20
-const OPEN_WITHIN = 20_000
+/** Photos and files have places of their own, so a message never waits for them. */
+const MEDIA_AT_ONCE = 8
+/** Stop reading a file to send while this much still waits to go out. A message goes behind it. */
+const HIGH_WATER = 256 << 10
+/** A connection that was quiet for this long can have died while the page was away. */
+const QUIET = 5000
+/** Without an answer within this time a new connection is made next to the old one. */
+const ANSWER_WITHIN = 1000
 /** How often to say that the other side cannot be reached. */
 const SAY_AGAIN = 60_000
 
@@ -38,8 +50,37 @@ function uint32(n: number): Bytes {
   return out
 }
 
-const unreachable = (): ApiError =>
-  new ApiError(503, 'offline', 'Your computer cannot be reached right now')
+const GONE = 'Your computer cannot be reached right now'
+const unreachable = (): ApiError => new ApiError(503, 'offline', GONE)
+
+/** The connection broke before there was an answer. */
+class Lost extends ApiError {
+  constructor() {
+    super(503, 'offline', GONE)
+  }
+}
+
+/** Lets a number of requests go at once; the others wait for their turn. */
+class Places {
+  private taken = 0
+  private queue: (() => void)[] = []
+
+  constructor(private many: number) {}
+
+  /** Resolves with what gives the place back. */
+  async take(): Promise<() => void> {
+    if (this.taken >= this.many) await new Promise<void>((r) => this.queue.push(r))
+    else this.taken += 1
+    let given = false
+    return () => {
+      if (given) return
+      given = true
+      const next = this.queue.shift()
+      if (next) next()
+      else this.taken -= 1
+    }
+  }
+}
 
 interface Exchange {
   message: (kind: number, content: Bytes) => void
@@ -57,7 +98,7 @@ class Link {
   private constructor(
     private ws: WebSocket,
     private channel: Channel,
-    private onClose: () => void,
+    private onClose: (link: Link) => void,
   ) {
     ws.onmessage = (m: MessageEvent<ArrayBuffer>) => {
       this.heardAt = Date.now()
@@ -71,39 +112,25 @@ class Link {
       }
     }
     ws.onclose = ws.onerror = () => this.close()
-    this.send(HELLO, 0, new Uint8Array([FLOW]))
+    this.send(HELLO, 0, new Uint8Array([FLOW, LEAN]))
   }
 
-  static async dial(session: WebSession, host: string, onClose: () => void): Promise<Link> {
-    const { ticket } = await call<{ ticket: string }>('POST', '/v1/relay/ticket', {
-      token: session.token,
-      body: { host },
-    })
-    const offer = offerChannel(session.dataKey, host)
-    const ws = new WebSocket(
-      `${location.origin.replace(/^http/, 'ws')}/v1/relay/client?ticket=${encodeURIComponent(ticket)}`,
-    )
-    ws.binaryType = 'arraybuffer'
-    return new Promise((resolve, reject) => {
-      const fail = (): void => {
-        clearTimeout(timer)
-        ws.onclose = ws.onerror = ws.onmessage = null
-        ws.close()
-        reject(unreachable())
-      }
-      const timer = setTimeout(fail, OPEN_WITHIN)
-      ws.onclose = ws.onerror = fail
-      ws.onopen = () => ws.send(offer.hello)
-      ws.onmessage = (m: MessageEvent<ArrayBuffer>) => {
-        try {
-          const link = new Link(ws, offer.accept(new Uint8Array(m.data)), onClose)
-          clearTimeout(timer)
-          resolve(link)
-        } catch {
-          fail()
-        }
-      }
-    })
+  static async dial(
+    session: WebSession,
+    host: string,
+    onClose: (link: Link) => void,
+    begun?: Promise<Line>,
+  ): Promise<Link> {
+    try {
+      let line = await (begun ?? openLine(session, host))
+      // The computer does not wait for ever, and the app can take long to load.
+      if (line.ws.readyState !== WebSocket.OPEN) line = await openLine(session, host)
+      return new Link(line.ws, line.channel, onClose)
+    } catch (error) {
+      const { status, reason } = error as NoLine
+      if (status) throw new ApiError(status, `sync_${reason}`, GONE)
+      throw unreachable()
+    }
   }
 
   start(exchange: Exchange): number {
@@ -136,7 +163,7 @@ class Link {
     this.ws.close()
     const left = [...this.open.values()]
     this.open.clear()
-    this.onClose()
+    this.onClose(this)
     for (const x of left) x.lost()
   }
 }
@@ -194,6 +221,13 @@ export function bodyStream(used: (bytes: number) => void, cancelled: () => void)
   }
 }
 
+/** Asking this again does no harm: it only reads, or the computer knows a message by its number. */
+export function repeatable(req: TunnelRequest): boolean {
+  if (req.method === 'GET') return true
+  if (req.body instanceof FormData) return req.body.has('client_txn_id')
+  return typeof req.body === 'string' && req.body.includes('"client_txn_id":')
+}
+
 export interface TunnelRequest {
   method: string
   headers?: Record<string, string>
@@ -204,16 +238,20 @@ export interface TunnelRequest {
 export class Tunnel {
   private link: Promise<Link> | null = null
   private live: Link | null = null
-  private running = 0
-  private queue: (() => void)[] = []
+  private checking = false
+  private places = new Places(AT_ONCE)
+  private mediaPlaces = new Places(MEDIA_AT_ONCE)
   private saidAt = 0
   private gone = new AbortController()
+  /** The account ended this session. */
+  onSignedOut: () => void = () => undefined
+  onUnreachable: () => void = () => undefined
 
   constructor(
     private session: WebSession,
     readonly host: string,
-    private onSignedOut: () => void,
-    private onUnreachable: () => void = () => undefined,
+    /** A connection that was started before there was a tunnel. */
+    private begun?: Promise<Line>,
   ) {
     const { signal } = this.gone
     window.addEventListener('offline', () => this.live?.close(), { signal })
@@ -228,12 +266,11 @@ export class Tunnel {
 
   /** Connects, or gives the connection there is. */
   connect(): Promise<Link> {
-    this.link ??= Link.dial(this.session, this.host, () => {
-      this.link = this.live = null
-    }).then(
-      (link) => (this.live = link),
+    if (this.link) return this.link
+    const link = this.dial().then(
+      (made) => (this.live = made),
       (error: unknown) => {
-        this.link = null
+        if (this.link === link) this.link = null
         if (isSignedOut(error)) this.onSignedOut()
         else if (Date.now() - this.saidAt > SAY_AGAIN) {
           this.saidAt = Date.now()
@@ -242,44 +279,75 @@ export class Tunnel {
         throw error
       },
     )
-    return this.link
+    this.link = link
+    return link
   }
 
-  /** After a sleep the connection can be dead without the browser knowing. */
-  private async check(): Promise<void> {
-    const link = this.live
-    if (document.visibilityState !== 'visible' || !link || Date.now() - link.heardAt < 30_000)
-      return
-    try {
-      await this.fetch('/v1/health', { method: 'GET', signal: AbortSignal.timeout(8000) })
-    } catch {
-      link.close()
+  private dial(): Promise<Link> {
+    const { begun } = this
+    this.begun = undefined
+    const onClose = (closed: Link): void => {
+      if (this.live === closed) this.link = this.live = null
     }
+    return Link.dial(this.session, this.host, onClose, begun)
   }
 
-  private async slot(): Promise<() => void> {
-    if (this.running >= AT_ONCE) await new Promise<void>((r) => this.queue.push(r))
-    else this.running += 1
-    let given = false
-    return () => {
-      if (given) return
-      given = true
-      const next = this.queue.shift()
-      if (next) next()
-      else this.running -= 1
+  /**
+   * After a sleep the connection can be dead without the browser knowing. Whichever comes first
+   * wins: an answer over the old one, or a new one.
+   */
+  private async check(): Promise<void> {
+    const old = this.live
+    if (document.visibilityState !== 'visible' || !old || this.checking) return
+    if (Date.now() - old.heardAt < QUIET) return
+    this.checking = true
+    try {
+      const answer = this.exchange(old, '/v1/health', { method: 'GET' }).then(
+        () => true,
+        () => false,
+      )
+      const late = new Promise<null>((r) => setTimeout(() => r(null), ANSWER_WITHIN))
+      if ((await Promise.race([answer, late])) !== null) return
+      const fresh = this.dial()
+      const lives = await Promise.race([answer, fresh.then(() => false)])
+      if (lives || this.live !== old)
+        return void fresh.then((l) => l.close()).catch(() => undefined)
+      const link = await fresh
+      this.live = link
+      this.link = Promise.resolve(link)
+      old.close() // what still waited on it is asked again over the new one
+    } catch {
+      old.close()
+    } finally {
+      this.checking = false
     }
   }
 
   /** Like fetch, for a path of the local API. */
   async fetch(path: string, req: TunnelRequest): Promise<Response> {
-    req.signal?.throwIfAborted()
-    const link = await this.connect()
-    const release = await this.slot()
-    if (link.closed || req.signal?.aborted) {
-      release()
+    const places = FILE.test(path) ? this.mediaPlaces : this.places
+    for (let again = repeatable(req); ; again = false) {
       req.signal?.throwIfAborted()
-      throw unreachable()
+      const release = await places.take()
+      try {
+        const link = await this.connect()
+        req.signal?.throwIfAborted()
+        return await this.exchange(link, path, req, release)
+      } catch (error) {
+        release()
+        if (!again || !(error instanceof Lost)) throw error
+      }
     }
+  }
+
+  /** One request over this connection. `release` is called when all of the answer is there. */
+  private exchange(
+    link: Link,
+    path: string,
+    req: TunnelRequest,
+    release: () => void = () => undefined,
+  ): Promise<Response> {
+    if (link.closed) return Promise.reject(new Lost())
     // The browser knows how to turn a form or a file into bytes, and what type that is.
     const body = req.body === undefined ? null : new Response(req.body)
     const type = req.headers?.['Content-Type'] ?? body?.headers.get('Content-Type')
@@ -303,13 +371,14 @@ export class Tunnel {
         fail(req.signal?.reason)
       }
       const id = link.start({
-        lost: () => fail(unreachable()),
+        lost: () => fail(new Lost()),
         message: (kind, content) => {
           if (kind === RESPONSE) {
-            const { status, headers, flow } = JSON.parse(text(content)) as {
+            const { status, headers, flow, deflate } = JSON.parse(text(content)) as {
               status: number
               headers: Record<string, string>
               flow?: boolean
+              deflate?: boolean
             }
             const empty = [204, 205, 304].includes(status)
             answer = bodyStream(
@@ -320,7 +389,10 @@ export class Tunnel {
                 finish()
               },
             )
-            resolve(new Response(empty ? null : answer.stream, { status, headers }))
+            const stream = deflate
+              ? answer.stream.pipeThrough(new DecompressionStream('deflate-raw'))
+              : answer.stream
+            resolve(new Response(empty ? null : stream, { status, headers }))
           } else if (kind === DATA) {
             answer?.push(content)
           } else if (kind === END) {

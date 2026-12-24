@@ -33,6 +33,7 @@ export function openReconnectingStream(
   }
 
   const connect = (): void => {
+    timer = undefined
     if (closed) return
     handlers.onStatus('connecting')
     const to = target(lastSeq)
@@ -76,10 +77,23 @@ export function openReconnectingStream(
     ws.onerror = () => ws.close()
   }
 
+  // Somebody looks again, or the network is back: no reason to sit out the pause.
+  const wake = (): void => {
+    if (timer === undefined || document.visibilityState !== 'visible') return
+    clearTimeout(timer)
+    attempt = 0
+    connect()
+  }
+  const page = typeof document === 'undefined' ? undefined : document
+  page?.addEventListener('visibilitychange', wake)
+  if (page) window.addEventListener('online', wake)
+
   connect()
   return {
     close: () => {
       closed = true
+      page?.removeEventListener('visibilitychange', wake)
+      if (page) window.removeEventListener('online', wake)
       if (timer) clearTimeout(timer)
       socket?.close()
     },

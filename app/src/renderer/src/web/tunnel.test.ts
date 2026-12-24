@@ -8,13 +8,13 @@ describe('the body of an answer', () => {
   it('says what was used only once the page has read it', async () => {
     const used = vi.fn()
     const body = bodyStream(used, () => undefined)
-    for (let i = 0; i < 3; i += 1) body.push(piece(200 * 1024))
+    for (let i = 0; i < 3; i += 1) body.push(piece(40 * 1024))
     await Promise.resolve()
     expect(used).not.toHaveBeenCalled()
     const reader = body.stream.getReader()
     await reader.read()
     await reader.read()
-    expect(used.mock.calls).toEqual([[400 * 1024]])
+    expect(used.mock.calls).toEqual([[80 * 1024]])
   })
 
   it('gives everything, also what came before it ended', async () => {

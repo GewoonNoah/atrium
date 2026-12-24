@@ -208,6 +208,36 @@ turns, four times; the numbers are the fastest of each, because other programs k
   indexes are built while the app is in use. Such a statement is now sent again.
 - **Search** collects its hits once and gets them as one list. The results are the same.
 
+## Round 7: Atrium in the browser
+
+A browser, the sync server and the core on one computer, with simulated lines in between: 40 ms and
+30/10 Mbit for the browser, 30 ms and 100/20 Mbit for the computer. Headless Chrome, medians, from the
+address to the chat list (the mark `atrium:list`). Other work ran on the same machine, so single
+loads differ a lot.
+
+| What | Before | After |
+| --- | --- | --- |
+| First load, 5,000 chats | 1.72 s | 0.66 s |
+| Load again, 5,000 chats | 1.67 s | 0.58 s |
+| First load, sample chats | 1.65 s | 0.82 s |
+| Load again, sample chats | 1.23 s | 0.70 s |
+| Received at a first load, sample chats | 1,255 KB | 414 KB |
+| Open a chat, 5,000 chats | 0.49 s | 0.28 s |
+| Send a message, nothing else going on | 0.47 s | 0.49 s |
+| Send a message while 60 photos load | 1.04 s | 0.60 s |
+
+Sending has 300 ms in it that the demo core always waits.
+
+- The build makes a brotli and a gzip copy of every script and style; the server sends those.
+- Connecting starts in a script of 16 KB next to the app instead of after it. It takes no ticket
+  first, and the computer has a connection ready. That saves three waits for the line.
+- Nothing in front of the list waits for `/v1/health` any more.
+- Photos have eight places of their own and a window of 384 KB instead of 1 MB. What is on its way is
+  in front of an answer, whatever its place. Many photos at once therefore take longer to come in.
+- Where the browser can (`addRoutes`), the page and its files do not wait for the service worker.
+- After five quiet seconds, coming back to the page checks the connection. Without an answer in a
+  second a new one is made next to it; that took up to 8 s.
+
 ## Searching mail
 
 Measured with `MAIL_FIND=100000 go test -run TestSearchSpeed -v ./internal/mail`, 100,000 mails in

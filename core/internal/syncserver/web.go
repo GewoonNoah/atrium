@@ -8,6 +8,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"strconv"
 	"strings"
 )
 
@@ -46,6 +47,38 @@ func webPolicy(others ...string) string {
 	}, "; ")
 }
 
+// servePacked answers with the smaller copy that the build made next to a file (name.br, name.gz),
+// when there is one that this browser takes. The app is a quarter of its size that way.
+func servePacked(w http.ResponseWriter, r *http.Request, files fs.FS, name string) bool {
+	for _, c := range []struct{ coding, ending string }{{"br", ".br"}, {"gzip", ".gz"}} {
+		body, err := fs.ReadFile(files, name+c.ending)
+		if err != nil {
+			continue
+		}
+		w.Header().Set("Vary", "Accept-Encoding") // also when this browser gets it as it is
+		if !accepts(r, c.coding) {
+			continue
+		}
+		w.Header().Set("Content-Encoding", c.coding)
+		w.Header().Set("Content-Length", strconv.Itoa(len(body)))
+		_, _ = w.Write(body)
+		return true
+	}
+	return false
+}
+
+func accepts(r *http.Request, coding string) bool {
+	for part := range strings.SplitSeq(strings.Join(r.Header.Values("Accept-Encoding"), ","), ",") {
+		name, weight, _ := strings.Cut(part, ";")
+		if strings.EqualFold(strings.TrimSpace(name), coding) {
+			q, found := strings.CutPrefix(strings.TrimSpace(weight), "q=")
+			v, err := strconv.ParseFloat(q, 64)
+			return !found || err == nil && v > 0
+		}
+	}
+	return false
+}
+
 func (s *Server) webRoutes(mux *http.ServeMux) {
 	files := os.DirFS(s.cfg.WebDir)
 	policy := webPolicy(s.cfg.AuthURL, s.cfg.CloudURL)
@@ -63,6 +96,9 @@ func (s *Server) webRoutes(mux *http.ServeMux) {
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Referrer-Policy", "no-referrer")
 		h.Set("Cross-Origin-Opener-Policy", "same-origin")
+		if servePacked(w, r, files, name) {
+			return
+		}
 		http.ServeFileFS(w, r, files, name)
 	}
 	// Uptime monitors ask for the bare address too, so it fails when the database does.

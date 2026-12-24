@@ -4,7 +4,7 @@ import type { Tunnel } from './tunnel'
 export const MEDIA_BASE = '/~computer'
 
 /** Files of chats, and those in a mail. */
-const FILE = /^\/v1\/(media\/|mail\/messages\/[^/]+\/files\/)/
+export const FILE = /^\/v1\/(media\/|mail\/messages\/[^/]+\/files\/)/
 
 interface MediaRequest {
   type: 'media'
@@ -27,8 +27,21 @@ export async function serveMedia(tunnelFor: (path: string) => Tunnel): Promise<v
     void answer(tunnelFor(e.data.path), e.data, port, stop.signal)
   })
   workers.startMessages()
+  await startWorker()
+}
+
+let starting: Promise<void> | null = null
+
+/** Resolves when the worker takes the requests of this page. Early, so nobody waits for it later. */
+export const startWorker = (): Promise<void> => (starting ??= start())
+
+async function start(): Promise<void> {
+  const workers = navigator.serviceWorker as ServiceWorkerContainer | undefined
+  if (!workers) return
   try {
-    await workers.register('/sw.js')
+    const registered = workers.register('/sw.js')
+    if (workers.controller) return void registered.catch(() => undefined) // it looks for a newer one
+    await registered
     const { active } = await workers.ready
     if (workers.controller) return
     // The first visit, or a reload that went around the worker.
