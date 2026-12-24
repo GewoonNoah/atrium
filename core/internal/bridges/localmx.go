@@ -52,6 +52,8 @@ type localMX struct {
 	prov *provisioning
 	// later holds the files that still have to come in, see later.go.
 	later *laterQueue
+	// sparing has the rooms that are being imported, whose large files stay where they are, see sparing.go.
+	sparing sync.Map
 
 	mu     sync.Mutex
 	rooms  map[id.RoomID]*room

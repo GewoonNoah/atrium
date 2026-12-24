@@ -675,9 +675,13 @@ func AttachmentKind(mimeType string) string {
 	return "file"
 }
 
-// HistoryImport says how far the import of all older messages is.
+// HistoryImport says how far the import of all older messages of a network is.
 type HistoryImport struct {
-	// State is "idle", "running", "phone" (it does not answer), "offline" or "done".
+	Network string `json:"network,omitempty"`
+	// Source is where the older messages are, see below.
+	Source string `json:"source,omitempty"`
+	// State is "idle", "running", "phone" (who is asked does not answer), "offline", "full" (the disk
+	// is) or "done".
 	State string `json:"state"`
 	// Chats is how many there are; Done how many of them are complete.
 	Chats int `json:"chats"`
@@ -692,13 +696,31 @@ type HistoryImport struct {
 	Chat string `json:"chat,omitempty"`
 }
 
+// HistoryImports is how far each network is. The one that asks the phone is on the outside too, where
+// it was before there were others.
+type HistoryImports struct {
+	HistoryImport
+	Networks []HistoryImport `json:"networks"`
+}
+
 // States of HistoryImport.
 const (
 	HistoryIdle    = "idle"
 	HistoryRunning = "running"
 	HistoryPhone   = "phone"
 	HistoryOffline = "offline"
+	HistoryFull    = "full"
 	HistoryDone    = "done"
+)
+
+// Where the older messages of a network are.
+const (
+	// HistoryFromPhone is on this computer first, and then on the user's own phone.
+	HistoryFromPhone = "phone"
+	// HistoryFromHere is on this computer: the network gave all there is while linking.
+	HistoryFromHere = "here"
+	// HistoryFromNetwork is with the network itself.
+	HistoryFromNetwork = "network"
 )
 
 // Stats is what happened in one conversation, or in all of them together.

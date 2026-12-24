@@ -67,12 +67,12 @@ func TestAQuickPhoneIsAskedForManyChatsAtOnce(t *testing.T) {
 	client.mu.Lock()
 	client.phone = phone
 	client.mu.Unlock()
-	if err := m.SetHistoryImport(ctx, true, true); err != nil {
+	if err := m.SetHistoryImport(ctx, "", true, true); err != nil {
 		t.Fatal(err)
 	}
 	st := eventually(t, "the end", func() (model.HistoryImport, bool) {
 		st, _ := m.HistoryImport(ctx)
-		return st, st.State == model.HistoryDone
+		return st.HistoryImport, st.State == model.HistoryDone
 	})
 	if st.Messages != chats*(pages+1) {
 		t.Errorf("%d messages, want %d", st.Messages, chats*(pages+1))

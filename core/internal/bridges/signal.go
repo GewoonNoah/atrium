@@ -12,7 +12,7 @@ import (
 // docs/signal.md says how to make that build.
 func init() {
 	Register(Connector{
-		Network: "signal",
+		Network: "signal", HistoryHere: true,
 		New: configured(func() bridgev2.NetworkConnector { return &signal.SignalConnector{} }, `
 displayname_template: '{{or .Nickname .ContactName .ProfileName .PhoneNumber .Username "Unknown"}}'
 use_contact_avatars: true

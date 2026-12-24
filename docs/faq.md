@@ -32,6 +32,17 @@ WhatsApp, Telegram, Slack, Microsoft Teams, Instagram, Messenger, LinkedIn, Goog
 
 It can. Atrium is not an official app of any network. Networks may limit, lock or ban accounts that use unofficial clients, and some do. Start with an account you can afford to lose, do not send in bulk, and keep the official app on your phone. Atrium cannot remove this risk.
 
+## Can I get all my old messages?
+
+By itself a network only gives Atrium the newest messages of a chat, up to a few hundred. Older ones come in while you scroll up. To get all of them, open Numbers and choose the network under **All your messages**.
+
+- **WhatsApp** has them on your phone. What it gave this computer while linking comes in without your phone. For the rest Atrium asks your phone, and WhatsApp shows a notification there for every 50 messages.
+- **Signal** hands over your history once, while linking. All it gave is on this computer; there is no way to ask for more later.
+- **Telegram, Discord, Slack, Microsoft Teams, Instagram, Messenger, LinkedIn, X and Google Messages** are asked page by page, with a pause in between that is longer for a stricter network. That can take days. It is more than a person normally reads, so the risk of the question above gets larger: they can limit or lock an account for it.
+- **Bluesky and Snapchat** do not give older messages.
+
+It gets your direct and group chats, not the channels of Discord servers, Slack workspaces and teams, and not the answers in Slack threads. Files over 1 MB come when you look at them. End-to-end encrypted chats on Messenger stay without their old messages.
+
 ## What works with Microsoft Teams?
 
 Direct, group and meeting chats, and the channels of your teams, with files, reactions, edits, mentions and older messages. Channels start under Low priority, so they do not fill your inbox. Calls and meetings do not work. A sticker goes as a picture, a poll as a numbered list and a location as a map link. Atrium cannot see whether others read your message.

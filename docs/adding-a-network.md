@@ -40,8 +40,12 @@ type Connector struct {
 	New     func() (bridgev2.NetworkConnector, error)   // configured, not yet initialised
 	Flows   []string                                    // login flows to offer, best first; empty means all
 	Setup   Setup                                       // only when something is needed before the first login
+
+	HistoryPause time.Duration                          // see below; leave out when it cannot go back in a chat
 }
 ```
+
+`HistoryPause` turns on the import of all older messages, and says how long that waits between two pages. Choose it long for a network that locks accounts which look automated: the import goes on for days, and nobody is in a hurry.
 
 Use the `configured` helper to start the connector from its own example config and apply overrides on top:
 

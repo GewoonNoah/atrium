@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+	"time"
 
 	teams "go.mau.fi/mautrix-teams/pkg/connector"
 	"go.mau.fi/mautrix-teams/pkg/msteams"
@@ -23,7 +24,7 @@ import (
 // otherwise be typed into the chat after each meeting.
 func init() {
 	Register(Connector{
-		Network: "teams",
+		Network: "teams", HistoryPause: 5 * time.Second,
 		Flows: []string{
 			teams.LoginFlowIDAuthCode, teams.LoginFlowIDDeviceCode, teams.LoginFlowIDDeviceCodeTenant,
 			teams.LoginFlowIDAuthCodePersonal, teams.LoginFlowIDDeviceCodePersonal,

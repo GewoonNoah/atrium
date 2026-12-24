@@ -54,22 +54,42 @@
 .import-card {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--space-4);
   padding: var(--space-4);
   border: 1px solid var(--border);
   border-radius: var(--r-lg);
 }
 
+.import-card p {
+  color: var(--muted);
+}
+
+.import-row,
+.import-complete {
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border);
+}
+
+.import-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
 .import-head {
   display: flex;
   align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-4);
+  gap: var(--space-3);
 }
 
-.import-head p,
-.import-state {
-  color: var(--muted);
+.import-head > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.import-head h3 {
+  font-size: var(--fs-base);
+  font-weight: var(--fw-medium);
 }
 
 .import-head .btn {

@@ -987,9 +987,13 @@ export interface SyncCredentials {
   device_name?: string
 }
 
-/** How far the import of all older messages is, see docs/api.md. */
+/** How far the import of all older messages of a network is, see docs/api.md. */
 export interface HistoryImport {
-  state: 'idle' | 'running' | 'phone' | 'offline' | 'done'
+  network: NetworkID
+  /** Where those are: on your phone (WhatsApp), all on this computer (Signal), or at the network. */
+  source: 'phone' | 'here' | 'network'
+  /** phone: who is asked does not answer. full: the disk is. */
+  state: 'idle' | 'running' | 'phone' | 'offline' | 'full' | 'done'
   chats: number
   done: number
   messages: number
@@ -998,6 +1002,11 @@ export interface HistoryImport {
   /** The running import asks the phone too. */
   ask_phone?: boolean
   chat?: string
+}
+
+/** What is on the outside is WhatsApp. An older core has nothing else, and does not name it. */
+export type HistoryAnswer = Omit<HistoryImport, 'network' | 'source'> & {
+  networks?: HistoryImport[]
 }
 
 export interface NameCount {

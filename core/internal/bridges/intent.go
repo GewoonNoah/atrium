@@ -238,7 +238,10 @@ func (in *intent) UploadMedia(ctx context.Context, _ id.RoomID, data []byte, fil
 	return contentURI(mid), nil, nil
 }
 
-func (in *intent) UploadMediaStream(ctx context.Context, _ id.RoomID, size int64, _ bool, cb bridgev2.FileStreamCallback) (id.ContentURIString, *event.EncryptedFileInfo, error) {
+func (in *intent) UploadMediaStream(ctx context.Context, room id.RoomID, size int64, _ bool, cb bridgev2.FileStreamCallback) (id.ContentURIString, *event.EncryptedFileInfo, error) {
+	if in.mx.spares(ctx, room, size) {
+		return sparedURI(size), nil, nil
+	}
 	mid, n, res, err := in.mx.m.ingest(size, cb)
 	if err != nil {
 		var r *media.Refusal

@@ -11,8 +11,8 @@ import (
 
 // historyImporter is implemented by the bridge manager. Optional, like mediaRetrier.
 type historyImporter interface {
-	HistoryImport(ctx context.Context) (model.HistoryImport, error)
-	SetHistoryImport(ctx context.Context, run, askPhone bool) error
+	HistoryImport(ctx context.Context) (model.HistoryImports, error)
+	SetHistoryImport(ctx context.Context, network string, run, askPhone bool) error
 }
 
 // chatStats counts the messages of one conversation: ?chat_id=, once per chat.
@@ -37,13 +37,15 @@ func (s *Server) historyImport(_ http.ResponseWriter, r *http.Request) (any, err
 	if h, ok := s.Backend.(historyImporter); ok {
 		return h.HistoryImport(r.Context())
 	}
-	return model.HistoryImport{State: model.HistoryDone}, nil
+	return model.HistoryImports{HistoryImport: model.HistoryImport{State: model.HistoryDone}, Networks: []model.HistoryImport{}}, nil
 }
 
 func (s *Server) setHistoryImport(w http.ResponseWriter, r *http.Request) (any, error) {
 	var in struct {
-		Run      bool `json:"run"`
-		AskPhone bool `json:"ask_phone"`
+		// Network is empty in apps from before there was more than WhatsApp.
+		Network  string `json:"network"`
+		Run      bool   `json:"run"`
+		AskPhone bool   `json:"ask_phone"`
 	}
 	if err := decode(w, r, &in); err != nil {
 		return nil, err
@@ -52,7 +54,7 @@ func (s *Server) setHistoryImport(w http.ResponseWriter, r *http.Request) (any, 
 	if !ok {
 		return nil, badRequest("There is nothing to import")
 	}
-	if err := h.SetHistoryImport(r.Context(), in.Run, in.AskPhone); err != nil {
+	if err := h.SetHistoryImport(r.Context(), in.Network, in.Run, in.AskPhone); err != nil {
 		return nil, err
 	}
 	return h.HistoryImport(r.Context())
