@@ -17,6 +17,7 @@ import (
 	"go.mau.fi/whatsmeow"
 	"go.mau.fi/whatsmeow/proto/waCommon"
 	"go.mau.fi/whatsmeow/proto/waE2E"
+	"go.mau.fi/whatsmeow/proto/waWeb"
 	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
 	"maunium.net/go/mautrix/bridgev2"
@@ -74,6 +75,8 @@ type phone interface {
 	BuildUnavailableMessageRequest(chat, sender types.JID, id string) *waE2E.Message
 	SendPeerMessage(ctx context.Context, message *waE2E.Message) (whatsmeow.SendResponse, error)
 	SendMediaRetryReceipt(ctx context.Context, message *types.MessageInfo, mediaKey []byte) error
+	ParseWebMessage(chat types.JID, msg *waWeb.WebMessageInfo) (*events.Message, error)
+	DownloadToFile(ctx context.Context, msg whatsmeow.DownloadableMessage, file whatsmeow.File) error
 }
 
 // phoneOf gives the connected account a message came in on. Without a receiver, as in a group
@@ -178,28 +181,9 @@ func (nb *netBridge) makeLater(ctx context.Context, r *waRow, k *msgconv.FailedM
 	return &atts[0], nil
 }
 
-// knownFile is the address of a file that was going to be asked from the phone, while the connector
-// has its key by now. Empty when it does not.
-func (nb *netBridge) knownFile(ctx context.Context, msgID string) string {
-	r, err := nb.waRow(ctx, msgID)
-	if err != nil {
-		return ""
-	}
-	k := r.keys()
-	if k == nil || k.DirectPath == "" {
-		return ""
-	}
-	return mediaIDFromURI(laterURI(r.mediaID(k)))
-}
-
-// fileHere finds the file of a message among the ones that are here already, such as a document
-// that was sent twice: the connector knows its checksum, and that is what files are named by.
-func (m *Manager) fileHere(ctx context.Context, nb *netBridge, msgID string) *store.MediaMeta {
-	r, err := nb.waRow(ctx, msgID)
-	if err != nil {
-		return nil
-	}
-	k := r.keys()
+// fileHere finds a file among the ones that are here already, such as a document that was sent
+// twice: WhatsApp tells its checksum, and that is what files are named by.
+func (m *Manager) fileHere(ctx context.Context, k *msgconv.FailedMediaKeys) *store.MediaMeta {
 	if k == nil || len(k.SHA256) != sha256.Size {
 		return nil
 	}
@@ -239,11 +223,7 @@ func (m *Manager) askMessage(ctx context.Context, nb *netBridge, msgID string) (
 	if file == nil || len(file.GetMediaKey()) == 0 {
 		return nil, errNotAFile
 	}
-	return nb.makeLater(ctx, r, &msgconv.FailedMediaKeys{
-		Key: file.GetMediaKey(), Length: file.GetFileLength(), Type: whatsmeow.GetMediaType(file),
-		SHA256: file.GetFileSHA256(), EncSHA256: file.GetFileEncSHA256(),
-		DirectPath: file.GetDirectPath(), MimeType: file.GetMimetype(),
-	}, mc, kind)
+	return nb.makeLater(ctx, r, keysIn(file), mc, kind)
 }
 
 // fileIn describes the file in a message. Nil when there is none, or when it may be seen once:

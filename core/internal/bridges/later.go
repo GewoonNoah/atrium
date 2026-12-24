@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"go.mau.fi/mautrix-whatsapp/pkg/waid"
@@ -37,11 +38,11 @@ const laterFrom = 25_000_000
 
 const (
 	laterPrefix = "later-"
-	laterAtOnce = 6 // downloads side by side, per network
+	laterAtOnce = 12 // downloads side by side, per network
 
 	// laterAsks is how many files wait for the phone side by side. Such a wait takes long and costs
 	// nothing, so it has places of its own: a phone that is asleep holds up no other file.
-	laterAsks = 12
+	laterAsks = 24
 	// laterOnServer is how long WhatsApp surely keeps a file. An older one often has to come from
 	// the phone.
 	laterOnServer = 14 * 24 * time.Hour
@@ -101,6 +102,9 @@ type laterQueue struct {
 	first []string        // message IDs a person asked for
 	tries map[string]int  // by address
 	again map[string]bool // failed before, and a person asked once more
+
+	listening atomic.Bool // for a phone that did not answer, see whenPhoneIsBack
+	missed    atomic.Bool // it did not answer once more after that
 
 	better chan struct{} // slots for the better version of a file that is here, see swapMedia
 }
@@ -341,10 +345,20 @@ func (m *Manager) laterNeeds(ctx context.Context, nb *netBridge, msgID string) (
 	if err != nil {
 		return false, false
 	}
-	old := nb.network == "whatsapp" && time.Since(time.UnixMilli(msg.Timestamp)) > laterOnServer
 	for _, a := range msg.Attachments {
-		if a.State == model.MediaQueued {
-			waits, slow = true, slow || old || (isAsk(a.RetryRef) && nb.knownFile(ctx, msgID) == "")
+		if a.State != model.MediaQueued {
+			continue
+		}
+		waits = true
+		_, keys, _ := m.keysOf(ctx, nb, msg)
+		switch {
+		case keys != nil && addressEnded(keys.DirectPath):
+			slow = true
+		case keys != nil && !addressEnds(keys.DirectPath).IsZero(): // still on the servers
+		case nb.network == "whatsapp" && time.Since(time.UnixMilli(msg.Timestamp)) > laterOnServer:
+			slow = true
+		case keys == nil && isAsk(a.RetryRef):
+			slow = true
 		}
 	}
 	return waits, slow
@@ -361,49 +375,16 @@ func (m *Manager) fetchWaiting(ctx context.Context, nb *netBridge, msgID string)
 		if a.State != model.MediaQueued {
 			continue
 		}
-		next, found := a, false
-		var got *store.MediaMeta
-		var err error
-		known := ""
-		if isAsk(a.RetryRef) {
-			known = nb.knownFile(ctx, msgID)
-		}
-		if got = m.fileHere(ctx, nb, msgID); got != nil {
-			// Nothing to fetch.
-		} else if known != "" {
-			next.RetryRef, found = known, true
-		} else if isAsk(a.RetryRef) {
-			var file *model.Attachment
-			if file, err = m.askMessage(ctx, nb, msgID); err == nil {
-				next, found = *file, true
-				if next.State == model.MediaOnDemand && a.Size == 0 {
-					next.State = model.MediaQueued // it was asked for before its size was known
-				}
-			}
-		} else if mediaID, ok := parseLater(a.RetryRef); !ok {
+		if _, later := parseLater(a.RetryRef); !later && !isAsk(a.RetryRef) {
 			continue
-		} else {
-			if nb.network == "whatsapp" && nb.mx.later.takeAgain(a.RetryRef) {
-				err = m.askFile(ctx, nb, msgID)
-			}
-			if nb.mx.later.tried(a.RetryRef) >= laterSure-1 {
-				mediaID = anyVersion(nb.network, mediaID)
-			}
-			if err == nil {
-				got, err = m.downloadLater(ctx, nb, mediaID, a.Size)
-			}
 		}
+		next, err := m.fetchFile(ctx, nb, msg, a)
 		if ctx.Err() != nil {
 			return 0
 		}
 		var refused *media.Refusal
 		switch {
-		case found: // the next round fetches it
-		case err == nil:
-			next.ID, next.State, next.RetryRef, next.Size = got.ID, "", "", got.Size
-			if got.Mime != "" {
-				next.Mime = got.Mime
-			}
+		case err == nil: // here, or the next round fetches it
 		case errors.As(err, &refused):
 			next.State = refused.Reason
 		case errors.Is(err, bridgev2.ErrNotLoggedIn):
@@ -411,6 +392,7 @@ func (m *Manager) fetchWaiting(ctx context.Context, nb *netBridge, msgID string)
 			continue
 		case errors.Is(err, errPhoneSilent):
 			next.State = model.MediaFailed
+			defer m.whenPhoneIsBack(nb) // after it is saved as failed
 		case errors.Is(err, errNotAFile):
 			next.State = model.MediaGone
 		default:
@@ -453,7 +435,7 @@ func (m *Manager) downloadLater(ctx context.Context, nb *netBridge, mediaID netw
 	if err != nil {
 		return nil, err
 	}
-	mid, n, res, err := m.ingest(size, func(w io.Writer) (*bridgev2.FileStreamResult, error) {
+	return m.ingestFile(ctx, size, func(w io.Writer) (*bridgev2.FileStreamResult, error) {
 		out := &bridgev2.FileStreamResult{}
 		switch r := resp.(type) {
 		case *mediaproxy.GetMediaResponseFile:
@@ -474,6 +456,11 @@ func (m *Manager) downloadLater(ctx context.Context, nb *netBridge, mediaID netw
 			return nil, fmt.Errorf("unexpected answer %T", resp)
 		}
 	})
+}
+
+// ingestFile stores a file with what is known about it.
+func (m *Manager) ingestFile(ctx context.Context, size int64, cb bridgev2.FileStreamCallback) (*store.MediaMeta, error) {
+	mid, n, res, err := m.ingest(size, cb)
 	if err != nil {
 		return nil, err
 	}

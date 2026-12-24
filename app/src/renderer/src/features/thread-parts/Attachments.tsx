@@ -14,6 +14,7 @@ import { getClient } from '@/api/session'
 import { mapUrl } from '@/lib/location'
 import { formatFileSize } from '@/lib/time'
 import { useStore } from '@/store'
+import { whenSeen } from '../useFetch'
 import { browse, isVisual, stageOf } from '../viewer/kind'
 import { formatDuration } from './format'
 import { LARGE, whyNotHere } from './missing'
@@ -254,16 +255,7 @@ function NotDownloaded({ attachment: a, message }: { attachment: Attachment; mes
   useEffect(() => {
     const el = place.current
     if (!waits || !el) return
-    let timer = 0
-    const watcher = new IntersectionObserver(([entry]) => {
-      window.clearTimeout(timer)
-      if (entry?.isIntersecting) timer = window.setTimeout(() => latest.current(), 500)
-    })
-    watcher.observe(el)
-    return () => {
-      window.clearTimeout(timer)
-      watcher.disconnect()
-    }
+    return whenSeen(el, () => latest.current())
   }, [waits])
   // Keep the place of what comes in a moment, so the chat does not jump.
   if (waits || (coming && small)) {

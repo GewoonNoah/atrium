@@ -193,7 +193,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
-- Many WhatsApp photos and files that were gone from this computer took half a minute to load and then failed when your phone was asleep. Atrium now gets them from WhatsApp directly when it can, and uses the copy that is here already when the same file was sent before.
+- WhatsApp photos and files that are not on this computer come in much faster. Atrium gets them from WhatsApp directly when it can, instead of asking your phone first, uses the copy that is here already when the same file was sent before, fetches twice as many at once, and starts just before you scroll to them.
+- Photos and files in old WhatsApp chats that never came in after linking WhatsApp again can be fetched. For the ones that left the servers of WhatsApp your phone must be online.
+- With a phone that is asleep, a WhatsApp file kept loading for up to three minutes. It now says so after half a minute, and comes in by itself when your phone is back.
 - A chat on an iPhone could open empty, for a moment or until you scrolled, while its messages were already there.
 - Forwarding a shared contact sends the number too, not only the name.
 - Sending no longer waits for photos and videos that still load when the app shows the chats of Atrium in the cloud, an always-on Atrium or another computer. With several photos on a slow line that took seconds. Files have a connection of their own now.

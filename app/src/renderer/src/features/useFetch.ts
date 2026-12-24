@@ -19,6 +19,25 @@ export function useFetch(message: Message, a: Attachment) {
   return { asking, error, fetchIt }
 }
 
+/** How long something must be in view, or close to it, before it is fetched: not for scrolling past. */
+const LOOKED_AT = 150
+/** Starts a bit before it is on the screen. Without support it starts when it is seen. */
+const AHEAD: IntersectionObserverInit & { scrollMargin: string } = { scrollMargin: '600px 0px' }
+
+/** Runs once each time someone gets to an element. Answers how to stop watching. */
+export function whenSeen(el: Element, run: () => void): () => void {
+  let timer = 0
+  const watcher = new IntersectionObserver((entries) => {
+    window.clearTimeout(timer)
+    if (entries.at(-1)?.isIntersecting) timer = window.setTimeout(run, LOOKED_AT)
+  }, AHEAD)
+  watcher.observe(el)
+  return () => {
+    window.clearTimeout(timer)
+    watcher.disconnect()
+  }
+}
+
 /** An old photo or sticker comes when someone looks at it, which is longer than scrolling past. */
 export function useFetchWhenSeen<T extends HTMLElement>(
   a: Attachment,
@@ -33,16 +52,7 @@ export function useFetchWhenSeen<T extends HTMLElement>(
   useEffect(() => {
     const el = place.current
     if (!waits || !el) return
-    let timer = 0
-    const watcher = new IntersectionObserver(([entry]) => {
-      window.clearTimeout(timer)
-      if (entry?.isIntersecting) timer = window.setTimeout(() => latest.current(), 500)
-    })
-    watcher.observe(el)
-    return () => {
-      window.clearTimeout(timer)
-      watcher.disconnect()
-    }
+    return whenSeen(el, () => latest.current())
   }, [waits])
   return { place, waits }
 }

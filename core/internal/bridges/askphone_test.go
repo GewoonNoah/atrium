@@ -28,6 +28,7 @@ type fakePhone struct {
 	message  *waE2E.Message
 	onRetry  func()
 	asked    []string
+	onServer []string // see DownloadToFile
 }
 
 func (p *fakePhone) AddEventHandler(h whatsmeow.EventHandler) uint32 {
@@ -257,7 +258,7 @@ func TestAFileWithAKeyDoesNotWaitForThePhone(t *testing.T) {
 }
 
 func TestAFileThatIsHereAlreadyIsNotFetched(t *testing.T) {
-	for _, ref := range []string{askPrefix, laterPrefix} {
+	for _, ask := range []bool{true, false} {
 		m, nb, p, id := lostFile(t, `{}`)
 		ctx := context.Background()
 		mid, size, err := m.media.Put(strings.NewReader("the programme"))
@@ -270,22 +271,26 @@ func TestAFileThatIsHereAlreadyIsNotFetched(t *testing.T) {
 		sum, _ := hex.DecodeString(mid)
 		put := func(length int64) {
 			t.Helper()
-			meta, _ := json.Marshal(map[string]any{"direct_media_meta": map[string]any{"key": []byte("key"), "sha256": sum, "length": length}})
+			meta, _ := json.Marshal(map[string]any{"direct_media_meta": map[string]any{"key": []byte("key"), "sha256": sum, "enc_sha256": sum, "length": length}})
 			if _, err := nb.db.Exec(ctx, `UPDATE message SET metadata = $1 WHERE mxid = $2`, string(meta), string(EventIDFromMessage(id))); err != nil {
 				t.Fatal(err)
 			}
 		}
-		if put(size + 1); m.fileHere(ctx, nb, id) != nil {
+		put(size + 1)
+		if r, err := nb.waRow(ctx, id); err != nil || m.fileHere(ctx, r.keys()) != nil {
 			t.Error("a file of another size was taken for it")
 		}
 		put(size)
-		a := model.Attachment{Kind: "file", Name: "Programme.pdf", State: model.MediaQueued, RetryRef: ref + id}
+		a := model.Attachment{Kind: "file", Name: "Programme.pdf", State: model.MediaQueued, RetryRef: askPrefix + id}
+		if !ask {
+			a.RetryRef = mediaIDFromURI(laterURI([]byte("programme")))
+		}
 		if _, err = m.store.FillNotice(ctx, id, "media", "", "", []model.Attachment{a}); err != nil {
 			t.Fatal(err)
 		}
 		m.fetchWaiting(ctx, nb, id)
 		if _, got := attachmentOf(t, m, id); got.ID != mid || got.State != "" || got.RetryRef != "" || got.Size != size || got.Mime != "application/pdf" {
-			t.Errorf("%s gave %+v", ref, got)
+			t.Errorf("ask %v gave %+v", ask, got)
 		}
 		if len(p.asked) != 0 {
 			t.Errorf("the phone was asked: %v", p.asked)
