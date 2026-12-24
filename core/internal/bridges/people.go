@@ -17,13 +17,15 @@ import (
 	"github.com/IAMichan/atrium/core/internal/store"
 )
 
+var errNotConnected = errors.New("this account is not connected right now")
+
 func (m *Manager) connectedLogin(ctx context.Context, accountID string) (*netBridge, *bridgev2.UserLogin, error) {
 	nb, ul, err := m.findLogin(ctx, accountID)
 	if err != nil {
 		return nil, nil, err
 	}
 	if ul.Client == nil || !ul.Client.IsLoggedIn() {
-		return nil, nil, errors.New("this account is not connected right now")
+		return nil, nil, errNotConnected
 	}
 	return nb, ul, nil
 }

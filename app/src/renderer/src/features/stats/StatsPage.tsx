@@ -110,6 +110,8 @@ function Tile({ label, value }: { label: string; value: string }) {
 function ImportCard({ history: h }: { history: HistoryImport }) {
   const [busy, setBusy] = useState(false)
   const on = h.state === 'running' || h.state === 'phone' || h.state === 'offline'
+  // Without the phone it is about messages: only the phone can tell whether a chat is complete.
+  const adding = on && !h.ask_phone
   const set = (run: boolean, askPhone = false): void => {
     setBusy(true)
     getClient()
@@ -161,10 +163,19 @@ function ImportCard({ history: h }: { history: HistoryImport }) {
           )
         )}
       </div>
-      <progress max={h.chats} value={h.done} aria-label="Chats that are complete" />
+      <progress
+        max={adding ? h.messages + h.waiting : h.chats}
+        value={adding ? h.messages : h.done}
+        aria-label={adding ? 'Messages that are in your chats' : 'Chats that are complete'}
+      />
       <p className="import-state" role="status">
-        <span>{t('{0} of {1} chats complete', num(h.done), num(h.chats))}</span>
+        {!adding && <span>{t('{0} of {1} chats complete', num(h.done), num(h.chats))}</span>}
         <span>{t('{0} messages here', num(h.messages))}</span>
+        {adding && h.waiting > 0 && (
+          <span>
+            {h.waiting === 1 ? '1 message to go' : t('{0} messages to go', num(h.waiting))}
+          </span>
+        )}
         {on && h.chat && <span className="truncate">{displayName(h.chat)}</span>}
       </p>
     </section>

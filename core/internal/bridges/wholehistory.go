@@ -5,9 +5,8 @@ import (
 	"errors"
 	"math/rand/v2"
 	"sync"
+	"sync/atomic"
 	"time"
-
-	"maunium.net/go/mautrix/id"
 
 	"github.com/IAMichan/atrium/core/internal/model"
 )
@@ -46,6 +45,8 @@ type historyImport struct {
 	misses int
 	pace   *phonePace
 	restTo time.Time // nothing is asked before this
+	// failed has the chats whose messages on this computer do not come in. This run leaves them alone.
+	failed map[string]bool
 }
 
 func (m *Manager) historyNetworks() []string {
@@ -88,9 +89,10 @@ func (m *Manager) countHistory(ctx context.Context) (st model.HistoryImport, err
 			return st, err
 		}
 		if nb, err := m.net(network); err == nil {
-			var waiting int
-			_ = nb.db.QueryRow(ctx, `SELECT count(*) FROM whatsapp_history_sync_message`).Scan(&waiting)
-			st.Waiting += waiting
+			waiting, _ := nb.waitingHere(ctx, "")
+			for _, chat := range todo {
+				st.Waiting += waiting[chat.RoomID]
+			}
 		}
 		st.Chats, st.Done, st.Messages = st.Chats+total, st.Done+total-len(todo), st.Messages+n
 	}
@@ -139,7 +141,7 @@ func (m *Manager) startHistoryImport(askPhone bool) {
 	}
 	ctx, cancel := context.WithCancel(m.ctx)
 	h.stop, h.misses, h.status = cancel, 0, model.HistoryImport{State: model.HistoryRunning, AskPhone: askPhone}
-	h.pace, h.restTo = newPhonePace(), time.Time{}
+	h.pace, h.restTo, h.failed = newPhonePace(), time.Time{}, map[string]bool{}
 	go func() {
 		defer cancel()
 		done := m.importHistory(ctx)
@@ -157,44 +159,79 @@ func (m *Manager) startHistoryImport(askPhone bool) {
 	}()
 }
 
-// importHistory runs until every chat is complete (true) or it is stopped. Without the phone it is
-// done when nothing waits on this computer any more.
+// importHistory runs until there is nothing left that it can bring in (true) or it is stopped. That is
+// not when every chat is complete: of most chats only the phone can tell, and one that began after
+// linking has nothing to ask for.
 func (m *Manager) importHistory(ctx context.Context) bool {
+	m.showHistory(ctx, "", true)
 	for ctx.Err() == nil {
-		left := 0
+		late := false
 		for _, network := range m.historyNetworks() {
 			nb, err := m.net(network)
 			if err != nil {
 				continue
 			}
-			todo, _, err := m.store.HistoryTodo(ctx, network)
+			// First what is on this computer already, of every chat: a phone that is off must not hold it up.
+			todo, err := m.importHere(ctx, nb)
 			if err != nil {
 				m.log.Warn().Err(err).Msg("Could not list the chats to import")
 				return false
 			}
-			left += len(todo)
-			m.showHistory(ctx, "", true)
-			// First what is on this computer already, of every chat: a phone that is off must not hold it up.
-			m.importChats(ctx, nb, todo, false)
 			if m.asksPhone() {
-				m.importChats(ctx, nb, todo, true)
+				late = m.importChats(ctx, nb, todo, true) || late
 			}
 		}
-		if left == 0 {
-			return true
-		}
-		if st, err := m.countHistory(ctx); err == nil && st.Waiting == 0 && !m.asksPhone() {
+		if !late {
 			return ctx.Err() == nil
 		}
 		// What is left did not answer. Try again later, not at once.
-		if todo, err := m.countHistory(ctx); err == nil && todo.Done == todo.Chats {
-			return true
-		}
 		if !pause(ctx, historyRest) {
 			return false
 		}
 	}
 	return false
+}
+
+// importHere adds what is on this computer already, until nothing is left that can come in: more can
+// arrive while it runs. It waits for an account that is not connected, but not when the phone is asked
+// too, which has its own way to wait. What it returns are the chats that may have more on the phone.
+func (m *Manager) importHere(ctx context.Context, nb *netBridge) ([]*model.Chat, error) {
+	for ctx.Err() == nil {
+		all, _, err := m.store.HistoryTodo(ctx, nb.network)
+		if err != nil {
+			return nil, err
+		}
+		waiting, err := nb.waitingHere(ctx, "")
+		if err != nil && ctx.Err() == nil {
+			m.log.Warn().Err(err).Msg("Could not see which older messages are on this computer")
+		}
+		var todo, now []*model.Chat
+		offline := false
+		for _, chat := range all {
+			if m.historyFailed(chat) {
+				continue
+			}
+			todo = append(todo, chat)
+			if waiting[chat.RoomID] == 0 {
+				continue
+			}
+			if _, _, err = m.connectedLogin(ctx, chat.AccountID); err == nil {
+				now = append(now, chat)
+			} else if errors.Is(err, errNotConnected) {
+				offline = true
+			}
+		}
+		switch {
+		case len(now) > 0:
+			m.showHistory(ctx, "", true)
+			m.importChats(ctx, nb, now, false)
+		case offline && !m.asksPhone():
+			m.restHistory(ctx, model.HistoryOffline)
+		default:
+			return todo, nil
+		}
+	}
+	return nil, nil
 }
 
 func (m *Manager) asksPhone() bool {
@@ -203,53 +240,89 @@ func (m *Manager) asksPhone() bool {
 	return m.history.phone
 }
 
-func (m *Manager) importChats(ctx context.Context, nb *netBridge, todo []*model.Chat, askPhone bool) {
+// importChats goes through the chats side by side, and says whether one did not answer.
+func (m *Manager) importChats(ctx context.Context, nb *netBridge, chats []*model.Chat, askPhone bool) bool {
 	atOnce := historyAtOnce
 	if askPhone {
 		atOnce = paceMost
 	}
 	slots := make(chan struct{}, atOnce)
+	var late atomic.Bool
 	var wg sync.WaitGroup
-	defer wg.Wait()
-	for _, chat := range todo {
+	for _, chat := range chats {
 		select {
 		case slots <- struct{}{}:
 		case <-ctx.Done():
-			return
+			wg.Wait()
+			return false
 		}
 		wg.Add(1)
 		go func() {
 			defer func() { <-slots; wg.Done() }()
-			m.importChat(ctx, nb, chat, askPhone)
+			if !askPhone {
+				m.addHere(ctx, nb, chat)
+			} else if m.importChat(ctx, nb, chat) {
+				late.Store(true)
+			}
 		}()
+	}
+	wg.Wait()
+	return late.Load()
+}
+
+// addHere adds what is on this computer of one chat. When nothing comes in twice in a row, this run
+// leaves the chat alone.
+func (m *Manager) addHere(ctx context.Context, nb *netBridge, chat *model.Chat) {
+	left, misses := nb.waitingIn(ctx, chat), 0
+	for left > 0 && m.letOwnGoFirst(ctx, chat.Network) {
+		m.showHistory(ctx, chat.Title, false)
+		_, err := m.LoadHistory(ctx, chat)
+		if ctx.Err() != nil || errors.Is(err, errNotConnected) {
+			return
+		}
+		before := left
+		if left = nb.waitingIn(ctx, chat); left < before {
+			misses = 0
+			continue
+		}
+		if misses++; misses > 1 {
+			m.log.Warn().Err(err).Str("network", chat.Network).Int("messages", left).Msg("Older messages on this computer do not come in")
+			m.history.mu.Lock()
+			m.history.failed[chat.ID] = true
+			m.history.mu.Unlock()
+			return
+		}
+		pause(ctx, historyPause())
 	}
 }
 
-func (m *Manager) importChat(ctx context.Context, nb *netBridge, chat *model.Chat, askPhone bool) {
+func (m *Manager) historyFailed(chat *model.Chat) bool {
+	m.history.mu.Lock()
+	defer m.history.mu.Unlock()
+	return m.history.failed[chat.ID]
+}
+
+// importChat asks the phone for one chat until its start, and says whether it did not answer.
+func (m *Manager) importChat(ctx context.Context, nb *netBridge, chat *model.Chat) (late bool) {
 	silent := 0
 	for ctx.Err() == nil {
-		here := nb.historyHere(ctx, chat)
-		if !here && !askPhone {
-			return
-		}
+		here := nb.waitingIn(ctx, chat) > 0
 		if !m.letOwnGoFirst(ctx, chat.Network) {
-			return
+			return false
 		}
 		m.showHistory(ctx, chat.Title, false)
 		more, err := m.loadAtPace(ctx, chat, here)
 		switch {
 		case ctx.Err() != nil:
-			return
-		case err != nil && !askPhone:
-			return // the round that asks the phone tries again
+			return false
 		case err == nil:
 			silent = 0
 			m.historyAnswer(true)
 			if !more {
-				return
+				return false
 			}
 			if !here && !pause(ctx, historyPause()) {
-				return
+				return false
 			}
 		case errors.Is(err, errHistoryLate):
 			// The answer may still come and is imported then; go on with another chat.
@@ -257,7 +330,7 @@ func (m *Manager) importChat(ctx context.Context, nb *netBridge, chat *model.Cha
 				m.restHistory(ctx, model.HistoryPhone)
 			}
 			if silent > 1 {
-				return
+				return true
 			}
 		default:
 			m.log.Debug().Err(err).Str("network", chat.Network).Msg("The import of older messages has to wait")
@@ -267,10 +340,11 @@ func (m *Manager) importChat(ctx context.Context, nb *netBridge, chat *model.Cha
 			}
 			m.restHistory(ctx, state)
 			if silent++; silent > 1 {
-				return
+				return true
 			}
 		}
 	}
+	return false
 }
 
 // loadAtPace loads one batch, and waits for its turn when the phone has to send it.
@@ -302,14 +376,40 @@ func (m *Manager) waitForRest(ctx context.Context) bool {
 	return rest <= 0 || pause(ctx, rest)
 }
 
-// historyHere says whether the next batch is on this computer already.
-func (nb *netBridge) historyHere(ctx context.Context, chat *model.Chat) (here bool) {
-	portal, err := nb.br.GetPortalByMXID(ctx, id.RoomID(chat.RoomID))
-	if err != nil || portal == nil {
-		return false
+// waitingHere counts, per room, the messages on this computer that can still come in: those from before
+// the oldest one in the chat. The connector keeps more than that, such as what it had of a chat that was
+// deleted since, and nothing takes that out. With a room it counts only that one.
+func (nb *netBridge) waitingHere(ctx context.Context, room string) (map[string]int, error) {
+	// The other way around, from the messages to their chat, takes twenty times as long.
+	rows, err := nb.db.Query(ctx, `
+		SELECT p.mxid, (
+			SELECT count(*) FROM whatsapp_history_sync_message h
+			WHERE h.bridge_id = p.bridge_id AND h.user_login_id = p.receiver AND h.chat_jid = p.id AND h.timestamp < coalesce((
+				SELECT min(m.timestamp) FROM message m
+				WHERE m.bridge_id = p.bridge_id AND m.room_id = p.id AND m.room_receiver = p.receiver
+			) / 1000000000, 1 << 62)
+		) FROM portal p WHERE p.mxid <> '' AND ($1 = '' OR p.mxid = $1)`, room)
+	if err != nil {
+		return nil, err
 	}
-	_ = nb.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM whatsapp_history_sync_message WHERE chat_jid = $1)`, string(portal.ID)).Scan(&here)
-	return here
+	out := map[string]int{}
+	for rows.Next() {
+		var mxid string
+		var n int
+		if err = rows.Scan(&mxid, &n); err != nil {
+			_ = rows.Close()
+			return nil, err
+		}
+		if n > 0 {
+			out[mxid] = n
+		}
+	}
+	return out, errors.Join(rows.Err(), rows.Close())
+}
+
+func (nb *netBridge) waitingIn(ctx context.Context, chat *model.Chat) int {
+	waiting, _ := nb.waitingHere(ctx, chat.RoomID)
+	return waiting[chat.RoomID]
 }
 
 func (m *Manager) historyAnswer(ok bool) int {
