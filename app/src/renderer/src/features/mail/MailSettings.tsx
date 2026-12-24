@@ -34,7 +34,7 @@ export function MailSettings() {
           title={at === 'off' ? 'Mail in the browser is off' : 'Mailboxes are on your computer'}
           hint={
             at === 'off'
-              ? 'Turn it on in Atrium on your computer: Settings, Account and sync.'
+              ? 'Turn it on in Atrium on your computer: Settings, Cloud and browser.'
               : 'You add and remove them in Atrium on your computer.'
           }
         />

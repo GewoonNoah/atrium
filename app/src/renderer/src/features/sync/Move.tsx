@@ -5,6 +5,7 @@ import type { SyncMove, SyncMoveChoice, SyncSource } from '@/api/types'
 import { NetworkBadge } from '@/components/NetworkBadge'
 import { td } from '@/lib/i18n'
 import { networkInfo } from '@/lib/networks'
+import { formatFileSize } from '@/lib/time'
 import { useStore } from '@/store'
 import { Modal } from '../dialogs/kit'
 import { Group, Row } from '../settings-parts/kit'
@@ -18,23 +19,29 @@ const nameOf = (id: string): string => networkInfo(useStore.getState().networks,
 const names = (networks: string[]): string => networks.map(nameOf).join(', ')
 
 /** How far a move is, in words. */
-export function moveLine(m: SyncMove): { title: string; hint: string } {
+export function moveLine(m: SyncMove): { title: string; hint: string; percent?: number } {
   const list = names(m.networks)
   switch (m.state) {
-    case 'sending':
+    case 'sending': {
+      const percent = m.total ? Math.floor((100 * m.sent) / m.total) : m.copied
       return {
         title: `Moving ${list}`,
         hint: m.total
-          ? `${Math.floor((100 * m.sent) / m.total)}% sent. Keep Atrium open. New messages come in when it is done.`
-          : 'Copying the chats. Keep Atrium open. New messages come in when it is done.',
+          ? `Step 2 of 3: ${percent}% sent (${formatFileSize(m.sent)} of ${formatFileSize(m.total)}). Keep Atrium open. New messages come in when it is done.`
+          : `Step 1 of 3: ${percent}% of the chats copied. Keep Atrium open. New messages come in when it is done.`,
+        percent,
       }
+    }
     case 'waiting':
       return {
         title: `Waiting for ${m.to ?? ''}`,
         hint: `Everything was sent, but there is no answer yet. Until there is, ${list} stays off here, because a sign-in that is used in two places is signed out.`,
       }
     default:
-      return { title: `Moving ${list}`, hint: 'Everything was sent. It is being put in its place.' }
+      return {
+        title: `Moving ${list}`,
+        hint: 'Step 3 of 3: everything was sent and is being put in its place.',
+      }
   }
 }
 
@@ -76,7 +83,23 @@ export function MoveAccounts() {
   return (
     <Group title="Move your accounts">
       {line ? (
-        <Row title={line.title} hint={line.hint}>
+        <Row
+          title={line.title}
+          hint={
+            <>
+              {line.hint}
+              {line.percent !== undefined && (
+                <progress
+                  className="move-progress"
+                  aria-label="Progress of the move"
+                  max={100}
+                  value={line.percent}
+                />
+              )}
+            </>
+          }
+        >
+          {move.state === 'finishing' && <span className="spinner" aria-hidden="true" />}
           {move.state === 'sending' && (
             <button className="btn" type="button" onClick={() => void stop().finally(look)}>
               Stop

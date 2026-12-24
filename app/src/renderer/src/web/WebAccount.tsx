@@ -16,26 +16,9 @@ import {
 /** The settings page "Account and sync" in the browser. The account itself is managed on a computer. */
 export default function WebAccount() {
   const [session] = useState(loadSession)
-  const [list, setList] = useState<Computer[]>([])
   const [busy, setBusy] = useState(false)
   const [copy, setCopy] = useState(keepsCopy)
   const [stays] = useState(staysSignedIn)
-  const current = chosenComputer()
-  useEffect(() => {
-    if (session) computers(session).then(setList, () => undefined)
-  }, [session])
-  /** For what ends the cloud. When its chats are the ones on the screen, the page starts again. */
-  const without = async (end: () => Promise<SyncCloud>): Promise<SyncCloud> => {
-    const was = session && (await cloudStatus(session))
-    const now = await end()
-    if (was?.device_id && was.device_id === current) {
-      chooseComputer(null)
-      location.reload()
-    }
-    return now
-  }
-  const mine = list.find((c) => c.id === current)
-  const others = list.filter((c) => c.id !== current)
   return (
     <>
       <Group title="Account">
@@ -73,6 +56,32 @@ export default function WebAccount() {
           }}
         />
       </Group>
+    </>
+  )
+}
+
+/** The settings page "Cloud and browser" in the browser: where its chats come from. */
+export function WebCloud() {
+  const [session] = useState(loadSession)
+  const [list, setList] = useState<Computer[]>([])
+  const current = chosenComputer()
+  useEffect(() => {
+    if (session) computers(session).then(setList, () => undefined)
+  }, [session])
+  /** For what ends the cloud. When its chats are the ones on the screen, the page starts again. */
+  const without = async (end: () => Promise<SyncCloud>): Promise<SyncCloud> => {
+    const was = session && (await cloudStatus(session))
+    const now = await end()
+    if (was?.device_id && was.device_id === current) {
+      chooseComputer(null)
+      location.reload()
+    }
+    return now
+  }
+  const mine = list.find((c) => c.id === current)
+  const others = list.filter((c) => c.id !== current)
+  return (
+    <>
       <Group title="Computer">
         <Row
           title={mine?.name ?? 'Your computer'}

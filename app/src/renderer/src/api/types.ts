@@ -863,6 +863,8 @@ export interface SyncMove {
   networks: string[]
   /** The name of the Atrium that takes them. */
   to?: string
+  /** How much of the copy is made, in percent. The total is known once it is done. */
+  copied: number
   sent: number
   total: number
   /** Why the last move did not happen. */

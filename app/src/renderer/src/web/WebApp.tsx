@@ -311,7 +311,7 @@ function NoComputer({
       {offer && <p>Or use your computer:</p>}
       <ol className="web-steps">
         <li>Turn the computer on and open Atrium.</li>
-        <li>Go to Settings, Account and sync.</li>
+        <li>Go to Settings, Cloud and browser.</li>
         <li>Turn on “Open this computer elsewhere”.</li>
       </ol>
       {error && <Problem text={error} />}

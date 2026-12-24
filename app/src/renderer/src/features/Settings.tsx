@@ -24,7 +24,7 @@ import { PrivacySettings } from './settings-parts/Privacy'
 import { RuleSettings } from './settings-parts/RuleSettings'
 import { ShortcutSettings } from './settings-parts/Shortcuts'
 import { SystemSettings } from './settings-parts/System'
-import { SyncSettings } from './sync'
+import { CloudPage, SyncSettings } from './sync'
 import { WritingSettings } from './settings-parts/Writing'
 import {
   SECTION_HINTS,
@@ -37,6 +37,7 @@ import { searchSettings } from './settings-parts/search'
 const PAGES: Partial<Record<SettingsSection, () => ReactNode>> = {
   accounts: () => <AccountsSettings />,
   sync: () => <SyncSettings />,
+  cloud: () => <CloudPage />,
   appearance: () => <AppearanceSettings />,
   privacy: () => <PrivacySettings />,
   notifications: () => <NotificationSettings />,
@@ -53,7 +54,7 @@ const PAGES: Partial<Record<SettingsSection, () => ReactNode>> = {
 const isHere = (section: SettingsSection): boolean => !isWebVersion || section !== 'handsfree'
 
 const MENU: { title: string; sections: SettingsSection[] }[] = [
-  { title: 'Connections', sections: ['accounts', 'sync'] },
+  { title: 'Connections', sections: ['accounts', 'sync', 'cloud'] },
   {
     title: 'Chats',
     sections: ['notifications', 'privacy', 'writing', 'rules', 'shortcuts'],
@@ -133,19 +134,19 @@ const INDEX: SettingEntry[] = [
   },
   {
     id: 'cloud',
-    section: 'sync',
+    section: 'cloud',
     title: 'Atrium in the cloud',
     words: 'server always on laptop computer off web hosted',
   },
   {
     id: 'web-access',
-    section: 'sync',
+    section: 'cloud',
     title: 'Open this computer elsewhere',
     words: 'web website online phone anywhere remote',
   },
   {
     id: 'web-mail',
-    section: 'sync',
+    section: 'cloud',
     title: 'Mail in the browser too',
     words: 'web website online phone mailbox remote',
   },
@@ -680,7 +681,7 @@ export function Settings() {
                 <h2>{SECTION_TITLES[section]}</h2>
                 {SECTION_HINTS[section] && <p>{SECTION_HINTS[section]}</p>}
               </header>
-              {sample && section === 'sync' ? <SampleOnly /> : page?.()}
+              {sample && (section === 'sync' || section === 'cloud') ? <SampleOnly /> : page?.()}
             </>
           )}
         </div>

@@ -54,8 +54,10 @@ type Status struct {
 	State    string   `json:"state"` // "" when nothing is being moved
 	Networks []string `json:"networks"`
 	To       string   `json:"to,omitempty"`
-	Sent     int64    `json:"sent"`
-	Total    int64    `json:"total"`
+	// Copied is how much of the copy is made, in percent. Total is known once it is done.
+	Copied int   `json:"copied"`
+	Sent   int64 `json:"sent"`
+	Total  int64 `json:"total"`
 	// Error is why the last move did not happen.
 	Error string `json:"error,omitempty"`
 	// Moved are the networks that went over since the program started.
@@ -346,7 +348,7 @@ func (s *Sender) Start(ctx context.Context, h Host, networks []string) error {
 	mctx, stop := context.WithCancel(s.ctx)
 	s.mu.Lock()
 	s.stop, s.force = stop, false
-	s.st.State, s.st.Networks, s.st.To, s.st.Sent, s.st.Total, s.st.Error = Sending, networks, h.Name, 0, 0, ""
+	s.st.State, s.st.Networks, s.st.To, s.st.Copied, s.st.Sent, s.st.Total, s.st.Error = Sending, networks, h.Name, 0, 0, 0, ""
 	s.mu.Unlock()
 	started = true
 	s.work.Go(func() {
@@ -397,13 +399,21 @@ func (s *Sender) copyOver(ctx context.Context, j *journal) error {
 	for _, n := range j.Networks {
 		s.Nets.Hold(n)
 	}
-	for _, n := range j.Networks {
+	// The sign-ins are small, the chats are most of the work, and then it is packed.
+	copied := func(from, to int) func(float64) {
+		return func(part float64) {
+			s.set(func(st *Status) { st.Copied = from + int(part*float64(to-from)) })
+		}
+	}
+	signIns := copied(0, 5)
+	for i, n := range j.Networks {
 		if err := s.Nets.ExportNetwork(ctx, n, data); err != nil {
 			return err
 		}
+		signIns(float64(i+1) / float64(len(j.Networks)))
 	}
 	var err error
-	if j.Scheduled, err = s.Store.ExportNetworks(ctx, filepath.Join(data, dataFile), j.Networks, s.Foreign); err != nil {
+	if j.Scheduled, err = s.Store.ExportNetworks(ctx, filepath.Join(data, dataFile), j.Networks, s.Foreign, copied(5, 80)); err != nil {
 		return err
 	}
 	f, err := os.Create(filepath.Join(dir, "bundle")) // #nosec G304 -- in the data folder
@@ -412,7 +422,7 @@ func (s *Sender) copyOver(ctx context.Context, j *journal) error {
 	}
 	defer f.Close()
 	sum := sha256.New()
-	if err = pack(io.MultiWriter(f, sum), data); err != nil {
+	if err = pack(io.MultiWriter(f, sum), data, copied(80, 100)); err != nil {
 		return err
 	}
 	size, err := f.Seek(0, io.SeekEnd)
@@ -549,7 +559,7 @@ func (s *Sender) end(fn func(st *Status)) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.busy = false
-	s.st.State, s.st.Networks, s.st.Sent, s.st.Total = "", []string{}, 0, 0
+	s.st.State, s.st.Networks, s.st.Copied, s.st.Sent, s.st.Total = "", []string{}, 0, 0, 0
 	fn(&s.st)
 }
 

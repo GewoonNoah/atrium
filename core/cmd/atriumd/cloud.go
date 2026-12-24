@@ -698,7 +698,7 @@ func (c *cloudServer) unlock(r *http.Request, token string) (proto.CloudStatus, 
 		return now, err // nothing to unlock
 	}
 	if now.Paused && !in.Asked {
-		return none, &cloudError{http.StatusConflict, "locked", "Atrium in the cloud was locked. Unlock it in Settings, Account and sync."}
+		return none, &cloudError{http.StatusConflict, "locked", "Atrium in the cloud was locked. Unlock it in Settings, Cloud and browser."}
 	}
 	f, err := readFolderKey(c.keyFile(id))
 	if err != nil {

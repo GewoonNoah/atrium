@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/IAMichan/atrium/core/internal/model"
@@ -72,7 +73,11 @@ func TestMoveNetworks(t *testing.T) {
 	}
 
 	file := filepath.Join(dir, "move.db")
-	went, err := here.ExportNetworks(ctx, file, []string{"whatsapp"}, func(id string) bool { return id == "s2" })
+	var parts []float64
+	went, err := here.ExportNetworks(ctx, file, []string{"whatsapp"}, func(id string) bool { return id == "s2" }, func(part float64) { parts = append(parts, part) })
+	if len(parts) == 0 || !slices.IsSorted(parts) || parts[len(parts)-1] != 1 {
+		t.Errorf("progress: %v", parts)
+	}
 	if err != nil || len(went) != 1 || went[0] != "s1" {
 		t.Fatal(went, err)
 	}

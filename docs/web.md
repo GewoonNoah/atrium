@@ -11,7 +11,7 @@ with Atrium running**.
 ## Turning it on
 
 1. In the Atrium app on your computer, sign in under Settings, Account and sync.
-2. Turn on **Open this computer elsewhere**. It is off until you do.
+2. Turn on **Open this computer elsewhere** under Settings, Cloud and browser. It is off until you do.
 3. Open the address of your sync server in a browser and sign in to the same account.
 
 With more than one computer switched on you choose which one to open. The same page of the
@@ -44,7 +44,7 @@ works with **Stay signed in**.
 ## Mail
 
 Mail is off in the browser until you turn on **Mail in the browser too** on the computer with your
-mailboxes, in Settings, Account and sync. Whoever gets into a browser that is signed in could then
+mailboxes, in Settings, Cloud and browser. Whoever gets into a browser that is signed in could then
 read your mail as well, with the links that reset passwords of other services. A browser cannot turn
 the switch on, and turning **Open this computer elsewhere** off turns it off too.
 
@@ -105,7 +105,7 @@ The Atrium app on another computer can show the same accounts and chats too, ove
 connection. Nothing is connected twice and the sync server cannot read any of it.
 
 1. On the computer with your networks, turn on **Open this computer elsewhere**.
-2. On the other one, sign in to the same account and go to Settings, Account and sync, **Which chats
+2. On the other one, sign in to the same account and go to Settings, Cloud and browser, **Which chats
    this app shows**. Choose the first computer.
 
 What you read, send, pin or archive is then the same on both, because there is one Atrium that does

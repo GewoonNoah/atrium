@@ -18,6 +18,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/IAMichan/atrium/core/internal/atrest"
@@ -35,8 +36,8 @@ const (
 
 var inBundle = regexp.MustCompile(`^[a-z0-9-]{1,40}\.(db|json)$`)
 
-// pack writes the files of a folder.
-func pack(w io.Writer, dir string) error {
+// pack writes the files of a folder. progress hears how much is done, from 0 to 1.
+func pack(w io.Writer, dir string, progress func(float64)) error {
 	zipped, err := gzip.NewWriterLevel(w, gzip.BestSpeed)
 	if err != nil {
 		return err
@@ -46,18 +47,30 @@ func pack(w io.Writer, dir string) error {
 	if err != nil {
 		return err
 	}
+	entries = slices.DeleteFunc(entries, func(e fs.DirEntry) bool {
+		return !e.Type().IsRegular() || !inBundle.MatchString(e.Name())
+	})
+	var done, total int64
 	for _, e := range entries {
-		if !e.Type().IsRegular() || !inBundle.MatchString(e.Name()) {
-			continue
+		st, err := e.Info()
+		if err != nil {
+			return err
 		}
-		if err = packFile(out, filepath.Join(dir, e.Name())); err != nil {
+		total += st.Size()
+	}
+	read := func(n int) {
+		done += int64(n)
+		progress(min(float64(done)/float64(max(total, 1)), 1))
+	}
+	for _, e := range entries {
+		if err = packFile(out, filepath.Join(dir, e.Name()), read); err != nil {
 			return err
 		}
 	}
 	return errors.Join(out.Close(), zipped.Close())
 }
 
-func packFile(out *tar.Writer, path string) error {
+func packFile(out *tar.Writer, path string, read func(n int)) error {
 	f, err := os.Open(path) // #nosec G304 -- made by this program
 	if err != nil {
 		return err
@@ -70,8 +83,16 @@ func packFile(out *tar.Writer, path string) error {
 	if err = out.WriteHeader(&tar.Header{Name: filepath.Base(path), Mode: 0o600, Size: st.Size()}); err != nil {
 		return err
 	}
-	_, err = io.Copy(out, f)
+	_, err = io.Copy(out, io.TeeReader(f, counter(read)))
 	return err
+}
+
+// counter hears how many bytes went by.
+type counter func(n int)
+
+func (c counter) Write(p []byte) (int, error) {
+	c(len(p))
+	return len(p), nil
 }
 
 var errDamaged = errors.New("the copy arrived damaged")

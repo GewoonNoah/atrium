@@ -31,14 +31,14 @@ server of your own.
 
 ## Using it
 
-- **In the app**: Settings, Account and sync, **Atrium in the cloud**. Then choose it under **Which
+- **In the app**: Settings, Cloud and browser, **Atrium in the cloud**. Then choose it under **Which
   chats this app shows** and connect your networks.
 - **On another device**: sign in to the same account. When your accounts are in the cloud, the app shows
   those chats by itself, and so does the browser. The app does not when networks are connected on that
   computer, when you chose This computer before, or when you have more than one always-on Atrium: choose
   it then under **Which chats this app shows**.
 - **In the browser**: sign in. When none of your computers can be reached, the page offers it. It is
-  also in Settings, Account and sync.
+  also in Settings, Cloud and browser.
 
 Networks with a sign-in page of their own, such as Instagram and Slack, need a window that only the
 app can open: connect those from the app, or move them there.
@@ -55,7 +55,7 @@ some days longer.
 
 ### Moving the accounts of a computer
 
-Settings, Account and sync, **Move your accounts** takes the accounts of the desktop app to the cloud,
+Settings, Cloud and browser, **Move your accounts** takes the accounts of the desktop app to the cloud,
 or to an [always-on Atrium](always-on.md) of your own. You choose which networks. Their sign-ins,
 chats, messages and planned messages go along, so you connect nothing again.
 

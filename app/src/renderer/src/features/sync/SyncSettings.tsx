@@ -1,11 +1,11 @@
 import { useState } from 'react'
 import { LoadFailed } from '@/components/LoadFailed'
 import { later } from '@/lib/later'
-import { Group, Row } from '../settings-parts/kit'
 import { RecoveryKeyDialog } from './RecoveryKey'
 import { SignedIn } from './SignedIn'
 import { SignedOut } from './SignedOut'
-import { takeSignInRequest, useSyncStatus, useSyncUnavailable } from './syncState'
+import { SyncNotReady } from './SyncNotReady'
+import { takeSignInRequest, useSyncStatus } from './syncState'
 
 interface Held {
   key: string
@@ -24,7 +24,6 @@ export function SyncSettings() {
 
 function ComputerSync() {
   const status = useSyncStatus()
-  const unavailable = useSyncUnavailable()
   const [key, setKey] = useState<Held | null>(null)
   const [initialMode] = useState<'create' | 'signin'>(() =>
     takeSignInRequest() ? 'signin' : 'create',
@@ -33,15 +32,7 @@ function ComputerSync() {
 
   return (
     <>
-      {unavailable && !status && (
-        <Group>
-          <Row
-            title="Sync is not available"
-            hint="This version of the Atrium core does not have account and sync. Everything else works as usual."
-          />
-        </Group>
-      )}
-      {!status && !unavailable && <span className="spinner" role="status" aria-label="Loading" />}
+      {!status && <SyncNotReady />}
       {status && !status.signed_in && (
         <SignedOut onRecoveryKey={onRecoveryKey} initial={initialMode} />
       )}

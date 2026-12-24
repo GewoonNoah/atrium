@@ -45,8 +45,9 @@ func setsOf(schema string, networks []string) (moveSets, error) {
 	return s, nil
 }
 
-// copyNetworks copies the rows of the networks from the attached database src.
-func copyNetworks(ctx context.Context, tx *sql.Tx, networks []string) error {
+// copyNetworks copies the rows of the networks from the attached database src. It calls progress
+// with the part of the messages that is done, from 0 to 1: they take most of the time.
+func copyNetworks(ctx context.Context, tx *sql.Tx, networks []string, progress func(float64)) error {
 	s, err := setsOf("src", networks)
 	if err != nil {
 		return err
@@ -63,7 +64,7 @@ func copyNetworks(ctx context.Context, tx *sql.Tx, networks []string) error {
 		{table: "labels", where: "id IN (SELECT label_id FROM src.chat_labels WHERE " + ofChats + ")", keep: true},
 		{table: "chats", where: s.rooms},
 		{table: "mx_rooms", where: s.rooms},
-		{table: "messages", where: ofChats + " ORDER BY rowid"},
+		{table: "messages", where: ofChats},
 		{table: "reactions", where: ofMessages},
 		{table: "message_edits", where: ofMessages + " ORDER BY rowid"},
 		{table: "deleted_messages", where: ofMessages},
@@ -88,9 +89,32 @@ func copyNetworks(ctx context.Context, tx *sql.Tx, networks []string) error {
 			verb = "INSERT OR IGNORE"
 		}
 		// #nosec G202 -- fixed names; the networks were checked in setsOf
-		if _, err = tx.ExecContext(ctx, verb+" INTO main."+t.table+" ("+cols+") SELECT "+cols+" FROM src."+t.table+" WHERE "+t.where); err != nil {
+		query := verb + " INTO main." + t.table + " (" + cols + ") SELECT " + cols + " FROM src." + t.table + " WHERE " + t.where
+		if t.table == "messages" {
+			err = copyMessages(ctx, tx, query, progress)
+		} else {
+			_, err = tx.ExecContext(ctx, query)
+		}
+		if err != nil {
 			return fmt.Errorf("copy %s: %w", t.table, err)
 		}
+	}
+	return nil
+}
+
+// copyMessages runs query for a piece of the messages at a time, in their order, so that progress
+// can be told.
+func copyMessages(ctx context.Context, tx *sql.Tx, query string, progress func(float64)) error {
+	var last int64
+	if err := tx.QueryRowContext(ctx, `SELECT coalesce(max(rowid), 0) FROM src.messages`).Scan(&last); err != nil {
+		return err
+	}
+	step := max(last/100, 1000)
+	for at := int64(0); at < last; at += step {
+		if _, err := tx.ExecContext(ctx, query+" AND rowid > ? AND rowid <= ? ORDER BY rowid", at, at+step); err != nil {
+			return err
+		}
+		progress(min(float64(at+step)/float64(last), 1))
 	}
 	return nil
 }
@@ -155,8 +179,9 @@ func prepare(ctx context.Context, v *atrest.Vault, path string) (*sql.DB, error)
 func Schema() int { return len(migrations) }
 
 // ExportNetworks writes everything of the networks into a new database at path. Scheduled messages
-// that another computer sends stay out. It returns the IDs of those that went along.
-func (s *Store) ExportNetworks(ctx context.Context, path string, networks []string, foreign func(id string) bool) (scheduled []string, err error) {
+// that another computer sends stay out. It returns the IDs of those that went along. progress hears
+// how much is done, from 0 to 1.
+func (s *Store) ExportNetworks(ctx context.Context, path string, networks []string, foreign func(id string) bool, progress func(float64)) (scheduled []string, err error) {
 	db, err := prepare(ctx, nil, path)
 	if err != nil {
 		return nil, err
@@ -168,7 +193,7 @@ func (s *Store) ExportNetworks(ctx context.Context, path string, networks []stri
 	}
 	can := s.canKeep()
 	err = withSource(ctx, db, s.path, func(tx *sql.Tx) error {
-		if err := copyNetworks(ctx, tx, networks); err != nil {
+		if err := copyNetworks(ctx, tx, networks, progress); err != nil {
 			return err
 		}
 		// The key of this computer stays here. What is kept goes along in clear, like all that is in
@@ -262,7 +287,7 @@ func (s *Store) ImportNetworks(ctx context.Context, path string, networks []stri
 		if _, err := tx.ExecContext(ctx, `UPDATE src.accounts SET state = ?, state_message = ''`, model.StateConnecting); err != nil {
 			return err
 		}
-		if err := copyNetworks(ctx, tx, networks); err != nil {
+		if err := copyNetworks(ctx, tx, networks, func(float64) {}); err != nil {
 			return err
 		}
 		if err := recode(ctx, tx, here.messages, func(raw []byte, id string) ([]byte, error) {

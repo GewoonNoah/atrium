@@ -111,7 +111,7 @@ function Elsewhere({ at }: { at: Exclude<MailState, 'here'> }) {
           <>
             <h2>Mail in the browser is off</h2>
             <p>
-              Turn it on in Atrium on your computer: Settings, Account and sync, “Mail in the
+              Turn it on in Atrium on your computer: Settings, Cloud and browser, “Mail in the
               browser too”. This page then shows it by itself.
             </p>
           </>
@@ -125,7 +125,7 @@ function Elsewhere({ at }: { at: Exclude<MailState, 'here'> }) {
             <h2>Your mail is on your computer</h2>
             <p>
               It cannot be reached right now. Turn it on and open Atrium, with “Open this computer
-              elsewhere” on in Settings, Account and sync.
+              elsewhere” on in Settings, Cloud and browser.
             </p>
           </>
         )}

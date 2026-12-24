@@ -352,7 +352,7 @@ export function CookieLogin({
       <Problem
         text={
           isWebVersion
-            ? 'This network signs in through a window that only the desktop app can open. In the app on your computer, go to Settings, Account and sync, choose your always-on Atrium and connect the network there. It then shows up here as well.'
+            ? 'This network signs in through a window that only the desktop app can open. In the app on your computer, go to Settings, Cloud and browser, choose your always-on Atrium and connect the network there. It then shows up here as well.'
             : 'This way of signing in only works in the desktop app. Go back and pick another way, or open Atrium on your computer.'
         }
       />

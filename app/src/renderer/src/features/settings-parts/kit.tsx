@@ -5,6 +5,7 @@ import {
   ChevronDown,
   ChevronRight,
   CircleAlert,
+  Cloud,
   Info,
   Keyboard,
   ListFilter,
@@ -31,6 +32,7 @@ export interface SettingEntry {
 export const SECTION_TITLES: Record<SettingsSection, string> = {
   accounts: 'Accounts',
   sync: 'Account and sync',
+  cloud: 'Cloud and browser',
   appearance: 'Appearance',
   privacy: 'Privacy',
   notifications: 'Notifications',
@@ -46,6 +48,7 @@ export const SECTION_TITLES: Record<SettingsSection, string> = {
 export const SECTION_ICONS: Record<SettingsSection, LucideIcon> = {
   accounts: Users,
   sync: RefreshCw,
+  cloud: Cloud,
   appearance: Palette,
   privacy: Lock,
   notifications: Bell,
@@ -62,6 +65,7 @@ export const SECTION_ICONS: Record<SettingsSection, LucideIcon> = {
 export const SECTION_HINTS: Partial<Record<SettingsSection, string>> = {
   accounts: 'The networks you chat on.',
   sync: 'Optional: the same settings and labels on all your computers.',
+  cloud: 'Where your chats run, and where else you can open them.',
   appearance: 'Colours, sizes and layout. You see every change at once.',
   privacy: 'What others can see about you.',
   notifications: 'When Atrium asks for your attention, and how.',
