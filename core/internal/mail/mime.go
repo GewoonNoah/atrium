@@ -274,10 +274,10 @@ func build(from Address, out Outgoing, inReplyTo string, refs []string, files []
 	if err = writeText(alt.CreatePart, "text/plain", out.Text); err != nil {
 		return nil, err
 	}
-	if hasLine(out.Text, out.picture) {
-		err = writeRelated(alt, out.Text, out.picture, domain)
+	if page, pictures := textHTML(out.Text, out.signature, domain); len(pictures) > 0 {
+		err = writeRelated(alt, page, pictures)
 	} else {
-		err = writeText(alt.CreatePart, "text/html", textHTML(out.Text, nil, ""))
+		err = writeText(alt.CreatePart, "text/html", page)
 	}
 	if err != nil {
 		return nil, err
@@ -346,14 +346,15 @@ func writeText(create func(gomail.InlineHeader) (io.WriteCloser, error), kind, t
 	return w.Close()
 }
 
-// hasLine says whether the line of a picture is in somebody's own words.
-func hasLine(text string, p *Picture) bool {
-	return p != nil && slices.Contains(strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n"), p.Line())
+// inlinePicture is a picture in the HTML of a mail that is sent.
+type inlinePicture struct {
+	cid, name, kind string
+	data            []byte
 }
 
-// writeRelated writes the HTML together with the picture in it. As a file next to the mail, some
-// programs would show it twice.
-func writeRelated(alt *gomail.InlineWriter, text string, p *Picture, domain string) error {
+// writeRelated writes the HTML together with the pictures in it. As files next to the mail, some
+// programs would show them twice.
+func writeRelated(alt *gomail.InlineWriter, page string, pictures []inlinePicture) error {
 	var h gomail.InlineHeader
 	h.SetContentType("multipart/related", map[string]string{"type": "text/html"})
 	part, err := alt.CreatePart(h)
@@ -364,24 +365,25 @@ func writeRelated(alt *gomail.InlineWriter, text string, p *Picture, domain stri
 	if !ok {
 		return errors.New("the picture of the signature could not be added")
 	}
-	cid := newID("logo") + "@" + domain
-	if err = writeText(func(h gomail.InlineHeader) (io.WriteCloser, error) { return related.CreatePart(h.Header) }, "text/html", textHTML(text, p, cid)); err != nil {
+	if err = writeText(func(h gomail.InlineHeader) (io.WriteCloser, error) { return related.CreatePart(h.Header) }, "text/html", page); err != nil {
 		return err
 	}
-	var ph message.Header
-	ph.SetContentType(p.Type, map[string]string{"name": p.Name})
-	ph.SetContentDisposition("inline", map[string]string{"filename": p.Name + "." + strings.TrimPrefix(p.Type, "image/")})
-	ph.Set("Content-Id", "<"+cid+">")
-	ph.Set("Content-Transfer-Encoding", "base64")
-	pw, err := related.CreatePart(ph)
-	if err != nil {
-		return err
-	}
-	if _, err = pw.Write(p.Data); err != nil {
-		return err
-	}
-	if err = pw.Close(); err != nil {
-		return err
+	for _, p := range pictures {
+		var ph message.Header
+		ph.SetContentType(p.kind, map[string]string{"name": p.name})
+		ph.SetContentDisposition("inline", map[string]string{"filename": p.name + "." + strings.TrimPrefix(p.kind, "image/")})
+		ph.Set("Content-Id", "<"+p.cid+">")
+		ph.Set("Content-Transfer-Encoding", "base64")
+		pw, err := related.CreatePart(ph)
+		if err != nil {
+			return err
+		}
+		if _, err = pw.Write(p.data); err != nil {
+			return err
+		}
+		if err = pw.Close(); err != nil {
+			return err
+		}
 	}
 	return related.Close()
 }
@@ -389,12 +391,21 @@ func writeRelated(alt *gomail.InlineWriter, text string, p *Picture, domain stri
 var link = regexp.MustCompile(`https?://[^\s<>"]+[^\s<>".,;:!?)\]]`)
 
 // textHTML is the text as simple HTML: paragraphs stay, web addresses become links and quoted
-// lines get a bar. A picture comes in the place of the first line that stands for it.
-func textHTML(text string, picture *Picture, cid string) string {
+// lines get a bar. The picture of the signature comes in the place of the first line that stands for
+// it, and a signature with formatting in the place of its text. Who changed that text sends the text.
+func textHTML(text string, signature Signature, domain string) (string, []inlinePicture) {
+	var pictures []inlinePicture
+	lines := strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n")
+	signed, picture := -1, signature.Picture
+	own := strings.Split(signature.Full(), "\n")
+	if signature.HTML != "" {
+		signed = findLines(lines, own)
+	}
 	var b strings.Builder
 	b.WriteString(`<div style="font-family:sans-serif;font-size:14px;line-height:1.5">`)
 	quoted := false
-	for line := range strings.SplitSeq(strings.ReplaceAll(text, "\r\n", "\n"), "\n") {
+	for i := 0; i < len(lines); i++ {
+		line := lines[i]
 		rest, isQuote := strings.CutPrefix(line, ">")
 		if isQuote != quoted {
 			if isQuote {
@@ -407,7 +418,16 @@ func textHTML(text string, picture *Picture, cid string) string {
 		if isQuote {
 			line = strings.TrimPrefix(rest, " ")
 		}
+		if i == signed {
+			var page string
+			page, pictures = signature.page(domain)
+			b.WriteString(page + "\n")
+			i += len(own) - 1
+			continue
+		}
 		if picture != nil && !isQuote && line == picture.Line() {
+			cid := newID("logo") + "@" + domain
+			pictures = append(pictures, inlinePicture{cid, picture.Name, picture.Type, picture.Data})
 			fmt.Fprintf(&b, `<img src="cid:%s" alt="%s" width="%d" style="width:%dpx;max-width:100%%;height:auto;border:0">`+"<br>\n", cid, html.EscapeString(picture.Name), picture.Width, picture.Width)
 			picture = nil
 			continue
@@ -426,7 +446,18 @@ func textHTML(text string, picture *Picture, cid string) string {
 		b.WriteString(`</blockquote>`)
 	}
 	b.WriteString(`</div>`)
-	return b.String()
+	return b.String(), pictures
+}
+
+// findLines gives where some lines are in others, or -1. Spaces at the end of a line do not count.
+func findLines(lines, part []string) int {
+	same := func(a, b string) bool { return strings.TrimRight(a, " ") == strings.TrimRight(b, " ") }
+	for i := 0; i+len(part) <= len(lines); i++ {
+		if slices.EqualFunc(lines[i:i+len(part)], part, same) {
+			return i
+		}
+	}
+	return -1
 }
 
 var errTooLarge = errors.New("this is larger than 25 MB, which most mail servers refuse")

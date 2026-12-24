@@ -24,6 +24,10 @@ export function swapSignature(text: string, old: string, next: string): string |
   return at < 0 ? null : text.slice(0, at) + block(next) + text.slice(at + block(old).length)
 }
 
+/** Whether the signature is in the text as it was put there. */
+export const hasSignature = (text: string, signature: string): boolean =>
+  !!signature.trim() && text.lastIndexOf(block(signature), quoteStart(text)) >= 0
+
 /** Your own words: everything above the signature and the old mail. */
 export function ownWords(text: string, signature = ''): { words: string; rest: string } {
   const quote = quoteStart(text)

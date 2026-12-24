@@ -386,18 +386,9 @@ func publicAddress(u *url.URL) error {
 	return nil
 }
 
-// oneClick sends the request of RFC 8058. It says nothing about the person except what is in the
-// address itself: no cookies, no referrer, nothing about this program.
-func (s *Service) oneClick(ctx context.Context, address string) error {
-	if s.demo {
-		return nil // nothing leaves the computer
-	}
-	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-	defer cancel()
-	target, err := url.Parse(address)
-	if err != nil {
-		return errors.New("the unsubscribe address does not look right")
-	}
+// publicClient makes requests to the internet only: nothing on this computer or in its network, no
+// cookies, and it does not follow to another address by itself.
+func publicClient() *http.Client {
 	direct := &net.Dialer{Timeout: dialTimeout, Control: func(_, address string, _ syscall.RawConn) error {
 		// Here the name is resolved already, so a name that points inside does not get through.
 		at, err := netip.ParseAddrPort(address)
@@ -417,7 +408,22 @@ func (s *Service) oneClick(ctx context.Context, address string) error {
 		},
 	}
 	transport.TLSClientConfig.ServerName = ""
-	client := &http.Client{Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	return &http.Client{Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+}
+
+// oneClick sends the request of RFC 8058. It says nothing about the person except what is in the
+// address itself: no cookies, no referrer, nothing about this program.
+func (s *Service) oneClick(ctx context.Context, address string) error {
+	if s.demo {
+		return nil // nothing leaves the computer
+	}
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	target, err := url.Parse(address)
+	if err != nil {
+		return errors.New("the unsubscribe address does not look right")
+	}
+	client := publicClient()
 	for range 4 {
 		if err = publicAddress(target); err != nil {
 			return err

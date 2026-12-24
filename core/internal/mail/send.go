@@ -167,14 +167,12 @@ func (s *Service) compose(ctx context.Context, out Outgoing, draft bool) (*compo
 			return nil, err
 		}
 	}
-	signature, err := s.Signature(ctx, c.box.ID)
-	if err != nil {
+	if out.signature, err = s.Signature(ctx, c.box.ID); err != nil {
 		return nil, err
 	}
-	out.picture = signature.Picture
 	from := Address{Email: c.box.Email}
-	if c.box.Name != c.box.Email {
-		from.Name = c.box.Name
+	if from.Name, err = s.senderName(ctx, c.box); err != nil {
+		return nil, err
 	}
 	if c.raw, err = build(from, out, inReplyTo, refs, files, draft); err != nil {
 		return nil, err
@@ -190,6 +188,25 @@ func (s *Service) compose(ctx context.Context, out Outgoing, draft bool) (*compo
 		}
 	}
 	return c, nil
+}
+
+// senderName is the name that people see with a mail. A mailbox that nobody gave a name has its
+// address there; then it is the name that the mail from it had most often lately, such as from the
+// mail program before Atrium.
+func (s *Service) senderName(ctx context.Context, m Mailbox) (string, error) {
+	if !strings.EqualFold(m.Name, clip(m.Email, maxName)) {
+		return m.Name, nil
+	}
+	var name string
+	err := s.db.r.QueryRowContext(ctx, `SELECT from_name FROM (
+			SELECT x.from_name, x.date FROM messages x JOIN folders f ON f.id = x.folder_id
+			WHERE x.mailbox_id = ? AND f.role = ? AND lower(x.from_email) = lower(?) AND x.from_name != '' AND instr(x.from_name, '@') = 0
+			ORDER BY x.date DESC LIMIT 50)
+		GROUP BY from_name ORDER BY COUNT(*) DESC, MAX(date) DESC LIMIT 1`, m.ID, RoleSent, m.Email).Scan(&name)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return "", err
+	}
+	return oneLine(name), nil
 }
 
 // Send sends a mail and keeps a copy in the folder for sent mail.

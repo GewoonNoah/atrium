@@ -24,6 +24,9 @@ const (
 type Signature struct {
 	Text    string   `json:"text"`
 	Picture *Picture `json:"picture,omitempty"`
+	// HTML is the same with formatting, and with its pictures in data: addresses. Text says what is
+	// in it.
+	HTML string `json:"-"`
 }
 
 // Picture is a logo or a photo in a signature. In the text of a mail a line says where it goes, so
@@ -106,25 +109,34 @@ func (s *Service) Signature(ctx context.Context, mailboxID string) (Signature, e
 	}
 	var p Picture
 	err = s.db.r.QueryRowContext(ctx, `SELECT name, type, width, data FROM signature_pictures WHERE mailbox_id = ?`, mailboxID).Scan(&p.Name, &p.Type, &p.Width, &p.Data)
-	if errors.Is(err, sql.ErrNoRows) {
-		return out, nil
-	}
 	if err == nil {
 		out.Picture = &p
+	} else if !errors.Is(err, sql.ErrNoRows) {
+		return out, err
+	}
+	err = s.db.r.QueryRowContext(ctx, `SELECT html FROM signature_html WHERE mailbox_id = ?`, mailboxID).Scan(&out.HTML)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = nil
 	}
 	return out, err
 }
 
-// SetSignature stores the text of it. The picture stays.
+// SetSignature stores the text of it. The picture stays; formatting belongs to the text it had, so
+// with another text that goes.
 func (s *Service) SetSignature(ctx context.Context, mailboxID, text string) error {
-	if _, err := s.db.mailbox(ctx, mailboxID); err != nil {
+	old, err := s.Signature(ctx, mailboxID)
+	if err != nil {
 		return err
 	}
 	text = clean(text)
 	if utf8.RuneCountInString(text) > maxSignature {
 		return invalid("Use a signature of at most %d characters", maxSignature)
 	}
-	var err error
+	if text != old.Text {
+		if err = s.PlainSignature(ctx, mailboxID); err != nil {
+			return err
+		}
+	}
 	if text == "" {
 		_, err = s.db.w.ExecContext(ctx, `DELETE FROM signatures WHERE mailbox_id = ?`, mailboxID)
 	} else {
@@ -143,6 +155,9 @@ func (s *Service) SetSignaturePicture(ctx context.Context, mailboxID string, p *
 		return err
 	}
 	if err := checkPicture(p); err != nil {
+		return err
+	}
+	if err := s.PlainSignature(ctx, mailboxID); err != nil {
 		return err
 	}
 	_, err := s.db.w.ExecContext(ctx, `INSERT OR REPLACE INTO signature_pictures (mailbox_id, name, type, width, data) VALUES (?, ?, ?, ?, ?)`, mailboxID, p.Name, p.Type, p.Width, p.Data)

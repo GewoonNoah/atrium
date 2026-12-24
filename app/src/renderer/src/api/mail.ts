@@ -467,6 +467,8 @@ export interface MailSignature {
   picture?: MailPicture
   /** The text with a line `[image: name]` for the picture. An older core does not send it. */
   full?: string
+  /** It goes out with formatting and pictures; `text` says what is in it. */
+  formatted?: boolean
 }
 
 export interface MailTemplate {
@@ -603,8 +605,17 @@ export function mailClient(http: Http) {
 
     signature: (mailbox: string) => get<MailSignature>(box(mailbox, '/signature')),
     /** Without a picture the one that is there stays; null takes it away. */
-    setSignature: (mailbox: string, change: { text: string; picture?: MailPicture | null }) =>
-      put<MailSignature>(box(mailbox, '/signature'), change),
+    setSignature: (
+      mailbox: string,
+      change: { text?: string; picture?: MailPicture | null; formatted?: false },
+    ) => put<MailSignature>(box(mailbox, '/signature'), change),
+    /** Takes over the one in the mail that was sent before, with its formatting. */
+    signatureFromSent: (mailbox: string) => post<MailSignature>(box(mailbox, '/signature/sent')),
+    /** How a signature with formatting looks, for a frame. */
+    signatureUrl: (mailbox: string) => http.mediaUrl(box(mailbox, '/signature/frame')),
+    /** The same as text, for the browser version. */
+    signatureFrame: async (mailbox: string) =>
+      (await http.blob(box(mailbox, '/signature/frame'))).text(),
     templates: () => get<MailTemplate[]>('/v1/mail/templates'),
     saveTemplate: (t: Omit<MailTemplate, 'id'> & { id?: string }) =>
       t.id

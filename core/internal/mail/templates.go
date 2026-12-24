@@ -1,6 +1,7 @@
 package mail
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"regexp"
@@ -135,7 +136,11 @@ func (s *Service) FillTemplate(ctx context.Context, id string, in Fill) (*Filled
 		if err != nil {
 			return nil, err
 		}
-		values["my name"], values["my email"] = box.Name, box.Email
+		name, err := s.senderName(ctx, box)
+		if err != nil {
+			return nil, err
+		}
+		values["my name"], values["my email"] = cmp.Or(name, box.Name), box.Email
 	}
 	if len(in.To) > 0 {
 		to := in.To[0]

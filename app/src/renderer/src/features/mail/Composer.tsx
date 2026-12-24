@@ -5,7 +5,7 @@ import { hasMod } from '@/lib/keys'
 import { addPeople, mailPeople, parseAddresses } from '@/lib/mail'
 import { firstGap } from '@/lib/mailAnswers'
 import { draftText, isUntouched, type MailDraft } from '@/lib/mailDrafts'
-import { ownWords, swapSignature } from '@/lib/mailText'
+import { hasSignature, ownWords, swapSignature } from '@/lib/mailText'
 import { td } from '@/lib/i18n'
 import { formatFileSize } from '@/lib/time'
 import { getClient } from '@/api/session'
@@ -18,6 +18,7 @@ import { LaterMenu, TemplateMenu, WriteHelp } from './ComposerTools'
 import { MAX_FILES_SIZE, planMail, savePlanned, saveToServer, sendMail } from './compose'
 import { goesOut } from './later'
 import { RemindMenu, afterDays } from './RemindMenu'
+import { SignatureFrame } from './SignatureFrame'
 import { insertTemplate, slashAt, useTemplates } from './templates'
 
 type Kind = 'to' | 'cc' | 'bcc'
@@ -104,6 +105,10 @@ function Form({ draft: d }: { draft: MailDraft }) {
     if (area.current && document.activeElement === area.current)
       area.current.setSelectionRange(caret.current, caret.current)
   }, [d.signature])
+
+  const signed = useStore((s) => !!s.mail.formatted[d.mailboxId])
+  const signature = useStore((s) => s.mail.signatures[d.mailboxId] ?? '')
+  const [showSign, setShowSign] = useState(false)
 
   const changeSender = (mailboxId: string): void => {
     change({ mailboxId })
@@ -237,6 +242,7 @@ function Form({ draft: d }: { draft: MailDraft }) {
   }
 
   const problem = error ?? d.problem
+  const formatted = signed && hasSignature(d.text, signature)
   return (
     <section
       ref={root}
@@ -354,6 +360,21 @@ function Form({ draft: d }: { draft: MailDraft }) {
           e.preventDefault()
         }}
       />
+      {formatted && (
+        <div className="mail-sign-note">
+          <p>
+            <span>Your signature goes out with its formatting and pictures.</span>
+            <button
+              className="link-btn"
+              aria-expanded={showSign}
+              onClick={() => setShowSign(!showSign)}
+            >
+              {showSign ? 'Hide' : 'Show'}
+            </button>
+          </p>
+          {showSign && <SignatureFrame key={d.mailboxId} mailboxId={d.mailboxId} />}
+        </div>
+      )}
       {slash && matches.length > 0 && (
         <div className="mail-templates">
           <SuggestList

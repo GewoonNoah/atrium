@@ -11,6 +11,29 @@ import (
 
 func later(d time.Duration) int64 { return time.Now().Add(d).UnixMilli() }
 
+func TestASignatureWithFormattingOverTheAPI(t *testing.T) {
+	t.Parallel()
+	ts, _, _ := serveMail(t)
+	const at = "/v1/mail/mailboxes/mdemo-work/signature"
+	// The mail of the demo has none, and there is nothing to show then.
+	if code := call(t, ts, "POST", at+"/sent", nil, nil); code != 400 {
+		t.Errorf("from the sent mail: %d", code)
+	}
+	if code := call(t, ts, "GET", at+"/frame", nil, nil); code != 404 {
+		t.Errorf("the frame: %d", code)
+	}
+	var now struct {
+		Text      string
+		Formatted bool
+	}
+	if code := call(t, ts, "PUT", at, map[string]any{"formatted": false}, &now); code != 200 || now.Formatted {
+		t.Errorf("plain: %d %+v", code, now)
+	}
+	if code := call(t, ts, "POST", "/v1/agent/mail/mailboxes/mdemo-work/signature/sent", nil, nil); code != 404 && code != 405 {
+		t.Errorf("an agent: %d", code)
+	}
+}
+
 func TestMailExtrasOverTheAPI(t *testing.T) {
 	t.Parallel()
 	ts, _, _ := serveMail(t)

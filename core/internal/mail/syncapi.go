@@ -200,7 +200,7 @@ func (s *Service) AddSynced(ctx context.Context, n Synced, replace string) (*Mai
 // moveOwn gives what the person made for a mailbox to the one that takes its place: planned mail,
 // rules, what is snoozed. The mail itself comes from the server again.
 func moveOwn(ctx context.Context, tx *sql.Tx, from, to string, folders []Folder) error {
-	for _, table := range []string{"outbox", "sent_copies", "snoozes", "followups", "rules", "rule_log", "rule_kept", "unsubscribed", "signatures", "signature_pictures"} {
+	for _, table := range []string{"outbox", "sent_copies", "snoozes", "followups", "rules", "rule_log", "rule_kept", "unsubscribed", "signatures", "signature_pictures", "signature_html"} {
 		if _, err := tx.ExecContext(ctx, `UPDATE `+table+` SET mailbox_id = ? WHERE mailbox_id = ?`, to, from); err != nil {
 			return err
 		}

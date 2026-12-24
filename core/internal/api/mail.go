@@ -18,8 +18,8 @@ import (
 // maxMailBody has room for 25 MB of files in base64.
 const maxMailBody = 40 << 20
 
-// mailMediaPath are the two mail routes that a frame or a picture loads, with the media token.
-var mailMediaPath = regexp.MustCompile(`^/v1/mail/messages/[A-Za-z0-9-]+/(frame|files/[0-9.]+)$`)
+// mailMediaPath are the mail routes that a frame or a picture loads, with the media token.
+var mailMediaPath = regexp.MustCompile(`^/v1/mail/(messages/[A-Za-z0-9-]+/(frame|files/[0-9.]+)|mailboxes/[A-Za-z0-9-]+/signature/frame)$`)
 
 // mailError turns the errors of the mail part into answers.
 func mailError(err error) error {
@@ -146,6 +146,7 @@ func (s *Server) mailRoutes(mux *http.ServeMux, route func(string, handlerFunc))
 	})
 	route("GET /v1/mail/messages/{id}", s.getMail)
 	mux.HandleFunc("GET /v1/mail/messages/{id}/frame", s.mailFrame)
+	mux.HandleFunc("GET /v1/mail/mailboxes/{id}/signature/frame", s.signatureFrame)
 	mux.HandleFunc("GET /v1/mail/messages/{id}/files/{part}", s.mailFile)
 	route("POST /v1/mail/mark", s.markMail)
 	route("POST /v1/mail/move", s.moveMail)
@@ -322,6 +323,11 @@ func (s *Server) mailFrame(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Query().Get("images") == "1" {
 		pictures += " https: http:"
 	}
+	s.writeFrame(w, body, pictures)
+}
+
+// writeFrame gives HTML that can do nothing, with pictures from the given places only.
+func (s *Server) writeFrame(w http.ResponseWriter, body, pictures string) {
 	h := w.Header()
 	h.Set("Content-Type", "text/html; charset=utf-8")
 	h.Set("Cache-Control", "no-store")

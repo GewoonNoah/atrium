@@ -9,6 +9,7 @@ import type {
   MailOverview,
   MailPage,
   MailRole,
+  MailSignature,
   MailUnsearched,
   Mailbox,
   MailboxPatch,
@@ -87,6 +88,8 @@ export interface MailState {
   codes: Record<string, string>
   /** The signature of each mailbox that was needed so far. */
   signatures: Record<string, string>
+  /** The ones of these that go out with formatting. */
+  formatted: Record<string, boolean>
   /** The list on screen. While someone types a search this is the one before it, so nothing flickers. */
   showing: string
   /** The search that the servers do or did. */
@@ -150,6 +153,8 @@ export interface MailActions {
   restoreDraft(draft: MailDraft): void
   /** The signature of a mailbox, from memory when it was needed before. */
   mailSignature(mailbox: string): Promise<string>
+  /** Keeps what the core says about a signature, for the next mail. */
+  tookSignature(mailbox: string, now: MailSignature): void
   patchDraft(id: string, patch: Partial<MailDraft>): void
   dropDraft(id: string): void
   /** Closes the composer. The draft stays, unless nothing was written in it. */
@@ -189,6 +194,7 @@ export function initialMail(): MailState {
     about: false,
     codes: {},
     signatures: {},
+    formatted: {},
     showing: viewKey(view),
     server: null,
     openId: null,
@@ -1227,15 +1233,19 @@ export function createMailActions(set: SetState, get: Get): MailActions {
     async mailSignature(mailbox) {
       const known = mail().signatures[mailbox]
       if (known !== undefined) return known
-      const text = await getClient()
+      const now = await getClient()
         .mail.signature(mailbox)
-        .then(
-          (r) => r.full ?? r.text,
-          () => null,
-        )
-      if (text === null) return ''
-      patch((m) => ({ signatures: { ...m.signatures, [mailbox]: text } }))
-      return text
+        .catch(() => null)
+      if (now === null) return ''
+      get().tookSignature(mailbox, now)
+      return now.full ?? now.text
+    },
+
+    tookSignature(mailbox, now) {
+      patch((m) => ({
+        signatures: { ...m.signatures, [mailbox]: now.full ?? now.text },
+        formatted: { ...m.formatted, [mailbox]: !!now.formatted },
+      }))
     },
 
     resumeMail(id) {

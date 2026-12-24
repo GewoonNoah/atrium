@@ -372,7 +372,7 @@ var mailToolsExtra = []tool{
 			return c.call(ctx, "POST", "/mail/templates", t)
 		}),
 	extraTool("set_mail_signature", "Set a signature",
-		"Sets the text of the signature of a mailbox. Empty is none. A picture in it stays; only the user can choose one, in Atrium under Mail, Signatures and templates. Only when the user asked for it.",
+		"Sets the text of the signature of a mailbox. Empty is none. Another text takes the formatting away of a signature that is \"formatted\". A picture in it stays; only the user can choose one, in Atrium under Mail, Signatures and templates. Only when the user asked for it.",
 		object([]string{"mailbox_id", "text"}, props{"mailbox_id": typed("string", mailboxHelp), "text": typed("string", "Plain text.")}), hints(false, true),
 		func(ctx context.Context, c *client, in extraInput) (any, error) {
 			id, err := needID("mailbox_id", in.MailboxID)

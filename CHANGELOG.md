@@ -8,6 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- Your old signature, with its formatting, links and pictures, in Microsoft, Gmail and IMAP mailboxes: Mail, Signatures and templates, **Use the one from my sent mail**. Atrium takes it from a mail that you sent before with Outlook or Gmail ([docs/mail.md](docs/mail.md)).
 - Atrium fills in the mail servers for your own domain at Cirrux, Fastmail and iCloud, and tells when a provider wants an app password. An AI agent can ask for such a mailbox with only the address. Not yet tested with a real account ([docs/mail.md](docs/mail.md#your-own-domain)).
 - AI agents and `atriumd mail add` can ask for Microsoft mailboxes, also shared ones such as info@: those open with the account that has access, without signing in again. Mail from a shared mailbox now goes out of that mailbox itself, so it is in its sent mail too. Sending is not yet tested with a real account ([docs/mail.md](docs/mail.md)).
 - Atrium in the browser shows which version it is, in Settings, About, and says when there is a new one. Update with one tap; you come back to the same page and what you were writing stays.
@@ -175,6 +176,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- Mail from a mailbox without a name of its own went out with only the address. It now has the name that you used before in that mailbox.
 - WhatsApp messages no longer stay at "Sent, not delivered yet" after they arrived on a phone that nobody was using. WhatsApp reports those differently, and Atrium did not count them as delivered, in direct chats and in groups. Messages from before the update are only put right once they are read.
 - Atrium connects again by itself after an unknown error of a network. It never did, so WhatsApp could stay on "status unknown" until you pressed Reconnect. The inbox now also says what is wrong, for example that WhatsApp was opened with the same sign-in in another place.
 - The places below your mailboxes in Mail, such as Snoozed and Templates, and the tabs above a filtered list show their whole name again.

@@ -115,11 +115,17 @@ func (s *Server) mailSignature(w http.ResponseWriter, r *http.Request) (any, err
 	forAgent := strings.HasPrefix(r.URL.Path, "/v1/agent/")
 	if r.Method == http.MethodPut {
 		var in struct {
-			Text    *string         `json:"text"`
-			Picture json.RawMessage `json:"picture"` // left out it stays, null takes it away
+			Text      *string         `json:"text"`
+			Formatted *bool           `json:"formatted"` // false takes the formatting away
+			Picture   json.RawMessage `json:"picture"`   // left out it stays, null takes it away
 		}
 		if err := decodeLarge(w, r, &in); err != nil {
 			return nil, err
+		}
+		if in.Formatted != nil && !*in.Formatted {
+			if err := s.Mail.PlainSignature(ctx, id); err != nil {
+				return nil, err
+			}
 		}
 		if len(in.Picture) > 0 {
 			if forAgent {
@@ -140,11 +146,35 @@ func (s *Server) mailSignature(w http.ResponseWriter, r *http.Request) (any, err
 			}
 		}
 	}
+	return s.signatureNow(ctx, id, forAgent)
+}
+
+func (s *Server) mailSignatureFromSent(_ http.ResponseWriter, r *http.Request) (any, error) {
+	if err := s.Mail.SignatureFromSent(r.Context(), r.PathValue("id")); err != nil {
+		return nil, err
+	}
+	return s.signatureNow(r.Context(), r.PathValue("id"), false)
+}
+
+// signatureFrame shows a signature with formatting the way the mail has it.
+func (s *Server) signatureFrame(w http.ResponseWriter, r *http.Request) {
+	signature, err := s.Mail.Signature(r.Context(), r.PathValue("id"))
+	if err != nil || signature.HTML == "" {
+		http.Error(w, "There is no signature with formatting", http.StatusNotFound)
+		return
+	}
+	s.writeFrame(w, signature.HTML, "data:")
+}
+
+func (s *Server) signatureNow(ctx context.Context, id string, forAgent bool) (any, error) {
 	signature, err := s.Mail.Signature(ctx, id)
 	if err != nil {
 		return nil, err
 	}
 	out := map[string]any{"text": signature.Text, "full": signature.Full()}
+	if signature.HTML != "" {
+		out["formatted"] = true
+	}
 	if signature.Picture != nil && forAgent {
 		out["picture"] = signature.Picture.Name
 	} else if signature.Picture != nil {
@@ -218,6 +248,8 @@ func (s *Server) mailChanging(prefix string, route func(string, handlerFunc)) {
 func (s *Server) mailExtraRoutes(route func(string, handlerFunc)) {
 	s.mailReading("/v1/mail", route)
 	s.mailChanging("/v1/mail", route)
+	// Not for agents: it puts pictures under every mail.
+	route("POST /v1/mail/mailboxes/{id}/signature/sent", s.mailSignatureFromSent)
 
 	route("POST /v1/mail/outbox", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		var in struct {
