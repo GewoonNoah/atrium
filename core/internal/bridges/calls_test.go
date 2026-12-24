@@ -137,21 +137,21 @@ func ringing(t *testing.T, s *fakeSide) *calls.Call {
 	return c
 }
 
-type signal struct {
+type callSignal struct {
 	Type     string          `json:"type"`
 	Outgoing bool            `json:"outgoing"`
 	Servers  []iceServer     `json:"servers"`
 	Message  json.RawMessage `json:"message"`
 }
 
-func next(t *testing.T, c *calls.Call, client string, acked uint32) (signal, uint32) {
+func next(t *testing.T, c *calls.Call, client string, acked uint32) (callSignal, uint32) {
 	t.Helper()
 	raw, err := c.Pull(t.Context(), client, acked)
 	frames, _ := calls.ParseFrames(raw)
 	if err != nil || len(frames) == 0 {
 		t.Fatal(frames, err)
 	}
-	var out signal
+	var out callSignal
 	if err = json.Unmarshal(frames[0].Data, &out); err != nil {
 		t.Fatal(err)
 	}
