@@ -1,13 +1,13 @@
 import { Archive, Filter, Trash2 } from 'lucide-react'
 import { getClient } from '@/api/session'
 import type { MailNewsletter } from '@/api/mail'
-import { Avatar } from '@/components/Avatar'
 import { useNow } from '@/hooks/useNow'
 import { personName } from '@/lib/mail'
 import { formatRelative } from '@/lib/time'
 import { useStore } from '@/store'
 import { askClear, askLeave } from '../leave'
 import { Line, LineTool, Page, PageState, useMailData } from './kit'
+import { MailFace } from '../MailFace'
 
 export default function Newsletters() {
   const mail = useMailData(() => getClient().mail.newsletters())
@@ -47,7 +47,7 @@ function Letter({ n }: { n: MailNewsletter }) {
   const { openMail, setMailSearch, openDialog } = useStore.getState()
   return (
     <Line
-      mark={<Avatar name={who} seed={n.from.email} size={34} />}
+      mark={<MailFace who={n.from} size={34} />}
       title={who}
       sub={
         <>

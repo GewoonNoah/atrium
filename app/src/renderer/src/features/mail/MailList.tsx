@@ -25,7 +25,6 @@ import { VList, type VListHandle } from 'virtua'
 import { useShallow } from 'zustand/react/shallow'
 import type { Mailbox, MailMessage } from '@/api/mail'
 import type { MailWebState } from '@shared/ipc'
-import { Avatar } from '@/components/Avatar'
 import { useNow } from '@/hooks/useNow'
 import { hasMod, isTypingTarget } from '@/lib/keys'
 import { personName, viewKey, webMailOf, type MailFilter } from '@/lib/mail'
@@ -40,6 +39,7 @@ import { CodeChip } from './CodeChip'
 import { toggleUnread } from './keys'
 import { askSnooze } from './later'
 import { MoveMenu } from './MoveMenu'
+import { MailFace } from './MailFace'
 
 const FILTERS: { id: MailFilter; label: string }[] = [
   { id: 'all', label: 'All' },
@@ -463,10 +463,12 @@ function SelectionBar() {
   )
 }
 
+const isOwn = (m: MailMessage, box: Mailbox | undefined): boolean =>
+  !!box && m.from.email.toLowerCase() === box.email.toLowerCase()
+
 /** Who a row is about: the sender, or for your own mail the people it went to. */
 function rowName(m: MailMessage, box: Mailbox | undefined): string {
-  if (box && m.from.email.toLowerCase() === box.email.toLowerCase() && m.to?.length)
-    return `To ${m.to.map(personName).join(', ')}`
+  if (isOwn(m, box) && m.to?.length) return `To ${m.to.map(personName).join(', ')}`
   return personName(m.from)
 }
 
@@ -532,11 +534,7 @@ const Row = memo(function Row({ id, tabbable, mixed }: RowProps) {
               <Check size={compact ? 15 : 18} aria-hidden="true" />
             </span>
           ) : (
-            <Avatar
-              name={name.replace(/^To /, '')}
-              seed={m.from.email || name}
-              size={compact ? 26 : 34}
-            />
+            <MailFace who={(isOwn(m, box) && m.to?.[0]) || m.from} size={compact ? 26 : 34} />
           )}
         </span>
         <span className="row-text">

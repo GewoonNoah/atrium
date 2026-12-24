@@ -133,6 +133,20 @@ func TestWebMailIsInTheOneInbox(t *testing.T) {
 		t.Errorf("after jobs: %s", got)
 	}
 
+	// The last mail went from one part, and then the inbox is one list without anything.
+	put("focused", true)
+	if got := list(Query{MailboxID: box.ID}); got != "S4" {
+		t.Errorf("one part is empty: %s", got)
+	}
+	put("", false)
+	if got := list(Query{MailboxID: box.ID}); got != "S4" {
+		t.Errorf("a list that says nothing: %s", got)
+	}
+	put("", true)
+	if got := list(Query{MailboxID: box.ID}) + "|" + list(Query{Text: "9"}); got != "|S9" {
+		t.Errorf("all is empty: %s", got)
+	}
+
 	// Rows without a time that anybody understood keep the order of the page.
 	put("other", true, WebRow{Key: "a", From: "Someone", Subject: "A"}, WebRow{Key: "b", From: "b@x.example", Subject: "B"})
 	if got := list(Query{MailboxID: box.ID, Limit: 2}); got != "A,B" {

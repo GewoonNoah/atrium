@@ -2,13 +2,13 @@ import { ChevronRight, Paperclip } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { getClient } from '@/api/session'
 import type { MailPart } from '@/api/mail'
-import { Avatar } from '@/components/Avatar'
 import { useNow } from '@/hooks/useNow'
 import { personName } from '@/lib/mail'
 import { plainText } from '@/lib/richtext'
 import { formatRelative } from '@/lib/time'
 import { useStore } from '@/store'
 import { ownText } from '@/lib/mailText'
+import { MailFace } from './MailFace'
 
 /** The other mails of the conversation, the oldest first. Empty while they are not known. */
 export function useConversation(id: string, ready: boolean): MailPart[] {
@@ -86,7 +86,7 @@ function Part({ p }: { p: MailPart }) {
           if (!open) void loadMailBody(p.id, true)
         }}
       >
-        <Avatar name={personName(p.from)} seed={p.from.email} size={22} />
+        <MailFace who={p.from} size={22} />
         <b className="truncate">{name}</b>
         <span className="truncate">{open ? '' : p.snippet}</span>
         {p.has_files && <Paperclip size={12} aria-label="Has files" />}

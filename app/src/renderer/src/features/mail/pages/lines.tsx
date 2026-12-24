@@ -11,6 +11,7 @@ import { answerMail, changePlanned } from '../compose'
 import { RemindMenu } from '../RemindMenu'
 import { goesOut } from '../later'
 import { attempt, Line, LineTool } from './kit'
+import { MailFace } from '../MailFace'
 
 const HOUR = 3_600_000
 
@@ -142,7 +143,7 @@ export function PlannedLine({ p, all }: { p: PlannedMail; all?: boolean }) {
 
   return (
     <Line
-      mark={<Avatar name={personName(to[0] ?? { email: '?' })} seed={to[0]?.email} size={34} />}
+      mark={<MailFace who={to[0] ?? { email: '?' }} size={34} />}
       title={p.mail.subject || 'No subject'}
       sub={
         <>

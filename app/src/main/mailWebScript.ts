@@ -317,6 +317,14 @@ return {
     const el = listBox(kind)
     return !el || el.scrollTop < 5
   },
+  /** What says whether the rows are all there is. */
+  extent(kind) {
+    return {
+      busy: all('[role=progressbar],[aria-busy=true]').some(shown),
+      fits: !listBox(kind),
+      reading: bodies(kind).length > 0,
+    }
+  },
   /** A row of the tree, by its place and all that it says: a name alone also fits its neighbour. */
   pressFolder(key, how) {
     const [index, ...rest] = String(key).split('|')
@@ -556,6 +564,7 @@ export type MailCall =
   | 'inFolder'
   | 'says'
   | 'atTop'
+  | 'extent'
   | 'pressTab'
   | 'pressFolder'
   | 'remember'

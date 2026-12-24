@@ -12,6 +12,9 @@ describe('initials', () => {
     ['#general', 'G'],
     ['élise', 'É'],
     ['Team 7', 'T7'],
+    ['Noor Visser | Halden Group', 'NV'],
+    ['Noor Visser via LinkedIn', 'NV'],
+    ['Halden | Support', 'HS'],
     ['𝒜nna', '𝒜'],
   ])('%s gives %s', (name, want) => expect(initials(name)).toBe(want))
 

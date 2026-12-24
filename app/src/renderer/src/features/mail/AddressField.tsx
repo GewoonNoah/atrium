@@ -1,8 +1,8 @@
 import { X } from 'lucide-react'
 import { useId, useState, type ClipboardEvent, type KeyboardEvent } from 'react'
 import type { MailAddress } from '@/api/mail'
-import { Avatar } from '@/components/Avatar'
 import { addPeople, formatAddress, matchPeople, parseAddresses, personName } from '@/lib/mail'
+import { MailFace } from './MailFace'
 
 interface Props {
   label: string
@@ -128,7 +128,7 @@ export function AddressField({ label, people, text, known, autoFocus, onChange, 
               }}
               onPointerMove={() => setActive(i)}
             >
-              <Avatar name={personName(p)} seed={p.email} size={24} />
+              <MailFace who={p} size={24} />
               <b className="truncate">{personName(p)}</b>
               {p.name && <span className="truncate">{p.email}</span>}
             </li>

@@ -13,6 +13,7 @@ import {
   saysSent,
   showsInbox,
   unreadIn,
+  wholeInbox,
   type ComposeFacts,
   type FolderFact,
   type PageFacts,
@@ -105,6 +106,31 @@ describe('the inbox', () => {
     expect([gmail('#inbox'), gmail(''), gmail('#sent'), gmail('#inbox/abc')]).toEqual([
       ...[true, true, false, false],
     ])
+  })
+  it('is only empty or whole when something says so', () => {
+    const still = { busy: false, fits: true, reading: false }
+    const inbox = (title: string) => [folder({ name: 'inbox', title, selected: true })]
+    const tabs = [tab('Focused', true), tab('Other')]
+    const whole = (rows: number, more: Partial<PageFacts>, list = {}, provider = box.provider) =>
+      wholeInbox({ provider }, facts(more), rows, { ...still, ...list })
+
+    const none = { folders: inbox('Inbox - 0 items') }
+    expect([whole(0, none), whole(0, none, { busy: true, reading: true })]).toEqual([true, true])
+    // There is mail, so the list did not load yet or a mail is in its place.
+    const some = { folders: inbox('Inbox - 3 items (1 unread)') }
+    expect(whole(0, some)).toBeNull()
+    // Unless that mail can be in the other part.
+    expect(whole(0, { ...some, tabs })).toBe(true)
+    expect(whole(0, { ...some, tabs }, { busy: true })).toBeNull()
+    const bare = { folders: inbox('') }
+    expect([whole(0, bare), whole(0, bare, { reading: true })]).toEqual([true, null])
+
+    expect(whole(2, some)).toBe(true)
+    expect([whole(2, some, { fits: false }), whole(2, some, { busy: true })]).toEqual([
+      false,
+      false,
+    ])
+    expect(whole(2, some, {}, 'gmail-web')).toBe(false)
   })
 })
 

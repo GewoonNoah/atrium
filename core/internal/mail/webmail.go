@@ -168,7 +168,9 @@ func (s *Service) PutWeb(ctx context.Context, mailboxID string, p WebPage) error
 			return nil
 		}
 		for key, r := range have {
-			if r.tab != p.Tab || listed[key] || !p.Complete && (oldest == 0 || r.date < oldest) {
+			// One whole list: the inbox is not in two parts (any more), so nothing else is in it.
+			here := r.tab == p.Tab || p.Tab == "" && p.Complete && r.tab != tabFound
+			if !here || listed[key] || !p.Complete && (oldest == 0 || r.date < oldest) {
 				continue
 			}
 			if _, err = tx.ExecContext(ctx, `DELETE FROM web_messages WHERE mailbox_id = ? AND key = ?`, mailboxID, key); err != nil {

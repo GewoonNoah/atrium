@@ -8,6 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- Faces in your mail: a sender whose address belongs to one of your contacts, or whom you linked to a chat, has their photo, and so does a colleague (the same mail domain as one of your mailboxes) with the name of a contact. Mail from one of your own mailboxes has its logo. Atrium asks nothing on the internet for this ([docs/mail.md](docs/mail.md)).
 - A sender name for each mailbox, apart from its name in Atrium: call it “Private” while people who get your mail see “Alex Vos”. In Edit mailbox. Mailboxes you have keep the sender they had.
 - A logo for each mailbox, instead of its letters: right-click a mailbox in Mail, Edit mailbox. AI agents can set it too, with `update_mailbox` or `atriumd mail set --logo`. Only you see it, on this computer.
 - Your old signature, with its formatting, links and pictures, in Microsoft, Gmail and IMAP mailboxes: Mail, Signatures and templates, **Use the one from my sent mail**. Atrium takes it from a mail that you sent before with Outlook or Gmail ([docs/mail.md](docs/mail.md)).
@@ -183,6 +184,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- The last mail that you moved or deleted in Outlook or Gmail on the web stayed in All inboxes, for up to days. An inbox that is empty there is now empty in Atrium too, and a mailbox whose page is at another folder, or at one part of the inbox, is still looked at for what came in and what went.
+- The letters of a sender with a company in the name: “Noor Visser | Halden” is NV, not NH.
 - Files in the More menu and Add snippet in Settings work again when Atrium is not in English; pressing them did nothing. The tip of Reply in Mail shows its shortcut in every language too.
 - Mail from a mailbox without a name of its own went out with only the address. With the update it gets the name that you used before in that mailbox, when Atrium has your sent mail; you can change it in Edit mailbox.
 - Moving your accounts to Atrium in the cloud works for WhatsApp again. It was refused with "WhatsApp there is of an older version", also when both sides had the same version.

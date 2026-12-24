@@ -1,6 +1,5 @@
 import { Pencil, Send, Sparkles, Trash2, TriangleAlert } from 'lucide-react'
 import { useMemo } from 'react'
-import { Avatar } from '@/components/Avatar'
 import { useNow } from '@/hooks/useNow'
 import { formatAddress, personName } from '@/lib/mail'
 import { gapParts, isReadyAnswer } from '@/lib/mailAnswers'
@@ -15,6 +14,7 @@ import { BoxTag } from '../BoxMark'
 import { sendMail } from '../compose'
 import { answerable, prepareAnswers, useAnswers } from '../ready'
 import { LineTool, Page, useBoxOf } from './kit'
+import { MailFace } from '../MailFace'
 
 /** Answers that the AI service wrote ahead, to read, change and send one by one. */
 export default function Ready() {
@@ -109,7 +109,7 @@ function Answer({ draft: d }: { draft: MailDraft }) {
         title="Open the mail"
         onClick={() => d.replyTo && openMessageMail(d.replyTo)}
       >
-        <Avatar name={personName(from)} seed={from.email} size={34} />
+        <MailFace who={from} size={34} />
         <span className="ready-who">
           <span className="mail-line-top">
             <b className="truncate">

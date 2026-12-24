@@ -25,7 +25,6 @@ import {
 import { useEffect, useState, type ReactNode } from 'react'
 import { getClient } from '@/api/session'
 import type { MailAddress, MailAttachment, MailBody, MailMessage } from '@/api/mail'
-import { Avatar } from '@/components/Avatar'
 import { Popover } from '@/components/Popover'
 import { formatAddress, personName } from '@/lib/mail'
 import { isReadyAnswer } from '@/lib/mailAnswers'
@@ -51,6 +50,7 @@ import { shareMail, shareMailFile } from './share'
 import { attempt } from './pages/kit'
 import { isWebVersion } from '@/lib/web'
 import { HtmlFrame } from '@/components/HtmlFrame'
+import { MailFace } from './MailFace'
 
 export function Reader({ id }: { id: string }) {
   const m = useStore((s) => s.mail.messages[id])
@@ -112,7 +112,7 @@ export function Reader({ id }: { id: string }) {
               aria-expanded={about}
               onClick={() => setAbout(!about)}
             >
-              <Avatar name={personName(m.from)} seed={m.from.email} size={36} />
+              <MailFace who={m.from} size={36} />
             </button>
             <div>
               <div className="mail-from">

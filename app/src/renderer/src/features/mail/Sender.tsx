@@ -3,7 +3,6 @@ import { useEffect, useMemo, useState } from 'react'
 import { getClient } from '@/api/session'
 import type { MailAddress, MailFile, MailPerson } from '@/api/mail'
 import type { Contact, NetworkID } from '@/api/types'
-import { Avatar } from '@/components/Avatar'
 import { NetworkBadge } from '@/components/NetworkBadge'
 import { useAllConversations } from '@/hooks/useConversations'
 import { useNarrow } from '@/hooks/useNarrow'
@@ -15,6 +14,7 @@ import { formatFileSize, formatRelative } from '@/lib/time'
 import { useStore } from '@/store'
 import { Sheet } from '../Sheet'
 import { openMailFile } from './openFile'
+import { MailFace } from './MailFace'
 
 const FILES = 5
 const MAILS = 6
@@ -84,7 +84,7 @@ function Panel({
         <X size={16} />
       </button>
       <div className="mail-sender-who">
-        <Avatar name={name} seed={who.email} size={56} />
+        <MailFace who={who} size={56} />
         <h2 dir="auto">{name}</h2>
         <span className="mail-sender-email">{who.email}</span>
         {verified && (
@@ -195,6 +195,8 @@ function Chats({ who }: { who: MailAddress }) {
   const link = (contact: string | null): void => {
     linkPerson(who.email, contact)
     setLinked((n) => n + 1)
+    // The faces in the lists look again.
+    useStore.setState({})
   }
   const net = (id: NetworkID): string => networkInfo(networks, id).name
   if (talks.length === 0 && maybe.length === 0) return null

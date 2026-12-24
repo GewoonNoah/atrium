@@ -257,6 +257,36 @@ export function showsInbox(box: Pick<MailWebBox, 'provider'>, facts: PageFacts):
   )
 }
 
+/** What the page says about its list besides the rows. */
+export interface Extent {
+  busy: boolean
+  /** There is nothing to scroll to. */
+  fits: boolean
+  /** The text of a mail is there, which can be in the place of the list. */
+  reading: boolean
+}
+
+/**
+ * Whether these are all messages of the inbox, or of the part of it that is open. An empty list can
+ * also be one that did not load yet or is out of sight: null is when nothing says that it is empty.
+ */
+export function wholeInbox(
+  box: Pick<MailWebBox, 'provider'>,
+  facts: PageFacts,
+  rows: number,
+  { busy, fits, reading }: Extent,
+): boolean | null {
+  // Gmail has more on the next page.
+  if (rows > 0) return box.provider !== 'gmail-web' && fits && !busy
+  const inbox = inboxOf(facts.folders, facts.url)
+  const total = inbox && totalIn(inbox)
+  if (total === 0) return true
+  if (busy) return null
+  // With two parts the total is of both, and their tabs show that the list is on the screen.
+  if (inboxTabs(facts)) return true
+  return total !== undefined || reading ? null : true
+}
+
 const hashOf = (url: string): string => (url.includes('#') ? url.slice(url.indexOf('#')) : '')
 
 export function unreadIn(facts: PageFacts): number | null {

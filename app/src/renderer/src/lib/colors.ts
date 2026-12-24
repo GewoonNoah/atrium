@@ -26,13 +26,22 @@ const LETTER = /[\p{L}\p{N}]/u
 const EMOJI = /\p{Extended_Pictographic}|\p{Regional_Indicator}/u
 
 /**
+ * "Noor Visser | Halden" and "Noor Visser via LinkedIn" are Noor Visser. One word before the line is
+ * no full name: "Halden | Support" and "Halden | Sales" have to stay apart.
+ */
+export function withoutCompany(name: string): string {
+  const own = name.split(/\s+(?:[|•·]|via)\s+/i)[0]?.trim() ?? ''
+  return own.includes(' ') ? own : name
+}
+
+/**
  * What stands in an avatar without a photo: the first letters of the first and last word, or for a
  * name of only emoji the first one, whole. Null when there is nothing to show, such as for a phone
  * number; the avatar then draws a person.
  */
 export function initials(name: string): string | null {
   if (/^[\s+()\d.-]*$/.test(name)) return null
-  const letters = name
+  const letters = withoutCompany(name)
     .split(/[\s._-]+/)
     .map((word) => LETTER.exec(word)?.[0])
     .filter((c) => c !== undefined)

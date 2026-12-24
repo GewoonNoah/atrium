@@ -1,7 +1,6 @@
 import type { LucideIcon } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Mailbox, MailMessage } from '@/api/mail'
-import { Avatar } from '@/components/Avatar'
 import { useNow } from '@/hooks/useNow'
 import { personName } from '@/lib/mail'
 import { formatRelative } from '@/lib/time'
@@ -9,6 +8,7 @@ import { useStore } from '@/store'
 import { errorMessage } from '../../dialogs/kit'
 import { BoxTag } from '../BoxMark'
 import { CodeChip } from '../CodeChip'
+import { MailFace } from '../MailFace'
 
 export interface MailData<T> {
   data: T | null
@@ -190,9 +190,7 @@ export function MailLine({
   return (
     <Line
       mail={m.id}
-      mark={
-        <Avatar name={personName(m.from)} seed={m.from.email || personName(m.from)} size={34} />
-      }
+      mark={<MailFace who={m.from} size={34} />}
       title={
         <>
           {unread && <span className="mail-dot" role="img" aria-label="Unread" />}

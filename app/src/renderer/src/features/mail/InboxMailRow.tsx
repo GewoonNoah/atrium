@@ -12,7 +12,6 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { memo, type KeyboardEvent, type MouseEvent } from 'react'
-import { Avatar } from '@/components/Avatar'
 import { useNow } from '@/hooks/useNow'
 import { personName, placeOf } from '@/lib/mail'
 import { showMailKey, type MailKey } from '@/lib/mailKeys'
@@ -24,6 +23,7 @@ import { BoxTag } from './BoxMark'
 import { answerMail } from './compose'
 import { toggleStar, toggleUnread } from './keys'
 import { askSnooze } from './later'
+import { MailFace } from './MailFace'
 
 interface RowProps {
   id: string
@@ -84,7 +84,7 @@ export const InboxMailRow = memo(function InboxMailRow({ id, tabbable, onMenu }:
         onClick={() => openInboxMail(id)}
         onKeyDown={onKeyDown}
       >
-        <Avatar name={name} seed={m.from.email || name} size={compact ? 28 : 40} />
+        <MailFace who={m.from} size={compact ? 28 : 40} />
         <span className="row-text">
           <span className="row-line">
             <span className="row-name truncate">

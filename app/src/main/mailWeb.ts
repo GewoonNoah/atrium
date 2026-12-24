@@ -40,6 +40,8 @@ import {
   readFacts,
   showsInbox,
   tabsOf,
+  wholeInbox,
+  type Extent,
   type PageFacts,
   type RawRow,
 } from './util/mailWebRead'
@@ -60,6 +62,10 @@ const RESTART_MS = 30_000
 /** Choosing the account at the sign-in: not over and over when the page keeps asking. */
 const PICK_AGAIN_MS = 10_000
 const MAX_PICKS = 3
+/** A list has to stay empty this long before the mail in it counts as gone. */
+const EMPTY_MS = 6000
+/** A page that showed the inbox less than this ago needs no other one to look. */
+const KEEPS_UP_MS = 60_000
 /** A mailbox without a sign-in is looked at again after this long: it may only have been a hitch. */
 const SIGNED_OUT_AGAIN_MS = 20 * 60_000
 /** A page on its way to the mail passes a sign-in page; one that stays there wants a person. */
@@ -112,6 +118,10 @@ interface Awake {
   /** What the list was at the last look, and what was told of it. */
   list: string
   told: string
+  /** Since when the list is like that. */
+  listSince: number
+  /** When each part of the inbox was last seen here. */
+  inboxAt: Map<string, number>
   /** Which tabs were selected when the page first had these. */
   tabs: Map<string, string>
   /** A person has seen it. Until then Atrium may switch its tabs to read them. */
@@ -694,6 +704,8 @@ export class MailWeb {
       timer: null,
       list: '',
       told: '',
+      listSince: 0,
+      inboxAt: new Map(),
       tabs: new Map(),
       used: false,
       reading: false,
@@ -893,20 +905,31 @@ export class MailWeb {
       if (!page.tabs.has(all)) page.tabs.set(all, selected)
       if (page.tabs.get(all) !== selected) return
     }
-    const [top, raw] = await Promise.all([
+    // Between two parts, neither is selected.
+    if (parts && !parts.selected) return
+    const [top, raw, extent] = await Promise.all([
       page.page.call<boolean>('atTop', page.page.kind),
       page.page.call<RawRow[]>('rows', page.page.kind),
+      page.page.call<Extent>('extent', page.page.kind),
     ])
-    if (!top || !raw || raw.length === 0) return
+    if (!top || !raw || !extent) return
+    const complete = wholeInbox(page.box, facts, raw.length, extent)
+    if (complete === null) {
+      page.list = ''
+      return
+    }
     const messages = raw.map((row) => parseRow(row, facts.lang))
     const tab = parts?.selected ?? ''
-    const list = JSON.stringify([tab, messages])
+    const list = JSON.stringify([tab, complete, messages])
     // The rows change a moment after the tab does, so a list counts when it is still the same.
-    const settled = page.list === list
+    const same = page.list === list
+    if (!same) page.listSince = Date.now()
     page.list = list
-    if (!settled || page.told === list) return
+    if (!same || (raw.length === 0 && Date.now() - page.listSince < EMPTY_MS)) return
+    page.inboxAt.set(tab, Date.now())
+    if (page.told === list) return
     page.told = list
-    this.options.recent({ id: page.box.id, tab, complete: false, messages })
+    this.options.recent({ id: page.box.id, tab, complete, messages })
   }
 
   /** Shared mailboxes use the same sign-in, so new mail can be looked for there again. */
@@ -1052,6 +1075,16 @@ export class MailWeb {
     }
   }
 
+  /**
+   * Whether the page of a person showed all parts of its inbox lately. It can be at another folder
+   * or at one part of the inbox for hours, and then only the hidden page sees what came in or went.
+   */
+  private keepsUp(page: Awake): boolean {
+    const since = Date.now() - Math.max(this.settings.checkMinutes * 60_000, KEEPS_UP_MS)
+    const seen = (tab: string): boolean => (page.inboxAt.get(tab) ?? 0) > since
+    return seen('') || (seen('focused') && seen('other'))
+  }
+
   /** False when a job came in between. */
   private async check(id: string): Promise<boolean> {
     const box = this.boxes.get(id)
@@ -1062,8 +1095,9 @@ export class MailWeb {
       if (Date.now() - (this.signedOutAt.get(id) ?? 0) < SIGNED_OUT_AGAIN_MS) return true
       this.signedOutAt.set(id, Date.now())
     }
-    if (this.awake.get(id)?.used) return true
-    if (this.awake.has(id) || this.hasRoom(id)) {
+    const own = this.awake.get(id)
+    if (own?.used && this.keepsUp(own)) return true
+    if (!own?.used && (own || this.hasRoom(id))) {
       await this.wakeAhead(box)
       const page = this.awake.get(id)
       if (!page || page.used) return true
@@ -1114,6 +1148,9 @@ export class MailWeb {
         if (!parts) return false
         if (!this.boxes.has(id)) return true
         for (const part of parts) this.options.recent({ id, ...part })
+        // What its own page told before is old now.
+        const page = this.awake.get(id)
+        if (page && parts.length > 0) page.told = ''
       }
       return true
     } finally {

@@ -930,6 +930,33 @@ const testInbox = jobPart(
       await sleep(9500) // two looks and a bit
       same(await page.evaluate('window.recent.length'), 0, 'lists while searching')
     })
+    await step('the last mail that goes, and an empty inbox', async () => {
+      const { inbox } = server.user('tabs')
+      const target = (await targets(9359)).find((t) => t.url.includes('/mail/inbox/id/'))
+      await inTarget(target, `document.querySelector('[role=treeitem]').click()`)
+      const shows = async (tab, count) => {
+        const part = await keys('tabs', tab)
+        return (part?.complete && part.messages.length === count) || part
+      }
+      // Few enough to be in view in a small window too.
+      const part = (other) => inbox.filter((m) => !!m.other === other).slice(0, 3)
+      inbox.splice(0, inbox.length, ...part(false), ...part(true))
+      await page.poll(() => shows('focused', 3), 'three mails', 20_000)
+      inbox.splice(2, 1)
+      await page.poll(() => shows('focused', 2), 'one mail less', 20_000)
+      inbox.splice(0, inbox.length, ...inbox.filter((m) => m.other))
+      await page.poll(() => shows('focused', 0), 'an empty part', 30_000)
+    })
+    await step('a page at another folder does not keep its inbox old', async () => {
+      const { inbox } = server.user('tabs')
+      inbox.splice(0, 1)
+      await page.evaluate('window.atrium.mailWebCheck()')
+      await page.poll(
+        async () => (await keys('tabs', 'other'))?.messages.length === inbox.length,
+        'the part that nobody looks at',
+        60_000,
+      )
+    })
   },
 )
 

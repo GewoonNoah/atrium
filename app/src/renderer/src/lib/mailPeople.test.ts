@@ -1,6 +1,6 @@
-import { beforeEach, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Contact } from '@/api/types'
-import { contactsOf, isLinked, linkPerson, sameNameContacts } from './mailPeople'
+import { contactsOf, faceOf, isLinked, linkPerson, sameNameContacts } from './mailPeople'
 
 let stored: string | null = null
 vi.stubGlobal('localStorage', {
@@ -33,6 +33,44 @@ it('only offers people with the same full name, and remembers every yes', () => 
   expect(ids(contactsOf('sanne@example.com', more))).toEqual(['2', '3'])
   linkPerson('sanne@example.com', null)
   expect(contactsOf('sanne@example.com', more)).toEqual([])
+})
+
+it('finds somebody who has their company in their name', () => {
+  expect(ids(sameNameContacts('Sanne Verhoef | Halden', list))).toEqual(['2'])
+})
+
+describe('the face of a sender', () => {
+  const photo = (c: Contact, network = 'whatsapp'): Contact => ({
+    ...c,
+    avatar_url: `/photo/${c.id}`,
+    identities: c.identities.map((i) => ({ ...i, network })),
+  })
+  const index = (...all: Contact[]) => Object.fromEntries(all.map((c) => [c.id, c]))
+  const boxes = [{ email: 'me@halden.example', logo: 'data:logo' }, { email: 'me@gmail.com' }]
+  const sanne = photo(contact('2', 'Sanne Verhoef'))
+  const mail = (email: string) => ({ name: 'Sanne Verhoef | Halden', email })
+
+  it('is the logo of an own mailbox, or the photo of who has the address', () => {
+    const contacts = index(photo(contact('1', 'Noor Visser', 'Noor@Example.com')), sanne)
+    expect(faceOf({ email: 'Me@halden.example' }, contacts, boxes)).toBe('data:logo')
+    expect(faceOf({ email: 'noor@example.com' }, contacts, boxes)).toBe('/photo/1')
+    linkPerson('sanne@else.example', '2')
+    expect(faceOf(mail('sanne@else.example'), contacts, boxes)).toBe('/photo/2')
+  })
+
+  it('goes by the name only for a colleague', () => {
+    const contacts = index(sanne)
+    expect(faceOf(mail('sanne@halden.example'), contacts, boxes)).toBe('/photo/2')
+    for (const email of ['sanne@evil.example', 'sanne@gmail.com', 'sanne@halden.example.org', ''])
+      expect(faceOf(mail(email), contacts, boxes)).toBeUndefined()
+  })
+
+  it('takes one name on two networks for one person, and twice on one network for two', () => {
+    const other = contact('3', 'sanne verhoef')
+    const face = (c: Contact) => faceOf(mail('s@halden.example'), index(sanne, c), boxes)
+    expect(face(photo(other, 'linkedin'))).toBe('/photo/2')
+    expect(face(photo(other))).toBeUndefined()
+  })
 })
 
 it('reads nothing from damaged storage', () => {
