@@ -1,4 +1,5 @@
 import { useStore } from '@/store'
+import { mailBeside } from '@/store/selectors'
 import type { AppState } from '@/store/types'
 import { isPhone } from './screen'
 
@@ -9,6 +10,7 @@ export function canStepBack(s: AppState): boolean {
     !!s.sheet ||
     s.view !== 'inbox' ||
     !!s.activeKey ||
+    mailBeside(s) ||
     !!s.lightbox ||
     s.paletteOpen ||
     !!s.dialog ||
@@ -28,5 +30,5 @@ export function stepBack(): boolean {
     useStore.setState({ panelOpen: false })
     return true
   }
-  return s.closeConversation()
+  return s.closeInboxMail() || s.closeConversation()
 }

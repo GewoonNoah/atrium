@@ -1,0 +1,225 @@
+import {
+  Archive,
+  Clock,
+  Forward,
+  Mail,
+  MailOpen,
+  MoreHorizontal,
+  Paperclip,
+  Reply,
+  Star,
+  Trash2,
+  type LucideIcon,
+} from 'lucide-react'
+import { memo, type KeyboardEvent, type MouseEvent } from 'react'
+import { Avatar } from '@/components/Avatar'
+import { useNow } from '@/hooks/useNow'
+import { personName, placeOf } from '@/lib/mail'
+import { showMailKey, type MailKey } from '@/lib/mailKeys'
+import { mailRowKey } from '@/lib/mixed'
+import { formatRelative } from '@/lib/time'
+import { useStore } from '@/store'
+import { mailBeside } from '@/store/selectors'
+import { BoxTag } from './BoxMark'
+import { answerMail } from './compose'
+import { toggleStar, toggleUnread } from './keys'
+import { askSnooze } from './later'
+
+interface RowProps {
+  id: string
+  tabbable: boolean
+  onMenu: (id: string, x: number, y: number) => void
+}
+
+/** A mail between the chats: the same size as a chat, so the list stays calm. */
+export const InboxMailRow = memo(function InboxMailRow({ id, tabbable, onMenu }: RowProps) {
+  const m = useStore((s) => s.mail.messages[id])
+  const box = useStore((s) =>
+    s.mail.boxes.length > 1 ? s.mail.boxes.find((b) => b.id === m?.mailbox_id) : undefined,
+  )
+  const active = useStore((s) => s.mail.openId === id && mailBeside(s))
+  const cursor = useStore((s) => s.cursorKey === mailRowKey(id))
+  const compact = useStore((s) => s.prefs.compact)
+  const now = useNow()
+  if (!m) return <div className={`row-wrap${compact ? ' compact' : ''}`} />
+  const name = personName(m.from)
+  const { moveMail, openInboxMail, loadMailBody } = useStore.getState()
+
+  const onContext = (event: MouseEvent): void => {
+    event.preventDefault()
+    onMenu(id, event.clientX, event.clientY)
+  }
+  const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>): void => {
+    if (event.key !== 'ContextMenu' && !(event.key === 'F10' && event.shiftKey)) return
+    event.preventDefault()
+    const at = event.currentTarget.getBoundingClientRect()
+    onMenu(id, at.left + 48, at.top + at.height / 2)
+  }
+  const what = (
+    <span className="row-preview truncate">
+      <Mail size={12} className="row-kind" aria-label="Mail" />
+      {m.subject || 'No subject'}
+      {!compact && m.snippet && <span className="row-snippet"> {m.snippet}</span>}
+    </span>
+  )
+  const marks = (
+    <>
+      {m.starred && <Star size={12} className="row-star" aria-label="Starred" />}
+      {m.has_files && <Paperclip size={12} className="row-muted" aria-label="Has files" />}
+      {m.unread && <span className="mail-dot" role="img" aria-label="Unread" />}
+    </>
+  )
+
+  return (
+    <div className={`row-wrap${compact ? ' compact' : ''}`} onContextMenu={onContext}>
+      <button
+        className={`row${active ? ' active' : ''}${cursor ? ' cursor' : ''}${m.unread ? ' unread' : ''}`}
+        data-key={mailRowKey(id)}
+        tabIndex={tabbable ? 0 : -1}
+        aria-current={active || undefined}
+        // Half a click ahead: the text is there when the button comes up.
+        onPointerDown={(e) => {
+          if (e.button === 0) void loadMailBody(id)
+        }}
+        onClick={() => openInboxMail(id)}
+        onKeyDown={onKeyDown}
+      >
+        <Avatar name={name} seed={m.from.email || name} size={compact ? 28 : 40} />
+        <span className="row-text">
+          <span className="row-line">
+            <span className="row-name truncate">
+              <bdi>{name}</bdi>
+            </span>
+            {box && <BoxTag box={box} />}
+            {compact && what}
+            {compact && marks}
+            <span className="row-time">{formatRelative(placeOf(m), now)}</span>
+          </span>
+          {!compact && (
+            <span className="row-line">
+              {what}
+              {marks}
+            </span>
+          )}
+        </span>
+      </button>
+      <div className="row-tools">
+        <Tool
+          icon={m.unread ? MailOpen : Mail}
+          label={m.unread ? 'Mark as read' : 'Mark as unread'}
+          action="unread"
+          onClick={() => toggleUnread([id])}
+        />
+        {!m.web && (
+          <Tool icon={Clock} label="Snooze" action="snooze" onClick={() => askSnooze([id])} />
+        )}
+        <Tool
+          icon={Archive}
+          label="Archive"
+          action="archive"
+          onClick={() => void moveMail([id], { role: 'archive' })}
+        />
+        <button
+          className="icon-btn small"
+          aria-label={`Actions for ${name}`}
+          title="More"
+          aria-haspopup="menu"
+          tabIndex={-1}
+          onClick={(event) => {
+            const at = event.currentTarget.getBoundingClientRect()
+            onMenu(id, at.right - 4, at.bottom + 4)
+          }}
+        >
+          <MoreHorizontal size={16} />
+        </button>
+      </div>
+    </div>
+  )
+})
+
+interface ActionProps {
+  icon: LucideIcon
+  label: string
+  action: MailKey
+  onClick: () => void
+}
+
+/** The shortcuts do the same, so Tab skips these. */
+function Tool({ icon: Icon, label, action, onClick }: ActionProps) {
+  const keys = showMailKey(
+    action,
+    useStore((s) => s.prefs.hotkeys),
+  )
+  return (
+    <button
+      className="icon-btn small"
+      aria-label={label}
+      title={keys ? `${label} (${keys})` : label}
+      tabIndex={-1}
+      onClick={onClick}
+    >
+      <Icon size={15} />
+    </button>
+  )
+}
+
+function Item({ icon: Icon, label, action, onClick }: ActionProps) {
+  const keys = showMailKey(
+    action,
+    useStore((s) => s.prefs.hotkeys),
+  )
+  return (
+    <button type="button" className="menu-item" onClick={onClick}>
+      <Icon size={15} aria-hidden="true" />
+      <span className="truncate">{label}</span>
+      {keys && <span className="hint keys">{keys}</span>}
+    </button>
+  )
+}
+
+/** What can be done with a mail between the chats. */
+export function InboxMailMenu({ id, close }: { id: string; close: () => void }) {
+  const m = useStore((s) => s.mail.messages[id])
+  if (!m) return null
+  const { moveMail } = useStore.getState()
+  const item = (action: MailKey, icon: LucideIcon, label: string, run: () => void) => (
+    <Item
+      icon={icon}
+      label={label}
+      action={action}
+      onClick={() => {
+        close()
+        run()
+      }}
+    />
+  )
+  return (
+    <>
+      {!m.web && (
+        <>
+          {item('reply', Reply, 'Reply', () => {
+            // The answer is written beside the list, with the mail behind it.
+            useStore.getState().openInboxMail(id)
+            void answerMail(id, 'reply')
+          })}
+          {item('forward', Forward, 'Forward', () => {
+            useStore.getState().openInboxMail(id)
+            void answerMail(id, 'forward')
+          })}
+          <div className="menu-sep" role="separator" />
+        </>
+      )}
+      {item(
+        'unread',
+        m.unread ? MailOpen : Mail,
+        m.unread ? 'Mark as read' : 'Mark as unread',
+        () => toggleUnread([id]),
+      )}
+      {!m.web &&
+        item('star', Star, m.starred ? 'Remove the star' : 'Add a star', () => toggleStar([id]))}
+      {!m.web && item('snooze', Clock, 'Snooze', () => askSnooze([id]))}
+      {item('archive', Archive, 'Archive', () => void moveMail([id], { role: 'archive' }))}
+      {item('trash', Trash2, 'Move to the trash', () => void moveMail([id], { role: 'trash' }))}
+    </>
+  )
+}

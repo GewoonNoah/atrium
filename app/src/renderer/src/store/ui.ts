@@ -2,7 +2,8 @@ import { getClient } from '@/api/session'
 import { privacyOf, saveDrafts, savePrefs, withChatPref, withIncognito } from '@/lib/prefs'
 import { isPhone } from '@/lib/screen'
 import { applyTheme, resolveTheme } from '@/lib/theme'
-import { conversationByKey, visibleConversations } from './selectors'
+import { mailOfRow } from '@/lib/mixed'
+import { conversationByKey, inboxKeys, visibleConversations } from './selectors'
 import type { Get, Set } from './slice'
 import type { Actions } from './types'
 
@@ -123,16 +124,19 @@ export function createUiActions(set: Set, get: Get): UiActions {
 
     moveCursor(delta) {
       const state = get()
-      const list = visibleConversations(state, Date.now())
+      const list = inboxKeys(state, Date.now())
       if (list.length === 0) return
-      const current = list.findIndex((c) => c.key === (state.cursorKey ?? state.activeKey))
+      const current = list.indexOf(state.cursorKey ?? state.activeKey ?? '')
       const next = current < 0 ? 0 : Math.min(list.length - 1, Math.max(0, current + delta))
-      set({ cursorKey: list[next]?.key ?? null })
+      set({ cursorKey: list[next] ?? null })
+      if (next > list.length - 10) void state.loadMoreInboxMail()
     },
 
     openCursor() {
       const key = get().cursorKey
-      if (key) get().openConversation(key)
+      const mail = mailOfRow(key)
+      if (mail) get().openInboxMail(mail)
+      else if (key) get().openConversation(key)
     },
 
     select(key, range) {

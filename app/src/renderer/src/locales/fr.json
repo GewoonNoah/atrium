@@ -2984,6 +2984,8 @@
   "Actions for channels": "Actions pour les chaînes",
   "Channels among your chats": "Chaînes parmi vos discussions",
   "Shows channels you follow in All chats and notifies you about them. Off: they are only in their own list.": "Affiche les chaînes que vous suivez dans Toutes les discussions et vous notifie à leur sujet. Désactivé : elles restent uniquement dans leur propre liste.",
+  "Mail among your chats": "E-mails parmi vos discussions",
+  "Shows the mail of all inboxes in All chats and Unread, in one list by date. The mail screen stays as it is.": "Affiche les e-mails de toutes les boîtes dans Toutes les discussions et Non lus, dans une seule liste par date. L’écran des e-mails reste tel quel.",
   "Microsoft 365 or Outlook.com": "Microsoft 365 ou Outlook.com",
   "You sign in with your own browser, often with one click. Your mail is then in Atrium itself.": "Vous vous connectez avec votre propre navigateur, souvent en un clic. Vos e-mails sont alors dans Atrium même.",
   "Outlook for work or school, as a web page": "Outlook professionnel ou scolaire, comme page web",

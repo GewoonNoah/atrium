@@ -65,6 +65,7 @@ beforeEach(() => {
     dialog: null,
     selected: [],
     panelOpen: false,
+    mail: { beside: false, openId: null, composing: null },
     closeOverlays: () => {
       if (store.state.sheet) {
         ;(store.state.sheet as () => void)()
@@ -72,6 +73,11 @@ beforeEach(() => {
       }
       if (!store.state.dialog) return false
       set({ dialog: null })
+      return true
+    },
+    closeInboxMail: () => {
+      if (!(store.state.mail as { beside: boolean }).beside) return false
+      set({ mail: { beside: false, openId: null, composing: null } })
       return true
     },
     closeConversation: () => {
@@ -97,6 +103,14 @@ describe('followBackButton', () => {
     expect(history.at).toBe(1)
     await back()
     expect(history.state).toBe('before Atrium')
+  })
+
+  it('goes from a mail between the chats to the list', async () => {
+    set({ mail: { beside: true, openId: 'm1', composing: null } })
+    expect(history.at).toBe(2)
+    await back()
+    expect(store.state.mail).toMatchObject({ beside: false, openId: null })
+    expect(history.at).toBe(1)
   })
 
   it('takes one thing away at a time', async () => {

@@ -15,6 +15,7 @@ import {
   CircleAlert,
   File as FileIcon,
   ListFilter,
+  Mail,
   MailOpen,
   MapPin,
   Megaphone,
@@ -46,6 +47,7 @@ import {
   type WheelEvent,
 } from 'react'
 import { VList, type VListHandle } from 'virtua'
+import { useShallow } from 'zustand/react/shallow'
 import type { Label } from '@/api/types'
 import { Avatar } from '@/components/Avatar'
 import { NetworkBadge } from '@/components/NetworkBadge'
@@ -61,6 +63,7 @@ import { keysOf, showCombo } from '@/lib/hotkeys'
 import { formatShortcut, hasMod } from '@/lib/keys'
 import { labelsOf } from '@/lib/labels'
 import { isHidden, type Conversation, type InboxTab } from '@/lib/merge'
+import { mixRows } from '@/lib/mixed'
 import { networkInfo } from '@/lib/networks'
 import {
   CHAT_ACTIONS,
@@ -74,6 +77,8 @@ import { isTouch } from '@/lib/screen'
 import { formatRelative, formatWake } from '@/lib/time'
 import { createTouchSwipe, touchGesture } from '@/lib/touchSwipe'
 import { useStore } from '@/store'
+import { mixedMail, mixedMore, mixedView } from '@/store/selectors'
+import { InboxMailMenu, InboxMailRow } from './mail/InboxMailRow'
 import { NetworkStrip } from './NetworkStrip'
 import { chatActionLook, hasOwnWindow, runChatAction } from './chatActions'
 import { LabelIcon } from './labelIcon'
@@ -144,11 +149,13 @@ const EMPTY_TOUCH: Partial<typeof EMPTY> = {
 }
 
 type Item =
+  | { type: 'mail'; id: string; mail: string }
   | { type: 'quiet'; id: 'requests' | 'low'; count: number }
-  | { type: 'chat'; id: string; conversation: Conversation }
+  /** `at` counts the chats only, for the keys that open one by its number. */
+  | { type: 'chat'; id: string; conversation: Conversation; at: number }
 
 interface MenuState {
-  conversation: Conversation
+  about: Conversation | { mail: string }
   x: number
   y: number
 }
@@ -173,7 +180,13 @@ export function Inbox() {
   const { setTab, setPaletteOpen, loadAll, setNetworkFilter, setLabelFilter } = useStore.getState()
   const all = useAllConversations()
   const visible = useVisibleConversations(all)
-  const unread = useVisibleConversations(all, 'unread').length
+  const mixed = useStore((s) => mixedView(s) !== null)
+  const mails = useStore(useShallow(mixedMail))
+  const moreMail = useStore(mixedMore)
+  const unreadMail = useStore((s) =>
+    mixedView(s) ? s.mail.boxes.reduce((n, b) => n + b.unread, 0) : 0,
+  )
+  const unread = useVisibleConversations(all, 'unread').length + unreadMail
   const list = useRef<VListHandle>(null)
   const selecting = useStore((s) => s.selected.length > 0)
   const hints = useJumpHints()
@@ -217,21 +230,39 @@ export function Inbox() {
       if (counts.requests > 0) out.push({ type: 'quiet', id: 'requests', count: counts.requests })
       if (counts.lowUnread > 0) out.push({ type: 'quiet', id: 'low', count: counts.lowUnread })
     }
-    for (const c of visible) out.push({ type: 'chat', id: c.key, conversation: c })
+    let at = 0
+    for (const row of mixRows(visible, mails, moreMail)) {
+      if (row.type === 'mail') out.push({ type: 'mail', id: row.key, mail: row.id })
+      else out.push({ type: 'chat', id: row.key, conversation: row.conversation, at: at++ })
+    }
     return out
-  }, [visible, tab, labelFilter, counts])
+  }, [visible, mails, moreMail, tab, labelFilter, counts])
 
-  // The lines for requests and low priority come before the first chat.
-  const before = items.length - visible.length
+  useEffect(() => {
+    if (mixed) void useStore.getState().loadInboxMail()
+  }, [mixed, tab])
+
+  // Mail comes in pages; the next one is read before somebody gets to the end.
+  const readAhead = useCallback((): void => {
+    const h = list.current
+    if (h && h.scrollOffset + h.viewportSize > h.scrollSize - AHEAD)
+      void useStore.getState().loadMoreInboxMail()
+  }, [])
+  useEffect(() => {
+    if (!moreMail) return
+    const frame = requestAnimationFrame(readAhead)
+    return () => cancelAnimationFrame(frame)
+  }, [moreMail, items, readAhead])
 
   const focusKey = useMemo(() => {
-    const shown = (key: string | null): boolean => !!key && visible.some((c) => c.key === key)
+    const rows = items.filter((i) => i.type !== 'quiet')
+    const shown = (key: string | null): boolean => !!key && rows.some((i) => i.id === key)
     if (shown(cursorKey)) return cursorKey
     if (shown(activeKey)) return activeKey
-    return visible[0]?.key ?? null
-  }, [visible, cursorKey, activeKey])
+    return rows[0]?.id ?? null
+  }, [items, cursorKey, activeKey])
 
-  const cursorIndex = items.findIndex((i) => i.type === 'chat' && i.id === cursorKey)
+  const cursorIndex = items.findIndex((i) => i.type !== 'quiet' && i.id === cursorKey)
   useEffect(() => {
     if (cursorIndex < 0) return
     list.current?.scrollToIndex(cursorIndex, { align: 'nearest' })
@@ -248,7 +279,11 @@ export function Inbox() {
 
   // Stable, so a row only renders again when its own chat changed.
   const openMenu = useCallback(
-    (conversation: Conversation, x: number, y: number) => setMenu({ conversation, x, y }),
+    (about: Conversation, x: number, y: number) => setMenu({ about, x, y }),
+    [],
+  )
+  const openMailMenu = useCallback(
+    (mail: string, x: number, y: number) => setMenu({ about: { mail }, x, y }),
     [],
   )
 
@@ -375,16 +410,24 @@ export function Inbox() {
           data={items}
           itemSize={62}
           onKeyDown={onListKey}
+          onScroll={mixed ? readAhead : undefined}
         >
-          {(item, index) =>
+          {(item) =>
             item.type === 'quiet' ? (
               <QuietRow key={item.id} id={item.id} count={item.count} />
+            ) : item.type === 'mail' ? (
+              <InboxMailRow
+                key={item.id}
+                id={item.mail}
+                tabbable={item.id === focusKey}
+                onMenu={openMailMenu}
+              />
             ) : (
               <Row
                 key={item.id}
                 conversation={item.conversation}
                 tabbable={item.id === focusKey}
-                jump={hints ? jumpNumber(index - before) : 0}
+                jump={hints ? jumpNumber(item.at) : 0}
                 onMenu={openMenu}
               />
             )
@@ -396,15 +439,22 @@ export function Inbox() {
         <ContextMenu
           x={menu.x}
           y={menu.y}
-          label={`Actions for ${menu.conversation.title}`}
+          label={'mail' in menu.about ? 'Actions for this mail' : `Actions for ${menu.about.title}`}
           onClose={() => setMenu(null)}
         >
-          <ChatMenu inList conversation={menu.conversation} close={() => setMenu(null)} />
+          {'mail' in menu.about ? (
+            <InboxMailMenu id={menu.about.mail} close={() => setMenu(null)} />
+          ) : (
+            <ChatMenu inList conversation={menu.about} close={() => setMenu(null)} />
+          )}
         </ContextMenu>
       )}
     </section>
   )
 }
+
+/** How far from the end the next mail is read. */
+const AHEAD = 900
 
 /** 1 to 9 for the chats that Ctrl or Cmd with that number opens, otherwise 0. */
 const jumpNumber = (index: number): number => (index < 9 ? index + 1 : 0)
@@ -463,7 +513,9 @@ function FilterMenu({ counts }: { counts: { requests: number; low: number; draft
   const accounts = useStore((s) => s.accounts)
   const networks = useStore((s) => s.networks)
   const hiddenAccounts = useStore((s) => s.prefs.hiddenAccounts)
-  const { setTab, archiveRead, toggleAccountHidden } = useStore.getState()
+  const hasMail = useStore((s) => s.mail.boxes.length > 0)
+  const mailInInbox = useStore((s) => s.prefs.mailInInbox)
+  const { setTab, archiveRead, toggleAccountHidden, setPref } = useStore.getState()
   const inboxes = Object.values(accounts)
     .map((a) => ({
       id: a.id,
@@ -536,11 +588,23 @@ function FilterMenu({ counts }: { counts: { requests: number; low: number; draft
             <Archive size={15} aria-hidden="true" />
             <span>Archive all read</span>
           </button>
-          {inboxes.length > 0 && (
+          {(inboxes.length > 0 || hasMail) && (
             <>
               <div className="menu-sep" role="separator" />
               <div className="section-label menu-title">Show in All chats</div>
               <div className="menu-inboxes scroll" role="group" aria-label="Show in All chats">
+                {hasMail && (
+                  <button
+                    className="menu-item"
+                    role="menuitemcheckbox"
+                    aria-checked={mailInInbox}
+                    onClick={() => setPref('mailInInbox', !mailInInbox)}
+                  >
+                    <Mail size={16} aria-hidden="true" />
+                    <span className="truncate">Mail</span>
+                    {mailInInbox && <Check size={14} className="menu-check" aria-hidden="true" />}
+                  </button>
+                )}
                 {inboxes.map(({ id, network, name }) => {
                   const shown = !hiddenAccounts.includes(id)
                   return (

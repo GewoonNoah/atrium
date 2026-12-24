@@ -8,6 +8,7 @@ import { emptyRule, ruleFrom } from '@/lib/mailRules'
 import type { MailPageId } from '@/store/mail'
 import { isWebVersion } from '@/lib/web'
 import type { Conversation } from '@/lib/merge'
+import { mailOfRow } from '@/lib/mixed'
 import { markKeyboardNav } from '@/lib/navIntent'
 import { networkInfo } from '@/lib/networks'
 import { favourites, privateByDefault } from '@/lib/prefs'
@@ -47,7 +48,10 @@ export interface Command {
   run: () => void
 }
 
-const targetKey = (s: AppState): string | null => s.cursorKey ?? s.activeKey
+const targetKey = (s: AppState): string | null => {
+  const key = s.cursorKey ?? s.activeKey
+  return mailOfRow(key) ? null : key
+}
 
 export function focusComposer(): void {
   document.querySelector<HTMLElement>('[data-composer]')?.focus()
@@ -472,7 +476,7 @@ const MAIL_COMMANDS: [MailKey, string, string?][] = [
 export function mailCommands(s: AppState): Command[] {
   const ids = targetMails(s)
   const one = ids.length === 1 ? s.mail.messages[ids[0] ?? ''] : undefined
-  if (s.view !== 'mail' || ids.length === 0) return []
+  if ((s.view !== 'mail' && s.view !== 'inbox') || ids.length === 0) return []
   const commands = MAIL_COMMANDS.map<Command>(([key, label, keywords]) => ({
     id: `mail-${key}`,
     label,

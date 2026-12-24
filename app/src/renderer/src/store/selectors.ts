@@ -1,3 +1,4 @@
+import type { MailMessage } from '@/api/mail'
 import type { Chat, Message } from '@/api/types'
 import {
   buildConversations,
@@ -7,6 +8,8 @@ import {
   type Conversation,
   type InboxFilter,
 } from '@/lib/merge'
+import { ALL_INBOXES, viewKey, type MailView } from '@/lib/mail'
+import { mailOfRow, mixRows } from '@/lib/mixed'
 import type { AppState } from './types'
 
 export function allConversations(state: AppState, now: number): Conversation[] {
@@ -69,6 +72,54 @@ export function inboxFilter(
 
 export function visibleConversations(state: AppState, now: number): Conversation[] {
   return filterConversations(allConversations(state, now), inboxFilter(state, now))
+}
+
+type MixState = Pick<
+  AppState,
+  'tab' | 'networkFilter' | 'labelFilter' | 'soloKey' | 'mail' | 'prefs'
+>
+
+/** The mail that belongs between the chats of the list that is open, or null for none. */
+export function mixedView(state: MixState): MailView | null {
+  if (!state.prefs.mailInInbox || state.soloKey || state.mail.boxes.length === 0) return null
+  if (state.networkFilter || state.labelFilter) return null
+  if (state.tab !== 'all' && state.tab !== 'unread') return null
+  return { ...ALL_INBOXES, filter: state.tab, search: '' }
+}
+
+const NO_MAIL: readonly MailMessage[] = []
+
+/** What was read of that mail, newest first. */
+export function mixedMail(state: MixState): readonly MailMessage[] {
+  const view = mixedView(state)
+  const list = view && state.mail.lists[viewKey(view)]
+  return list ? list.ids.flatMap((id) => state.mail.messages[id] ?? []) : NO_MAIL
+}
+
+/** Whether this computer has more of that mail than was read. */
+export function mixedMore(state: MixState): boolean {
+  const view = mixedView(state)
+  return !!view && !!state.mail.lists[viewKey(view)]?.more
+}
+
+/** The rows of the inbox from top to bottom: chats, with mail between them when that is on. */
+export const inboxKeys = (state: AppState, now: number): string[] =>
+  mixRows(visibleConversations(state, now), mixedMail(state), mixedMore(state)).map((r) => r.key)
+
+/** A mail, or the answer to it, is open beside the chats. */
+export const mailBeside = (state: Pick<AppState, 'view' | 'activeKey' | 'mail'>): boolean =>
+  state.view === 'inbox' &&
+  !state.activeKey &&
+  state.mail.beside &&
+  !!(state.mail.openId ?? state.mail.composing)
+
+/** The mail in the inbox that a key is about: the marked row, or else the open one. */
+export function inboxMail(state: AppState): string | null {
+  if (state.view !== 'inbox') return null
+  const open = mailBeside(state) ? state.mail.openId : null
+  if (!state.cursorKey) return open
+  const marked = mailOfRow(state.cursorKey)
+  return marked && (marked === open || mixedView(state)) ? marked : null
 }
 
 export function conversationKeyOfChat(state: AppState, chatId: string): string | null {

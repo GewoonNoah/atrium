@@ -5,6 +5,7 @@ import { later } from '@/lib/later'
 import { usePhone } from '@/hooks/useNarrow'
 import { isWebVersion } from '@/lib/web'
 import { useStore } from '@/store'
+import { mailBeside } from '@/store/selectors'
 import { Conversation } from './Conversation'
 import { Inbox } from './Inbox'
 import { OnComputerOnly } from './OnComputerOnly'
@@ -21,6 +22,7 @@ const TodayPage = later(() => import('./TodayPage').then((m) => m.TodayPage), Lo
 const AllFiles = later(() => import('./AllFiles').then((m) => m.AllFiles), LoadFailed)
 const AskPage = later(() => import('./AskPage').then((m) => m.AskPage), LoadFailed)
 const MailPage = later(() => import('./mail/MailPage').then((m) => m.MailPage), LoadFailed)
+const InboxMail = later(() => import('./mail/InboxMail').then((m) => m.InboxMail), LoadFailed)
 
 /** The drag area at the top of the window. A window that shows one chat names it here. */
 export function TitleBar() {
@@ -47,7 +49,8 @@ export function Shell() {
   const phone = usePhone()
   // On a phone the list waits behind the chat, so there is nothing to hide.
   const wide = useStore((s) => s.inboxHidden && s.activeKey !== null) && !phone
-  const chatOpen = useStore((s) => s.view === 'inbox' && !!s.activeKey)
+  const mailOpen = useStore(mailBeside)
+  const chatOpen = useStore((s) => s.view === 'inbox' && !!s.activeKey) || mailOpen
   const firstRun = useStore((s) => s.loaded && Object.keys(s.accounts).length === 0)
   const classes = [
     'shell',
@@ -94,7 +97,7 @@ export function Shell() {
         ) : (
           <>
             {!wide && <Inbox />}
-            <Conversation />
+            {mailOpen ? <InboxMail /> : <Conversation />}
           </>
         )}
       </div>

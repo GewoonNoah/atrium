@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { hotkeyActions } from '@/features/commands'
-import { mailBack, onMailKey } from '@/features/mail/keys'
+import { mailBack, onInboxMailKey, onMailKey } from '@/features/mail/keys'
 import { askRow, pointedRow } from '@/features/messageActions'
 import { comboOf, findHotkey } from '@/lib/hotkeys'
 import { NARROW_QUERY } from '@/hooks/useNarrow'
@@ -41,7 +41,7 @@ function onKeyDown(event: KeyboardEvent): void {
       // Back from walking through the messages to where you write.
       hotkeyActions.reply(s)
       done()
-    } else if (s.closeOverlays()) done()
+    } else if (s.closeOverlays() || s.closeInboxMail()) done()
     else if (s.panelOpen && s.activeKey && window.matchMedia(NARROW_QUERY).matches) {
       // The details are a sheet in a narrow window; closing it does not change the saved choice.
       useStore.setState({ panelOpen: false })
@@ -62,6 +62,9 @@ function onKeyDown(event: KeyboardEvent): void {
   if (s.view === 'mail' && !overlay && (!typing || hasModifier(combo))) {
     if (onMailKey(combo, event.target)) return done()
   }
+  // Over a message the keys are about that message, also when a mail is marked in the list.
+  if (!overlay && !pointedRow() && (!typing || hasModifier(combo)) && onInboxMailKey(combo))
+    return done()
   const id = findHotkey(combo, s.prefs.hotkeys)
   if (id) {
     if (typing && !hasModifier(combo)) return

@@ -29,6 +29,7 @@ export function MailSettings() {
     return (
       <Group title="Mailboxes">
         {at === 'here' && boxes.map((b) => <MailboxRow key={b.id} box={b} />)}
+        {at === 'here' && boxes.length > 0 && <AmongChats />}
         <Row
           title={at === 'off' ? 'Mail in the browser is off' : 'Mailboxes are on your computer'}
           hint={
@@ -62,6 +63,7 @@ export function MailSettings() {
           <Plus size={15} aria-hidden="true" /> Add mailbox
         </button>
       </div>
+      {boxes.length > 0 && <AmongChats />}
       {boxes.some((b) => b.kind === 'imap') && (
         <>
           <SearchAll />
@@ -101,6 +103,19 @@ export function MailSettings() {
         </>
       )}
     </Group>
+  )
+}
+
+function AmongChats() {
+  const on = useStore((s) => s.prefs.mailInInbox)
+  return (
+    <Switch
+      id="mail-in-inbox"
+      title="Mail among your chats"
+      hint="Shows the mail of all inboxes in All chats and Unread, in one list by date. The mail screen stays as it is."
+      checked={on}
+      onChange={(v) => useStore.getState().setPref('mailInInbox', v)}
+    />
   )
 }
 

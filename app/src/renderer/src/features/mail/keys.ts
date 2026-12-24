@@ -1,5 +1,6 @@
 import { mailKeyOf, type MailKey } from '@/lib/mailKeys'
 import { useStore, type AppState } from '@/store'
+import { inboxMail } from '@/store/selectors'
 import { answerMail } from './compose'
 import { askSnooze } from './later'
 
@@ -9,6 +10,10 @@ const focusedRow = (): string | undefined =>
 
 /** The mails that a key or button is about: the selection, or else the open or marked one. */
 export function targetMails(s: AppState): readonly string[] {
+  if (s.view === 'inbox') {
+    const id = inboxMail(s)
+    return id ? [id] : []
+  }
   const { selected, openId, cursorId } = s.mail
   if (selected.length > 0) return selected
   const id = openId ?? (s.mail.page ? focusedRow() : cursorId)
@@ -30,7 +35,9 @@ export function toggleStar(ids: readonly string[]): void {
 }
 
 const single = (s: AppState): string | undefined =>
-  s.mail.openId ?? (s.mail.page ? focusedRow() : (s.mail.cursorId ?? s.mail.selected[0]))
+  s.view === 'inbox'
+    ? (inboxMail(s) ?? undefined)
+    : (s.mail.openId ?? (s.mail.page ? focusedRow() : (s.mail.cursorId ?? s.mail.selected[0])))
 
 const answer = (kind: Parameters<typeof answerMail>[1]) => (s: AppState) => {
   const id = single(s)
@@ -128,6 +135,34 @@ export function onMailKey(combo: string, target: EventTarget | null): boolean {
   )
     return false
   mailActions[action](s)
+  return true
+}
+
+/** What a key can do with one mail between the chats; moving around is up to the inbox there. */
+const IN_INBOX = new Set<MailKey>([
+  'archive',
+  'trash',
+  'junk',
+  'reply',
+  'replyAll',
+  'forward',
+  'unread',
+  'star',
+  'snooze',
+  'about',
+])
+
+/** Runs the action of a key on the mail that is open or marked in the inbox; false without one. */
+export function onInboxMailKey(combo: string): boolean {
+  const s = useStore.getState()
+  if (s.selected.length > 0 || !inboxMail(s)) return false
+  const action = mailKeyOf(combo, s.prefs.hotkeys)
+  if (!action || !IN_INBOX.has(action)) return false
+  // An answer is written beside the list, so the mail comes there first.
+  const id = inboxMail(s)
+  if (id && /^(reply|replyAll|forward|about)$/.test(action) && s.mail.openId !== id)
+    s.openInboxMail(id)
+  mailActions[action](useStore.getState())
   return true
 }
 

@@ -43,7 +43,9 @@ import { addSignature, mayHaveCode } from '@/lib/mailText'
 import { isQuiet } from '@/lib/prefs'
 import { playSound } from '@/lib/sound'
 import { formatWake } from '@/lib/time'
+import { mailOfRow, mailRowKey } from '@/lib/mixed'
 import { omit } from './reducers'
+import { inboxKeys, mailBeside, mixedView } from './selectors'
 import type { Get, Set as SetState } from './slice'
 import { mailHere } from '@/lib/home'
 
@@ -95,6 +97,8 @@ export interface MailState {
   /** The search that the servers do or did. */
   server: { key: string; busy: boolean; missed?: MailUnsearched[] } | null
   openId: string | null
+  /** The open mail is beside the chats in the inbox, not on the mail screen. */
+  beside: boolean
   cursorId: string | null
   selected: readonly string[]
   web: Record<string, MailWebState>
@@ -125,10 +129,18 @@ export interface MailActions {
   setMailSearch(text: string): void
   loadMailList(): Promise<void>
   loadMoreMail(): Promise<void>
+  /** The mail between the chats, when that is on. */
+  loadInboxMail(): Promise<void>
+  /** More of it, only from this computer. */
+  loadMoreInboxMail(): Promise<void>
   searchMailServers(): Promise<void>
   loadMailFolders(mailbox: string): Promise<void>
   openMessageMail(id: string): void
   closeMessageMail(): void
+  /** Opens a mail from the inbox, beside the list. */
+  openInboxMail(id: string): void
+  /** Goes one step back in the mail beside the chats; false when there is none. */
+  closeInboxMail(): boolean
   /** Without `read` it is only loaded ahead, and does not count as opened. */
   loadMailBody(id: string, read?: boolean): Promise<MailBody | null>
   moveMailCursor(delta: 1 | -1): void
@@ -198,6 +210,7 @@ export function initialMail(): MailState {
     showing: viewKey(view),
     server: null,
     openId: null,
+    beside: false,
     cursorId: null,
     selected: [],
     web: {},
@@ -315,13 +328,20 @@ export function createMailActions(set: SetState, get: Get): MailActions {
     return out
   }
 
+  const mixedKey = (): string | null => {
+    const view = mixedView(get())
+    return view && viewKey(view)
+  }
+
   /** Forgets lists that were not looked at for a while, and the messages only they had. */
   function trimmed(m: MailState): Partial<MailState> {
     const keys = Object.keys(m.lists)
     if (keys.length <= MAX_LISTS) return {}
     const current = viewKey(m.view)
     const drop = new Set(
-      keys.filter((k) => k !== current && k !== m.showing).slice(0, keys.length - MAX_LISTS + 6),
+      keys
+        .filter((k) => k !== current && k !== m.showing && k !== mixedKey())
+        .slice(0, keys.length - MAX_LISTS + 6),
     )
     const lists = Object.fromEntries(Object.entries(m.lists).filter(([k]) => !drop.has(k)))
     const used = new Set([...Object.values(lists).flatMap((l) => l.ids), ...m.held])
@@ -349,7 +369,7 @@ export function createMailActions(set: SetState, get: Get): MailActions {
         fresh,
         page.more,
         messages,
-        key === m.showing ? m.openId : null,
+        key === m.showing || key === mixedKey() ? m.openId : null,
       )
       const same = ids.length === old.ids.length && ids.every((id, i) => id === old.ids[i])
       // Pages below the one that was read keep their own "more".
@@ -408,6 +428,18 @@ export function createMailActions(set: SetState, get: Get): MailActions {
     }
   }
 
+  async function readMixed(): Promise<void> {
+    const view = mixedView(get())
+    if (view) await read(view)
+  }
+
+  /** Reads what is on screen again: the list of mail, and the mail between the chats. */
+  async function reread(): Promise<void> {
+    const { view } = mail()
+    const other = mixedKey() !== viewKey(view)
+    await Promise.all([read(view), other && readMixed()])
+  }
+
   const isWeb = (place: MailPlace): boolean =>
     !!place.mailbox && mail().boxes.find((b) => b.id === place.mailbox)?.kind === 'web'
 
@@ -433,6 +465,58 @@ export function createMailActions(set: SetState, get: Get): MailActions {
     if (!isWeb(view)) void read(view)
   }
 
+  /** `here` leaves the servers alone: only what this computer has. */
+  async function readMore(view: MailView, here = false): Promise<void> {
+    const key = viewKey(view)
+    const list = mail().lists[key]
+    if (!list || list.loadingMore || list.status !== 'ready') return
+    if (!list.more && (here || list.complete || view.search.trim())) return
+    const put = (change: Partial<MailList>): void =>
+      patch((m) => ({ lists: { ...m.lists, [key]: { ...listOf(m, key), ...change } } }))
+    put({ loadingMore: true })
+    const client = getClient().mail
+    try {
+      let more = list.more
+      // With a filter a batch from the server can hold nothing that fits, so try a few.
+      for (let tries = 0; tries < 4; tries += 1) {
+        if (!more) {
+          if (here) break
+          const { added } = await client.older(viewQuery({ ...view, filter: 'all' }))
+          if (added === 0) {
+            put({ complete: true })
+            break
+          }
+        }
+        const lastId = listOf(mail(), key).ids.at(-1)
+        const last = lastId ? mail().messages[lastId] : undefined
+        const page = await client.list({
+          ...viewQuery(view),
+          limit: PAGE,
+          before: last?.date,
+          before_id: last?.id,
+        })
+        patch((m) => {
+          const had = listOf(m, key)
+          const ids = new Set(had.ids)
+          const fresh = page.messages.filter((x) => !ids.has(x.id) && !moving.has(x.id))
+          return {
+            messages: adopted(m.messages, fresh),
+            lists: {
+              ...m.lists,
+              [key]: { ...had, ids: [...had.ids, ...fresh.map((x) => x.id)], more: page.more },
+            },
+          }
+        })
+        if (page.messages.length > 0) break
+        more = page.more
+      }
+    } catch (error) {
+      get().showToast(reason(error, 'Could not get older mail'), { tone: 'error' })
+    } finally {
+      put({ loadingMore: false })
+    }
+  }
+
   /** Several changes often come together; the list on screen is read once for all of them. */
   function changed(mailbox: string): void {
     touched.add(mailbox)
@@ -441,7 +525,9 @@ export function createMailActions(set: SetState, get: Get): MailActions {
       const boxes = [...touched]
       touched.clear()
       const { view, folders } = mail()
+      const key = viewKey(view)
       if (!isWeb(view) && (!view.mailbox || boxes.includes(view.mailbox))) void read(view)
+      if (mixedKey() !== key) void readMixed()
       for (const id of boxes) if (folders[id]) void get().loadMailFolders(id)
     }, SETTLE_MS)
     moreChanged()
@@ -522,8 +608,10 @@ export function createMailActions(set: SetState, get: Get): MailActions {
   function takeOut(ids: ReadonlySet<string>): void {
     const start = mail()
     const wasOpen = !!start.openId && ids.has(start.openId)
+    const inInbox = get().view === 'inbox' && (start.beside || !!mixedView(get()))
     // A page does not have the neighbours of the list behind it.
-    const next = start.page ? null : neighbour(ids)
+    const next = start.page || inInbox ? null : neighbour(ids)
+    const row = inInbox ? rowAfter(ids) : null
     for (const id of ids) moving.add(id)
     patch((m) => ({
       lists: Object.fromEntries(
@@ -538,6 +626,13 @@ export function createMailActions(set: SetState, get: Get): MailActions {
       cursorId: next,
       openId: wasOpen ? null : m.openId,
     }))
+    if (inInbox) {
+      if (!ids.has(mailOfRow(get().cursorKey) ?? '')) return
+      set({ cursorKey: row })
+      const onward = wasOpen && start.beside && !start.composing
+      if (onward && row && !webMailOf(mailOfRow(row) ?? '')) get().openCursor()
+      return
+    }
     // Mail of a web mailbox opens in another place, and is read there: only after a click.
     if (wasOpen && next && !webMailOf(next) && !start.composing) get().openMessageMail(next)
   }
@@ -596,6 +691,14 @@ export function createMailActions(set: SetState, get: Get): MailActions {
 
   const putBox = (box: Mailbox): void =>
     patch((m) => ({ boxes: sortBoxes([...m.boxes.filter((b) => b.id !== box.id), box]) }))
+
+  /** The same between the chats in the inbox, where the next one can be a chat. */
+  function rowAfter(ids: ReadonlySet<string>): string | null {
+    const keys = inboxKeys(get(), Date.now())
+    const stays = (key: string): boolean => !ids.has(mailOfRow(key) ?? '')
+    const at = keys.findIndex((key) => !stays(key))
+    return keys.slice(at + 1).find(stays) ?? keys.slice(0, Math.max(0, at)).findLast(stays) ?? null
+  }
 
   /** The message below the ones that go away, or else the one above. */
   function neighbour(ids: ReadonlySet<string>): string | null {
@@ -668,6 +771,7 @@ export function createMailActions(set: SetState, get: Get): MailActions {
       if (view.mailbox && !boxes.some((b) => b.id === view.mailbox)) {
         show({ ...ALL_INBOXES, filter: 'all', search: '' })
       } else if (!isWeb(view) && boxes.length > 0) void read(view)
+      if (mixedKey() !== viewKey(mail().view)) void readMixed()
       for (const id of Object.keys(folders)) void get().loadMailFolders(id)
     },
 
@@ -718,6 +822,7 @@ export function createMailActions(set: SetState, get: Get): MailActions {
 
     openMail(place) {
       if (get().soloKey) return // A window for one chat has no other screens.
+      if (mail().beside) patch({ beside: false, openId: null })
       get().setView('mail')
       void get().loadMailOverview()
       const { view, page } = mail()
@@ -735,7 +840,14 @@ export function createMailActions(set: SetState, get: Get): MailActions {
     openMailPage(page) {
       if (get().soloKey) return
       if (mail().composing) get().closeComposer()
-      patch({ page, openId: null, cursorId: null, selected: NONE, leaving: NONE })
+      patch({
+        page,
+        openId: null,
+        beside: false,
+        cursorId: null,
+        selected: NONE,
+        leaving: NONE,
+      })
       get().setView('mail')
       void get().loadMailOverview()
     },
@@ -799,55 +911,13 @@ export function createMailActions(set: SetState, get: Get): MailActions {
       await read(view)
     },
 
-    async loadMoreMail() {
-      const { view } = mail()
-      const key = viewKey(view)
-      const list = mail().lists[key]
-      if (!list || list.loadingMore || list.status !== 'ready') return
-      if (!list.more && (list.complete || view.search.trim())) return
-      const put = (change: Partial<MailList>): void =>
-        patch((m) => ({ lists: { ...m.lists, [key]: { ...listOf(m, key), ...change } } }))
-      put({ loadingMore: true })
-      const client = getClient().mail
-      try {
-        let more = list.more
-        // With a filter a batch from the server can hold nothing that fits, so try a few.
-        for (let tries = 0; tries < 4; tries += 1) {
-          if (!more) {
-            const { added } = await client.older(viewQuery({ ...view, filter: 'all' }))
-            if (added === 0) {
-              put({ complete: true })
-              break
-            }
-          }
-          const lastId = listOf(mail(), key).ids.at(-1)
-          const last = lastId ? mail().messages[lastId] : undefined
-          const page = await client.list({
-            ...viewQuery(view),
-            limit: PAGE,
-            before: last?.date,
-            before_id: last?.id,
-          })
-          patch((m) => {
-            const had = listOf(m, key)
-            const ids = new Set(had.ids)
-            const fresh = page.messages.filter((x) => !ids.has(x.id) && !moving.has(x.id))
-            return {
-              messages: adopted(m.messages, fresh),
-              lists: {
-                ...m.lists,
-                [key]: { ...had, ids: [...had.ids, ...fresh.map((x) => x.id)], more: page.more },
-              },
-            }
-          })
-          if (page.messages.length > 0) break
-          more = page.more
-        }
-      } catch (error) {
-        get().showToast(reason(error, 'Could not get older mail'), { tone: 'error' })
-      } finally {
-        put({ loadingMore: false })
-      }
+    loadMoreMail: () => readMore(mail().view),
+
+    loadInboxMail: readMixed,
+
+    async loadMoreInboxMail() {
+      const view = mixedView(get())
+      if (view) await readMore(view, true)
     },
 
     async searchMailServers() {
@@ -899,13 +969,30 @@ export function createMailActions(set: SetState, get: Get): MailActions {
         })
       clearTimeout(preload)
       preload = setTimeout(() => {
-        const list = mail().page ? NONE : listOf(mail(), mail().showing).ids
+        const list = mail().page || mail().beside ? NONE : listOf(mail(), mail().showing).ids
         const next = list[list.indexOf(id) + 1]
         if (mail().openId === id && next) void get().loadMailBody(next)
       }, 150)
     },
 
-    closeMessageMail: () => patch({ openId: null }),
+    closeMessageMail: () => patch({ openId: null, beside: false }),
+
+    openInboxMail(id) {
+      if (!webMailOf(id)) {
+        // The chat would count new messages as read while someone reads mail.
+        get().closeConversation()
+        patch({ beside: true })
+      }
+      set({ cursorKey: mailRowKey(id) })
+      get().openMessageMail(id)
+    },
+
+    closeInboxMail() {
+      if (!mailBeside(get())) return false
+      if (mail().composing) get().closeComposer()
+      else get().closeMessageMail()
+      return true
+    },
 
     loadMailBody(id, looking = false) {
       if (webMailOf(id)) return Promise.resolve(null)
@@ -1012,7 +1099,7 @@ export function createMailActions(set: SetState, get: Get): MailActions {
       }
       if (!problem) return
       get().showToast(reason(problem, 'That did not work'), { tone: 'error' })
-      await read(mail().view)
+      await reread()
       // The open one may be outside the list.
       patch((m) => {
         const messages = { ...m.messages }
@@ -1065,12 +1152,12 @@ export function createMailActions(set: SetState, get: Get): MailActions {
       } catch (error) {
         get().showToast(reason(error, 'That did not work'), { tone: 'error' })
         outAgain(ids, true)
-        await read(mail().view)
+        await reread()
         return
       }
       outAgain(ids)
       // In a search the mail can still be there, in its new place.
-      if (mail().view.search.trim()) void read(mail().view)
+      if (mail().view.search.trim()) void reread()
     },
 
     async snoozeMail(all, until) {
@@ -1083,7 +1170,7 @@ export function createMailActions(set: SetState, get: Get): MailActions {
       } catch (error) {
         outAgain(ids, true)
         get().showToast(reason(error, 'That did not work'), { tone: 'error' })
-        await read(mail().view)
+        await reread()
         return
       }
       patch((m) => {
@@ -1097,7 +1184,7 @@ export function createMailActions(set: SetState, get: Get): MailActions {
       outAgain(ids)
       if (until === 0) {
         get().showToast('Back in the inbox')
-        void read(mail().view)
+        void reread()
         return
       }
       const when = formatWake(until, Date.now())
@@ -1106,7 +1193,7 @@ export function createMailActions(set: SetState, get: Get): MailActions {
         { undo: () => void get().snoozeMail([...ids], 0) },
       )
       // A search finds it where it was.
-      if (mail().view.search.trim()) void read(mail().view)
+      if (mail().view.search.trim()) void reread()
     },
 
     async patchMailbox(id, change) {
@@ -1202,7 +1289,7 @@ export function createMailActions(set: SetState, get: Get): MailActions {
       if (composing) get().closeComposer()
       setDrafts([...mail().drafts, draft])
       if (draft.files.length > 0) void saveMailFiles(draft.id, draft.files)
-      if (get().view !== 'mail') get().openMail()
+      if (get().view !== 'mail' && !mailBeside(get())) get().openMail()
       patch({ composing: draft.id })
       if (signature === undefined)
         void get()
@@ -1250,7 +1337,7 @@ export function createMailActions(set: SetState, get: Get): MailActions {
 
     resumeMail(id) {
       if (mail().composing && mail().composing !== id) get().closeComposer()
-      if (get().view !== 'mail') get().openMail()
+      if (get().view !== 'mail' && !mailBeside(get())) get().openMail()
       patch({ composing: id })
     },
 

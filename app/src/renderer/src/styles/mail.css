@@ -563,6 +563,21 @@ img.box-mark {
   padding-bottom: 20vh;
 }
 
+/* ---- Mail between the chats: the row of a chat, with what a mail adds ---- */
+.row-snippet {
+  color: var(--muted);
+}
+
+.row.unread .row-preview > .row-snippet {
+  font-weight: var(--fw-regular, 400);
+}
+
+.row-star {
+  flex-shrink: 0;
+  color: var(--warn);
+  fill: currentcolor;
+}
+
 /* ---- Reader ---- */
 .mail-reader {
   position: relative;

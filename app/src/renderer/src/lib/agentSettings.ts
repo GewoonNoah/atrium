@@ -211,6 +211,9 @@ const APP: Record<AppName, Setting<any>> = {
   channelsInInbox: onOff(
     'Show channels, such as those of WhatsApp, among the other chats, with notifications, instead of only in their own list.',
   ),
+  mailInInbox: onOff(
+    'Show mail among the chats in All chats and Unread, by date, instead of only on the mail screen.',
+  ),
   clock: oneOf('Clock with 12 or 24 hours.', 'system', '12', '24'),
   inboxWidth: width,
   panelSide: oneOf('Side of the details panel.', 'right', 'left'),

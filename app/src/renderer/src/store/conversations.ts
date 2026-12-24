@@ -8,9 +8,12 @@ import {
   conversationByKey,
   conversationKeyOfChat,
   mergeTimeline,
+  inboxKeys,
   visibleConversations,
 } from './selectors'
+import { webMailOf } from '@/lib/mail'
 import type { Conversation } from '@/lib/merge'
+import { mailOfRow } from '@/lib/mixed'
 import type { Get, Set } from './slice'
 import type { Actions, TimelineMeta } from './types'
 
@@ -97,7 +100,8 @@ export function createConversationActions(set: Set, get: Get): ConversationActio
     const wasActive = get().activeKey === key
     set({ cursorKey: next })
     if (wasActive) {
-      if (next) get().openConversation(next)
+      // Mail of a web mailbox opens in another place: only after a click.
+      if (next && !webMailOf(mailOfRow(next) ?? '')) get().openCursor()
       else set({ activeKey: null })
     }
   }
@@ -110,7 +114,10 @@ export function createConversationActions(set: Set, get: Get): ConversationActio
       }
       const reopened = get().activeKey === key
       const unread = conversationByKey(get(), key, Date.now())?.unread ?? 0
+      const { mail } = get()
       set({
+        // A chat takes the place of the mail that was open beside the list.
+        ...(mail.beside && { mail: { ...mail, beside: false, openId: null } }),
         activeKey: key,
         openedUnread: reopened && unread === 0 ? get().openedUnread : unread,
         highlightId: null,
@@ -417,7 +424,7 @@ export function createConversationActions(set: Set, get: Get): ConversationActio
       const conversation = target(key)
       if (!conversation || conversation.archived) return
       const k = conversation.key
-      const order = visibleConversations(get(), Date.now()).map((c) => c.key)
+      const order = inboxKeys(get(), Date.now())
       if (get().prefs.readOnArchive) markRead([conversation])
       void get().patchChats(conversation.chatIds, { archived: true })
       advanceFrom(k, order)
@@ -441,7 +448,7 @@ export function createConversationActions(set: Set, get: Get): ConversationActio
       const conversation = target(key)
       if (!conversation) return
       const k = conversation.key
-      const order = visibleConversations(get(), Date.now()).map((c) => c.key)
+      const order = inboxKeys(get(), Date.now())
       set({ dialog: null })
       void get().patchChats(conversation.chatIds, { snoozed_until: until })
       advanceFrom(k, order)

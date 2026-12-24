@@ -3,7 +3,7 @@ import type { VoiceAnswer } from '@/api/types'
 import { useHands, type VoiceWindow } from '@/lib/handsfree'
 import { td } from '@/lib/i18n'
 import { useStore, type AppState } from '@/store'
-import { conversationByKey, conversationKeyOfChat } from '@/store/selectors'
+import { conversationByKey, conversationKeyOfChat, mailBeside } from '@/store/selectors'
 import { appCommands, conversationCommands, hotkeyActions, type Command } from './commands'
 import { mailBack } from './mail/keys'
 
@@ -129,7 +129,7 @@ export const voiceWindow: VoiceWindow = {
         keywords,
       })),
       chat: open?.chatIds[0],
-      mail: (s.view === 'mail' && s.mail.openId) || undefined,
+      mail: ((s.view === 'mail' || mailBeside(s)) && s.mail.openId) || undefined,
     }
   },
 

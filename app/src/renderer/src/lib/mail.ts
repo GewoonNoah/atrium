@@ -85,7 +85,8 @@ export const folderName = (f: Pick<MailFolder, 'name' | 'role'>): string =>
   f.role ? FOLDER_NAMES[f.role] : f.name
 
 /** Where the core puts a message in a list. */
-const placeOf = (m: MailMessage): number => m.returned_at || m.date
+export const placeOf = (m: Pick<MailMessage, 'date' | 'returned_at'>): number =>
+  m.returned_at || m.date
 
 const newestFirst = (a: MailMessage, b: MailMessage): number =>
   placeOf(b) - placeOf(a) || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0)

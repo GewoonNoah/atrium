@@ -82,6 +82,12 @@ const INDEX: SettingEntry[] = [
     words: 'mail email outlook gmail imap add password',
   },
   {
+    id: 'mail-in-inbox',
+    section: 'accounts',
+    title: 'Mail among your chats',
+    words: 'email merge combine one list together unified inbox',
+  },
+  {
     id: 'mail-awake',
     section: 'accounts',
     title: 'Web mailboxes that stay awake',

@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AtriumClient } from '@/api/http'
 import type { Mailbox, MailFolder, MailMessage, MailQuery } from '@/api/mail'
+import type { Chat } from '@/api/types'
 import { setClient } from '@/api/session'
+import { inboxKeys, mailBeside } from './selectors'
 
 vi.mock('@/lib/sound', () => ({ playSound: () => undefined, SOUNDS: [] }))
 const notify = vi.fn()
@@ -438,5 +440,117 @@ describe('writing', () => {
     event('mail.removed', { id: 'b1' })
     expect(get().startMail({})).toBeNull()
     expect(get().toast?.action?.label).toBe('Add mailbox')
+  })
+})
+
+describe('mail between the chats', () => {
+  const rows = () => inboxKeys(get(), Date.now())
+  const chat = (id: string, at: number): Chat => ({
+    id,
+    account_id: 'a1',
+    network: 'whatsapp',
+    kind: 'group',
+    title: id,
+    unread_count: 0,
+    mentions: 0,
+    mentions_only: false,
+    request: false,
+    blocked: false,
+    disappearing: 0,
+    muted_until: null,
+    pinned: false,
+    archived: false,
+    low_priority: false,
+    snoozed_until: null,
+    last_activity_at: at,
+    labels: [],
+    capabilities: {} as Chat['capabilities'],
+  })
+
+  beforeEach(async () => {
+    useStore.setState({ view: 'inbox', chats: { g: chat('g', 9_998.5) } })
+    get().setPref('mailInInbox', true)
+    await get().loadInboxMail()
+  })
+
+  it('is off until somebody turns it on', () => {
+    get().setPref('mailInInbox', false)
+    expect(rows()).toEqual(['chat:g'])
+  })
+
+  it('shows both by date, and only chats with a network or another tab open', () => {
+    expect(rows()).toEqual(['mail:m1', 'chat:g', 'mail:m2', 'mail:m3'])
+    useStore.setState({ networkFilter: 'whatsapp' })
+    expect(rows()).toEqual(['chat:g'])
+    useStore.setState({ networkFilter: null, tab: 'groups' })
+    expect(rows()).toEqual(['chat:g'])
+  })
+
+  it('opens a mail beside the list, and closes the chat for it', () => {
+    useStore.setState({ activeKey: 'chat:g' })
+    get().setCursor('mail:m2')
+    get().openCursor()
+    expect(get()).toMatchObject({ view: 'inbox', activeKey: null, cursorKey: 'mail:m2' })
+    expect(mailBeside(get())).toBe(true)
+    expect(get().closeInboxMail()).toBe(true)
+    expect(mailBeside(get())).toBe(false)
+    expect(get().closeInboxMail()).toBe(false)
+  })
+
+  it('writes the answer beside the list too', () => {
+    get().openInboxMail('m1')
+    get().startMail({ replyTo: 'm1' })
+    expect(get().view).toBe('inbox')
+    expect(get().closeInboxMail()).toBe(true)
+    expect(get().mail).toMatchObject({ composing: null, openId: 'm1' })
+  })
+
+  it('goes on with the next row after archiving', async () => {
+    get().openInboxMail('m2')
+    await get().moveMail(['m2'], { role: 'archive' })
+    expect(rows()).toEqual(['mail:m1', 'chat:g', 'mail:m3'])
+    expect(get().mail.openId).toBe('m3')
+    expect(get().cursorKey).toBe('mail:m3')
+  })
+
+  it('does not take the open mail to the mail screen', () => {
+    get().openInboxMail('m1')
+    get().openMail()
+    expect(get().mail).toMatchObject({ beside: false, openId: null })
+  })
+
+  it('hears of new mail while the mail screen shows a folder', async () => {
+    get().openMail({ mailbox: 'b1', folder: 'f-archive' })
+    get().setView('inbox')
+    server = [mail(0), ...server]
+    event('mail.changed', { mailbox_id: 'b1' })
+    await vi.waitFor(() => expect(rows()[0]).toBe('mail:m0'))
+  })
+
+  it('keeps a mail that was read under Unread while it is open', async () => {
+    useStore.setState({ tab: 'unread' })
+    await get().loadInboxMail()
+    get().openInboxMail('m1')
+    await vi.waitFor(() => expect(get().mail.messages.m1?.unread).toBe(false))
+    await get().loadInboxMail()
+    expect(rows()).toContain('mail:m1')
+    get().closeInboxMail()
+    await get().loadInboxMail()
+    expect(rows()).toEqual(['mail:m2', 'mail:m3'])
+  })
+
+  it('reads more only from this computer', async () => {
+    server = Array.from({ length: 70 }, (_, i) => mail(i))
+    useStore.setState(initial, true)
+    useStore.setState({ view: 'inbox', chats: { g: chat('g', 1) } })
+    get().setPref('mailInInbox', true)
+    await get().loadMail()
+    // The chat is older than the last mail that was read, and waits for the rest.
+    await vi.waitFor(() => expect(rows()).toHaveLength(50))
+    await get().loadMoreInboxMail()
+    expect(rows()).toHaveLength(71)
+    expect(rows().at(-1)).toBe('chat:g')
+    await get().loadMoreInboxMail()
+    expect(api.older).not.toHaveBeenCalled()
   })
 })

@@ -16,6 +16,7 @@ import { formatRelative, formatWake } from '@/lib/time'
 import { parseWhen } from '@/lib/when'
 import { wordsOf } from '@/lib/voiceText'
 import { useStore } from '@/store'
+import { inboxMail } from '@/store/selectors'
 import { openPersonChat, useAiReady } from './chatActions'
 import {
   appCommands,
@@ -546,7 +547,7 @@ export function CommandPalette() {
     }
 
     // In the mail screen the commands are about the mail there, not about the chat behind it.
-    const mail = s.view === 'mail'
+    const mail = s.view === 'mail' || !!inboxMail(s)
     const here = mail ? mailCommands(s) : active ? conversationCommands(s, active, now, ai) : []
     const hereLabel = mail ? 'This mail' : active?.title || 'This chat'
     const conversation = filtered ? [] : filter(here)

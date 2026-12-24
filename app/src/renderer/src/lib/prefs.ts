@@ -99,6 +99,8 @@ export interface Prefs {
   hiddenAccounts: string[]
   /** Channels are among the other chats, and may notify, instead of only in their own list. */
   channelsInInbox: boolean
+  /** Mail is among the chats, by date, instead of only on its own screen. */
+  mailInInbox: boolean
 
   /** Seconds to take back a message before it goes out. */
   undoSend: number
@@ -192,6 +194,7 @@ export const defaultPrefs: Prefs = {
   chats: {},
   hiddenAccounts: [],
   channelsInInbox: false,
+  mailInInbox: false,
   undoSend: 0,
   snippets: [],
   hotkeys: {},
