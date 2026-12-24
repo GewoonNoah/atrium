@@ -145,6 +145,11 @@ func withPhoto(t *testing.T) (m *Manager, nb *netBridge, client *fakeClient, msg
 	}
 	client.say("in-1", "the photo")
 	msg := onlyMessage(t, st, "the photo", func(m *model.Message) bool { return m.Text == "the photo" })
+	// The bridge notes a message a moment after Atrium has it, and asks for a file by that note.
+	eventually(t, "the note of the bridge", func() (bool, bool) {
+		part, err := nb.br.DB.Message.GetPartByMXID(context.Background(), EventIDFromMessage(msg.ID))
+		return true, err == nil && part != nil
+	})
 	photo = stored(t, m, "a photo")
 	a := model.Attachment{ID: photo, Kind: "image", Mime: "image/jpeg", Name: "us.jpg", Width: 40}
 	if _, err = st.SetAttachments(context.Background(), msg.ID, []model.Attachment{a}); err != nil {
