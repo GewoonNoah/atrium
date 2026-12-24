@@ -8,13 +8,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
-- Merge two chats of one person from the menu of a chat: right-click it, **More**, **Merge with another contact…**. It works for a chat that is not open too.
 - Your own pictures as the background of your chats: add several in Settings, Appearance, More options, and switch between them. They stay on the device where you add them. The background now goes on behind the message field too.
 - Voice and video calls on WhatsApp and Telegram, with one person at a time: the phone and the camera above a chat. Calls to you ring in Atrium, also in the browser. Group calls are not there yet. Not yet tested with a real account.
 - Calls in your chats: a card says who called, how long it took or that you missed it, with a button to call back. A missed call counts as unread and gives a notification.
 - A **Calls** page with the calls of all your chats, under More in the side bar: search, only the missed ones, or one network.
 - Share contacts from the **+** next to the message field: pick one or more people whose phone number Atrium knows, from any network. They arrive as a contact file with the numbers below it, or as text on networks without contact files. Not yet tested with a real account.
 - All your messages, now from every network and not only WhatsApp (Numbers page). What Signal gave while linking comes in at once. Telegram, Discord, Slack, Microsoft Teams, Instagram, Messenger, LinkedIn, X and Google Messages are asked for the older messages of your direct and group chats when you say so: a little at a time, which can take days, and it goes on after a restart. Channels of servers and workspaces stay out, and files over 1 MB come when you look at them. Networks can limit an account that asks for a lot; Atrium says so before it starts. Not yet tested with real accounts ([docs/faq.md](docs/faq.md#can-i-get-all-my-old-messages)).
+- Merge two chats of one person from the menu of a chat: right-click it, **More**, **Merge with another contact…**. It works for a chat that is not open too.
 - Your signature exactly as you had it, in every mailbox: ask an AI agent to take it over from a mail that you sent before. The fonts, links, logo and photo come along, also in Outlook on the web and from mail that Outlook on a computer wrote. Not yet tested by sending from a real mailbox ([docs/ai-agents.md](docs/ai-agents.md)).
 - The list of chats shows a reaction when that is the last thing that happened: who reacted, with which emoji and to which message, also when it was you. The order of the list stays that of the messages.
 - AI agents work with Atrium in the cloud too: they read and send in the chats that the app shows, also when those come from an always-on Atrium or another computer. The questions before something is sent are still asked on your own computer ([docs/ai-agents.md](docs/ai-agents.md#with-atrium-in-the-cloud)).
