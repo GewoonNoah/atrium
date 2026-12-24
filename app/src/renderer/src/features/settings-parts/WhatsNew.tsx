@@ -22,11 +22,15 @@ interface Version {
  * are the titles of the changes.
  */
 const VERSIONS = changelog as Version[]
+/** How many older versions are on one page of the list. */
+const PAGE = 10
 const KINDS: Record<string, string> = { new: 'New', fixed: 'Fixed', faster: 'Faster' }
 
 export function WhatsNew() {
   const [all, setAll] = useState(false)
+  const [start, setStart] = useState(0)
   const [latest, ...older] = VERSIONS
+  const shown = older.slice(start, start + PAGE)
   return (
     <Group>
       <Row
@@ -49,7 +53,10 @@ export function WhatsNew() {
               type="button"
               className="btn"
               aria-expanded={all}
-              onClick={() => setAll((a) => !a)}
+              onClick={() => {
+                setAll((a) => !a)
+                setStart(0)
+              }}
             >
               {all ? 'Show less' : `Show all ${VERSIONS.length} versions`}
             </button>
@@ -60,13 +67,37 @@ export function WhatsNew() {
         </div>
       </Row>
       {all &&
-        older.map((v) => (
+        shown.map((v) => (
           <FoldRow key={v.version} title={v.version} hint={releaseDate(v.date)}>
             <div className="changes">
               <Changes version={v} />
             </div>
           </FoldRow>
         ))}
+      {all && older.length > PAGE && (
+        <div className="srow srow-foot">
+          <button
+            type="button"
+            className="btn"
+            disabled={start === 0}
+            onClick={() => setStart(start - PAGE)}
+          >
+            Previous
+          </button>
+          <button
+            type="button"
+            className="btn"
+            disabled={start + PAGE >= older.length}
+            onClick={() => setStart(start + PAGE)}
+          >
+            Next
+          </button>
+          {/* The newest version, above the list, is number 1. */}
+          <span className="fine" role="status">
+            {`${`${start + 2}–${start + 1 + shown.length}`} of ${VERSIONS.length}`}
+          </span>
+        </div>
+      )}
     </Group>
   )
 }
