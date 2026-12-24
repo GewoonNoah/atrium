@@ -15,18 +15,32 @@ const show = (height: number, scale = 1): void => {
   view.dispatchEvent(new Event('resize'))
 }
 
+const pageWith = (activeElement: unknown, meta: unknown = null) =>
+  Object.assign(new EventTarget(), {
+    documentElement: root,
+    activeElement,
+    querySelector: () => meta,
+  })
+const screenOf = (innerHeight: number) =>
+  Object.assign(new EventTarget(), {
+    visualViewport: view,
+    innerWidth: 393,
+    innerHeight,
+    screen: { width: 393, height: 852 },
+    scrollTo: vi.fn(),
+    matchMedia: () => ({ matches: true }),
+  })
+
 describe('followKeyboard', () => {
   let stop: () => void
   let page: { innerWidth: number; innerHeight: number }
   let writing: boolean
   beforeEach(() => {
     writing = true
-    page = { innerWidth: 400, innerHeight: 800 }
-    vi.stubGlobal('document', {
-      documentElement: root,
-      activeElement: { matches: () => writing },
-    })
-    vi.stubGlobal('window', Object.assign(page, { visualViewport: view, scrollTo: vi.fn() }))
+    vi.stubGlobal('navigator', { userAgent: 'Safari' })
+    vi.stubGlobal('document', pageWith({ matches: () => writing }))
+    page = Object.assign(screenOf(800), { innerWidth: 400 })
+    vi.stubGlobal('window', page)
     show(800)
     stop = followKeyboard()
   })
@@ -76,5 +90,58 @@ describe('followKeyboard', () => {
   it('does not take zooming in for a keyboard', () => {
     show(400, 2)
     expect(root.dataset.keyboard).toBeUndefined()
+  })
+})
+
+describe('followKeyboard on the home screen of an iPhone', () => {
+  const field = { matches: () => true }
+  const meta = { content: 'viewport-fit=cover, interactive-widget=resizes-content' }
+  let stop: () => void
+  let win: ReturnType<typeof screenOf>
+  let doc: ReturnType<typeof pageWith>
+  // The page itself gets smaller too.
+  const shrink = (height: number): void => {
+    win.innerHeight = height
+    show(height)
+  }
+  beforeEach(() => {
+    vi.useFakeTimers()
+    win = screenOf(852)
+    doc = pageWith(null, meta)
+    vi.stubGlobal('navigator', { userAgent: 'iPhone' })
+    vi.stubGlobal('document', doc)
+    vi.stubGlobal('window', win)
+    show(852)
+    stop = followKeyboard()
+  })
+  afterEach(() => {
+    stop()
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  })
+
+  it('asks iOS to leave the height of the page alone', () => {
+    expect(meta.content).toBe('viewport-fit=cover')
+  })
+
+  it('fills the screen when the page stays small after the keyboard closed', () => {
+    doc.activeElement = field
+    shrink(523)
+    expect(values.get('--app-height')).toBe('523px')
+    doc.activeElement = null // and iOS says nothing
+    vi.advanceTimersByTime(400)
+    expect(values.get('--app-height')).toBe('852px')
+    expect(values.get('--safe-bottom')).toBeUndefined()
+    expect(root.dataset.keyboard).toBeUndefined()
+    shrink(852)
+    expect(values.get('--app-height')).toBeUndefined()
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('does not take the old height along when the phone turns', () => {
+    win.innerWidth = 852
+    show(852)
+    shrink(393)
+    expect(values.get('--app-height')).toBeUndefined()
   })
 })

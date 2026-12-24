@@ -11,7 +11,7 @@
   --safe-left: env(safe-area-inset-left, 0px);
 }
 
-/* --app-height is set while an on-screen keyboard lies over the page (web/viewport.ts). */
+/* --app-height is set for an on-screen keyboard, and when iOS leaves the page too small after one (web/viewport.ts). */
 #root {
   height: var(--app-height, 100dvh);
 }
