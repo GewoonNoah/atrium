@@ -11,6 +11,7 @@ import type {
   MailWebPlace,
   MailWebRecent,
   MailWebWhole,
+  MailWebNode,
 } from '../shared/ipc'
 import { openAll, toFolder } from './mailWebFolders'
 import { wait, type MailPage } from './mailWebPage'
@@ -27,6 +28,7 @@ import {
   inboxName,
   inboxTabs,
   moveStep,
+  nodeWords,
   notAsAsked,
   pictureLine,
   readFacts,
@@ -107,7 +109,7 @@ type MovePlace = 'inbox' | 'junk'
 type Several = NonNullable<MailWebJob['keys']>
 export type Part = NonNullable<MailWebNear['tab']>
 type Mail = NonNullable<MailWebJob['mail']>
-type Signature = Pick<MailWebJob, 'signature' | 'picture'>
+type Signature = Pick<MailWebJob, 'signature' | 'picture' | 'formatted' | 'pictures'>
 /**
  * Who put the signature under a mail. text: Atrium, but the page did not take the picture in it.
  * unknown: the page does not show whether it did.
@@ -1252,7 +1254,7 @@ export class MailJob {
    */
   private async sign(
     text: string,
-    { signature = '', picture }: Signature,
+    { signature = '', picture, formatted, pictures = [] }: Signature,
     answer: boolean,
   ): Promise<Signed> {
     let signed: Signed = 'none'
@@ -1262,6 +1264,7 @@ export class MailJob {
       return signed !== 'none'
     }, this.by(SIGN_MS))
     if (signed !== 'none' || !signature) return signed
+    if (formatted?.length) return this.addFormatted(text, formatted, pictures)
     const more = signatureAfter(text, signature)
     if (more) await this.page.call('addBelow', text, more)
     const there = await this.page.poll(async () => {
@@ -1274,13 +1277,34 @@ export class MailJob {
     return !picture || (await this.addPicture(picture)) ? 'atrium' : 'text'
   }
 
+  /** The signature with its fonts, links and pictures, as somebody had it in another program. */
+  private async addFormatted(
+    text: string,
+    formatted: MailWebNode[],
+    pictures: NonNullable<Signature['pictures']>,
+  ): Promise<Signed> {
+    await this.page.call('addFormatted', text, JSON.stringify(formatted))
+    const bare = (value: string): string => value.replace(/[\s\u200b\ufeff]+/g, '').toLowerCase()
+    const words = bare(nodeWords(formatted))
+    const there = await this.page.poll(async () => {
+      const page = await this.page.call<ComposeFacts>('compose')
+      return !!page && bare(page.body).includes(words)
+    }, this.by(5000))
+    if (!there) {
+      throw new Error(`The page of ${this.box.name} did not take the signature. Nothing was sent.`)
+    }
+    let all = true
+    for (const picture of pictures) all = (await this.addPicture(picture)) && all
+    return all ? 'atrium' : 'text'
+  }
+
   /** Puts the logo or photo in the signature. A mail without it is still a good mail. */
-  private async addPicture(picture: NonNullable<Signature['picture']>): Promise<boolean> {
-    const { name, type, width, data } = picture
+  private async addPicture(picture: NonNullable<Signature['pictures']>[number]): Promise<boolean> {
+    const { name, type, width, data, link = '' } = picture
     const src = `data:${type};base64,${data}`
     if (!(await this.page.call<boolean>('addPicture', pictureLine(name), name, src))) return false
     const there = await this.page.poll(
-      () => this.page.call<boolean>('sizePicture', String(width), name),
+      () => this.page.call<boolean>('sizePicture', String(width), name, link),
       this.by(PICTURE_MS),
     )
     // The page sends it to its server before the mail can be saved with it.

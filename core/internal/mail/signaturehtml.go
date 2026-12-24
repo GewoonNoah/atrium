@@ -3,7 +3,6 @@ package mail
 import (
 	"cmp"
 	"context"
-	"database/sql"
 	"encoding/base64"
 	"errors"
 	"fmt"
@@ -63,17 +62,7 @@ func (s *Service) SignatureFromSent(ctx context.Context, mailboxID string) error
 		if text == "" || len([]rune(text)) > maxSignature || len(page) > maxSignatureHTML {
 			continue
 		}
-		return s.db.tx(ctx, func(tx *sql.Tx) error {
-			if _, err := tx.ExecContext(ctx, `INSERT OR REPLACE INTO signatures (mailbox_id, text) VALUES (?, ?)`, mailboxID, text); err != nil {
-				return err
-			}
-			if _, err := tx.ExecContext(ctx, `INSERT OR REPLACE INTO signature_html (mailbox_id, html) VALUES (?, ?)`, mailboxID, page); err != nil {
-				return err
-			}
-			// Its pictures are in the HTML.
-			_, err := tx.ExecContext(ctx, `DELETE FROM signature_pictures WHERE mailbox_id = ?`, mailboxID)
-			return err
-		})
+		return s.setFormatted(ctx, mailboxID, text, page)
 	}
 	return cmp.Or(failed, errNoSignature)
 }
@@ -108,30 +97,8 @@ func (s *Service) signatureOf(ctx context.Context, m *Message) string {
 	if n == nil {
 		return ""
 	}
-	ctx, cancel := context.WithTimeout(ctx, time.Minute)
-	defer cancel()
-	c := &cleaner{inline: func(cid string) string {
-		for _, a := range m.Attachments {
-			if a.CID != "" && strings.EqualFold(a.CID, cid) {
-				_, raw, err := s.File(ctx, m.ID, a.Part)
-				if err != nil {
-					return ""
-				}
-				return pictureData(raw)
-			}
-		}
-		return ""
-	}}
-	c.walk(n, 0)
-	s.ownPictures(ctx, n)
-	trimBlank(n)
-	var b strings.Builder
-	for child := n.FirstChild; child != nil; child = child.NextSibling {
-		if html.Render(&b, child) != nil {
-			return ""
-		}
-	}
-	return strings.TrimSpace(b.String())
+	page, _ := s.ownSignature(ctx, m, n)
+	return page
 }
 
 func attr(n *html.Node, key string) string {
@@ -152,9 +119,9 @@ func findSignature(n *html.Node, depth int) (found *html.Node, end bool) {
 	if n.Type == html.ElementNode {
 		id, class := attr(n, "id"), " "+attr(n, "class")+" "
 		switch {
-		case id == "Signature", strings.Contains(class, " gmail_signature "):
+		case id == "Signature", id == "x_Signature", strings.Contains(class, " gmail_signature "), strings.Contains(class, " x_gmail_signature "):
 			return n, true
-		case n.DataAtom == atom.Blockquote, id == "appendonsend", id == "divRplyFwdMsg", strings.Contains(class, " gmail_quote "):
+		case oldMail(n):
 			return nil, true
 		}
 	}
@@ -174,8 +141,11 @@ func (s *Service) ownPictures(ctx context.Context, n *html.Node) {
 		if child.Type == html.ElementNode {
 			kept := child.Attr[:0]
 			for _, a := range child.Attr {
+				if strings.HasPrefix(a.Key, "data-") {
+					continue
+				}
 				switch a.Key {
-				case "id", "class", "target", "rel", "tabindex", "contenteditable":
+				case "id", "class", "target", "rel", "tabindex", "contenteditable", "originalsrc", "shash", "crossorigin", "loading":
 					continue
 				case "src":
 					if strings.HasPrefix(strings.ToLower(a.Val), "data:") {

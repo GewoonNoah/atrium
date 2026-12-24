@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { parseJob } from './mailWebArgs'
-import { signatureAfter, signatureIn, type ComposeFacts } from './mailWebRead'
+import { nodeWords, signatureAfter, signatureIn, type ComposeFacts } from './mailWebRead'
 import { asksAccount, pickScript } from './passwordFill'
 
 const field = { found: true, emails: [], people: 0 }
@@ -32,6 +32,37 @@ describe('signatures in the page', () => {
     expect(parseJob({ ...job, picture })?.picture).toEqual(picture)
     for (const bad of [{ type: 'image/svg+xml' }, { data: '"><b>' }, { width: 5000 }, { name: '' }])
       expect(parseJob({ ...job, picture: { ...picture, ...bad } })).toBeNull()
+  })
+})
+
+describe('a signature with formatting', () => {
+  const mail = { to: [], cc: [], bcc: [], subject: 'Hi', text: 'Hi' }
+  const job = { id: '1', mailbox_id: 'a', action: 'draft', mail, signature: 'Alex' }
+  const picture = { name: 'signature-1', type: 'image/png', width: 90, data: 'AAAA' }
+  it('comes in the page as elements that only show something', () => {
+    const formatted = [
+      ['p', { style: 'margin:0' }, 'Alex ', ['a', { href: 'https://example.com' }, 'site']],
+      '[image: signature-1]',
+    ]
+    const pictures = [{ ...picture, link: 'https://example.com' }]
+    expect(parseJob({ ...job, formatted, pictures })).toMatchObject({ formatted, pictures })
+    expect(nodeWords(parseJob({ ...job, formatted })?.formatted ?? [])).toBe(
+      'Alex site[image: signature-1]',
+    )
+  })
+  it('is refused when something in it can run or load', () => {
+    for (const node of [
+      ['script', {}, 'x()'],
+      ['img', { src: 'https://example.com/x.png' }],
+      ['p', { onclick: 'x()' }],
+      ['a', { href: 'javascript:x()' }],
+      ['p', { style: 'background:url(https://example.com)' }],
+      ['p'],
+      { p: 1 },
+    ])
+      expect(parseJob({ ...job, formatted: [node] })).toBeNull()
+    const pictures = [{ ...picture, link: 'javascript:x()' }]
+    expect(parseJob({ ...job, formatted: ['Alex'], pictures })).toBeNull()
   })
 })
 

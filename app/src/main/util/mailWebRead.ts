@@ -10,6 +10,7 @@ import type {
   MailWebFolder,
   MailWebFolderChange,
   MailWebJob,
+  MailWebNode,
   MailWebState,
 } from '../../shared/ipc'
 import { parseMailDate } from './mailWebDate'
@@ -702,6 +703,12 @@ export function signatureAfter(text: string, signature: string): string {
   }
   return `\n\n${lines.join('\n')}`
 }
+
+/** All text in a signature with formatting, in its order. */
+export const nodeWords = (nodes: MailWebNode[]): string =>
+  nodes
+    .map((node) => (typeof node === 'string' ? node : nodeWords(node.slice(2) as MailWebNode[])))
+    .join('')
 
 /** What stands in a text for a picture. */
 export const pictureLine = (name: string): string => `[image: ${name}]`

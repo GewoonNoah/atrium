@@ -31,6 +31,8 @@ type extraInput struct {
 	TemplateID string          `json:"template_id"`
 	Answer     string          `json:"answer"`
 	Language   string          `json:"language"`
+	FromMailID string          `json:"from_mail_id"`
+	StartsWith string          `json:"starts_with"`
 }
 
 func with(a, b props) props {
@@ -372,12 +374,23 @@ var mailToolsExtra = []tool{
 			return c.call(ctx, "POST", "/mail/templates", t)
 		}),
 	extraTool("set_mail_signature", "Set a signature",
-		"Sets the text of the signature of a mailbox. Empty is none. Another text takes the formatting away of a signature that is \"formatted\". A picture in it stays; only the user can choose one, in Atrium under Mail, Signatures and templates. Only when the user asked for it.",
-		object([]string{"mailbox_id", "text"}, props{"mailbox_id": typed("string", mailboxHelp), "text": typed("string", "Plain text.")}), hints(false, true),
+		"Sets the text of the signature of a mailbox. Empty is none. Another text takes the formatting away of a signature that is \"formatted\". A picture in it stays; only the user can choose one from the computer, in Atrium under Mail, Signatures and templates. To have the signature exactly as the user had it, with fonts, links, logo and photo, leave text out and give from_mail_id: a mail that the user sent with it, also from another mailbox. The answer says in \"pictures\" how many are in it. Only when the user asked for it.",
+		object([]string{"mailbox_id"}, props{"mailbox_id": typed("string", mailboxHelp), "text": typed("string", "Plain text. Not with from_mail_id."),
+			"from_mail_id": typed("string", "The id from list_mail of a mail that the user sent, to take the signature of with its formatting and pictures."),
+			"starts_with":  typed("string", "With from_mail_id: the first words of the signature in that mail, such as \"Kind regards,\". Everything from there up to the old mail is the signature.")}), hints(false, true),
 		func(ctx context.Context, c *client, in extraInput) (any, error) {
 			id, err := needID("mailbox_id", in.MailboxID)
 			if err != nil {
 				return nil, err
+			}
+			if in.FromMailID != "" {
+				if in.Text != "" {
+					return nil, errors.New("give text or from_mail_id, not both")
+				}
+				return c.call(ctx, "PUT", "/mail/mailboxes/"+id+"/signature", map[string]string{"from_mail_id": in.FromMailID, "starts_with": in.StartsWith})
+			}
+			if in.StartsWith != "" {
+				return nil, errors.New("starts_with goes with from_mail_id")
 			}
 			return c.call(ctx, "PUT", "/mail/mailboxes/"+id+"/signature", map[string]string{"text": in.Text})
 		}),

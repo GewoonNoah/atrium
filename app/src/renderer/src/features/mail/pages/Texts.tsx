@@ -152,9 +152,11 @@ function Signature({ box }: { box: Mailbox }) {
           <>
             <SignatureFrame key={saved.text} mailboxId={box.id} />
             <div className="mail-sign-picture">
-              <button className="btn" disabled={busy} onClick={fromSent}>
-                <MailCheck size={15} aria-hidden="true" /> Use the one from my sent mail
-              </button>
+              {box.kind === 'imap' && (
+                <button className="btn" disabled={busy} onClick={fromSent}>
+                  <MailCheck size={15} aria-hidden="true" /> Use the one from my sent mail
+                </button>
+              )}
               <button className="btn" disabled={busy} onClick={plain}>
                 <Type size={15} aria-hidden="true" /> Use plain text
               </button>

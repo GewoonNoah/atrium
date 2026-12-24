@@ -118,6 +118,8 @@ export async function startMailServer(options = {}) {
           snippet: mail.body.slice(0, 40),
           body: mail.body,
           pictures: mail.pictures,
+          links: mail.links,
+          fonts: mail.fonts,
           answers: mail.answers,
         },
         unread: false,
