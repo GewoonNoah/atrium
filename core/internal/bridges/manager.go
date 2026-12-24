@@ -63,6 +63,9 @@ type Connector struct {
 	// TypingNeedsViewer is set when the network only tells who is typing while the user has a chat
 	// open, see viewing.go.
 	TypingNeedsViewer bool
+	// StandIn is set when it is enough to be online to hear who is typing, in any chat. It makes the
+	// chat that the connector takes for an open one then, see online.go.
+	StandIn func() *bridgev2.Portal
 }
 
 // Setup asks the user for values a connector needs once, such as API keys.
@@ -134,6 +137,8 @@ type Manager struct {
 	lines lineStates
 	// viewers holds the open chat of each account, see viewing.go.
 	viewers viewers
+	// drafts holds who is writing now, see typed.go.
+	drafts drafts
 	// own lets what the user sends go before the import, see ownfirst.go.
 	own ownFirst
 	// docPages has the page count of documents that just came in, by WhatsApp message ID.
@@ -314,6 +319,7 @@ func (m *Manager) Stop() {
 		m.waitStarted(c.Network)
 	}
 	m.stopViewing()
+	m.stopDrafts()
 	m.mu.Lock()
 	nets := make([]*netBridge, 0, len(m.nets))
 	for _, nb := range m.nets {

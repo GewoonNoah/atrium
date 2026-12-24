@@ -6,6 +6,7 @@ import {
   ipcMain,
   nativeTheme,
   Notification,
+  powerMonitor,
   type IpcMainEvent,
   type IpcMainInvokeEvent,
 } from 'electron'
@@ -28,6 +29,7 @@ import { saveMedia } from './saveMedia'
 import { t3Files, t3Installed, t3Open, t3Threads } from './t3code'
 import { isSecretName, type Secrets } from './secrets'
 import type { Speech } from './speech'
+import { watchComputer } from './util/atComputer'
 import { confirmationFor } from './util/confirmChange'
 import { originForKey } from './util/keyOrigin'
 import { parsePatch } from './util/settings'
@@ -127,6 +129,8 @@ export function registerIpc(deps: IpcDeps): void {
   listen(IPC.setBadgeCount, (_event, count: unknown) => {
     app.setBadgeCount(Math.max(0, Math.min(99_999, Math.floor(Number(count) || 0))))
   })
+  const atComputer = watchComputer(powerMonitor)
+  handle(IPC.atComputer, (event) => atComputer(isInFront(senderWindow(event))))
   listen(IPC.setTheme, (_event, mode: unknown) => {
     if (mode === 'system' || mode === 'light' || mode === 'dark') nativeTheme.themeSource = mode
   })

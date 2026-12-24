@@ -218,6 +218,8 @@ func (s *Store) Close() error {
 // said in voice messages, with a search index like that of the messages. deleted_messages is what
 // messages said that are gone, encrypted (see deleted.go); media lists the IDs of their files.
 //
+// typed is who began to write and sent nothing (see typed.go).
+//
 // chat_rules, chat_rule_log and chat_rule_kept are in rules.go: the rules, what they changed, and
 // the chats where a person took that back. push_devices are the browsers that get notifications.
 const extraTables = `
@@ -267,6 +269,16 @@ CREATE TABLE IF NOT EXISTS push_devices (
 	device     TEXT NOT NULL,
 	created_at INTEGER NOT NULL
 ) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS typed (
+	id         INTEGER PRIMARY KEY,
+	chat_id    TEXT NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
+	person_id  TEXT NOT NULL,
+	name       TEXT NOT NULL,
+	voice      INTEGER NOT NULL,
+	started_at INTEGER NOT NULL,
+	ended_at   INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS typed_chat ON typed(chat_id, ended_at);
 CREATE TABLE IF NOT EXISTS deleted_messages (
 	message_id  TEXT PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE,
 	sealed      BLOB NOT NULL,

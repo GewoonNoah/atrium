@@ -2,6 +2,7 @@ import { td, uiLanguage } from '@/lib/i18n'
 import { useEffect } from 'react'
 import { Logo } from '@/components/Logo'
 import { useActiveConversation } from '@/hooks/useConversations'
+import { useHere } from '@/hooks/useHere'
 import { useShortcuts } from '@/hooks/useShortcuts'
 import { useViewing } from '@/hooks/useViewing'
 import { unreadBadgeTotal } from '@/lib/chats'
@@ -139,6 +140,7 @@ function SystemHooks(): null {
   )
 
   useViewing()
+  useHere()
 
   // Messages that arrive in the open conversation are read as soon as the window has focus.
   const active = useActiveConversation()

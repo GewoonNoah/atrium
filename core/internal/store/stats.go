@@ -363,7 +363,9 @@ func (s *Store) ChatStats(ctx context.Context, chatIDs []string, loc *time.Locat
 	}
 	out = t.result(group)
 	s.nameSenders(ctx, chatIDs[0], out.People)
-	return &out, nil
+	var err error
+	out.Typed, err = s.countTyped(ctx, chatIDs)
+	return &out, err
 }
 
 type talk struct {

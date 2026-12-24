@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import type { Typed } from '@/api/types'
 import { message } from '@/testing/fixtures'
 import {
   movedOn,
@@ -305,5 +306,82 @@ describe('movedOn', () => {
     expect(movedOn(placed, 'm1', 1200)).toBe(true)
     // Another message is a new jump.
     expect(movedOn(placed, 'm2', 1200)).toBe(false)
+  })
+})
+
+describe('buildTimeline: typed and sent nothing', () => {
+  const typed = (id: number, to: number, patch: Partial<Typed> = {}): Typed => ({
+    id,
+    chat_id: 'c1',
+    name: 'Sanne',
+    from: to - 5000,
+    to,
+    ...patch,
+  })
+  const messages = [
+    message('1', { timestamp: at(14, 10) }),
+    message('2', { timestamp: at(14, 10, 1) }),
+    message('3', { timestamp: at(15, 9) }),
+  ]
+  const lines = (list: Typed[]): string[] =>
+    buildTimeline(messages, options({ typed: list })).map((i) =>
+      i.type === 'message'
+        ? `m:${i.message.id}`
+        : i.type === 'typed'
+          ? `typed:${i.entries.map((e) => e.id).join()}`
+          : i.id,
+    )
+
+  it('stands between the messages of that time, as one line', () => {
+    expect(
+      lines([
+        typed(1, at(14, 9)), // older than the page that is loaded
+        typed(2, at(14, 10) + 1000),
+        typed(3, at(14, 10) + 2000, { name: 'Tom' }),
+        typed(4, at(15, 9, 30)),
+      ]),
+    ).toEqual(['day:1', 'm:1', 'typed:2,3', 'm:2', 'day:3', 'm:3', 'typed:4'])
+  })
+
+  it('keeps a recording apart, because that line says something else', () => {
+    expect(
+      lines([
+        typed(1, at(15, 9, 1)),
+        typed(2, at(15, 9, 2), { voice: true }),
+        typed(3, at(15, 9, 3)),
+      ]),
+    ).toEqual(['day:1', 'm:1', 'm:2', 'day:3', 'm:3', 'typed:1', 'typed:2', 'typed:3'])
+  })
+
+  it('gets a day of its own when nobody wrote that day', () => {
+    expect(lines([typed(1, at(14, 23)), typed(2, at(15, 8)), typed(3, at(15, 10))])).toEqual([
+      'day:1',
+      'm:1',
+      'm:2',
+      'typed:1',
+      'day:typed:2',
+      'typed:2',
+      'm:3',
+      'typed:3',
+    ])
+  })
+
+  it('ends the group of messages it interrupts', () => {
+    const items = buildTimeline(messages, options({ typed: [typed(1, at(14, 10) + 1000)] }))
+    const groups = items.flatMap((i) => (i.type === 'message' ? [i.firstInGroup] : []))
+    expect(groups).toEqual([true, true, true])
+  })
+
+  it('puts nothing after old messages, because newer ones are still to come there', () => {
+    const list = [typed(1, at(14, 10) + 1000), typed(2, at(15, 10))]
+    const items = buildTimeline(messages, options({ typed: list, past: true }))
+    expect(items.flatMap((i) => (i.type === 'typed' ? [i.id] : []))).toEqual(['typed:1'])
+    expect(shape(items).at(-1)).toBe('m:3')
+  })
+
+  it('leaves the list of the caller as it was', () => {
+    const list = [typed(1, at(15, 10))]
+    lines(list)
+    expect(list).toHaveLength(1)
   })
 })

@@ -228,6 +228,11 @@ export interface UiState {
   history: HistoryImport | null
   /** Goes up when the rules or the words that notify changed. */
   rulesVersion: number
+  /**
+   * Goes up for a chat when somebody began to write there and sent nothing, and for '' when the
+   * settings for that changed.
+   */
+  typedVersions: Record<string, number>
   /** What the page for questions looks in; null is everything. */
   askIn: { title: string; chatIds: string[] } | null
   /** Messages that can still be taken back, with the time they go out. */

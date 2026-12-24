@@ -15,8 +15,10 @@ import { Virtualizer, type VirtualizerHandle } from 'virtua'
 import type { Message, Receipt } from '@/api/types'
 import { NetworkBadge, useNetwork } from '@/components/NetworkBadge'
 import { useNow } from '@/hooks/useNow'
+import { useTyped } from '@/hooks/useTyped'
 import type { Conversation } from '@/lib/merge'
 import { findMoments, type Moment } from '@/lib/moments'
+import { formatClock } from '@/lib/time'
 import {
   buildTimeline,
   findFirstUnreadId,
@@ -25,6 +27,7 @@ import {
   type Placed,
   type TimelineItem,
 } from '@/lib/timeline'
+import { typedText } from '@/lib/typed'
 import { useStore } from '@/store'
 import type { PastWindow } from '@/store/reducers'
 import type { TimelineMeta } from '@/store/types'
@@ -118,6 +121,7 @@ export function Timeline({ conversation, messages, merged, choiceKey, past }: Pr
   const day = new Date(now).toDateString()
   const ready = meta?.status === 'ready'
   const seenBy = useSeenBy(conversation, messages)
+  const typed = useTyped(conversation.chatIds)
 
   // The divider stays where it was when the conversation was opened.
   const [divider, setDivider] = useState<{ id?: string; count: number } | null>(null)
@@ -136,10 +140,23 @@ export function Timeline({ conversation, messages, merged, choiceKey, past }: Pr
         hideDeleted,
         hideAgents,
         openAgents,
+        typed,
+        past: detached,
       }),
     // Day labels only change at midnight, so `day` stands in for `now`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [messages, merged, conversation, divider, hideDeleted, hideAgents, openAgents, day],
+    [
+      messages,
+      merged,
+      conversation,
+      divider,
+      hideDeleted,
+      hideAgents,
+      openAgents,
+      typed,
+      detached,
+      day,
+    ],
   )
 
   const openRun = useCallback((run: Message[]) => {
@@ -607,6 +624,13 @@ function Item({ item, highlighted, dm, onOpenAgents, showStatus, readAt, seenBy 
       )
     case 'notice':
       return <div className="separator notice">{td(item.message.text)}</div>
+    case 'typed':
+      return (
+        <div className="separator notice">
+          {typedText(item.entries)} ·{'\u00a0'}
+          {formatClock(item.entries.at(-1)?.to ?? 0)}
+        </div>
+      )
     case 'agents':
       return <AgentRun messages={item.messages} onOpen={onOpenAgents} />
     case 'message':

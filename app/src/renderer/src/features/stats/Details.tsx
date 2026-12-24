@@ -28,6 +28,7 @@ export function Details({
   facts.push(['Words', t('{0}, of which you {1}', num(s.words), num(s.my_words))])
   if (s.photos + s.videos > 0) facts.push(['Photos and videos', num(s.photos + s.videos)])
   if (s.voice > 0) facts.push(['Voice messages', `${num(s.voice)} · ${lengthText(s.voice_ms)}`])
+  if (s.typed) facts.push(['Typed, but sent nothing', num(s.typed)])
   if (s.emojis.length > 0)
     facts.push([
       'Emoji',

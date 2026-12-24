@@ -54,6 +54,7 @@ func TestMoveNetworks(t *testing.T) {
 		`INSERT INTO messages (id, chat_id, ts, text, status, is_me) VALUES ('m2','c1',2,'going','pending',1)`,
 		`INSERT INTO reactions (event_id, message_id, sender_id, key) VALUES ('e1','m1','bob','+'), ('e2','m3','x','+')`,
 		`INSERT INTO transcripts (id, message_id, media_id, text) VALUES (7,'m1','aa','banana')`,
+		`INSERT INTO typed VALUES (3,'c1','bob','Bob',0,1,2), (4,'c2','x','Secret',0,1,2)`,
 		`INSERT INTO reminders (id, chat_id, at, created_at) VALUES ('r1','c1',9,1)`,
 		`INSERT INTO core_state (name, value) VALUES ('chats:groups:a1','1'), ('chats:groups:a2','1'), ('private','x')`,
 		`INSERT INTO scheduled (id, chat_id, text, send_at, created_at, error) VALUES ('s1','c1','later',99,1,'sending'), ('s2','c1','of another',99,1,'')`)
@@ -82,7 +83,7 @@ func TestMoveNetworks(t *testing.T) {
 		t.Fatal(went, err)
 	}
 	moved := open("move.db")
-	for _, table := range []string{"accounts", "contacts", "identities", "labels", "chats", "mx_rooms", "chat_labels", "reactions", "deleted_messages"} {
+	for _, table := range []string{"accounts", "contacts", "identities", "labels", "chats", "mx_rooms", "chat_labels", "reactions", "deleted_messages", "typed"} {
 		if n := count(t, moved, `SELECT count(*) FROM `+table); n != 1 {
 			t.Errorf("%s: %d rows went along", table, n)
 		}
@@ -110,6 +111,7 @@ func TestMoveNetworks(t *testing.T) {
 		`SELECT count(*) FROM scheduled WHERE id <> 's1' AND text = 'later' AND error = 'interrupted'`:    1,
 		`SELECT count(*) FROM scheduled`:                                                                  1,
 		`SELECT count(*) FROM reminders`:                                                                  1,
+		`SELECT count(*) FROM typed WHERE name = 'Bob'`:                                                   1,
 		`SELECT count(*) FROM core_state WHERE name IN ('chats:groups:a1', 'chats:groups:a2', 'private')`: 1,
 	} {
 		if n := count(t, there, q); n != want {

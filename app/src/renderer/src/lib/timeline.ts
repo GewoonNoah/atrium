@@ -1,4 +1,4 @@
-import type { Message, NetworkID } from '@/api/types'
+import type { Message, NetworkID, Typed } from '@/api/types'
 import { dayDiff, formatDayLabel } from './time'
 
 const GROUP_GAP_MS = 5 * 60_000
@@ -15,6 +15,8 @@ export type TimelineItem =
     }
   | { type: 'unread'; id: string; count: number }
   | { type: 'notice'; id: string; message: Message }
+  /** People who began to write between two messages and sent nothing. */
+  | { type: 'typed'; id: string; entries: Typed[] }
   /** Messages of AI agents that stand in one line. */
   | { type: 'agents'; id: string; messages: Message[] }
   | {
@@ -42,6 +44,10 @@ export interface TimelineOptions {
   /** Fold the messages of AI agents, except the ones in `openAgents`. */
   hideAgents?: boolean
   openAgents?: ReadonlySet<string>
+  /** Who began to write and sent nothing, oldest first. */
+  typed?: Typed[]
+  /** These are old messages, with newer ones that are not loaded: nothing stands after them. */
+  past?: boolean
 }
 
 /** Finds the oldest of the last `count` incoming messages. */
@@ -103,10 +109,29 @@ export function buildTimeline(messages: Message[], options: TimelineOptions): Ti
   let lastAccount: string | null = null
   let lastMessageIndex = -1
 
+  // What is older than the first message belongs to a page that is not loaded yet.
+  const typed = (options.typed ?? []).filter((e) => e.to >= (messages[0]?.timestamp ?? Infinity))
+  const addTyped = (until: number): void => {
+    while (typed[0] && typed[0].to < until) {
+      const entry = typed.shift() as Typed
+      if (lastTimestamp !== null && dayDiff(lastTimestamp, entry.to) !== 0) {
+        const label = formatDayLabel(entry.to, options.now)
+        items.push({ type: 'day', id: `day:typed:${entry.id}`, label })
+      }
+      lastTimestamp = entry.to
+      const above = items.at(-1)
+      if (above?.type === 'typed' && !entry.voice && !above.entries[0]?.voice)
+        above.entries.push(entry)
+      else items.push({ type: 'typed', id: `typed:${entry.id}`, entries: [entry] })
+      prev = null
+    }
+  }
+
   for (const message of messages) {
     if (options.hideDeleted && message.deleted) continue
     // Answers in a thread stay there; the first message shows how many there are.
     if (message.thread_root && message.thread_root !== message.id) continue
+    addTyped(message.timestamp)
     const newDay = lastTimestamp === null || dayDiff(lastTimestamp, message.timestamp) !== 0
     // A merged timeline says where each run of messages came in: network and account.
     const newNetwork =
@@ -178,6 +203,7 @@ export function buildTimeline(messages: Message[], options: TimelineOptions): Ti
     })
     prev = message
   }
+  if (!options.past) addTyped(Infinity)
   // A time stands under a message only when the conversation pauses after it: a pause of
   // five minutes, a day or network change, or the end. Quick back and forth stays calm.
   for (let i = 0; i < items.length; i++) {
