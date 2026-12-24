@@ -1,35 +1,10 @@
+import { localDb } from './localDb'
+
 /**
  * The files of mail that is being written. They are too large for localStorage, where the text is,
  * so they go in a small database of their own. Everything here is best effort.
  */
-const NAME = 'atrium-mail'
-const STORE = 'files'
-
-function run<T>(
-  mode: IDBTransactionMode,
-  act: (store: IDBObjectStore) => IDBRequest<T>,
-): Promise<T | undefined> {
-  return new Promise((resolve) => {
-    if (typeof indexedDB === 'undefined') return resolve(undefined)
-    const open = indexedDB.open(NAME, 1)
-    open.onupgradeneeded = () => open.result.createObjectStore(STORE)
-    open.onerror = () => resolve(undefined)
-    open.onsuccess = () => {
-      const db = open.result
-      const done = (value?: T): void => {
-        db.close()
-        resolve(value)
-      }
-      try {
-        const request = act(db.transaction(STORE, mode).objectStore(STORE))
-        request.onsuccess = () => done(request.result)
-        request.onerror = () => done()
-      } catch {
-        done()
-      }
-    }
-  })
-}
+const run = localDb('atrium-mail', 'files')
 
 export const saveMailFiles = (draftId: string, files: File[]): Promise<unknown> =>
   files.length > 0

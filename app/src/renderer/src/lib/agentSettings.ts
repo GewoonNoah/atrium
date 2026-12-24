@@ -1,6 +1,7 @@
 import type { DesktopSettings } from '@shared/ipc'
 import { languages } from '@shared/languages'
 import { INBOX_WIDTH } from './appearance'
+import { isPictureId } from './chatPictures'
 import { HOTKEYS } from './hotkeys'
 import { newTxnId } from './id'
 import { ACCENTS, accentHex } from './palette'
@@ -201,7 +202,15 @@ const APP: Record<AppName, Setting<any>> = {
   messageStyle: oneOf('How messages look.', 'bubbles', 'flat'),
   bubbleWidth: oneOf('Width of the messages.', 'narrow', 'normal', 'wide'),
   corners: oneOf('Corners.', 'soft', 'square'),
-  chatBackground: oneOf('The background of a chat.', 'none', 'dots', 'lines'),
+  chatBackground: {
+    ...oneOf(
+      'The background of a chat. The user can also add pictures, in Settings, Appearance.',
+      'none',
+      'dots',
+      'lines',
+    ),
+    show: (value) => (isPictureId(value) ? 'a picture of the user' : value),
+  },
   showAvatars: onOff('Show pictures of people.'),
   logoSize: oneOf('Size of the network logos.', 'small', 'normal', 'large'),
   logoTone: oneOf('Network logos in quiet or their own colours.', 'quiet', 'color'),

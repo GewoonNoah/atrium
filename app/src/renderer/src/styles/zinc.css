@@ -277,6 +277,11 @@
   pointer-events: none;
 }
 
+/* On a pattern or picture that fade would be a stripe. */
+:root[data-variant='zinc']:not([data-chat-bg='none']) .timeline-wrap::before {
+  content: none;
+}
+
 /* Your own messages: grey, with everything inside in the colours of the page. */
 :root[data-variant='zinc'][data-message-style='bubbles'] .msg.me .bubble:not(.big, .deleted) {
   --accent: var(--bubble);

@@ -229,24 +229,26 @@ function Thread({ conversation, lane, onLane, children }: ThreadProps) {
         agents={onScreen.some((m) => m.agent)}
       />
       <Notices accountId={target?.account_id} />
-      <Timeline
-        key={`${lane ?? 'all'}:${jumps}`}
-        conversation={shown}
-        messages={onScreen}
-        past={past}
-        merged={!lane}
-        choiceKey={conversation.key}
-      />
-      {target && (
-        <Composer
-          conversation={conversation}
-          chat={target}
-          messages={messages}
-          canSwitch={!lane}
-          onSwitch={setPickedChatId}
+      <div className="thread-body">
+        <Timeline
+          key={`${lane ?? 'all'}:${jumps}`}
+          conversation={shown}
+          messages={onScreen}
+          past={past}
+          merged={!lane}
+          choiceKey={conversation.key}
         />
-      )}
-      <SelectionBar messages={onScreen} />
+        {target && (
+          <Composer
+            conversation={conversation}
+            chat={target}
+            messages={messages}
+            canSwitch={!lane}
+            onSwitch={setPickedChatId}
+          />
+        )}
+        <SelectionBar messages={onScreen} />
+      </div>
       {children}
     </main>
   )

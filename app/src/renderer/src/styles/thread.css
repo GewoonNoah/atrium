@@ -63,6 +63,15 @@
   color: var(--text);
 }
 
+/* The messages and the message field, on one background. */
+.thread-body {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
 /* Timeline */
 .timeline-wrap {
   position: relative;
@@ -2019,7 +2028,7 @@ button.msg-sender:hover {
   font-weight: var(--fw-medium);
 }
 
-.thread:has(> .selection-bar) > .composer-wrap {
+.thread-body:has(> .selection-bar) > .composer-wrap {
   display: none;
 }
 

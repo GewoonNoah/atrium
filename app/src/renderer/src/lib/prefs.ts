@@ -44,7 +44,8 @@ export type TextSize = 'small' | 'normal' | 'large' | 'huge'
 export type MessageStyle = 'bubbles' | 'flat'
 export type BubbleWidth = 'narrow' | 'normal' | 'wide'
 export type CornerStyle = 'soft' | 'square'
-export type ChatBackground = 'none' | 'dots' | 'lines'
+/** A pattern, or one of your own pictures (lib/chatPictures.ts). */
+export type ChatBackground = 'none' | 'dots' | 'lines' | `photo-${string}`
 export type FontChoice = 'inter' | 'system' | 'readable'
 export type LogoSize = 'small' | 'normal' | 'large'
 export type LogoTone = 'quiet' | 'color'

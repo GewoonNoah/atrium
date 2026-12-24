@@ -28,6 +28,12 @@ describe('look codes', () => {
     if (decoded.ok) expect({ ...defaultPrefs, ...decoded.patch }).toEqual(look)
   })
 
+  it('leaves out a picture of your own', () => {
+    const code = encodeLook(prefs({ chatBackground: 'photo-mb3k2x1qab12c' }))
+    expect(code).not.toContain('background')
+    expect(decodeLook(code).ok).toBe(true)
+  })
+
   it('stays short', () => {
     expect(encodeLook(defaultPrefs).length).toBeLessThan(260)
   })
