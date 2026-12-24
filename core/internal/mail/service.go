@@ -346,6 +346,9 @@ func prepare(n New) (Mailbox, error) {
 		m.URL, err = webURL(n)
 		return m, err
 	}
+	if m.Sender, err = cleanName(n.Sender); err != nil {
+		return m, err
+	}
 	if m.Username == "" {
 		m.Username = m.Email
 	}
@@ -487,7 +490,7 @@ func checkError(err error, side, provider string) error {
 	return invalid("%s (%s mail)", sentence(err), side)
 }
 
-// Update changes the name, colour, logo, place, notifications or password.
+// Update changes the name, sender, colour, logo, place, notifications or password.
 func (s *Service) Update(ctx context.Context, id string, p Patch) (*Mailbox, error) {
 	m, err := s.db.mailbox(ctx, id)
 	if err != nil {
@@ -499,6 +502,14 @@ func (s *Service) Update(ctx context.Context, id string, p Patch) (*Mailbox, err
 		}
 		if m.Name == "" {
 			m.Name = clip(m.Email, maxName)
+		}
+	}
+	if p.Sender != nil {
+		if m.Kind == KindWeb {
+			return nil, invalid("The provider of %s decides which name people see. Change it in the web mail itself", m.Name)
+		}
+		if m.Sender, err = cleanName(*p.Sender); err != nil {
+			return nil, err
 		}
 	}
 	if p.Color != nil {
@@ -533,7 +544,7 @@ func (s *Service) Update(ctx context.Context, id string, p Patch) (*Mailbox, err
 			return nil, err
 		}
 	}
-	if _, err = s.db.w.ExecContext(ctx, `UPDATE mailboxes SET name = ?, color = ?, logo = ?, notify = ?, secret_in = ? WHERE id = ?`, m.Name, m.Color, m.Logo, m.Notify, m.SecretIn, id); err != nil {
+	if _, err = s.db.w.ExecContext(ctx, `UPDATE mailboxes SET name = ?, sender = ?, color = ?, logo = ?, notify = ?, secret_in = ? WHERE id = ?`, m.Name, m.Sender, m.Color, m.Logo, m.Notify, m.SecretIn, id); err != nil {
 		return nil, err
 	}
 	if p.Position != nil {

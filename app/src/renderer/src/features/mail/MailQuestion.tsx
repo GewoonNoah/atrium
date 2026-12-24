@@ -3,7 +3,7 @@ import type { AgentRequest } from '@/api/types'
 import type { MailAnswer, MailInvite, MailRule } from '@/api/mail'
 import { td } from '@/lib/i18n'
 import { ANSWERS, answerLabel, repeatText, whenText } from '@/lib/invite'
-import { formatAddress, personName } from '@/lib/mail'
+import { formatAddress, personName, senderLine } from '@/lib/mail'
 import { thenLines, whenLines } from '@/lib/mailRules'
 import { useStore } from '@/store'
 import { Modal, useAction } from '../dialogs/kit'
@@ -199,7 +199,7 @@ export function MailQuestion({ request }: { request: AgentRequest }) {
         <div className="mail-ask">
           <dl className="mail-people">
             <dt>From</dt>
-            <dd>{box ? `${box.name} <${box.email}>` : mail.mailbox_id}</dd>
+            <dd>{box ? senderLine(box) : mail.mailbox_id}</dd>
             <dt>To</dt>
             <dd>{mail.to.map(formatAddress).join(', ') || '–'}</dd>
             {mail.cc.length > 0 && (

@@ -19,13 +19,13 @@ A route that changes something and has nothing to give back answers `204`, or `{
 | Route | Body or query | Answer |
 | --- | --- | --- |
 | `GET /v1/mail/mailboxes` | | A list of `Mailbox`, in the order of the person |
-| `POST /v1/mail/mailboxes` | `{provider, email, name?, username?, password?, imap?, smtp?, url?, session_of?}` | `Mailbox`. For `gmail` and `imap` it signs in first. |
+| `POST /v1/mail/mailboxes` | `{provider, email, name?, sender?, username?, password?, imap?, smtp?, url?, session_of?}` | `Mailbox`. For `gmail` and `imap` it signs in first. |
 | `GET /v1/mail/microsoft` | | `{client_id, own}`: the registration people sign in with. Empty when there is none. |
 | `PUT /v1/mail/microsoft` | `{client_id}` | The same. Uses a registration of your own; empty is the one of Atrium again. |
-| `POST /v1/mail/microsoft/sign-ins` | `{email, name?}` or `{mailbox_id}` | `{id, url, state}`. Open `url` in the browser of the person; the core waits ten minutes on a port of this computer. With `mailbox_id` it is a new sign-in for that mailbox. |
+| `POST /v1/mail/microsoft/sign-ins` | `{email, name?, sender?}` or `{mailbox_id}` | `{id, url, state}`. Open `url` in the browser of the person; the core waits ten minutes on a port of this computer. With `mailbox_id` it is a new sign-in for that mailbox. |
 | `GET /v1/mail/microsoft/sign-ins/{id}` | | The same, with `state` `waiting`, `done` (and `mailbox`) or `failed` (and `error`) |
 | `DELETE /v1/mail/microsoft/sign-ins/{id}` | | Stops waiting |
-| `PATCH /v1/mail/mailboxes/{id}` | `{name?, color?, logo?, position?, notify?, password?}` | `Mailbox` |
+| `PATCH /v1/mail/mailboxes/{id}` | `{name?, sender?, color?, logo?, position?, notify?, password?}` | `Mailbox` |
 | `DELETE /v1/mail/mailboxes/{id}` | | Forgets the mailbox here, with its planned mail, rules and snoozes. On the server nothing changes. |
 | `POST /v1/mail/mailboxes/{id}/reconnect` | | `Mailbox` |
 | `PUT /v1/mail/mailboxes/{id}/unread` | `{unread}` | Only for a web mailbox: the count that its page shows |
@@ -36,6 +36,7 @@ A route that changes something and has nothing to give back answers `204`, or `{
 | `GET /v1/mail/guess` | `email` | The provider and servers for an address, and in `app_password` the page about app passwords when the normal password does not work |
 
 - `provider` is `gmail`, `imap`, `outlook`, `outlook-live`, `gmail-web` or `owa`. `kind` is `imap` or `web`.
+- `name` is what the person sees. `sender` is the name that others see on a mail, empty for only the address; a web mailbox has none.
 - `logo` in a change is a PNG, JPEG or GIF of at most 5 MB in base64, or empty to take it away. In a `Mailbox` it is a small square PNG as a data address. It is not synced to other computers.
 - A server is `{host, port, security}`, with `tls`, `starttls`, or `none` for a server on this computer.
 - `state` is `connecting`, `connected`, `needs_password`, `offline` or `web`; `error` says why.

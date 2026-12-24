@@ -17,6 +17,8 @@ export interface Mailbox {
   kind: 'imap' | 'web'
   provider: MailProvider
   name: string
+  /** The name that people who get mail from it see. Without one only the address. */
+  sender?: string
   email: string
   color?: string
   /** A small square picture as a data address, instead of the letters. */
@@ -39,6 +41,7 @@ export interface NewMailbox {
   provider: MailProvider
   email: string
   name?: string
+  sender?: string
   username?: string
   password?: string
   imap?: MailServer
@@ -49,6 +52,7 @@ export interface NewMailbox {
 
 export interface MailboxPatch {
   name?: string
+  sender?: string
   color?: string
   /** A PNG, JPEG or GIF in base64; empty takes it away. */
   logo?: string
@@ -180,6 +184,7 @@ export interface MicrosoftApp {
 export interface MicrosoftAsk {
   email?: string
   name?: string
+  sender?: string
   mailbox_id?: string
 }
 

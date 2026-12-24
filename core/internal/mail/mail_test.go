@@ -216,7 +216,7 @@ func open(t *testing.T, dir string) *Service {
 
 func (p *provider) add(t *testing.T, s *Service) *Mailbox {
 	t.Helper()
-	m, err := s.Add(t.Context(), New{Provider: ProviderIMAP, Email: me, Name: "Work", Password: password, IMAP: p.in, SMTP: p.out})
+	m, err := s.Add(t.Context(), New{Provider: ProviderIMAP, Email: me, Name: "Work", Sender: "Alex", Password: password, IMAP: p.in, SMTP: p.out})
 	if err != nil {
 		t.Fatal(err)
 	}

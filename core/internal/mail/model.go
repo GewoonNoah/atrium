@@ -93,8 +93,11 @@ type Mailbox struct {
 	Kind     string `json:"kind"`
 	Provider string `json:"provider"`
 	Name     string `json:"name"`
-	Email    string `json:"email"`
-	Color    string `json:"color,omitempty"`
+	// Sender is the name that people who get mail from it see; empty is only the address. A web
+	// mailbox has none: its provider decides.
+	Sender string `json:"sender,omitempty"`
+	Email  string `json:"email"`
+	Color  string `json:"color,omitempty"`
 	// Logo is a small square picture as a data address, shown instead of the letters.
 	Logo     string `json:"logo,omitempty"`
 	Position int    `json:"position"`
@@ -123,6 +126,7 @@ type Mailbox struct {
 type New struct {
 	Provider  string  `json:"provider"`
 	Name      string  `json:"name"`
+	Sender    string  `json:"sender"`
 	Email     string  `json:"email"`
 	Username  string  `json:"username"`
 	Password  string  `json:"password"`
@@ -135,6 +139,7 @@ type New struct {
 // Patch changes a mailbox. Nil fields stay as they are.
 type Patch struct {
 	Name     *string `json:"name"`
+	Sender   *string `json:"sender,omitempty"`
 	Color    *string `json:"color"`
 	Logo     *[]byte `json:"logo,omitempty"` // a PNG, JPEG or GIF; empty takes it away
 	Position *int    `json:"position"`

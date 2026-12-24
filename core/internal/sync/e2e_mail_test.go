@@ -95,6 +95,50 @@ func TestMailboxesAppearOnANewComputer(t *testing.T) {
 	b.quiet()
 }
 
+func TestTheSenderOfAMailboxTravels(t *testing.T) {
+	startMail(t, secret, host)
+	a, b := newComputer(t, "alpha"), newComputer(t, "beta")
+	n := imapBox(work, "Private", secret, host)
+	n.Sender = "Alex Vos"
+	a.add(n)
+	pair(t, a, b)
+	if m := b.box(work); m.Name != "Private" || m.Sender != "Alex Vos" {
+		t.Fatalf("beta: %+v", m)
+	}
+	b.update(work, boxes.Patch{Sender: ptr("")})
+	settle(a.device, b.device)
+	if m := a.box(work); m.Sender != "" || m.Name != "Private" {
+		t.Fatalf("alpha: %+v", m)
+	}
+
+	// Beta gets the update later. It made the sender from the name, which is not what the account says.
+	a.update(work, boxes.Patch{Sender: ptr("Alex")})
+	a.sync()
+	b.update(work, boxes.Patch{Sender: ptr("Private")})
+	b.eng.Unlearn("mbox", "imap|"+work, "sender")
+	settle(b.device, a.device)
+	if a.box(work).Sender != "Alex" || b.box(work).Sender != "Alex" {
+		t.Errorf("alpha has %q, beta %q", a.box(work).Sender, b.box(work).Sender)
+	}
+	a.quiet()
+	b.quiet()
+}
+
+func TestAMailboxOfAnOlderAtriumKeepsItsSender(t *testing.T) {
+	startMail(t, secret, host)
+	a, b := newComputer(t, "alpha"), newComputer(t, "beta")
+	pair(t, a, b)
+	place := boxes.Mailbox{
+		Kind: boxes.KindIMAP, Provider: boxes.ProviderIMAP, Email: work, Username: work,
+		IMAP: &boxes.Server{Host: host, Port: 993, Security: boxes.SecurityTLS}, SMTP: &boxes.Server{Host: host, Port: 465, Security: boxes.SecurityTLS},
+	}.Place()
+	a.eng.Forge("mbox", "imap|"+work, map[string]any{"at": place, "email": work, "name": "Alex Vos", "notify": true, "pos": 1})
+	settle(a.device, b.device)
+	if m := b.box(work); m.Sender != "Alex Vos" {
+		t.Errorf("%+v", m)
+	}
+}
+
 func TestMailboxEditsTravelPerField(t *testing.T) {
 	a, b := newComputer(t, "alpha"), newComputer(t, "beta")
 	for _, n := range []string{"One", "Two", "Three"} {

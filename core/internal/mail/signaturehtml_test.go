@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -101,33 +102,29 @@ func TestPicturesFromTheInternetComeAlong(t *testing.T) {
 }
 
 func TestTheNameOfAMailboxWithoutOne(t *testing.T) {
-	s := open(t, t.TempDir())
+	dir := t.TempDir()
+	s := open(t, dir)
 	p := startProvider(t, modern...)
 	for subject, from := range map[string]string{"A": "Alex Morgan <" + me + ">", "B": "Alex Morgan <" + me + ">", "C": me, "D": "Robot <" + me + ">", "E": "Ann <ann@example.com>"} {
 		p.deliver(t, "Sent", plainMail(from, subject, "Hi"), imap.FlagSeen)
 	}
 	m := p.add(t, s)
-	name := func() string {
-		t.Helper()
-		c, err := s.compose(t.Context(), Outgoing{MailboxID: m.ID, To: []Address{{Email: "x@example.com"}}, Text: "Hi"}, false)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, f := range fieldsOf(c.raw) {
-			if f.key == "from" {
-				return f.value
-			}
-		}
-		return ""
-	}
-	if got := name(); !strings.Contains(got, `Work`) {
-		t.Errorf("a name that was given: %s", got)
-	}
-	none := ""
-	if _, err := s.Update(t.Context(), m.ID, Patch{Name: &none}); err != nil {
+	eventually(t, "the sent mail", func() bool {
+		var n int
+		return s.Refresh(t.Context(), Query{MailboxID: m.ID, Role: RoleSent}) == nil &&
+			s.db.r.QueryRow(`SELECT COUNT(*) FROM messages x JOIN folders f ON f.id = x.folder_id WHERE f.role = 'sent'`).Scan(&n) == nil && n == 5
+	})
+	// As an older version left it: nobody gave the mailbox a name.
+	if _, err := s.db.w.Exec(`UPDATE mailboxes SET sender = NULL, name = email`); err != nil {
 		t.Fatal(err)
 	}
-	eventually(t, "the name from the sent mail", func() bool {
-		return s.Refresh(t.Context(), Query{MailboxID: m.ID, Role: RoleSent}) == nil && strings.Contains(name(), "Alex Morgan")
-	})
+	_ = s.Close()
+	d, err := openDB(t.Context(), filepath.Join(dir, "mail.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = d.close() }()
+	if b, err := d.mailbox(t.Context(), m.ID); err != nil || b.Sender != "Alex Morgan" {
+		t.Errorf("the name from the sent mail: %q %v", b.Sender, err)
+	}
 }

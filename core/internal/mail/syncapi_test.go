@@ -8,7 +8,7 @@ import (
 )
 
 func synced(m Mailbox) Synced {
-	return Synced{Key: m.Key(), Email: m.Email, Name: m.Name, Color: m.Color, Notify: m.Notify, Place: m.Place()}
+	return Synced{Key: m.Key(), Email: m.Email, Name: m.Name, Sender: m.Sender, Color: m.Color, Notify: m.Notify, Place: m.Place()}
 }
 
 func TestKeysTellMailboxesApart(t *testing.T) {
@@ -45,6 +45,7 @@ func TestSyncedMailboxesAreCheckedLikeTypedOnes(t *testing.T) {
 		"key":            func(n *Synced) { n.Key = "imap|someone@example.com" },
 		"email":          func(n *Synced) { n.Email = "Me <me@example.com>" },
 		"name":           func(n *Synced) { n.Name = "Work\nPassword" },
+		"sender":         func(n *Synced) { n.Sender = "Alex\nBcc: x@example.com" },
 		"space":          func(n *Synced) { n.Name = " Work" },
 		"color":          func(n *Synced) { n.Color = "red;x" },
 		"provider":       func(n *Synced) { n.Place.Provider = "pop" },
@@ -83,7 +84,7 @@ func TestReplacingAMailboxForgetsItsPassword(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if next.ID == m.ID || next.Position != m.Position || next.Name != "Work" {
+	if next.ID == m.ID || next.Position != m.Position || next.Name != "Work" || next.Sender != "Alex" {
 		t.Errorf("%+v", next)
 	}
 	if _, err = keyring.Get(keyringService, m.ID); !errors.Is(err, keyring.ErrNotFound) {

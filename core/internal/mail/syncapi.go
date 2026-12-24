@@ -74,6 +74,7 @@ type Synced struct {
 	Key       string
 	Email     string
 	Name      string
+	Sender    string
 	Color     string
 	Notify    bool
 	Place     Place
@@ -85,13 +86,13 @@ const maxWebAddress = 2000
 // box gives the mailbox when every part of it would pass as typed.
 func (n Synced) box() (Mailbox, error) {
 	m, err := prepare(New{
-		Provider: n.Place.Provider, Name: n.Name, Email: n.Email, Username: n.Place.Username,
+		Provider: n.Place.Provider, Name: n.Name, Sender: n.Sender, Email: n.Email, Username: n.Place.Username,
 		IMAP: n.Place.IMAP, SMTP: n.Place.SMTP, URL: n.Place.URL, SessionOf: n.SessionOf,
 	})
 	if err != nil {
 		return m, err
 	}
-	if m.Email != n.Email || m.Key() != n.Key || !m.Place().Equal(n.Place) || len(m.URL) > maxWebAddress || !NameOK(n.Name) || !ColorOK(n.Color) {
+	if m.Email != n.Email || m.Key() != n.Key || !m.Place().Equal(n.Place) || len(m.URL) > maxWebAddress || !NameOK(n.Name) || m.Sender != n.Sender || !ColorOK(n.Color) {
 		return m, invalid("This mailbox from another computer does not look right")
 	}
 	m.Color, m.Notify = n.Color, n.Notify
@@ -109,6 +110,9 @@ func NameOK(name string) bool {
 	clean, err := cleanName(name)
 	return err == nil && clean == name && name != ""
 }
+
+// SenderOK is the same for the name that others see; none is fine.
+func SenderOK(name string) bool { return name == "" || NameOK(name) }
 
 // ColorOK is the same for a colour; none is fine.
 func ColorOK(c string) bool { return c == "" || color.MatchString(c) }
@@ -165,9 +169,9 @@ func (s *Service) AddSynced(ctx context.Context, n Synced, replace string) (*Mai
 		} else if err := tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(position), 0) + 1 FROM mailboxes`).Scan(&m.Position); err != nil {
 			return err
 		}
-		_, err := tx.ExecContext(ctx, `INSERT INTO mailboxes (id, kind, provider, name, email, color, logo, position, username, imap, smtp, url, session_of, notify, secret_in)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			m.ID, m.Kind, m.Provider, m.Name, m.Email, m.Color, m.Logo, m.Position, m.Username, serverJSON(m.IMAP), serverJSON(m.SMTP), m.URL, m.SessionOf, m.Notify, m.SecretIn)
+		_, err := tx.ExecContext(ctx, `INSERT INTO mailboxes (id, kind, provider, name, sender, email, color, logo, position, username, imap, smtp, url, session_of, notify, secret_in)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			m.ID, m.Kind, m.Provider, m.Name, m.Sender, m.Email, m.Color, m.Logo, m.Position, m.Username, serverJSON(m.IMAP), serverJSON(m.SMTP), m.URL, m.SessionOf, m.Notify, m.SecretIn)
 		if err != nil || old == nil {
 			return err
 		}

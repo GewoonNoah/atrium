@@ -136,7 +136,7 @@ func TestTemplates(t *testing.T) {
 	if got.Subject != "Hi {date}" {
 		t.Errorf("a name was filled in as a field: %q", got.Subject)
 	}
-	if got = fill(Address{"Visser, Noor", "x@example.com"}); got.Subject != "Hi Noor" || !strings.HasPrefix(got.Text, "Dear Noor Visser,\n"+dateIn(time.Now(), "nl")) || !strings.HasSuffix(got.Text, "\nWork") || strings.Join(got.Missing, ",") != "what,unknown field" {
+	if got = fill(Address{"Visser, Noor", "x@example.com"}); got.Subject != "Hi Noor" || !strings.HasPrefix(got.Text, "Dear Noor Visser,\n"+dateIn(time.Now(), "nl")) || !strings.HasSuffix(got.Text, "\nAlex") || strings.Join(got.Missing, ",") != "what,unknown field" {
 		t.Errorf("%+v", got)
 	}
 	if got = fill(Address{"", "info@example.com"}); got.Subject != "Hi {first name}" || got.Missing[0] != "first name" {

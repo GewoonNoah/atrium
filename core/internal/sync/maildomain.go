@@ -161,6 +161,13 @@ func (d *mailboxDomain) scan(context.Context) (map[string]map[string]json.RawMes
 		if m.Color != "" {
 			f["color"] = jb(m.Color)
 		}
+		// Always there, so that none is not the same as a computer that does not know it yet. After an
+		// update this computer made it from the name; what the account already has goes first.
+		if m.Kind != mail.KindWeb {
+			if r := d.rec(key); r == nil || r.Fields["sender"].A != nil || r.Fields["sender"].V == nil {
+				f["sender"] = jb(m.Sender)
+			}
+		}
 		if owner := byID[m.SessionOf]; owner != "" {
 			f["share"] = jb(owner)
 		}
@@ -305,6 +312,9 @@ func (d *mailboxDomain) read(it item, n mail.Synced) (out mail.Synced, ok map[st
 	if v, good := exact[string](it.vals["name"]); good && mail.NameOK(v) {
 		n.Name, ok["name"] = v, true
 	}
+	if v, good := exact[string](it.vals["sender"]); good && mail.SenderOK(v) && !mail.IsWeb(n.Place.Provider) {
+		n.Sender, ok["sender"] = v, true
+	}
 	if v, good := exact[bool](it.vals["notify"]); good {
 		n.Notify, ok["notify"] = v, true
 	}
@@ -336,6 +346,9 @@ func (d *mailboxDomain) add(ctx context.Context, it item) ([]string, error) {
 	if n.Name == "" {
 		n.Name = string([]rune(n.Email)[:min(60, len([]rune(n.Email)))])
 	}
+	if it.vals["sender"] == nil && !mail.IsWeb(n.Place.Provider) && n.Name != n.Email {
+		n.Sender = n.Name // from an older Atrium, where the name was the sender too
+	}
 	m, err := d.e.Mail.AddSynced(ctx, n, "")
 	if err != nil {
 		return nil, err
@@ -351,7 +364,7 @@ func (d *mailboxDomain) add(ctx context.Context, it item) ([]string, error) {
 }
 
 func (d *mailboxDomain) change(ctx context.Context, have mail.Mailbox, it item) ([]string, error) {
-	now := mail.Synced{Key: it.key, Email: have.Email, Name: have.Name, Color: have.Color, Notify: have.Notify, Place: have.Place(), SessionOf: have.SessionOf}
+	now := mail.Synced{Key: it.key, Email: have.Email, Name: have.Name, Sender: have.Sender, Color: have.Color, Notify: have.Notify, Place: have.Place(), SessionOf: have.SessionOf}
 	n, ok := d.read(it, now)
 	if !n.Place.Equal(now.Place) {
 		if err := mail.CheckSynced(n); err != nil {
@@ -382,8 +395,12 @@ func (d *mailboxDomain) change(ctx context.Context, have mail.Mailbox, it item) 
 			return nil, err
 		}
 	}
-	if n.Name != now.Name || n.Color != now.Color || n.Notify != now.Notify {
-		if _, err := d.e.Mail.Update(ctx, have.ID, mail.Patch{Name: &n.Name, Color: &n.Color, Notify: &n.Notify}); err != nil {
+	if n.Name != now.Name || n.Sender != now.Sender || n.Color != now.Color || n.Notify != now.Notify {
+		p := mail.Patch{Name: &n.Name, Color: &n.Color, Notify: &n.Notify}
+		if have.Kind != mail.KindWeb {
+			p.Sender = &n.Sender
+		}
+		if _, err := d.e.Mail.Update(ctx, have.ID, p); err != nil {
 			return nil, err
 		}
 	}
@@ -820,7 +837,7 @@ func (w *mailWatch) changed(data any) bool {
 		return false
 	}
 	now := strings.Join([]string{
-		string(jb(m.Place())), m.Email, m.Name, m.Color, m.SessionOf,
+		string(jb(m.Place())), m.Email, m.Name, m.Sender, m.Color, m.SessionOf,
 		fmt.Sprint(m.Position, m.Notify, m.State == mail.StateNeedsPassword, w.e.Mail.Connection(m.ID)),
 	}, "\x00")
 	if w.last[m.ID] == now {

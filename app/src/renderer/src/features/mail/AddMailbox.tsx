@@ -87,6 +87,7 @@ export function AddMailbox({ ask, insteadId }: { ask?: AgentRequest; insteadId?:
   const [guessed, setGuessed] = useState<MailProvider | null>(null)
   const [guessing, setGuessing] = useState(false)
   const [name, setName] = useState(asked?.name ?? instead?.name ?? '')
+  const [sender, setSender] = useState(asked?.sender ?? '')
   const [username, setUsername] = useState(asked?.username ?? '')
   const [password, setPassword] = useState('')
   const [imap, setImap] = useState(asked?.imap ?? IMAP)
@@ -166,6 +167,7 @@ export function AddMailbox({ ask, insteadId }: { ask?: AgentRequest; insteadId?:
     provider: w.provider,
     email,
     name: several ? '' : name.trim(),
+    ...(w.web || several ? {} : { sender: sender.trim() }),
     ...(w.web || w.provider === 'microsoft' ? {} : { password }),
     ...(w.provider === 'imap' ? { username: username.trim(), imap, smtp } : {}),
     ...(w.provider === 'owa' ? { url: url.trim() } : {}),
@@ -479,9 +481,22 @@ export function AddMailbox({ ask, insteadId }: { ask?: AgentRequest; insteadId?:
             placeholder="Work"
             onChange={(e) => setName(e.target.value)}
           />
-          {!way.web && (
-            <span className="dlg-meta">People you write to see this name as the sender.</span>
-          )}
+          <span className="dlg-meta">Only you see this name.</span>
+        </label>
+      )}
+      {way && !way.web && !several && (
+        <label className="mail-form-field">
+          <span className="dlg-label">Sender name (optional)</span>
+          <input
+            className="input"
+            value={sender}
+            maxLength={60}
+            placeholder={first}
+            onChange={(e) => setSender(e.target.value)}
+          />
+          <span className="dlg-meta">
+            People you write to see this name. Leave it empty to show only your address.
+          </span>
         </label>
       )}
     </Modal>

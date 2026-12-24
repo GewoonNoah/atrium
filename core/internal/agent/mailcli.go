@@ -36,8 +36,9 @@ Settings, AI and speech. What you may do with mail is set there too.
   atriumd mail add <provider> <email>[=name]... [--session-of <mailbox>]
         providers: microsoft, outlook, outlook-live, gmail, gmail-web, imap (with --imap host:port --smtp host:port)
         a shared mailbox: add microsoft info@example.com --session-of me@example.com
-  atriumd mail set <mailbox> [--name N] [--color #2563eb] [--logo file.png] [--position 0] [--notify on|off]
-        --logo "" takes the logo away
+  atriumd mail set <mailbox> [--name N] [--sender "Alex Vos"] [--color #2563eb] [--logo file.png]
+        [--position 0] [--notify on|off]
+        only you see the name, others see the sender; --logo "" takes the logo away
   atriumd mail reconnect|remove <mailbox>
 ` + mailUsageExtra + `
 
@@ -520,7 +521,7 @@ func (c *mailCLI) add(ctx context.Context, args []string) error {
 func (c *mailCLI) set(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("set", flag.ContinueOnError)
 	name, color, notify, position := fs.String("name", "", ""), fs.String("color", "", ""), fs.String("notify", "", ""), fs.Int("position", 0, "")
-	logo := fs.String("logo", "", "")
+	logo, sender := fs.String("logo", "", ""), fs.String("sender", "", "")
 	words, err := parse(fs, args)
 	if err != nil {
 		return err
@@ -539,6 +540,8 @@ func (c *mailCLI) set(ctx context.Context, args []string) error {
 			in["name"] = *name
 		case "color":
 			in["color"] = *color
+		case "sender":
+			in["sender"] = *sender
 		case "logo":
 			in["logo"] = *logo
 		case "position":
@@ -554,7 +557,7 @@ func (c *mailCLI) set(ctx context.Context, args []string) error {
 		return err
 	}
 	if len(in) == 1 {
-		return errors.New("say what to change: --name, --color, --logo, --position or --notify")
+		return errors.New("say what to change: --name, --sender, --color, --logo, --position or --notify")
 	}
 	return c.done(c.call(ctx, "update_mailbox", in, nil))
 }

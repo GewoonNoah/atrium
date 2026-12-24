@@ -53,6 +53,7 @@ type mailInput struct {
 	Files   bool   `json:"has_files"`
 
 	Name      *string    `json:"name"`
+	Sender    *string    `json:"sender"`
 	Color     *string    `json:"color"`
 	Logo      *string    `json:"logo"`
 	Position  *int       `json:"position"`
@@ -326,7 +327,8 @@ var mailTools = []tool{
 			"items": object([]string{"provider", "email"}, props{
 				"provider":   choice("microsoft: Microsoft 365 or outlook.com with the mail in Atrium itself; the user signs in with the browser. outlook: Microsoft 365 of work or school, on the web, needs no app registration. outlook-live: outlook.com or hotmail. gmail: Gmail with an app password. gmail-web: Gmail on the web. imap: any other server; leave imap and smtp out first, Atrium finds the servers of many providers by the address.", "microsoft", "outlook", "outlook-live", "gmail", "gmail-web", "imap"),
 				"email":      typed("string", "The address of the mailbox."),
-				"name":       typed("string", "A short name, such as Work."),
+				"name":       typed("string", "A short name that only the user sees, such as Work."),
+				"sender":     typed("string", "The name that others see as the sender, when the user told it. Not for a web mailbox."),
 				"session_of": typed("string", "Only for a shared mailbox of microsoft or outlook: the id of the mailbox whose sign-in it uses."),
 				"username":   typed("string", "Only for imap, when it is not the address."),
 				"imap":       serverSchema("incoming"),
@@ -337,10 +339,11 @@ var mailTools = []tool{
 			return c.call(ctx, "POST", "/mail/requests", map[string]any{"action": ActionMailAdd, "mailboxes": in.Mailboxes})
 		})),
 	managed(mailTool("update_mailbox", "Change a mailbox",
-		"Changes the name, color, logo, place in the list or notifications of a mailbox. Only the user sees these, except the name: people who get mail from a mailbox of kind imap see it as the sender. So ask the user before you change that name.",
+		"Changes the name, sender, color, logo, place in the list or notifications of a mailbox. Only the user sees these, except the sender: that is the name that people who get mail from it see. Change that only when the user asked for it.",
 		object([]string{"mailbox_id"}, props{
 			"mailbox_id": typed("string", mailboxHelp),
-			"name":       typed("string", "At most 60 characters."),
+			"name":       typed("string", "What the user sees in Atrium. At most 60 characters."),
+			"sender":     typed("string", "The name that others see as the sender, such as the full name of the user. At most 60 characters; empty for only the address. Not for a mailbox of kind web."),
 			"color":      typed("string", "Such as #2563eb; empty for none."),
 			"logo":       typed("string", "The full path of a PNG, JPEG or GIF of at most 5 MB, such as the logo of the company; a square one works best. It is shown instead of the letters. Empty for none."),
 			"position":   typed("integer", "The place in the list, from 0."),
@@ -350,7 +353,7 @@ var mailTools = []tool{
 			if in.MailboxID == "" {
 				return nil, errors.New("mailbox_id is missing")
 			}
-			p := mail.Patch{Name: in.Name, Color: in.Color, Position: in.Position, Notify: in.Notify}
+			p := mail.Patch{Name: in.Name, Sender: in.Sender, Color: in.Color, Position: in.Position, Notify: in.Notify}
 			if in.Logo != nil {
 				data, err := readLogo(*in.Logo)
 				if err != nil {

@@ -296,7 +296,7 @@ function Form({ draft: d }: { draft: MailDraft }) {
           >
             {boxes.map((b) => (
               <option key={b.id} value={b.id}>
-                {b.name === b.email ? b.email : `${b.name} <${b.email}>`}
+                {b.name === b.email ? b.email : `${b.name} (${b.email})`}
               </option>
             ))}
           </select>

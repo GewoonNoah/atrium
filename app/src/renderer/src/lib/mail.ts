@@ -72,6 +72,10 @@ export function boxLetters(box: Pick<Mailbox, 'name'>): string {
   return (first(local) + first(labels.at(-1))).toUpperCase() || '@'
 }
 
+/** Who a mail from this mailbox is from, as others see it. */
+export const senderLine = (box: Pick<Mailbox, 'sender' | 'email'>): string =>
+  box.sender ? `${box.sender} <${box.email}>` : box.email
+
 const FOLDER_NAMES: Record<MailRole, string> = {
   inbox: 'Inbox',
   drafts: 'Drafts',

@@ -53,3 +53,15 @@ func (e *Engine) Unsent() int {
 	defer e.mu.Unlock()
 	return len(e.dirty())
 }
+
+// Unlearn makes a field of a record as an Atrium leaves it that does not know that field yet: what
+// the account says is kept, and was never used here.
+func (e *Engine) Unlearn(typ, key, name string) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	r := e.recs[typ+"|"+key]
+	f := r.Fields[name]
+	f.A = nil
+	r.Fields[name] = f
+	_ = e.st.saveRecs([]*rec{r})
+}

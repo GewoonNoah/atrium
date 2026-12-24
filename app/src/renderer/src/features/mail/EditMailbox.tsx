@@ -38,6 +38,7 @@ export function EditMailbox({ id }: { id: string }) {
 
 function Form({ box }: { box: Mailbox }) {
   const [name, setName] = useState(box.name)
+  const [sender, setSender] = useState(box.sender ?? '')
   const [color, setColor] = useState(boxColor(box).toUpperCase())
   // The new picture; null takes the logo away, undefined leaves it.
   const [logo, setLogo] = useState<MailPicture | null>()
@@ -52,6 +53,7 @@ function Form({ box }: { box: Mailbox }) {
     void run(async () => {
       const patch: MailboxPatch = {}
       if (name.trim() !== box.name) patch.name = name.trim()
+      if (sender.trim() !== (box.sender ?? '')) patch.sender = sender.trim()
       if (color !== boxColor(box).toUpperCase()) patch.color = color
       if (logo !== undefined) patch.logo = logo?.data ?? ''
       if (notify !== box.notify) patch.notify = notify
@@ -106,10 +108,23 @@ function Form({ box }: { box: Mailbox }) {
           placeholder={box.email}
           onChange={(e) => setName(e.target.value)}
         />
-        {box.kind === 'imap' && (
-          <span className="dlg-meta">People you write to see this name as the sender.</span>
-        )}
+        <span className="dlg-meta">Only you see this name.</span>
       </label>
+      {box.kind === 'imap' && (
+        <label className="mail-form-field">
+          <span className="dlg-label">Sender name</span>
+          <input
+            className="input"
+            value={sender}
+            maxLength={60}
+            placeholder={box.email}
+            onChange={(e) => setSender(e.target.value)}
+          />
+          <span className="dlg-meta">
+            People you write to see this name. Leave it empty to show only your address.
+          </span>
+        </label>
+      )}
       <div className="mail-form-field">
         <span className="dlg-label">Colour</span>
         <div className="dlg-swatches" role="radiogroup" aria-label="Colour">

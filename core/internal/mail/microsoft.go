@@ -303,6 +303,7 @@ type SignIn struct {
 type SignInAsk struct {
 	Email     string `json:"email"`
 	Name      string `json:"name"`
+	Sender    string `json:"sender"`
 	MailboxID string `json:"mailbox_id"`
 }
 
@@ -377,7 +378,7 @@ func (s *Service) StartSignIn(ctx context.Context, ask SignInAsk) (*SignIn, erro
 			return nil, invalid("This mailbox does not sign in at Microsoft")
 		}
 		ask = SignInAsk{Email: m.Username, Name: m.Name, MailboxID: m.ID}
-	} else if m, err := prepare(New{Provider: ProviderMicrosoft, Email: ask.Email, Name: ask.Name}); err != nil {
+	} else if m, err := prepare(New{Provider: ProviderMicrosoft, Email: ask.Email, Name: ask.Name, Sender: ask.Sender}); err != nil {
 		return nil, err
 	} else if err = s.free(ctx, m); err != nil {
 		return nil, err
@@ -532,7 +533,7 @@ func (s *Service) finishSignIn(ctx context.Context, in *SignIn, q url.Values) (*
 	if in.ask.MailboxID != "" {
 		return s.signedInAgain(ctx, in.ask.MailboxID, who, g, token)
 	}
-	m, err := prepare(New{Provider: ProviderMicrosoft, Email: in.ask.Email, Name: in.ask.Name, Username: who})
+	m, err := prepare(New{Provider: ProviderMicrosoft, Email: in.ask.Email, Name: in.ask.Name, Sender: in.ask.Sender, Username: who})
 	if err != nil {
 		return nil, err
 	}
