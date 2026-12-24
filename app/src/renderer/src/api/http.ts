@@ -8,6 +8,8 @@ import type {
   AgentLevel,
   AgentRequest,
   AgentTrigger,
+  Call,
+  CallQuery,
   Chat,
   ChatFilter,
   ChatPatch,
@@ -159,6 +161,7 @@ export function createHttpClient(
   const chat = (id: string, rest = ''): string => `/v1/chats/${enc(id)}${rest}`
   const message = (id: string, rest = ''): string => `/v1/messages/${enc(id)}${rest}`
   const account = (id: string, rest = ''): string => `/v1/accounts/${enc(id)}${rest}`
+  const call = (id: string, rest = ''): string => `/v1/calls/${enc(id)}${rest}`
   const login = (id: string, rest = ''): string => `/v1/logins/${enc(id)}${rest}`
 
   const mediaPath = (path: string, query?: Query): string =>
@@ -412,6 +415,34 @@ export function createHttpClient(
     removePushDevice: (endpoint: string) => post<void>('/v1/push/devices/remove', { endpoint }),
     testPush: (endpoint: string) => post<void>('/v1/push/test', { endpoint }),
     bookmarks: () => get<Message[]>('/v1/bookmarks'),
+
+    calls: () => get<Call[]>('/v1/calls'),
+    /** Calls that are over, newest first. */
+    callHistory: ({ missed, ...query }: CallQuery) =>
+      get<{ messages: Message[]; next_cursor: string }>('/v1/calls/history', {
+        ...query,
+        missed: missed ? 'true' : undefined,
+      }),
+    /** `client` names this window: only it gets the sound of the call. */
+    startCall: (chatId: string, client: string, video: boolean) =>
+      post<Call>(chat(chatId, '/call'), { client, video }),
+    answerCall: (id: string, client: string) => post<Call>(call(id, '/answer'), { client }),
+    /** Also declines a call that rings. */
+    hangUpCall: (id: string, client: string) => post<void>(call(id, '/hangup'), { client }),
+    setCall: (id: string, client: string, body: { muted?: boolean; camera?: boolean }) =>
+      patch<void>(call(id), { client, ...body }),
+    /** Waits until there is sound, a picture or a signal. Empty when there was none for a while. */
+    callMedia: async (id: string, client: string, acked: number, signal: AbortSignal) =>
+      (await raw('GET', call(id, '/media'), { query: { client, acked }, signal })).arrayBuffer(),
+    sendCallMedia: async (
+      id: string,
+      client: string,
+      frames: Uint8Array<ArrayBuffer>,
+      signal: AbortSignal,
+    ): Promise<void> => {
+      const bytes = new Blob([frames])
+      await raw('POST', call(id, '/media'), { query: { client }, bytes, signal })
+    },
 
     scheduled: () => get<Scheduled[]>('/v1/scheduled'),
     schedule: (

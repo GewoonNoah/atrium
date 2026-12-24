@@ -35,30 +35,20 @@ export function lockDownNavigation(contents: WebContents, ownOrigins: string[]):
 
 /**
  * Default session: everything is denied except, for the app's own pages, the microphone (voice
- * messages) and putting text or an image on the clipboard. Reading the clipboard stays denied.
+ * messages, calls), the camera (video calls) and putting text or an image on the clipboard. Reading
+ * the clipboard stays denied.
  * In dev, Vite serves the page, so add the CSP here.
  */
 export function hardenDefaultSession(dev: boolean, ownOrigins: string[]): void {
   const ses = session.defaultSession
   const own = (url: string): boolean => isTrustedPage(url, ownOrigins)
-  // Audio only: a request that also asks for the camera is refused.
-  const audioOnly = (types: readonly string[] | undefined): boolean =>
-    !types || types.every((type) => type === 'audio')
   ses.setPermissionRequestHandler((_wc, permission, callback, details) => {
-    const types = (details as { mediaTypes?: string[] }).mediaTypes
-    callback(
-      own(details.requestingUrl) &&
-        (permission === COPY || (permission === 'media' && audioOnly(types))),
-    )
+    callback(own(details.requestingUrl) && (permission === COPY || permission === 'media'))
   })
-  ses.setPermissionCheckHandler((_wc, permission, origin, details) => {
-    const type = (details as { mediaType?: string }).mediaType
-    return (
-      own(details.requestingUrl || origin) &&
-      (permission === COPY ||
-        (permission === 'media' && (!type || type === 'audio' || type === 'unknown')))
-    )
-  })
+  ses.setPermissionCheckHandler(
+    (_wc, permission, origin, details) =>
+      own(details.requestingUrl || origin) && (permission === COPY || permission === 'media'),
+  )
   if (!dev) return
   ses.webRequest.onHeadersReceived((details, callback) => {
     callback({

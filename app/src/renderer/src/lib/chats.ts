@@ -33,6 +33,8 @@ export function shouldNotify(ctx: NotifyContext): boolean {
   if (!ctx.enabled || ctx.windowFocused || !ctx.isNew || !chat) return false
   if (message.sender.is_me || message.deleted) return false
   if (message.kind === 'system' || message.kind === 'notice') return false
+  // A call that was answered or declined is no news. The same is in core/internal/push.
+  if (message.call?.result && message.call.result !== 'missed') return false
   if (isStatusChat(chat) || chat.request || chat.blocked) return false
   if (ctx.now - message.timestamp > FRESH_MS) return false
   // A word or a rule goes above how the chat is set. The same is in core/internal/push.

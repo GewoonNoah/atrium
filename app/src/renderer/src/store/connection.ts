@@ -8,6 +8,7 @@ import type {
   AgentRequest,
   AgentTrigger,
   Announcement,
+  Call,
   Chat,
   ChatFilter,
   HistoryImport,
@@ -34,6 +35,7 @@ import { answerAgentApp } from './agentApp'
 import { useHands } from '@/lib/handsfree'
 import { autoText } from '@/lib/voiceText'
 import { isWebVersion } from '@/lib/web'
+import { useCalls } from '@/calls'
 import type { Get, Set } from './slice'
 import type { Actions, AppState } from './types'
 
@@ -374,6 +376,7 @@ export function createConnectionActions(set: Set, get: Get): ConnectionActions {
     async loadAll() {
       const client = getClient()
       loadsInFlight += 1
+      void useCalls.getState().load()
       if (!get().soloKey) {
         void get().loadAgentRequests()
         if (!isWebVersion) void useHands.getState().connected()
@@ -462,6 +465,10 @@ export function createConnectionActions(set: Set, get: Get): ConnectionActions {
       }
       if (event.type.startsWith('mail.')) {
         state.mailEvent(event, Date.now() < repeatsUntil)
+        return
+      }
+      if (event.type === 'call.updated') {
+        useCalls.getState().changed(event.data as Call)
         return
       }
       if (event.type === 'agent.request') {

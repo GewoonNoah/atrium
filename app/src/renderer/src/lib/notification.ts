@@ -1,9 +1,10 @@
 import type { Chat, ChatKind, Message, NewReaction, ReactionPreview } from '@/api/types'
 import { displayName } from './files'
-import { tcore } from './i18n'
+import { tcore, td } from './i18n'
 import { isOneEmoji } from './quick'
 
 function summary(message: Message, preview: boolean): string {
+  if (message.call) return td(message.text)
   if (!preview) return 'New message'
   if (message.text) return message.text
   if (message.poll) return `Poll: ${message.poll.question}`

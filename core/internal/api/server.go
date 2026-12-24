@@ -18,6 +18,7 @@ import (
 
 	"github.com/IAMichan/atrium/core/internal/agent"
 	"github.com/IAMichan/atrium/core/internal/beeper"
+	"github.com/IAMichan/atrium/core/internal/calls"
 	"github.com/IAMichan/atrium/core/internal/events"
 	"github.com/IAMichan/atrium/core/internal/handsfree"
 	"github.com/IAMichan/atrium/core/internal/mail"
@@ -95,6 +96,11 @@ type Backend interface {
 	BlockUser(ctx context.Context, chat *model.Chat, block, report bool) error
 	SetDisappearing(ctx context.Context, chat *model.Chat, seconds int64) error
 	DeleteChat(ctx context.Context, chat *model.Chat) error
+
+	// Calls has the calls that ring or are going on.
+	Calls() *calls.Book
+	// StartCall calls the person of a direct chat; client is the app that has the sound.
+	StartCall(ctx context.Context, chat *model.Chat, video bool, client string) (*model.Call, error)
 }
 
 // Scheduler sends messages later.
@@ -300,6 +306,7 @@ func (s *Server) routes() *http.ServeMux {
 	mux.HandleFunc("POST /v1/backup", s.makeBackup)
 	route("POST /v1/restore", s.restoreBackup)
 	route("DELETE /v1/restore", s.dropRestore)
+	s.callRoutes(route, mux)
 	s.syncRoutes(route)
 	s.moveRoutes(route)
 	s.webHostRoutes(route)

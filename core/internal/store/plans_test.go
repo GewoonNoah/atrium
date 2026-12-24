@@ -169,6 +169,7 @@ func TestQueryPlans(t *testing.T) {
 			_, _, e := s.Shared(ctx, SharedQuery{Kind: SharedLinks, ChatIDs: []string{chats[3]}})
 			return e
 		}, ""},
+		{"calls of all chats", func() error { _, _, e := s.CallHistory(ctx, CallQuery{Missed: true}); return e }, "messages_calls"},
 		{"get a chat", func() error { _, e := s.GetChat(ctx, chats[0]); return e }, ""},
 		{"numbers of a chat", func() error { _, e := s.ChatStats(ctx, []string{chats[3]}, time.UTC); return e }, "reactions_chat_ts (chat_id=?"},
 	}
@@ -179,9 +180,9 @@ func TestQueryPlans(t *testing.T) {
 	bad := regexp.MustCompile(`(?m)\bSCAN (messages|m|chats|c|contacts|identities|i|o)( AS \w+)?\s*$`)
 	badIdx := regexp.MustCompile(`(?m)\bSCAN (messages|m|chats|c)( AS \w+)? USING (COVERING )?INDEX (\w+)`)
 	// Walking the newest rows along an index is how big searches stay fast; they stop at the limit.
-	// messages_failed only has the few messages with a file that failed.
+	// messages_failed only has the few messages with a file that failed, and messages_calls the calls.
 	allowedWalk := map[string]bool{"messages_failed": true, "messages_ts": true, "chats_order": true, "messages_chat_ts": true,
-		"messages_files": true, "messages_links": true}
+		"messages_files": true, "messages_links": true, "messages_calls": true}
 
 	for _, o := range ops {
 		spy.mu.Lock()

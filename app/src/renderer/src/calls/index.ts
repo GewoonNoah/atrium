@@ -1,0 +1,347 @@
+import { create } from 'zustand'
+import { ApiError } from '@/api/client'
+import { getClient } from '@/api/session'
+import type { Call } from '@/api/types'
+import { td } from '@/lib/i18n'
+import { newTxnId } from '@/lib/id'
+import { useStore } from '@/store'
+import type { PeerState, Session, SessionHandlers } from './session'
+
+/** This window, for the core: only it gets the sound of a call that it started or answered. */
+export const CLIENT = newTxnId()
+
+/** How long it still says why a call ended. */
+const SHOW_END_MS = 4000
+
+interface Mine {
+  id: string
+  muted: boolean
+  /** The own camera, for the small picture of yourself. */
+  camera: MediaStream | null
+  cameraBusy: boolean
+  /** The other person, when their picture does not come through the core. */
+  video: MediaStream | null
+  peer: PeerState | null
+  canvas: HTMLCanvasElement
+}
+
+interface CallsState {
+  /** Every call that rings or goes on, also in another window or app. */
+  calls: Record<string, Call>
+  mine: Mine | null
+  /** Between a click and the call: the microphone opens. */
+  starting: { chatId: string; name: string; video: boolean } | null
+  /** The call that just ended here. */
+  over: Call | null
+  load(): Promise<void>
+  changed(call: Call): void
+  start(chatId: string, video: boolean): Promise<void>
+  answer(id: string, video: boolean): Promise<void>
+  /** Declines a call that rings here. */
+  decline(id: string): Promise<void>
+  hangUp(): void
+  setMuted(muted: boolean): void
+  setCamera(on: boolean): Promise<void>
+  dismissOver(): void
+}
+
+let session: Session | null = null
+/** Only needed once there is a call, so the window opens without it. */
+const media = () => import('./session')
+const canEncode = async (): Promise<boolean> => (await media()).canEncode()
+const stop = (stream: MediaStream | null): void => stream?.getTracks().forEach((t) => t.stop())
+/** Counts attempts, so one that was given up while the microphone opened does not go on. */
+let attempt = 0
+let hideOver: ReturnType<typeof setTimeout> | undefined
+/** Calls that ended, for when that is known here before the answer of the core is. */
+const ended = new Map<string, Call>()
+
+const microphone = (): Promise<MediaStream> =>
+  navigator.mediaDevices.getUserMedia({
+    audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+  })
+
+const camera = (): Promise<MediaStream> =>
+  navigator.mediaDevices.getUserMedia({
+    video: {
+      width: { ideal: 640 },
+      height: { ideal: 480 },
+      frameRate: { ideal: 24, max: 30 },
+      facingMode: 'user',
+    },
+  })
+
+function toast(text: string): void {
+  useStore.getState().showToast(text, { tone: 'error' })
+}
+
+function micProblem(error: unknown): string {
+  const name = error instanceof DOMException ? error.name : ''
+  if (name === 'NotAllowedError' || name === 'SecurityError')
+    return 'Atrium cannot use your microphone. Allow microphone access in your system settings, then try again.'
+  if (name === 'NotFoundError') return 'No microphone found. Connect one and try again.'
+  return 'Your microphone does not work. Is another app using it?'
+}
+
+/** A call goes on without the camera, so this only says what is wrong. */
+async function openCamera(): Promise<MediaStream | null> {
+  try {
+    return await camera()
+  } catch (error) {
+    const name = error instanceof DOMException ? error.name : ''
+    toast(
+      name === 'NotAllowedError' || name === 'SecurityError'
+        ? 'Atrium cannot use your camera. Allow camera access in your system settings.'
+        : name === 'NotFoundError'
+          ? 'No camera found'
+          : 'Your camera does not work. Is another app using it?',
+    )
+    return null
+  }
+}
+
+const problem = (error: unknown, fallback: string): string =>
+  error instanceof ApiError ? td(error.message) : fallback
+
+export const useCalls = create<CallsState>()((set, get) => {
+  const handlers: SessionHandlers = {
+    peer: (peer) => patch({ peer }),
+    video: (stream) => patch({ video: stream }),
+    cameraFailed: () => {
+      void get().setCamera(false)
+      toast('Your camera could not be sent')
+    },
+    soundFailed: () => {
+      toast('Your microphone does not work. Is another app using it?')
+      get().hangUp()
+    },
+  }
+
+  /** Opens the microphone, and the camera for a video call, and only then calls or answers. */
+  async function begin(video: boolean, connect: () => Promise<Call>, failed: string) {
+    attempt += 1
+    const mine = attempt
+    let mic: MediaStream
+    let Media: Awaited<ReturnType<typeof media>>
+    try {
+      Media = await media()
+      mic = await microphone()
+    } catch (error) {
+      if (mine === attempt) set({ starting: null })
+      toast(micProblem(error))
+      return
+    }
+    const cam = video && mine === attempt ? await openCamera() : null
+    const giveUp = (): void => {
+      stop(mic)
+      stop(cam)
+    }
+    if (mine !== attempt) return giveUp()
+    let call: Call
+    try {
+      call = await connect()
+    } catch (error) {
+      giveUp()
+      if (mine === attempt) set({ starting: null })
+      toast(problem(error, failed))
+      return
+    }
+    if (mine !== attempt) {
+      giveUp()
+      void getClient()
+        .hangUpCall(call.id, CLIENT)
+        .catch(() => undefined)
+      return
+    }
+    open(
+      new Media.Session(getClient(), call, CLIENT, mic, cam, handlers),
+      ended.get(call.id) ?? call,
+      cam,
+      video,
+    )
+  }
+
+  function open(made: Session, call: Call, cam: MediaStream | null, video: boolean): void {
+    clearTimeout(hideOver)
+    session = made
+
+    set((s) => ({
+      starting: null,
+      over: null,
+      // What the core said since then is newer than its answer.
+      calls: { ...s.calls, [call.id]: s.calls[call.id]?.client ? s.calls[call.id]! : call },
+      mine: {
+        id: call.id,
+        muted: false,
+        camera: cam,
+        cameraBusy: false,
+        video: null,
+        peer: null,
+        canvas: made.canvas,
+      },
+    }))
+    if (call.state === 'ended') return finish(call)
+    // The other side thinks that a video call has two pictures.
+    if (call.video !== !!cam && (video || call.video))
+      void getClient()
+        .setCall(call.id, CLIENT, { camera: !!cam })
+        .catch(() => undefined)
+  }
+
+  function patch(change: Partial<Mine>): void {
+    set((s) => (s.mine ? { mine: { ...s.mine, ...change } } : {}))
+  }
+
+  /** Closes the call in this window and says for a moment how it ended. */
+  function finish(call: Call): void {
+    session?.close()
+    session = null
+    clearTimeout(hideOver)
+    hideOver = setTimeout(() => set({ over: null }), SHOW_END_MS)
+    set((s) => {
+      const { [call.id]: _gone, ...calls } = s.calls
+      return { mine: null, over: call, calls }
+    })
+  }
+
+  return {
+    calls: {},
+    mine: null,
+    starting: null,
+    over: null,
+
+    async load() {
+      let list: Call[]
+      try {
+        list = await getClient().calls()
+      } catch {
+        return // An older Atrium on another computer does not know calls.
+      }
+      const { mine, calls } = get()
+      const last = mine && calls[mine.id]
+      set({ calls: Object.fromEntries(list.map((c) => [c.id, c])) })
+      if (last && !list.some((c) => c.id === last.id))
+        finish({ ...last, state: 'ended', reason: 'lost' })
+    },
+
+    changed(call) {
+      if (call.state !== 'ended') {
+        if (!ended.has(call.id)) set((s) => ({ calls: { ...s.calls, [call.id]: call } }))
+        return
+      }
+      ended.set(call.id, call)
+      for (const id of [...ended.keys()].slice(0, -20)) ended.delete(id)
+      if (get().mine?.id === call.id) return finish(call)
+      set((s) => {
+        const { [call.id]: _gone, ...calls } = s.calls
+        return { calls }
+      })
+    },
+
+    async start(chatId, video) {
+      if (get().mine || get().starting) return toast('Hang up the other call first')
+      const chat = useStore.getState().chats[chatId]
+      if (!chat) return
+      clearTimeout(hideOver)
+      set({ starting: { chatId, name: chat.title, video }, over: null })
+      if (video && chat.network === 'whatsapp' && !(await canEncode())) {
+        set({ starting: null })
+        return toast('This browser cannot make video calls on this network')
+      }
+      if (!get().starting) return // given up meanwhile
+      await begin(
+        video,
+        () => getClient().startCall(chatId, CLIENT, video),
+        'The call could not be placed',
+      )
+    },
+
+    async answer(id, video) {
+      const call = get().calls[id]
+      if (!call || get().starting) return
+      if (get().mine) get().hangUp()
+      clearTimeout(hideOver)
+      set({ starting: { chatId: call.chat_id ?? '', name: call.name, video }, over: null })
+      const sends = video && (call.media === 'webrtc' || (await canEncode()))
+      if (!get().starting) return
+      await begin(sends, () => getClient().answerCall(id, CLIENT), 'The call could not be answered')
+    },
+
+    async decline(id) {
+      const before = get().calls[id]
+      set((s) => {
+        const { [id]: _gone, ...calls } = s.calls
+        return { calls }
+      })
+      try {
+        await getClient().hangUpCall(id, CLIENT)
+      } catch (error) {
+        // Over or answered elsewhere is what was wanted; else it still rings.
+        if (error instanceof ApiError && [404, 409, 410].includes(error.status)) return
+        if (before && !ended.has(id)) set((s) => ({ calls: { ...s.calls, [id]: before } }))
+      }
+    },
+
+    hangUp() {
+      attempt += 1
+      set({ starting: null })
+      const { mine, calls } = get()
+      if (!mine) return
+      const call = calls[mine.id]
+      void getClient()
+        .hangUpCall(mine.id, CLIENT)
+        .catch(() => undefined)
+      if (!call) return
+      const over: Call = { ...call, state: 'ended', reason: 'hangup' }
+      ended.set(call.id, over)
+      finish(over)
+    },
+
+    setMuted(muted) {
+      const { mine } = get()
+      if (!mine) return
+      session?.setMuted(muted)
+      patch({ muted })
+      void getClient()
+        .setCall(mine.id, CLIENT, { muted })
+        .catch(() => undefined)
+    },
+
+    async setCamera(on) {
+      const { mine, calls } = get()
+      if (!mine || mine.cameraBusy) return
+      if (!on) {
+        session?.setCamera(null)
+        patch({ camera: null })
+        void getClient()
+          .setCall(mine.id, CLIENT, { camera: false })
+          .catch(() => undefined)
+        return
+      }
+      if (calls[mine.id]?.media === 'frames' && !(await canEncode()))
+        return toast('This browser cannot make video calls on this network')
+      patch({ cameraBusy: true })
+      const cam = await openCamera()
+      if (get().mine?.id !== mine.id) return stop(cam)
+      patch({ cameraBusy: false, camera: cam })
+      if (!cam) return
+      session?.setCamera(cam)
+      try {
+        await getClient().setCall(mine.id, CLIENT, { camera: true })
+      } catch {
+        if (get().mine?.camera !== cam) return
+        session?.setCamera(null)
+        patch({ camera: null })
+        toast('Your camera could not be turned on in this call')
+      }
+    },
+
+    dismissOver() {
+      clearTimeout(hideOver)
+      set({ over: null })
+    },
+  }
+})
+
+// Without this the other person hears silence until the core notices that nobody is there.
+globalThis.addEventListener?.('pagehide', () => useCalls.getState().hangUp())

@@ -91,7 +91,7 @@ func setExtra(m *model.Message, raw string) {
 		return
 	}
 	m.Poll, m.Location, m.Previews = x.Poll, x.Location, x.Previews
-	m.Forwarded, m.Contacts = x.Forwarded, x.Contacts
+	m.Forwarded, m.Contacts, m.Call = x.Forwarded, x.Contacts, x.Call
 	if m.Sender.AvatarURL == "" {
 		m.Sender.AvatarURL = model.MediaURL(x.Avatar)
 	}
@@ -105,6 +105,7 @@ type messageExtra struct {
 	Forwarded *model.Forwarded    `json:"forwarded,omitempty"`
 	Contacts  []model.ContactCard `json:"contacts,omitempty"`
 	Avatar    string              `json:"sender_avatar,omitempty"`
+	Call      *model.CallRecord   `json:"call,omitempty"`
 }
 
 func truncate(s string, n int) string {
@@ -372,6 +373,14 @@ type NewMessage struct {
 	Contacts    []model.ContactCard
 	// SenderAvatar is the photo of a sender who is no contact.
 	SenderAvatar string
+	Call         *model.CallRecord
+}
+
+// SetCall turns the message into the line that a call leaves. IsMe has to be right already. Only a
+// call that nobody answered counts as unread.
+func (n *NewMessage) SetCall(r model.CallRecord) {
+	n.Kind, n.Call, n.Text, n.HTML = model.KindCall, &r, r.Text(n.IsMe), ""
+	n.CountUnread = n.CountUnread && !n.IsMe && r.News()
 }
 
 // SetContacts turns the message into a shared contact: the cards replace the
@@ -387,10 +396,10 @@ func (n *NewMessage) SetContacts(cards []model.ContactCard) {
 
 // extraJSON is the content of the extra column: the parts few messages have.
 func (n NewMessage) extraJSON() string {
-	if n.Poll == nil && n.Location == nil && len(n.Previews) == 0 && n.Forwarded == nil && len(n.Contacts) == 0 && n.SenderAvatar == "" {
+	if n.Poll == nil && n.Location == nil && len(n.Previews) == 0 && n.Forwarded == nil && len(n.Contacts) == 0 && n.SenderAvatar == "" && n.Call == nil {
 		return ""
 	}
-	raw, _ := json.Marshal(messageExtra{n.Poll, n.Location, n.Previews, n.Forwarded, n.Contacts, n.SenderAvatar})
+	raw, _ := json.Marshal(messageExtra{n.Poll, n.Location, n.Previews, n.Forwarded, n.Contacts, n.SenderAvatar, n.Call})
 	return string(raw)
 }
 

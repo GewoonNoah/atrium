@@ -20,6 +20,7 @@ const StatusPage = later(() => import('./Status').then((m) => m.StatusPage), Loa
 const StatsPage = later(() => import('./stats/StatsPage').then((m) => m.StatsPage), LoadFailed)
 const TodayPage = later(() => import('./TodayPage').then((m) => m.TodayPage), LoadFailed)
 const AllFiles = later(() => import('./AllFiles').then((m) => m.AllFiles), LoadFailed)
+const CallsPage = later(() => import('./CallsPage').then((m) => m.CallsPage), LoadFailed)
 const AskPage = later(() => import('./AskPage').then((m) => m.AskPage), LoadFailed)
 const MailPage = later(() => import('./mail/MailPage').then((m) => m.MailPage), LoadFailed)
 const InboxMail = later(() => import('./mail/InboxMail').then((m) => m.InboxMail), LoadFailed)
@@ -88,6 +89,8 @@ export function Shell() {
           <TodayPage />
         ) : view === 'files' ? (
           <AllFiles />
+        ) : view === 'calls' ? (
+          <CallsPage />
         ) : view === 'ask' ? (
           <AskPage />
         ) : view === 'status' ? (

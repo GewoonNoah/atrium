@@ -8,6 +8,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- Voice and video calls on WhatsApp and Telegram, with one person at a time: the phone and the camera above a chat. Calls to you ring in Atrium, also in the browser. Group calls are not there yet. Not yet tested with a real account.
+- Calls in your chats: a card says who called, how long it took or that you missed it, with a button to call back. A missed call counts as unread and gives a notification.
+- A **Calls** page with the calls of all your chats, under More in the side bar: search, only the missed ones, or one network.
 - All your messages, now from every network and not only WhatsApp (Numbers page). What Signal gave while linking comes in at once. Telegram, Discord, Slack, Microsoft Teams, Instagram, Messenger, LinkedIn, X and Google Messages are asked for the older messages of your direct and group chats when you say so: a little at a time, which can take days, and it goes on after a restart. Channels of servers and workspaces stay out, and files over 1 MB come when you look at them. Networks can limit an account that asks for a lot; Atrium says so before it starts. Not yet tested with real accounts ([docs/faq.md](docs/faq.md#can-i-get-all-my-old-messages)).
 - Your signature exactly as you had it, in every mailbox: ask an AI agent to take it over from a mail that you sent before. The fonts, links, logo and photo come along, also in Outlook on the web and from mail that Outlook on a computer wrote. Not yet tested by sending from a real mailbox ([docs/ai-agents.md](docs/ai-agents.md)).
 - The list of chats shows a reaction when that is the last thing that happened: who reacted, with which emoji and to which message, also when it was you. The order of the list stays that of the messages.

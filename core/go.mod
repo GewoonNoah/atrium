@@ -8,6 +8,7 @@ require (
 	github.com/emersion/go-message v0.18.2
 	github.com/emersion/go-sasl v0.0.0-20241020182733-b788ff22d5a6
 	github.com/emersion/go-smtp v0.26.0
+	github.com/purpshell/meowcaller v0.0.0-00010101000000-000000000000
 	github.com/rs/zerolog v1.35.1
 	github.com/zalando/go-keyring v0.2.9
 	go.mau.fi/mautrix-bluesky v0.2510.1-0.20261205211552-36d9fa307712
@@ -95,6 +96,7 @@ require (
 	github.com/gotd/ige v0.2.2 // indirect
 	github.com/gotd/neo v0.1.5 // indirect
 	github.com/gtank/ristretto255 v0.2.0 // indirect
+	github.com/hajimehoshi/go-mp3 v0.3.4 // indirect
 	github.com/hashicorp/go-cleanhttp v0.5.2 // indirect
 	github.com/hashicorp/go-retryablehttp v0.7.8 // indirect
 	github.com/hashicorp/golang-lru v1.0.2 // indirect
@@ -157,6 +159,7 @@ require (
 	github.com/pion/interceptor v0.1.49 // indirect
 	github.com/pion/logging v0.2.4 // indirect
 	github.com/pion/mdns/v2 v2.2.1 // indirect
+	github.com/pion/opus v0.2.0 // indirect
 	github.com/pion/randutil v0.1.0 // indirect
 	github.com/pion/rtcp v1.2.18 // indirect
 	github.com/pion/rtp v1.10.5 // indirect
@@ -228,6 +231,8 @@ require (
 )
 
 replace go.mau.fi/webp => ./third_party/webp
+
+replace github.com/purpshell/meowcaller => ./third_party/meowcaller
 
 replace github.com/imroc/req/v3 => github.com/beeper/req/v3 v3.0.0-20261112020631-42bebc180e13
 

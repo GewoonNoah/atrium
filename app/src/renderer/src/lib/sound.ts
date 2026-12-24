@@ -28,7 +28,10 @@ const players = new Map<SoundId, HTMLAudioElement>()
 let lastPlayed = 0
 
 /** The tones as a 16 bit mono WAV: each note fades in fast and out slowly. */
-export function renderSound(notes: [number, number, number][]): Uint8Array<ArrayBuffer> {
+export function renderSound(
+  notes: [number, number, number][],
+  loud = 0.12,
+): Uint8Array<ArrayBuffer> {
   const seconds = Math.max(...notes.map(([, at, length]) => at + length))
   const count = Math.ceil(seconds * RATE)
   const bytes = new Uint8Array(44 + count * 2)
@@ -56,8 +59,8 @@ export function renderSound(notes: [number, number, number][]): Uint8Array<Array
       if (t < 0 || t >= length) continue
       const volume =
         t < attack
-          ? 0.0001 * 1200 ** (t / attack)
-          : 0.12 * (1 / 1200) ** ((t - attack) / (length - attack))
+          ? (loud / 1200) * 1200 ** (t / attack)
+          : loud * (1 / 1200) ** ((t - attack) / (length - attack))
       value += volume * Math.sin(2 * Math.PI * frequency * t)
     }
     view.setInt16(44 + i * 2, Math.round(value * 32_767), true)
@@ -83,4 +86,34 @@ export function playSound(id: SoundId): void {
   }
   player.currentTime = 0
   void player.play().catch(() => undefined)
+}
+
+/** A phone that rings here, and the tone while it rings at the other side. The last note is silence. */
+const RINGS: Record<'in' | 'out', [number, number, number][]> = {
+  in: [
+    [659, 0, 0.5],
+    [784, 0.16, 0.5],
+    [988, 0.32, 0.8],
+    [659, 0.9, 0.5],
+    [784, 1.06, 0.5],
+    [988, 1.22, 0.9],
+    [0, 0, 3.4],
+  ],
+  out: [
+    [425, 0, 1.4],
+    [0, 0, 4],
+  ],
+}
+
+/** Rings until the answer is called. A browser can refuse the sound before the first click. */
+export function ring(kind: 'in' | 'out'): () => void {
+  const wav = renderSound(RINGS[kind], kind === 'in' ? 0.3 : 0.1)
+  const url = URL.createObjectURL(new Blob([wav], { type: 'audio/wav' }))
+  const player = new Audio(url)
+  player.loop = true
+  void player.play().catch(() => undefined)
+  return () => {
+    player.pause()
+    URL.revokeObjectURL(url)
+  }
 }

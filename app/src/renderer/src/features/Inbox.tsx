@@ -19,6 +19,8 @@ import {
   Mail,
   MailOpen,
   MapPin,
+  Phone,
+  PhoneMissed,
   Megaphone,
   Mic,
   MoreHorizontal,
@@ -682,6 +684,8 @@ function Skeleton() {
 }
 
 const KINDS: [RegExp, LucideIcon][] = [
+  [/^Missed (video )?call$/, PhoneMissed],
+  [/^(Voice|Video|Group|Incoming( video)?) call$/, Phone],
   [/^Photo\b/, Camera],
   [/^Video\b/, Video],
   [/^(Voice message|Audio)\b/, Mic],
@@ -705,14 +709,19 @@ function previewOf(c: Conversation, typing: string | undefined) {
   const body = last.text.replace(/\s+/g, ' ').trim()
   const icon = KINDS.find(([pattern]) => pattern.test(body))?.[1] ?? null
   const shown = tcore(body)
+  const call = icon === Phone || icon === PhoneMissed
   const who = last.is_me
-    ? last.status
+    ? last.status || call
       ? ''
       : 'You: '
     : c.kind === 'dm'
       ? ''
       : `${(last.sender_name || '').split(' ')[0] ?? ''}: `.replace(/^: $/, '')
-  return { text: displayName(`${who}${shown}`), icon, sent: last.is_me ? last.status : undefined }
+  return {
+    text: displayName(`${who}${shown}`),
+    icon,
+    sent: last.is_me && !call ? last.status : undefined,
+  }
 }
 
 const SENT = {

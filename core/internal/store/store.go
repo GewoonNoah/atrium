@@ -41,9 +41,11 @@ type Store struct {
 	sharedIndex atomic.Bool
 	// senderIndex is set once messages_sender exists: searches for what somebody wrote need it.
 	senderIndex atomic.Bool
-	cancel      context.CancelFunc
-	bg          sync.WaitGroup
-	unwatch     func() // see dbidle
+	// callIndex is set once messages_calls exists; see CallHistory.
+	callIndex atomic.Bool
+	cancel    context.CancelFunc
+	bg        sync.WaitGroup
+	unwatch   func() // see dbidle
 	// known chats, so a message does not cost a write just to make sure its
 	// chat exists. Emptied whenever a chat can disappear.
 	chats sync.Map
@@ -320,6 +322,7 @@ var slowIndexes = []struct{ name, ddl string }{
 	// With the stored name and whether it is mine, so that the senders called something are found in
 	// the index alone.
 	{"messages_sender", `CREATE INDEX IF NOT EXISTS messages_sender ON messages(sender_id, ts, sender_name, is_me)`},
+	{"messages_calls", `CREATE INDEX IF NOT EXISTS messages_calls ON messages(ts) WHERE ` + isCall},
 }
 
 // viewOnceRepair turns view-once messages that an earlier version stored as a long notice into the
@@ -350,7 +353,7 @@ func secureSearch(ctx context.Context, w *sql.DB) error {
 
 func (s *Store) startBackground() {
 	// The indexes searches ask for by name, each set once it is there.
-	ready := map[string]*atomic.Bool{"messages_ts": &s.tsIndex, "messages_sender": &s.senderIndex}
+	ready := map[string]*atomic.Bool{"messages_ts": &s.tsIndex, "messages_sender": &s.senderIndex, "messages_calls": &s.callIndex}
 	for name, there := range ready {
 		var have int
 		_ = s.w.QueryRow(`SELECT count(*) FROM sqlite_master WHERE type = 'index' AND name = ?`, name).Scan(&have)

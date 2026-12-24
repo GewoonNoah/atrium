@@ -47,6 +47,8 @@ export function allows(
   where: { panel?: boolean; t3?: boolean } = {},
 ): boolean {
   if (m.deleted || !isSettled(m)) return false
+  // A call is no message on the network, so there is nothing to answer or take back.
+  if (m.call && !['bookmark', 'remind'].includes(action)) return false
   const me = m.sender.is_me
   const once = isViewOnce(m)
   const hasText = m.text !== '' && !once

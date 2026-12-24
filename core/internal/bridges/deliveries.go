@@ -43,6 +43,7 @@ func (c *waConnector) LoadUserLogin(ctx context.Context, login *bridgev2.UserLog
 		c.m.log.Warn().Err(err).Msg("Could not note since when deliveries are kept")
 	}
 	wa.Client.AddEventHandler(c.m.noteDocument)
+	c.m.hearWhatsAppCalls(login, wa)
 	wa.Client.AddEventHandler(func(evt any) {
 		r, ok := evt.(*events.Receipt)
 		if !ok {

@@ -9,12 +9,16 @@ import {
   MoreHorizontal,
   PanelLeft,
   PanelRight,
+  Phone,
   Plus,
   Search,
+  Video,
   X,
 } from 'lucide-react'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useShallow } from 'zustand/react/shallow'
+import { useCalls } from '@/calls'
+import { callChat } from '@/calls/text'
 import { Avatar } from '@/components/Avatar'
 import { Logo } from '@/components/Logo'
 import { useNetwork } from '@/components/NetworkBadge'
@@ -363,6 +367,9 @@ function Header({ conversation, lane, onLane, agents }: HeaderProps) {
   const { archive, unarchive, setPanelOpen, setSide, setChatPref, toggleIncognito } =
     useStore.getState()
   const title = conversation.title || 'Unnamed chat'
+  const callable = callChat(conversation, lane)
+  const inCall = useCalls((s) => !!s.mine || !!s.starting)
+  const { start } = useCalls.getState()
   const details = panelOpen && !side
   const toggleDetails = (): void => setPanelOpen(!details)
 
@@ -445,6 +452,30 @@ function Header({ conversation, lane, onLane, agents }: HeaderProps) {
               }
             >
               {noAgents ? <BotOff size={18} /> : <Bot size={18} />}
+            </button>
+          </Tip>
+        )}
+        {callable && (
+          <Tip text="Call">
+            <button
+              className="icon-btn"
+              aria-label="Call"
+              disabled={inCall}
+              onClick={() => void start(callable.id, false)}
+            >
+              <Phone size={18} />
+            </button>
+          </Tip>
+        )}
+        {callable?.capabilities.video_call && (
+          <Tip text="Video call">
+            <button
+              className="icon-btn"
+              aria-label="Video call"
+              disabled={inCall}
+              onClick={() => void start(callable.id, true)}
+            >
+              <Video size={18} />
             </button>
           </Tip>
         )}

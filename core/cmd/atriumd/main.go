@@ -287,6 +287,7 @@ func run(o options) error {
 		}
 		backend = mgr
 	}
+	backend.Calls().OnRing = pusher.Ringing
 
 	sched := schedule.New(log, st, backend)
 	sched.Skip = syncer.Skip

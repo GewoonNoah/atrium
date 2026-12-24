@@ -16,6 +16,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/IAMichan/atrium/core/internal/calls"
 	"github.com/IAMichan/atrium/core/internal/media"
 	"github.com/IAMichan/atrium/core/internal/model"
 	"github.com/IAMichan/atrium/core/internal/networks"
@@ -45,6 +46,7 @@ type line struct {
 	fwd                string              // name of who it was forwarded from
 	contact            *model.ContactCard  // a shared contact
 	once               bool                // can be opened once, on the phone
+	call               *model.CallRecord
 }
 
 type chat struct {
@@ -124,6 +126,7 @@ var chats = []chat{
 		{ago: 2*day + 3*hr, from: "wa-sanne", text: "Are we still on for the lake house weekend?"},
 		{ago: 2*day + 2*hr + 50*min, text: "Yes! I booked the train for Friday at 16:10."},
 		{ago: 2*day + 2*hr + 44*min, from: "wa-sanne", text: "Perfect, I'll drive up with the bikes then", react: "❤️"},
+		{ago: 1*day + 3*hr, from: "wa-sanne", call: &model.CallRecord{Video: true, Result: model.CallAnswered, Seconds: 754}},
 		{ago: 3 * hr, from: "wa-sanne", text: "Look how clear the water is already", photo: true},
 		{ago: 2*hr + 52*min, from: "wa-sanne", text: "Vinkeveen, north side", place: &model.Location{Lat: 52.2297, Lng: 4.9391, Name: "Vinkeveen, north side"}},
 		{ago: 2*hr + 40*min, text: "Wow. Okay, packing my swimming stuff.", reply: 4, react: "😂"},
@@ -165,6 +168,8 @@ var chats = []chat{
 	}, labels: []string{"work"}, timer: 7 * 24 * 3600},
 	{network: "telegram", kind: "dm", other: "tg-jonas", unread: 1, lines: []line{
 		{ago: 1*day + 8*hr, text: "Did the new sensor arrive?"},
+		{ago: 1*day + 7*hr, call: &model.CallRecord{Result: model.CallMissed}},
+		{ago: 1*day + 6*hr, from: "tg-jonas", call: &model.CallRecord{Result: model.CallAnswered, Seconds: 3905}},
 		{ago: 10 * hr, from: "tg-jonas", text: "Yes, soldering it tonight. First readings look stable."},
 	}},
 	{network: "whatsapp", kind: "dm", other: "wa-mum", lines: []line{
@@ -173,6 +178,8 @@ var chats = []chat{
 		{ago: 1*day + 55*min, from: "wa-mum", once: true},
 		{ago: 1*day + 52*min, once: true},
 		{ago: 1*day + 50*min, from: "wa-mum", text: "😘"},
+		{ago: 9 * hr, from: "wa-mum", call: &model.CallRecord{Result: model.CallMissed}},
+		{ago: 8*hr + 30*min, call: &model.CallRecord{Result: model.CallAnswered, Seconds: 221}},
 	}},
 	{network: "linkedin", kind: "dm", other: "li-marta", lines: []line{
 		{ago: 2 * day, from: "li-marta", text: "Thanks for connecting! Your talk on local-first software was excellent. Are the slides public?"},
@@ -197,6 +204,7 @@ var chats = []chat{
 		{ago: 50 * hr, from: "wa-tom", fwd: "Lisa de Wit", text: "Parking at the clubhouse is closed on Sunday, use the side street."},
 		{ago: 49 * hr, from: "wa-tom", text: "Nina has the key to the clubhouse", contact: &model.ContactCard{Name: "Nina Roos", Org: "Clubhouse", Phones: []model.ContactPhone{{Number: "+31 6 5550 0188", Label: "Mobile", Digits: "31655500188"}}, Emails: []string{"nina@example.com"}}},
 		{ago: 48 * hr, text: "Thanks! To run the scoreboard locally:\n```\nbun install\nbun run dev\n```\nThen **open** the page and _tell me_ what you see. Use `--port 4000` if 3000 is taken.", rich: true},
+		{ago: 47*hr + 30*min, from: "wa-tom", call: &model.CallRecord{Video: true, Result: model.CallMissed}},
 		{ago: 47 * hr, text: "Can you also send the lineup for Sunday?", failed: true},
 	}},
 	{network: "whatsapp", kind: "group", title: "Club announcements", readOnly: true, lines: []line{
@@ -250,6 +258,7 @@ type Sim struct {
 	// history counts per chat ID how often older messages were asked for.
 	history sync.Map
 	spaces  *demoSpaces
+	calls   *calls.Book
 	// Faster makes people answer this many times faster, for tests. Zero is the normal pace.
 	Faster int
 }
@@ -258,7 +267,7 @@ func accountID(network string) string { return "a-demo-" + network }
 
 // New seeds the store and returns the simulator. ctx bounds its timers.
 func New(ctx context.Context, st *store.Store, md *media.Store) (*Sim, error) {
-	s := &Sim{store: st, media: md, ctx: ctx, spaces: newSpaces()}
+	s := &Sim{store: st, media: md, ctx: ctx, spaces: newSpaces(), calls: calls.NewBook(st.Emit)}
 	faces := map[string]string{}
 	for name := range looks {
 		id, err := s.portrait(ctx, name)
@@ -349,7 +358,7 @@ func (s *Sim) seedChat(ctx context.Context, i int, c chat, names map[string]stri
 		}
 		meta.AvatarID = pic[0].ID
 	}
-	caps := networks.Caps(c.network, c.kind)
+	caps := capsOf(c.network, c.kind)
 	if c.noReact {
 		caps.React = false
 	}
@@ -387,6 +396,9 @@ func (s *Sim) seedChat(ctx context.Context, i int, c chat, names map[string]stri
 		}
 		if l.contact != nil {
 			n.SetContacts([]model.ContactCard{*l.contact})
+		}
+		if l.call != nil {
+			n.SetCall(*l.call)
 		}
 		switch {
 		case l.once:
@@ -660,6 +672,10 @@ func (s *Sim) send(ctx context.Context, ch *model.Chat, out model.Outgoing, n st
 				_ = s.store.SetReceipt(ctx, ch.ID, ch.OtherRemoteID, msg.Timestamp, time.Now().UnixMilli())
 			}
 		})
+	}
+	if ch.Capabilities.Call && strings.Contains(strings.ToLower(n.Text), "call me") {
+		s.after(2500*time.Millisecond, func(context.Context) { s.ring(ch, strings.Contains(strings.ToLower(n.Text), "video")) })
+		return msg, nil
 	}
 	if ch.Kind == "dm" && !ch.Blocked {
 		typing := func(on bool) {

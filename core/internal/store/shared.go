@@ -82,8 +82,35 @@ func (s *Store) Shared(ctx context.Context, q SharedQuery) (msgs []*model.Messag
 	if q.AccountID != "" {
 		add("c.account_id = ?", q.AccountID)
 	}
+	page := messagePage{where: where, args: args, oneChat: oneChat, text: q.Text, cursor: q.Cursor, limit: q.Limit}
+	if !oneChat && s.sharedIndex.Load() {
+		page.index = "messages_files"
+		if q.Kind == SharedLinks {
+			page.index = "messages_links"
+		}
+	}
+	return s.messagePage(ctx, page)
+}
+
+// messagePage asks for messages of many chats, newest first.
+type messagePage struct {
+	where   []string // conditions on m (messages) and c (chats)
+	args    []any
+	index   string // the index with only these messages, once it is there
+	oneChat bool   // it is about given chats, so their names say nothing
+	text    string // in the name of a file, the text, or who sent it where
+	cursor  string
+	limit   int
+}
+
+func (s *Store) messagePage(ctx context.Context, q messagePage) (msgs []*model.Message, next string, err error) {
+	where, args := q.where, q.args
+	add := func(cond string, vals ...any) {
+		where = append(where, cond)
+		args = append(args, vals...)
+	}
 	joins := ""
-	for _, word := range strings.Fields(q.Text) {
+	for _, word := range strings.Fields(q.text) {
 		if joins == "" {
 			joins = ` LEFT JOIN identities i ON i.network = c.network AND i.remote_id = m.sender_id
 				LEFT JOIN identities o ON c.kind = 'dm' AND o.network = c.network AND o.remote_id = c.other_remote_id`
@@ -92,7 +119,7 @@ func (s *Store) Shared(ctx context.Context, q SharedQuery) (msgs []*model.Messag
 		conds := []string{`m.text LIKE ? ESCAPE '\'`, `m.sender_name LIKE ? ESCAPE '\'`, `i.name LIKE ? ESCAPE '\'`,
 			`EXISTS (SELECT 1 FROM json_each(m.attachments) WHERE json_extract(value, '$.name') LIKE ? ESCAPE '\')`}
 		// Within one chat its name would match everything.
-		if !oneChat {
+		if !q.oneChat {
 			conds = append(conds, `c.title LIKE ? ESCAPE '\'`, `c.custom_title LIKE ? ESCAPE '\'`, `o.name LIKE ? ESCAPE '\'`)
 		}
 		vals := make([]any, len(conds))
@@ -101,8 +128,8 @@ func (s *Store) Shared(ctx context.Context, q SharedQuery) (msgs []*model.Messag
 		}
 		add("("+strings.Join(conds, " OR ")+")", vals...)
 	}
-	if q.Cursor != "" {
-		ts, row, ok := strings.Cut(q.Cursor, ".")
+	if q.cursor != "" {
+		ts, row, ok := strings.Cut(q.cursor, ".")
 		at, err1 := strconv.ParseInt(ts, 10, 64)
 		id, err2 := strconv.ParseInt(row, 10, 64)
 		if !ok || err1 != nil || err2 != nil {
@@ -113,15 +140,11 @@ func (s *Store) Shared(ctx context.Context, q SharedQuery) (msgs []*model.Messag
 	// Left to itself SQLite reads all messages of every chat and sorts them. These indexes have only
 	// what is asked for, newest first; CROSS JOIN keeps them first.
 	from := `messages m JOIN`
-	if !oneChat && s.sharedIndex.Load() {
-		index := "messages_files"
-		if q.Kind == SharedLinks {
-			index = "messages_links"
-		}
-		from = `messages m INDEXED BY ` + index + ` CROSS JOIN`
+	if q.index != "" {
+		from = `messages m INDEXED BY ` + q.index + ` CROSS JOIN`
 	}
 	rows, err := s.r.QueryContext(ctx, `SELECT m.rowid, m.ts FROM `+from+` chats c ON c.id = m.chat_id`+joins+
-		` WHERE `+strings.Join(where, " AND ")+` ORDER BY m.ts DESC, m.rowid DESC LIMIT ?`, append(args, q.Limit+1)...)
+		` WHERE `+strings.Join(where, " AND ")+` ORDER BY m.ts DESC, m.rowid DESC LIMIT ?`, append(args, q.limit+1)...)
 	if err != nil {
 		return nil, "", err
 	}
@@ -133,7 +156,7 @@ func (s *Store) Shared(ctx context.Context, q SharedQuery) (msgs []*model.Messag
 			_ = rows.Close()
 			return nil, "", err
 		}
-		if len(ids) == q.Limit {
+		if len(ids) == q.limit {
 			next = last
 			break
 		}

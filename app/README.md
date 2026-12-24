@@ -134,8 +134,8 @@ touching an Atrium you use, build with another `appId` and `productName`: an ins
 
 The page runs with `contextIsolation`, `sandbox` and a strict content security policy. Every IPC
 message is checked: the sender must be the app's own top-level page, and the arguments are validated.
-Navigation is blocked, links open in the browser, and only the microphone (audio) is allowed for the
-app's own origin. Sign-in windows are separate, empty sessions that are wiped on close, and look like a
+Navigation is blocked, links open in the browser, and only the microphone and the camera (for calls) are
+allowed for the app's own origin. Sign-in windows are separate, empty sessions that are wiped on close, and look like a
 plain Chrome to the sign-in page. They read cookies only from the domain the network asked for (on a
 dot boundary, default the host of the sign-in page), run scripts and read storage only while the page
 is on that domain, and always show the current host in the title. Media downloads and transcription only accept media URLs of the app's

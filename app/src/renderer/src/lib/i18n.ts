@@ -114,6 +114,8 @@ export function td(text: string): string {
 const CORE_TEXTS = new Set([
   ...['Photo', 'Video', 'Voice message', 'Sticker', 'Attachment', 'Message deleted'],
   'View-once message',
+  ...['Voice call', 'Video call', 'Group call', 'Missed call', 'Missed video call'],
+  ...['Incoming call', 'Incoming video call'],
   'This file is old. Your phone is asked to send it again.',
   'This file could not be fetched. Open it on your phone.',
   'This file is no longer on your phone.',

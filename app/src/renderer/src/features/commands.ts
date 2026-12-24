@@ -759,6 +759,12 @@ export function appCommands(s: AppState, now = Date.now()): Command[] {
       run: () => s.setView('today'),
     },
     {
+      id: 'calls',
+      label: 'Calls',
+      keywords: 'phone video missed history ring',
+      run: () => s.setView('calls'),
+    },
+    {
       id: 'all-files',
       label: 'Photos, files and links of all chats',
       keywords: 'shared media pictures documents download everything',

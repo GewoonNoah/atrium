@@ -117,6 +117,35 @@ export interface ChatCapabilities {
   set_avatar?: boolean
   /** Timers the network accepts, in seconds. */
   disappearing?: number[]
+  /** Atrium can call here. An older core does not say. */
+  call?: boolean
+  video_call?: boolean
+}
+
+/** A voice or video call that rings or goes on. */
+export interface Call {
+  id: string
+  account_id: string
+  network: NetworkID
+  /** Absent when somebody calls with whom there is no chat yet. */
+  chat_id?: string
+  name: string
+  avatar_url?: string
+  video: boolean
+  outgoing: boolean
+  state: 'ringing' | 'connecting' | 'active' | 'ended'
+  /** Why it ended. */
+  reason?: 'hangup' | 'declined' | 'busy' | 'no_answer' | 'elsewhere' | 'lost' | 'failed'
+  /** Through the core, or straight between this window and the other person. */
+  media: 'frames' | 'webrtc'
+  /** The window or browser that has the sound of it, once there is one. */
+  client?: string
+  created_at: number
+  started_at?: number
+  peer_muted: boolean
+  peer_video: boolean
+  /** Degrees to turn the picture clockwise. */
+  peer_rotation?: number
 }
 
 export interface MessagePreview {
@@ -413,7 +442,8 @@ export interface Message {
   network: NetworkID
   sender: { id: string; name: string; is_me: boolean; avatar_url?: string }
   timestamp: number
-  kind: 'text' | 'media' | 'poll' | 'location' | 'contact' | 'view_once' | 'notice' | 'system'
+  kind:
+    'text' | 'media' | 'poll' | 'location' | 'contact' | 'call' | 'view_once' | 'notice' | 'system'
   text: string
   html?: string
   attachments: Attachment[]
@@ -436,6 +466,8 @@ export interface Message {
   /** An AI agent wrote it as itself. The line that says so on other apps is not in the text. */
   agent?: boolean
   contacts?: ContactCard[]
+  /** The line that a call leaves in its chat. Who called is the sender. */
+  call?: CallRecord
   thread_root?: string
   thread_count?: number
   bookmarked_at?: number
@@ -1131,6 +1163,23 @@ export interface ChatRuleTrial {
 }
 
 export type SharedKind = 'media' | 'files' | 'links'
+
+export interface CallRecord {
+  video?: boolean
+  group?: boolean
+  /** Not there when the network does not say how it went. */
+  result?: 'answered' | 'missed' | 'declined' | 'busy' | 'elsewhere' | 'failed'
+  /** How long the two talked. */
+  seconds?: number
+}
+
+export interface CallQuery {
+  /** Only calls of others that got no answer. */
+  missed?: boolean
+  q?: string
+  cursor?: string
+  limit?: number
+}
 
 export interface SharedQuery {
   kind: SharedKind

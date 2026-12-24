@@ -36,6 +36,7 @@ export type View =
   | 'mail'
   | 'today'
   | 'files'
+  | 'calls'
   | 'ask'
   | 'status'
   | 'stats'

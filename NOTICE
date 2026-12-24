@@ -46,6 +46,8 @@ Core (Go)
                                                BSD-3-Clause
   slack-go/slack (patched fork, see core/go.mod)
                                                BSD-2-Clause
+  purpshell/meowcaller (changed copy in core/third_party/meowcaller)
+                                               MIT
   core/third_party/webp (local stand-in using gen2brain/webp, which embeds
   libwebp as WebAssembly)                      see that module and libwebp (BSD-3-Clause)
 

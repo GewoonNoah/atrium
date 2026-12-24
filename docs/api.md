@@ -233,6 +233,7 @@ The `export` route writes headers first. If it fails halfway the connection is a
 - `Message.forwarded` is `{from?}` for a forwarded message; `from` is the original sender or chat when the network tells it. `text` holds the forwarded text only.
 - `Message.contacts` is a list of shared contact cards `{name, org?, phones: [{number, label?, digits}], emails?}` and the message has `kind: "contact"`. To start a chat with a number use `POST /v1/accounts/{id}/people/find` with the number, then `POST /v1/accounts/{id}/chats`.
 - `kind: "view_once"` is a photo, video or voice message that opens once. Networks do not send its content to linked devices, and Atrium does not keep it: the message only says that it is there.
+- `kind: "call"` is a call that is over, in `Message.call`: `{video?, group?, result?, seconds?}`. `result` is `answered`, `missed`, `declined`, `busy`, `elsewhere` or `failed`, and left out when the network does not tell. `sender` is who called. Only a missed call, or one without a result, counts as unread. See [Calls](#calls).
 - `GroupSpec.avatar_used` says whether the network takes a photo when a group is created; set it afterwards with `PUT /v1/chats/{id}/avatar`.
 
 ### Sending
@@ -279,7 +280,7 @@ A message does not fail because the account happens to have no connection: it st
 
 A `Chat` has `last_message?` and, when somebody reacted after that message, `last_reaction?`: `{sender_name, is_me, key, text, timestamp}`, with the start of the message that was reacted to as `text`. A reaction does not change `last_activity_at`.
 
-A `Message` has `id`, `chat_id`, `account_id`, `network`, `sender: {id, name, is_me, avatar_url?}`, `timestamp`, `kind` (`text`, `media`, `poll`, `location`, `contact`, `view_once`, `notice` or `system`), `text`, `html?`, `attachments`, `reply_to?`, `reactions` (each with `people`: who reacted), `edited_at?`, `deleted?`, `kept?` (of a deleted or view-once message: `/deleted` has what it said), `status` (`pending`, `sent`, `delivered`, `read` or `failed`; in a group `read` means that everyone has read it), `error?`, `client_txn_id?`, `poll?`, `location?`, `previews?`, `thread_root?`, `thread_count?` and `bookmarked_at?`. Search and bookmark results also carry `chat_title`.
+A `Message` has `id`, `chat_id`, `account_id`, `network`, `sender: {id, name, is_me, avatar_url?}`, `timestamp`, `kind` (`text`, `media`, `poll`, `location`, `contact`, `view_once`, `call`, `notice` or `system`), `text`, `html?`, `attachments`, `reply_to?`, `reactions` (each with `people`: who reacted), `edited_at?`, `deleted?`, `kept?` (of a deleted or view-once message: `/deleted` has what it said), `status` (`pending`, `sent`, `delivered`, `read` or `failed`; in a group `read` means that everyone has read it), `error?`, `client_txn_id?`, `poll?`, `location?`, `call?`, `previews?`, `thread_root?`, `thread_count?` and `bookmarked_at?`. Search and bookmark results also carry `chat_title`.
 
 An `Attachment` is `{id, kind: "image" | "video" | "audio" | "file" | "sticker", mime, name, size?, width?, height?, duration_ms?, pages?, gif?, voice?, waveform?, transcript?, url, state?, retry_ref?, why?, cover_url?, cover_id?}`. `pages` is how many pages a document has and `gif` marks a video that loops without sound, when the network said so. `transcript` is what is said in a recording, once it was turned into text. `state` is left out for a stored file. Otherwise, except for a file that got lost (below), `id` and `url` are empty: `"queued"` comes in soon, `"on_demand"` is over 25 MB or old and waits until it is asked for, `"failed"` could not be fetched, `"gone"` is not on the servers and not on the phone anymore, `"too_large"` and `"low_disk"` were refused. A `failed` file has `why: "phone_silent"` when the phone did not answer. `retry_ref` goes to `POST /v1/messages/{id}/retry-media`. Only WhatsApp, Snapchat and Instagram stories have the first four for new messages; other networks download everything at once. From those, the import of all older messages (`POST /v1/history`) leaves files over 1 MB `on_demand`: `retry-media` then fetches the page of history that has the message, and what waits in the messages around it, up to 10 MB each, comes along.
 
@@ -320,6 +321,27 @@ A contact is one person, merged across networks: `{id, display_name, avatar_url?
 Search reads filters from `q`: `from:sanne`, `in:whatsapp`, `has:photo` (also `video`, `audio`, `file`, `link`), `before:2026-01-31` and `after:2026-01-31`. Put values with spaces in double quotes. Anything else is plain text. With `chat_ids` (at most 20) only messages of those chats are searched and `chats` and `contacts` are empty. Closing the connection stops the search.
 
 `GET /v1/shared` lists what was shared in all chats, newest first: `kind` is `media`, `files` or `links`, with `q` (words in the name of the file, the text, the person or the chat), `network`, `account_id`, `chat_ids` (at most 20, comma separated), `limit` (default 60, at most 200) and `cursor`. The answer is `{messages, next_cursor}`; `next_cursor` is empty at the end. A file that is not here yet is in it, with its `state`. With `chat_ids` it lists those chats only, also a hidden one: `q` then does not look at the name of the chat, and `links` also has messages with a `www.` address or a link preview.
+
+### Calls
+
+Voice and video calls with one person, where `capabilities.call` and `capabilities.video_call` of the chat are `true`: direct chats on WhatsApp and Telegram.
+
+| Route | Body | Answer |
+| --- | --- | --- |
+| `GET /v1/calls` | | List of `Call`: the calls that ring or are going on. |
+| `GET /v1/calls/history` | query `missed=true`, `q`, `network`, `limit`, `cursor` | `{messages, next_cursor}`: the calls that are over, newest first, as `Message` with `chat_title`. |
+| `POST /v1/chats/{id}/call` | `{client, video?}` | The `Call`. It rings at the other person. `409 in_call` when this client has a call already. |
+| `POST /v1/calls/{id}/answer` | `{client}` | The `Call`. `409 call_elsewhere` when another client was first, `410 call_over` when it is over. |
+| `POST /v1/calls/{id}/hangup` | `{client}` | `204`. Hangs up, or declines a call that rings. |
+| `PATCH /v1/calls/{id}` | `{client, muted?, camera?}` | `204`. Tells the other person that the microphone or the camera is on or off. |
+| `GET /v1/calls/{id}/media` | query `client`, `acked` | What came in since the last time, as frames. It waits up to 10 seconds, so ask again right away. A client that stops asking for 20 seconds has hung up. |
+| `POST /v1/calls/{id}/media` | query `client`, frames | `204`. At most 4 MB. |
+
+`client` is a name of 8 to 64 characters that an app makes up when it starts. The app that called or answered has the sound; for the others the call is only something that is going on.
+
+A `Call` is `{id, account_id, network, chat_id?, name, avatar_url?, video, outgoing, state, reason?, media, client?, created_at, started_at?, peer_muted, peer_video, peer_rotation?}`. `state` is `ringing`, `connecting`, `active` or `ended`. With `media: "frames"` (WhatsApp) sound and picture go through the core. With `"webrtc"` (Telegram) the app connects to the other person itself and only the signals for that go through the core; `acked` is the number of the last signal that arrived.
+
+A frame is one byte for its kind, one for flags (`1`: a key frame), the length and a stamp (4 bytes each, big endian) and the content. `core/internal/calls/frame.go` has the kinds.
 
 ### Labels, reminders and scheduled messages
 
@@ -433,6 +455,7 @@ The first frame is always `hello`:
 | `reaction.added` | `{message, name, key, timestamp}`: somebody just reacted to a message of the user. A `message.upserted` with the reaction in it comes before it. |
 | `typing` | `{chat_id, sender_name, typing, timeout_ms?}`. Without a repeat it ends after `timeout_ms`. |
 | `receipt` | the `Receipt` |
+| `call.updated` | the `Call`, when it begins to ring and on every change until it has ended |
 | `contact.updated` | the `Contact` |
 | `contact.removed` | `{id}` (after a merge) |
 | `suggestions.updated` | the full list of merge suggestions |

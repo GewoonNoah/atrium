@@ -1,0 +1,319 @@
+/* Calls: cards in the top corner, over everything but messages about what just happened. */
+.calls {
+  position: fixed;
+  top: calc(var(--titlebar) + 12px);
+  right: 16px;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  width: 320px;
+  max-width: calc(100vw - 32px);
+}
+
+.call {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--r-xl);
+  background: var(--bg);
+  box-shadow: var(--shadow-pop);
+  font-size: var(--fs-base);
+  animation: rise var(--dur) var(--ease);
+}
+
+.call-who {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.call-title {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.call-title strong {
+  font-size: var(--fs-md);
+  font-weight: var(--fw-semibold);
+}
+
+.call-title > span {
+  color: var(--muted);
+}
+
+.call-length {
+  font-variant-numeric: tabular-nums;
+}
+
+.call-muted {
+  margin-left: var(--space-2);
+}
+
+.call-muted svg {
+  vertical-align: -1px;
+}
+
+.call-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+.call-answer,
+.call-tools {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.call-tools {
+  justify-content: center;
+}
+
+.call-answer .btn {
+  flex: 1;
+  justify-content: center;
+  min-width: 0;
+  height: 40px;
+  border-color: transparent;
+  color: #fff;
+}
+
+.call-answer .call-yes,
+.call-answer .call-yes:hover:not(:disabled) {
+  background: #15803d;
+}
+
+.call-answer .call-no,
+.call-answer .call-no:hover:not(:disabled) {
+  background: #c62828;
+}
+
+.call-answer .btn:hover {
+  filter: brightness(1.1);
+}
+
+.call-tool {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--field);
+  color: var(--text);
+}
+
+.call-tool:hover:not(:disabled) {
+  background: var(--border-strong);
+}
+
+.call-tool[aria-pressed='true'],
+.call-tool[aria-pressed='true']:hover:not(:disabled) {
+  background: var(--text);
+  color: var(--bg);
+}
+
+.call-tool:disabled {
+  opacity: 0.45;
+}
+
+.call-tool.end,
+.call-tool.end:hover:not(:disabled) {
+  background: #c62828;
+  color: #fff;
+}
+
+/* The picture stays dark, also in the light theme: nothing next to a face should glare. */
+.call-stage {
+  position: relative;
+  display: grid;
+  flex: 1;
+  place-items: center;
+  min-height: 0;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  border-radius: var(--r-lg);
+  background: #14161b;
+  container-type: size;
+}
+
+.call-picture {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: auto;
+  object-fit: contain;
+}
+
+/* Turned on its side it is wider than its place, so it is centred from the middle. */
+.call-picture[style*='cq'] {
+  inset: 50% auto auto 50%;
+  translate: -50% -50%;
+}
+
+.call-picture > canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.call-self {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  width: 30%;
+  max-width: 220px;
+  border-radius: var(--r-md);
+  background: #000;
+  /* As in a mirror, which is how people know themselves. */
+  transform: scaleX(-1);
+}
+
+.call[data-size='large'] {
+  position: fixed;
+  inset: var(--titlebar) 0 0;
+  border: 0;
+  border-radius: 0;
+  animation: none;
+}
+
+.call[data-size='large'] .call-stage {
+  aspect-ratio: auto;
+}
+
+@media (max-width: 700px) {
+  .calls {
+    right: 8px;
+    left: 8px;
+    width: auto;
+    max-width: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .call {
+    animation: none;
+  }
+}
+
+/* A call in its chat */
+.call-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 260px;
+  max-width: 100%;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+}
+
+.call-card-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--link);
+}
+
+.call-card[data-missed] {
+  border-color: color-mix(in srgb, var(--danger) 30%, var(--border));
+}
+
+.call-card[data-missed] .call-card-icon {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.call-card[data-missed] b,
+.calls-row[data-missed] .calls-what {
+  color: var(--danger);
+}
+
+/* The page with every call */
+.calls-page {
+  max-width: 760px;
+}
+
+.calls-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.calls-open {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: 8px;
+  margin-left: -8px;
+  border-radius: var(--r-lg);
+  text-align: left;
+}
+
+.calls-open:hover {
+  background: var(--hover);
+}
+
+.calls-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.calls-text strong {
+  font-size: var(--fs-md);
+  font-weight: var(--fw-semibold);
+}
+
+.calls-what {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--muted);
+  font-size: var(--fs-base);
+}
+
+.calls-what svg {
+  flex: none;
+}
+
+.calls-time {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.calls-show {
+  color: var(--muted);
+  opacity: 0;
+}
+
+.calls-open:hover .calls-show,
+.calls-open:focus-visible .calls-show {
+  opacity: 1;
+}
+
+@media (max-width: 700px) {
+  .calls-show {
+    display: none;
+  }
+}

@@ -49,7 +49,7 @@ export function T3Dialog({ chatKey, message }: { chatKey: string; message?: Mess
     const all = (old ?? mergeTimeline((conversation?.chatIds ?? []).map((id) => lists[id]))).filter(
       (m) =>
         !m.deleted &&
-        (m.id === message?.id || (m.kind !== 'system' && m.kind !== 'notice')) &&
+        (m.id === message?.id || (m.kind !== 'system' && m.kind !== 'notice' && !m.call)) &&
         (m.text || m.attachments.length > 0),
     )
     if (!message) return all.slice(-count)

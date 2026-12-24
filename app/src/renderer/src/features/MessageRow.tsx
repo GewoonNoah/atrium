@@ -40,6 +40,7 @@ import {
 } from './messageActions'
 import { Foldable } from './thread-parts/Foldable'
 import { Album, AttachmentList, LinkCard, LocationCard } from './thread-parts/Attachments'
+import { CallCard } from './thread-parts/CallCard'
 import { ContactCards, ForwardedLabel } from './thread-parts/Contacts'
 import { fullDate } from './thread-parts/format'
 import { HoverCard, useHoverCard, type CardPerson } from './thread-parts/HoverCard'
@@ -95,12 +96,14 @@ export const MessageRow = memo(function MessageRow(props: MessageRowProps) {
     reserveAvatar = false,
     highlighted = false,
     context = 'timeline',
-    showStatus = false,
+    showStatus: withStatus = false,
     readAt,
     seenBy,
     onReply,
   } = props
   const me = m.sender.is_me
+  // Nobody reads a call.
+  const showStatus = withStatus && !m.call
   // Memoised rows redraw when the 12/24-hour setting changes, so their times follow it.
   useStore((s) => s.prefs.clock)
   const inOpenThread = useStore((s) => s.side?.type === 'thread' && s.side.root.id === m.id)
@@ -120,6 +123,7 @@ export const MessageRow = memo(function MessageRow(props: MessageRowProps) {
   const hideText =
     hasPoll ||
     isViewOnce(m) ||
+    !!m.call ||
     !!m.contacts?.length ||
     (!!m.location && (m.text === '' || m.text === m.location.name || /^https?:\/\//.test(m.text)))
   const showBubble = m.deleted || (m.text !== '' && !hideText)
@@ -397,6 +401,7 @@ export const MessageRow = memo(function MessageRow(props: MessageRowProps) {
               ))}
             <ContactCards message={m} />
             <ViewOnceCard message={m} />
+            <CallCard message={m} />
             {!m.deleted && m.location && <LocationCard location={m.location} />}
             {!m.deleted && m.poll && <PollView message={m} />}
             {showBubble && (

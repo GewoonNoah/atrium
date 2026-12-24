@@ -22,6 +22,7 @@ import (
 
 	"github.com/rs/zerolog"
 
+	"github.com/IAMichan/atrium/core/internal/calls"
 	"github.com/IAMichan/atrium/core/internal/events"
 	"github.com/IAMichan/atrium/core/internal/model"
 	"github.com/IAMichan/atrium/core/internal/store"
@@ -391,4 +392,36 @@ func TestLabelQuiet(t *testing.T) {
 			t.Errorf("%s: %v", tc.at, got)
 		}
 	}
+}
+
+type quietLine struct{}
+
+func (quietLine) Answer(context.Context) error { return nil }
+func (quietLine) End(string)                   {}
+func (quietLine) Mute(bool) error              { return nil }
+func (quietLine) Camera(bool) error            { return nil }
+func (quietLine) Receive(calls.Frame)          {}
+
+func TestCalls(t *testing.T) {
+	w, ctx := start(t), context.Background()
+	w.add(w.phone.device("phone", false))
+	book := calls.NewBook(func(string, any) {})
+	book.OnRing = w.Ringing
+	ring := func() *calls.Call {
+		return book.Open(model.Call{ChatID: w.bob.ID}, func(*calls.Call) calls.Line { return quietLine{} })
+	}
+	c := ring()
+	w.expect(note{"Friends", "Incoming call", w.bob.ID})
+	c.Close(calls.NoAnswer)
+	n := store.NewMessage{ID: "call", ChatID: w.bob.ID, SenderID: "bob", SenderName: "Bob", CountUnread: true}
+	n.SetCall(c.Record())
+	if _, err := w.Store.InsertMessage(ctx, n); err != nil {
+		t.Fatal(err)
+	}
+	w.expect(note{"Friends", "Missed call", w.bob.ID})
+
+	if err := ring().Answer(ctx, "this-app"); err != nil {
+		t.Fatal(err)
+	}
+	w.expect()
 }

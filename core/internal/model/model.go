@@ -125,6 +125,9 @@ type ChatCapabilities struct {
 	Block         bool `json:"block"`
 	Report        bool `json:"report"`
 	DeleteChat    bool `json:"delete_chat"`
+	// Call and VideoCall say that Atrium itself can call the other person.
+	Call      bool `json:"call,omitempty"`
+	VideoCall bool `json:"video_call,omitempty"`
 	// Disappearing lists the timers the network accepts, in seconds.
 	Disappearing []int64 `json:"disappearing,omitempty"`
 }
@@ -530,6 +533,8 @@ type Message struct {
 	Agent bool `json:"agent,omitempty"`
 	// Contacts are the cards of a shared contact message.
 	Contacts []ContactCard `json:"contacts,omitempty"`
+	// Call is set on the line that a call leaves in its chat.
+	Call *CallRecord `json:"call,omitempty"`
 	// ThreadRoot is the first message of the thread this one belongs to.
 	ThreadRoot   string `json:"thread_root,omitempty"`
 	ThreadCount  int    `json:"thread_count,omitempty"`
@@ -541,6 +546,51 @@ type Message struct {
 	ReplyToID string `json:"-"`
 	// Alert is what a rule or a word says about the notification, see Alert.
 	Alert *Alert `json:"alert,omitempty"`
+}
+
+// KindCall is the kind of a message that stands for a call.
+const KindCall = "call"
+
+// How a call went, for CallRecord. Empty when the network does not say.
+const (
+	CallAnswered  = "answered"
+	CallMissed    = "missed" // nobody answered
+	CallDeclined  = "declined"
+	CallBusy      = "busy"
+	CallElsewhere = "elsewhere" // answered or declined on another device of the user
+	CallFailed    = "failed"    // answered, but the two never heard each other
+)
+
+// CallRecord is what stays of a call. Who called is the sender of the message.
+type CallRecord struct {
+	Video  bool   `json:"video,omitempty"`
+	Group  bool   `json:"group,omitempty"`
+	Result string `json:"result,omitempty"`
+	// Seconds is how long the two talked.
+	Seconds int `json:"seconds,omitempty"`
+}
+
+// News says whether a call of somebody else is one to count as unread and to notify about: they
+// got no answer, or it is not known whether they did.
+func (r CallRecord) News() bool { return r.Result == "" || r.Result == CallMissed }
+
+// Text is the line for lists of chats, search and other programs. The app translates these.
+func (r CallRecord) Text(outgoing bool) string {
+	switch {
+	case r.Group:
+		return "Group call"
+	case r.Result == CallMissed && !outgoing && r.Video:
+		return "Missed video call"
+	case r.Result == CallMissed && !outgoing:
+		return "Missed call"
+	case r.Result == "" && !outgoing && r.Video:
+		return "Incoming video call"
+	case r.Result == "" && !outgoing:
+		return "Incoming call"
+	case r.Video:
+		return "Video call"
+	}
+	return "Voice call"
 }
 
 // Forwarded marks a message the sender passed on from somewhere else.
@@ -804,4 +854,33 @@ type YearStats struct {
 	Groups      []TalkStats `json:"groups"`
 	PeopleCount int         `json:"people_count"`
 	GroupCount  int         `json:"group_count"`
+}
+
+// Call is a voice or video call with one person that rings or is going on.
+type Call struct {
+	ID        string `json:"id"`
+	AccountID string `json:"account_id"`
+	Network   string `json:"network"`
+	// ChatID is empty for somebody who has no chat yet.
+	ChatID    string `json:"chat_id,omitempty"`
+	Name      string `json:"name"`
+	AvatarURL string `json:"avatar_url,omitempty"`
+	// Video says that it began as a video call.
+	Video    bool `json:"video"`
+	Outgoing bool `json:"outgoing"`
+	// State is "ringing", "connecting", "active" or "ended"; Reason says why it ended.
+	State  string `json:"state"`
+	Reason string `json:"reason,omitempty"`
+	// Media is "frames" when sound and picture go through the core and "webrtc" when the app makes
+	// the connection to the other person itself.
+	Media string `json:"media"`
+	// Client is the app that placed or answered the call and has its sound.
+	Client    string `json:"client,omitempty"`
+	CreatedAt int64  `json:"created_at"`
+	// StartedAt is when the two could hear each other.
+	StartedAt int64 `json:"started_at,omitempty"`
+	PeerMuted bool  `json:"peer_muted"`
+	PeerVideo bool  `json:"peer_video"`
+	// PeerRotation is how far the picture has to be turned clockwise, in degrees.
+	PeerRotation int `json:"peer_rotation,omitempty"`
 }

@@ -13,6 +13,7 @@ import {
   Mail,
   Megaphone,
   Moon,
+  Phone,
   Plus,
   Settings,
   Sparkles,
@@ -194,6 +195,7 @@ function MoreButton(props: {
   const ai = useAiReady()
   const numbers = view === 'stats'
   const files = view === 'files'
+  const calls = view === 'calls'
   const asking = view === 'ask'
   const adding = view === 'add-account' || view === 'move-accounts'
   return (
@@ -205,7 +207,7 @@ function MoreButton(props: {
       trigger={({ onClick, ...menu }) => (
         <RailButton
           label="More"
-          pressed={archived || files || asking || numbers || adding}
+          pressed={archived || files || calls || asking || numbers || adding}
           menu={menu}
           onClick={onClick}
           onTip={onTip}
@@ -243,6 +245,7 @@ function MoreButton(props: {
         return (
           <>
             {item('Archived', Archive, onArchived, archived)}
+            {item('Calls', Phone, () => setView(calls ? 'inbox' : 'calls'), calls)}
             {item('Files', Images, () => setView(files ? 'inbox' : 'files'), files)}
             {ai &&
               item(

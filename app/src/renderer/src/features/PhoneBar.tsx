@@ -10,6 +10,7 @@ import {
   Megaphone,
   MessageCircle,
   Moon,
+  Phone,
   Plus,
   Settings,
   Sparkles,
@@ -125,7 +126,9 @@ export function PhoneBar() {
             on={
               list === 'archived' ||
               list === 'channels' ||
-              ['today', 'files', 'ask', 'stats', 'add-account', 'move-accounts'].includes(view)
+              ['today', 'calls', 'files', 'ask', 'stats', 'add-account', 'move-accounts'].includes(
+                view,
+              )
             }
             {...p}
           />
@@ -151,6 +154,7 @@ export function PhoneBar() {
               {item(CalendarCheck, 'Today', () => setView('today'))}
               {hasChannels && item(Megaphone, 'Channels', () => show('channels'))}
               {item(Archive, 'Archived', () => show('archived'))}
+              {item(Phone, 'Calls', () => setView('calls'))}
               {item(Images, 'Files', () => setView('files'))}
               {ai &&
                 item(Sparkles, 'Ask your messages', () =>

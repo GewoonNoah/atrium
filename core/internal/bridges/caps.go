@@ -76,6 +76,9 @@ func (mx *localMX) chatCaps(ctx context.Context, portal *bridgev2.Portal) *model
 		Block:         !group && blocks && f.BlockUser, Report: !group && blocks && f.ReportSpam,
 		DeleteChat: deletes && f.DeleteChat,
 	}
+	if !group && mx.m.canCall(ul, portal) {
+		c.Call, c.VideoCall = true, true
+	}
 	if timers && f.DisappearingTimer != nil && state(event.StateBeeperDisappearingTimer) {
 		for _, t := range f.DisappearingTimer.Timers {
 			c.Disappearing = append(c.Disappearing, int64(t.Seconds()))

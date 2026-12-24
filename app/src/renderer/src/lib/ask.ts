@@ -87,7 +87,7 @@ const filters = (plan: Plan): string =>
     .join(' ')
 
 const useful = (m: Message): boolean =>
-  !m.deleted && m.kind !== 'system' && m.kind !== 'notice' && !!(m.text || saidIn(m))
+  !m.deleted && m.kind !== 'system' && m.kind !== 'notice' && !m.call && !!(m.text || saidIn(m))
 
 /** Puts messages that were found by more of the words first, and of those the newest. */
 export function rank(lists: Message[][]): Message[] {

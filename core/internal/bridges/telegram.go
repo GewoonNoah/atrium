@@ -63,7 +63,10 @@ type telegramSetup struct{}
 func telegramKeyFile(dir string) string { return filepath.Join(dir, "telegram-app.json") }
 
 func (telegramSetup) Load(nc bridgev2.NetworkConnector, dir string, v *atrest.Vault) bool {
-	tc := nc.(*connector.TelegramConnector)
+	tc, ok := nc.(*connector.TelegramConnector)
+	if !ok {
+		tc = nc.(*tgConnector).TelegramConnector
+	}
 	keys, err := parseTelegramKeys(TelegramAPIID, TelegramAPIHash)
 	if raw, rerr := v.ReadFile(telegramKeyFile(dir)); rerr == nil {
 		var saved telegramKeys

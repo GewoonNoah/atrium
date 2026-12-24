@@ -21,6 +21,7 @@ import (
 
 	"github.com/rs/zerolog"
 
+	"github.com/IAMichan/atrium/core/internal/calls"
 	"github.com/IAMichan/atrium/core/internal/model"
 	"github.com/IAMichan/atrium/core/internal/store"
 )
@@ -116,7 +117,8 @@ type Service struct {
 type waiting struct {
 	msg    *model.Message
 	count  int
-	unread bool // it counted as unread when it came in
+	unread bool        // it counted as unread when it came in
+	call   *calls.Call // what rings, when msg is about that
 }
 
 // Start makes the service ready; it stops with ctx.
@@ -249,11 +251,30 @@ func (s *Service) Incoming(m *model.Message, c *model.Chat) {
 	time.AfterFunc(settle, func() { s.tell(c.ID) })
 }
 
+// Ringing tells of a call that comes in, so somebody without an open Atrium can still take it.
+func (s *Service) Ringing(c *calls.Call) {
+	info := c.Info()
+	chat, err := s.Store.GetChat(s.ctx, info.ChatID)
+	if err != nil {
+		return
+	}
+	m := &model.Message{ChatID: chat.ID, Kind: model.KindCall, Timestamp: info.CreatedAt, Call: &model.CallRecord{Video: info.Video}}
+	if !Wanted(m, chat, time.Now()) {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.waiting[chat.ID] == nil {
+		s.waiting[chat.ID] = &waiting{msg: m, count: 1, call: c}
+		time.AfterFunc(settle, func() { s.tell(chat.ID) })
+	}
+}
+
 // Wanted says whether a message is one to notify about. The app decides the same way for its own
 // notifications (shouldNotify in app/src/renderer/src/lib/chats.ts). Labels are looked at later.
 func Wanted(m *model.Message, c *model.Chat, now time.Time) bool {
 	switch {
-	case m.Sender.IsMe, m.Deleted, m.Kind == "system", m.Kind == "notice":
+	case m.Sender.IsMe, m.Deleted, m.Kind == "system", m.Kind == "notice", m.Call != nil && !m.Call.News():
 		return false
 	case c.Kind == model.KindStatus, c.Request, c.Blocked:
 		return false
@@ -274,6 +295,9 @@ func (s *Service) tell(chatID string) {
 	s.mu.Unlock()
 	if w == nil || s.ctx.Err() != nil || !s.On() {
 		return
+	}
+	if w.call != nil && w.call.Info().State != calls.Ringing && w.msg.Call != nil && w.msg.Call.Result == "" {
+		return // answered or given up in the meantime
 	}
 	ctx, cancel := context.WithTimeout(s.ctx, time.Minute)
 	defer cancel()
@@ -366,14 +390,14 @@ func clip(s string, most int) string {
 
 // words are the texts that Atrium itself puts in a notification. The other texts are translated in
 // the app, but it is closed when these are shown.
-type words struct{ one, more, voice, file, works string }
+type words struct{ one, more, voice, file, works, call, missed string }
 
 var languages = map[string]words{
-	"en": {"New message", "%d new messages", "Voice message", "Sent an attachment", "Notifications work on this device."},
-	"nl": {"Nieuw bericht", "%d nieuwe berichten", "Spraakbericht", "Stuurde een bijlage", "Meldingen werken op dit apparaat."},
-	"de": {"Neue Nachricht", "%d neue Nachrichten", "Sprachnachricht", "Hat einen Anhang gesendet", "Benachrichtigungen funktionieren auf diesem Gerät."},
-	"fr": {"Nouveau message", "%d nouveaux messages", "Message vocal", "A envoyé une pièce jointe", "Les notifications fonctionnent sur cet appareil."},
-	"es": {"Nuevo mensaje", "%d mensajes nuevos", "Mensaje de voz", "Ha enviado un adjunto", "Las notificaciones funcionan en este dispositivo."},
+	"en": {"New message", "%d new messages", "Voice message", "Sent an attachment", "Notifications work on this device.", "Incoming call", "Missed call"},
+	"nl": {"Nieuw bericht", "%d nieuwe berichten", "Spraakbericht", "Stuurde een bijlage", "Meldingen werken op dit apparaat.", "Inkomende oproep", "Gemiste oproep"},
+	"de": {"Neue Nachricht", "%d neue Nachrichten", "Sprachnachricht", "Hat einen Anhang gesendet", "Benachrichtigungen funktionieren auf diesem Gerät.", "Eingehender Anruf", "Verpasster Anruf"},
+	"fr": {"Nouveau message", "%d nouveaux messages", "Message vocal", "A envoyé une pièce jointe", "Les notifications fonctionnent sur cet appareil.", "Appel entrant", "Appel manqué"},
+	"es": {"Nuevo mensaje", "%d mensajes nuevos", "Mensaje de voz", "Ha enviado un adjunto", "Las notificaciones funcionan en este dispositivo.", "Llamada entrante", "Llamada perdida"},
 }
 
 func wordsIn(lang string) words {
@@ -389,6 +413,12 @@ func noteFor(w *waiting, c *model.Chat, preview bool, t words) note {
 		n.Title += " · " + clip(a.Word, 40)
 	}
 	switch {
+	case w.msg.Call != nil: // that somebody calls is not what somebody wrote
+		n.Body = t.call
+		if w.msg.Call.Result == model.CallMissed {
+			n.Body = t.missed
+		}
+		return n
 	case !preview && w.count > 1:
 		n.Body = fmt.Sprintf(t.more, w.count)
 		return n

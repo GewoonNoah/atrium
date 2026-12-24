@@ -9,6 +9,8 @@ import { unreadBadgeTotal } from '@/lib/chats'
 import { watchPrefs, type TextSize } from '@/lib/prefs'
 import { applyTheme, watchSystemTheme } from '@/lib/theme'
 import { useStore } from '@/store'
+import { useCalls } from '@/calls'
+import { later } from '@/lib/later'
 import { AgentRequests } from './features/AgentRequests'
 import { Conversation } from './features/Conversation'
 import { Handsfree } from './features/Handsfree'
@@ -21,6 +23,8 @@ import { Shell, TitleBar } from './features/Shell'
 import { UpdateNotice } from './features/UpdateNotice'
 import { isWebVersion } from '@/lib/web'
 
+const Calls = later(() => import('./features/Calls').then((m) => m.Calls))
+
 const ZOOM: Record<TextSize, number> = { small: 0.9, normal: 1, large: 1.12, huge: 1.25 }
 
 export function App() {
@@ -28,6 +32,9 @@ export function App() {
   const status = useStore((s) => s.coreStatus)
   const loaded = useStore((s) => s.loaded)
   const solo = useStore((s) => s.soloKey !== null)
+  const calls = useCalls(
+    (s) => !!s.mine || !!s.starting || !!s.over || Object.keys(s.calls).length > 0,
+  )
   return (
     <div className="app">
       <TitleBar />
@@ -48,6 +55,7 @@ export function App() {
       {!solo && <Handsfree />}
       {!solo && <MailDialogs />}
       <Overlays />
+      {calls && <Calls />}
       <SyncBridge />
       <SystemHooks />
       {!solo && <MailBridge />}

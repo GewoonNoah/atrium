@@ -25,6 +25,8 @@ Atrium is local-first. This page says exactly what is stored where and what leav
 
     See [hands-free.md](hands-free.md).
 
+**Calls.** The microphone, and the camera in a video call, are only on during a call. Atrium records nothing; it keeps who called, when and how long in the chat. A WhatsApp call goes through the servers of WhatsApp. A Telegram call goes straight to the other person when the privacy settings on both sides allow it, and that person can then see your IP address, as in Telegram's own app. If you do not want that, turn off peer-to-peer calls in the privacy settings of Telegram: the call then goes through its servers.
+
 Reading your accounts from Beeper stays on this computer: Atrium asks the Beeper app itself, after you approve it there, takes only the list of accounts and gives the access back. See [switching.md](switching.md).
 
 With an Instagram account connected, Atrium also asks Instagram for the stories of the people you follow: about once an hour, and when you open the Status page (at most every ten minutes). It gets small previews as you scroll and the photo or video itself when you open a story or the one before it. They are stored on your computer and removed after 24 hours.

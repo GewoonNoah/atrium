@@ -61,7 +61,7 @@ func searchable(t *testing.T) *Store {
 
 func waitForIndexes(t *testing.T, s *Store) {
 	t.Helper()
-	for i := 0; !s.tsIndex.Load() || !s.senderIndex.Load() || !s.sharedIndex.Load(); i++ {
+	for i := 0; !s.tsIndex.Load() || !s.senderIndex.Load() || !s.callIndex.Load() || !s.sharedIndex.Load(); i++ {
 		if i == 200 {
 			t.Fatal("the indexes were not built")
 		}

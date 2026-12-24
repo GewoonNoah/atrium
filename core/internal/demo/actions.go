@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/IAMichan/atrium/core/internal/model"
-	"github.com/IAMichan/atrium/core/internal/networks"
 	"github.com/IAMichan/atrium/core/internal/store"
 	"github.com/IAMichan/atrium/core/internal/upload"
 )
@@ -92,7 +91,7 @@ func (s *Sim) notice(ctx context.Context, ch *model.Chat, text string) error {
 
 // resolve stores what is known about a chat, with the features its network has.
 func (s *Sim) resolve(ctx context.Context, room string, m store.ChatMeta) (*model.Chat, error) {
-	caps := networks.Caps(m.Network, m.Kind)
+	caps := capsOf(m.Network, m.Kind)
 	m.Caps = &caps
 	return s.store.ResolveChat(ctx, room, m)
 }

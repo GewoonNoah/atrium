@@ -79,6 +79,16 @@ func (mx *localMX) project(ctx context.Context, sender *intent, roomID id.RoomID
 			Forwarded: forwarded,
 			Timestamp: ts, Text: capText(mc.Body), HTML: safeHTML(mc), CountUnread: !historical,
 		}
+		if evtType == event.EventMessage {
+			if mx.network == "telegram" && isCallEvent(mc) {
+				return nil // it only starts to ring; the line about the whole call comes when it is over
+			}
+			if r := callOf(mx.network, mc); r != nil {
+				n.SetCall(*r)
+				mx.relate(&n, mc.RelatesTo)
+				return mx.keepCall(ctx, n)
+			}
+		}
 		if evtType == event.EventSticker {
 			n.Kind = "media"
 			n.Attachments = mx.attachments(ctx, mc, "sticker")
