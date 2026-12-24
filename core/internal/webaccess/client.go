@@ -49,16 +49,47 @@ func readLabel(raw []byte) Source {
 }
 
 // Client is the other end of Host: with it the app on this computer shows the chats of the
-// Atrium that it follows (sync.Engine.Following), an always-on one or another computer. One connection carries everything,
-// and it is made when something is asked.
+// Atrium that it follows (sync.Engine.Following), an always-on one or another computer. One connection
+// carries the chats and another one files, because everything on a connection goes in line: a message
+// would wait for all photos in front of it. Each is made when something is asked.
 type Client struct {
 	Log    zerolog.Logger
 	Engine *sync.Engine
 
 	target func() *sync.Follow // where to, when that is not what the app follows (Line)
 
-	mu   gosync.Mutex
-	call *dialing
+	mu     gosync.Mutex
+	chats  *dialing
+	files  *dialing
+	photos chan struct{} // a place for each that loads
+}
+
+// photosAtOnce stays well below maxAtOnce of the other side, which refuses what is over it.
+const photosAtOnce = 8
+
+const mediaPath = "/v1/media/"
+
+// isFile says what goes over the connection for files: photos and videos, a file that is sent, and
+// the export of a chat.
+func isFile(r *http.Request) bool {
+	return strings.HasPrefix(r.URL.Path, mediaPath) || strings.HasSuffix(r.URL.Path, "/export") ||
+		strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data")
+}
+
+// place waits until a photo may load. The caller gives it back with done.
+func (c *Client) place(ctx context.Context) (done func(), err error) {
+	c.mu.Lock()
+	if c.photos == nil {
+		c.photos = make(chan struct{}, photosAtOnce)
+	}
+	places := c.photos
+	c.mu.Unlock()
+	select {
+	case places <- struct{}{}:
+		return func() { <-places }, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
 }
 
 // dialing is one attempt that everybody who needs the connection waits for.
@@ -130,10 +161,14 @@ func ask(ctx context.Context, login *sync.WebLogin, method, path string, in, out
 	return json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(out)
 }
 
-// link gives the connection, and makes one when there is none.
-func (c *Client) link(ctx context.Context) (*link, error) {
+// link gives the connection for chats or for files, and makes one when there is none.
+func (c *Client) link(ctx context.Context, files bool) (*link, error) {
 	c.mu.Lock()
-	d := c.call
+	call := &c.chats
+	if files {
+		call = &c.files
+	}
+	d := *call
 	if d != nil {
 		select {
 		case <-d.done:
@@ -145,9 +180,9 @@ func (c *Client) link(ctx context.Context) (*link, error) {
 	}
 	if d == nil {
 		d = &dialing{done: make(chan struct{})}
-		c.call = d
+		*call = d
 		go func() {
-			d.link, d.err = c.dial()
+			d.link, d.err = c.dial(files)
 			close(d.done)
 		}()
 	}
@@ -160,7 +195,7 @@ func (c *Client) link(ctx context.Context) (*link, error) {
 	}
 }
 
-func (c *Client) dial() (*link, error) {
+func (c *Client) dial(files bool) (*link, error) {
 	login, to := c.Engine.WebLogin(), c.following()
 	if login == nil || to == nil {
 		return nil, ErrOffline
@@ -169,7 +204,7 @@ func (c *Client) dial() (*link, error) {
 	if err := ask(context.Background(), login, "POST", "/v1/relay/ticket", proto.RelayTicketRequest{Host: to.ID}, &ticket); err != nil {
 		return nil, err
 	}
-	l := &link{c: c, login: login, host: to.ID, open: map[uint32]chan frame{}}
+	l := &link{c: c, login: login, host: to.ID, files: files, open: map[uint32]chan frame{}}
 	l.ctx, l.cancel = context.WithCancel(context.Background())
 	dead := time.AfterFunc(silence, l.cancel)
 	conn, _, err := dial(l.ctx, login, "/v1/relay/client?ticket="+url.QueryEscape(ticket.Ticket), nil, func() { dead.Reset(silence) })
@@ -204,6 +239,7 @@ type link struct {
 	c      *Client
 	login  *sync.WebLogin
 	host   string
+	files  bool
 	conn   *websocket.Conn
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -230,6 +266,9 @@ func (l *link) greet() error {
 	if l.ch, err = offer.Accept(answer); err != nil {
 		l.c.Log.Warn().Msg("The other Atrium does not have the key of this account; the connection was closed")
 		return ErrOffline
+	}
+	if l.files {
+		return l.send(kindHello, 0, []byte{flowHello, 0, extraHello})
 	}
 	return l.send(kindHello, 0, []byte{flowHello})
 }
@@ -335,7 +374,14 @@ func (l *link) end(id uint32, complete bool) {
 // nothing was written yet.
 func (c *Client) Forward(w http.ResponseWriter, r *http.Request) error {
 	ctx := r.Context()
-	l, err := c.link(ctx)
+	if strings.HasPrefix(r.URL.Path, mediaPath) {
+		done, err := c.place(ctx)
+		if err != nil {
+			return err
+		}
+		defer done()
+	}
+	l, err := c.link(ctx, isFile(r))
 	if err != nil {
 		return err
 	}
@@ -434,7 +480,7 @@ func (l *link) sendBody(id uint32, body io.Reader) {
 
 // Reach makes sure that there is a connection.
 func (c *Client) Reach(ctx context.Context) error {
-	_, err := c.link(ctx)
+	_, err := c.link(ctx, false)
 	return err
 }
 
@@ -447,7 +493,7 @@ type Event struct {
 
 // Listen gives every change there to emit, until ctx ends, emit fails or the connection does.
 func (c *Client) Listen(ctx context.Context, since uint64, emit func(Event) error) error {
-	l, err := c.link(ctx)
+	l, err := c.link(ctx, false)
 	if err != nil {
 		return err
 	}

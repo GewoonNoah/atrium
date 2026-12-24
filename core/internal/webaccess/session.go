@@ -51,6 +51,9 @@ const (
 	// answers that are deflated (Deflate in the response).
 	leanWindow = 384 << 10
 	leanHello  = 1
+	// extraHello comes after those two in the hello of a second connection of the same app, the one
+	// for its files (Client). It is not one more computer that is connected.
+	extraHello = 1
 	// smallest is from where packing an answer is worth it.
 	smallest    = 1 << 10
 	writeWithin = 60 * time.Second
@@ -127,6 +130,11 @@ type session struct {
 	open map[uint32]*exchange
 	flow bool // the browser says what it used
 	lean bool // it does so in small steps, and unpacks answers
+}
+
+// isExtra tells whether the first message is the hello of a second connection.
+func isExtra(msg []byte) bool {
+	return len(msg) > headSize+2 && msg[0] == kindHello && msg[headSize+2] == extraHello
 }
 
 func newSession(h *Host, conn *websocket.Conn, ch *crypt.Channel) *session {

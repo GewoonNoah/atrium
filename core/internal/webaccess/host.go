@@ -210,12 +210,14 @@ func (h *Host) answer(ctx context.Context, login *sync.WebLogin, path string, pa
 	if err != nil {
 		return
 	}
-	h.Engine.SetWebState(sync.WebOnline, int(h.clients.Add(1)))
-	defer func() {
-		n := h.clients.Add(-1)
-		if ctx.Err() == nil {
-			h.Engine.SetWebState(sync.WebOnline, int(n))
-		}
-	}()
+	if !isExtra(plain) {
+		h.Engine.SetWebState(sync.WebOnline, int(h.clients.Add(1)))
+		defer func() {
+			n := h.clients.Add(-1)
+			if ctx.Err() == nil {
+				h.Engine.SetWebState(sync.WebOnline, int(n))
+			}
+		}()
+	}
 	newSession(h, conn, ch).run(ctx, plain)
 }

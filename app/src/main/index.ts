@@ -36,6 +36,11 @@ const startedHidden = process.argv.includes('--hidden')
 if (process.platform === 'win32')
   app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion')
 
+// Chromium has six requests at once to one address. Photos and videos that come from another Atrium
+// (docs/web.md) can keep those busy for seconds, and a message that is sent then waits for one of
+// them. The core decides itself how many photos load at once.
+app.commandLine.appendSwitch('ignore-connections-limit', '127.0.0.1')
+
 if (process.platform === 'linux') {
   const store = passwordStore(process.env, process.argv)
   if (store) app.commandLine.appendSwitch('password-store', store)

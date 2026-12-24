@@ -28,6 +28,12 @@ func follow(t *testing.T, api http.Handler) (server, desk *computer, c *webacces
 
 func followThat(t *testing.T, api http.Handler, alwaysOn bool) (server, desk *computer, c *webaccess.Client, url string) {
 	t.Helper()
+	return followOver(t, api, alwaysOn, func(server string) string { return server })
+}
+
+// followOver is followThat with a line of its own between the second computer and the sync server.
+func followOver(t *testing.T, api http.Handler, alwaysOn bool, line func(server string) string) (server, desk *computer, c *webaccess.Client, url string) {
+	t.Helper()
 	server = newComputerThat(t, "Server", api, alwaysOn)
 	login := server.signUp(t, newServer(t, true), "alex")
 	if err := server.eng.SetWebAccess(true); err != nil {
@@ -35,7 +41,7 @@ func followThat(t *testing.T, api http.Handler, alwaysOn bool) (server, desk *co
 	}
 	until(t, "the server is connected", server.state(sync.WebOnline, 0))
 	desk = newComputer(t, "Desk", testAPI())
-	if err := desk.eng.SignIn(context.Background(), login.Server, "alex", password, ""); err != nil {
+	if err := desk.eng.SignIn(context.Background(), line(login.Server), "alex", password, ""); err != nil {
 		t.Fatal(err)
 	}
 	c = &webaccess.Client{Log: zerolog.Nop(), Engine: desk.eng}

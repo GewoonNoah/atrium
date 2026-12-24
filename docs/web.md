@@ -178,6 +178,8 @@ browser  <== sealed ==>  sync server  <== sealed ==>  atriumd on your computer
 
 - Photos and files have places of their own in the connection, and little of them is on its way at
   once, so a message you send does not wait behind them. Lists go packed (deflate).
+- An app that shows the chats of another Atrium has a second connection for photos, videos and files
+  that are sent, with at most eight photos at once. The first one stays free for messages.
 - When the connection breaks, what only reads is asked once more over a new one. So is a message you
   send: it has a number, so it cannot arrive twice.
 
