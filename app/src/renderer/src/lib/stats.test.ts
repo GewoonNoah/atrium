@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import type { Stats, TalkStats } from '@/api/types'
-import { allMonths, atNight, fastest, longestStreak, replyText, share, topIndex } from './stats'
+import {
+  allMonths,
+  atLeast,
+  atNight,
+  fastest,
+  longestStreak,
+  num,
+  replyText,
+  share,
+  topIndex,
+} from './stats'
 
 const person = (over: Partial<TalkStats>): TalkStats =>
   ({ total: 200, their_reply: 0, streak: { day: '', count: 0 }, ...over }) as TalkStats
@@ -42,5 +52,8 @@ describe('stats', () => {
     expect(longestStreak([b, a])).toBe(a)
     expect(longestStreak([b])).toBeNull()
     expect(fastest([b])).toBeNull()
+  })
+  it('says that a count can only be higher', () => {
+    expect([atLeast(1), atLeast(1234)]).toEqual(['at least once', `at least ${num(1234)} times`])
   })
 })

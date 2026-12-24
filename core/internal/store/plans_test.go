@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/IAMichan/atrium/core/internal/events"
 	"github.com/IAMichan/atrium/core/internal/model"
@@ -169,6 +170,7 @@ func TestQueryPlans(t *testing.T) {
 			return e
 		}, ""},
 		{"get a chat", func() error { _, e := s.GetChat(ctx, chats[0]); return e }, ""},
+		{"numbers of a chat", func() error { _, e := s.ChatStats(ctx, []string{chats[3]}, time.UTC); return e }, "reactions_chat_ts (chat_id=?"},
 	}
 
 	// A full scan of one of these tables is the regression. Scans of tiny helper tables, json_each

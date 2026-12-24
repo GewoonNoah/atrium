@@ -84,6 +84,12 @@ When Atrium knows that a person on WhatsApp and on Instagram is the same person,
 
 The same goes for several accounts of yours on one network: everything with one person is one conversation. The buttons above the messages show one account on its own, and the button next to the message field chooses the account you send from. It also lists your accounts that have no chat with this person yet.
 
+## Can I see how often somebody opens our chat?
+
+At the least, yes. No network tells when somebody only looks. But reading something new, writing, reacting, voting and changing a message all take an open chat, and Atrium already has the times of those. **Numbers**, in the details of a direct chat, counts them as visits: what happens within half an hour is one. So the real number can only be higher. For somebody who turned off read receipts it leaves out when they only read. With **Show who typed, but sent nothing** on in Settings, Privacy, those moments count too.
+
+Atrium counts this on your own computer, from what the networks tell it anyway. It sends nothing to the other person to find out more.
+
 ## Why is it an Electron app?
 
 One codebase for Windows, macOS and Linux with the same behaviour. The speed comes from the local database. See [performance.md](performance.md).
