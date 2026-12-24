@@ -104,7 +104,11 @@ export function createSendingActions(set: Set, get: Get): SendingActions {
   ): Promise<void> {
     const txn = newTxnId()
     const list = get().messages[chat.id] ?? []
-    const quoted = out.reply_to ? list.find((m) => m.id === out.reply_to) : undefined
+    const answers = (m: Message): boolean => m.id === out.reply_to
+    // A private answer quotes a message of a group.
+    const quoted = out.reply_to
+      ? (list.find(answers) ?? Object.values(get().messages).flat().find(answers))
+      : undefined
     put({
       id: `pending:${txn}`,
       chat_id: chat.id,
@@ -121,6 +125,7 @@ export function createSendingActions(set: Set, get: Get): SendingActions {
       thread_root: out.thread_root,
       reply_to: quoted && {
         id: quoted.id,
+        chat_id: quoted.chat_id === chat.id ? undefined : quoted.chat_id,
         sender_name: quoted.sender.name,
         text: quoted.text,
       },

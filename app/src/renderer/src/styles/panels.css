@@ -36,6 +36,26 @@
   font-size: var(--fs-sm);
 }
 
+.panel-phone {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px;
+  border-radius: var(--r-sm);
+  color: var(--soft);
+  font-size: var(--fs-base);
+  font-variant-numeric: tabular-nums;
+}
+
+.panel-phone svg {
+  color: var(--muted);
+}
+
+.panel-phone:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
 .panel-photo {
   position: relative;
   display: flex;

@@ -10,6 +10,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - Mail of Outlook on the web opens in Atrium itself, with the whole conversation, from All inboxes, Today, search and your chats. You no longer wait for its page. Answering and files still go through the page, one click away. Not yet tested with a real account ([docs/mail.md](docs/mail.md)).
 - AI agents are much quicker with Outlook on the web: they read a whole conversation at once, archive, trash or mark up to 25 mails in one go, and find mail with files.
+- Answer a message from a group in private: right-click it and choose **Reply privately**. The chat with who wrote it opens with the message quoted. On WhatsApp it is a real quote, on other networks the text goes above your answer. Not yet tested with a real account.
+- The menu of a message shows which message it is about: who wrote it, when, the start of the text and a small photo.
+- See the phone number of a contact below their name in the details of a chat, and copy it with one click. Forward a contact to other chats from there, or from the card of someone in a group. It arrives as a contact file with the number below it, or as text on networks without contact files. Not yet tested with a real account.
 - Faces in your mail: a sender whose address belongs to one of your contacts, or whom you linked to a chat, has their photo, and so does a colleague (the same mail domain as one of your mailboxes) with the name of a contact. Mail from one of your own mailboxes has its logo. Atrium asks nothing on the internet for this ([docs/mail.md](docs/mail.md)).
 - A sender name for each mailbox, apart from its name in Atrium: call it “Private” while people who get your mail see “Alex Vos”. In Edit mailbox. Mailboxes you have keep the sender they had.
 - A logo for each mailbox, instead of its letters: right-click a mailbox in Mail, Edit mailbox. AI agents can set it too, with `update_mailbox` or `atriumd mail set --logo`. Only you see it, on this computer.
@@ -190,6 +193,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Fixed
 
 - A chat on an iPhone could open empty, for a moment or until you scrolled, while its messages were already there.
+- Forwarding a shared contact sends the number too, not only the name.
 - Sending no longer waits for photos and videos that still load when the app shows the chats of Atrium in the cloud, an always-on Atrium or another computer. With several photos on a slow line that took seconds. Files have a connection of their own now.
 - Atrium on the home screen of an iPhone could stay as small as it was above the keyboard, with the lower half of the screen empty. It fills the screen again when the keyboard closes. Not yet tested on a real iPhone.
 - The last mail that you moved or deleted in Outlook or Gmail on the web stayed in All inboxes, for up to days. An inbox that is empty there is now empty in Atrium too, and a mailbox whose page is at another folder, or at one part of the inbox, is still looked at for what came in and what went.

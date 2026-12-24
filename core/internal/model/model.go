@@ -90,20 +90,25 @@ type MergeSuggestion struct {
 }
 
 type ChatCapabilities struct {
-	Reply         bool `json:"reply"`
-	Edit          bool `json:"edit"`
-	Delete        bool `json:"delete"`
-	React         bool `json:"react"`
-	Typing        bool `json:"typing"`
-	ReadReceipts  bool `json:"read_receipts"`
-	Attachments   bool `json:"attachments"`
-	MaxTextLength int  `json:"max_text_length,omitempty"`
+	Reply bool `json:"reply"`
+	// ReplyPrivately says that a direct chat can quote what the person wrote in a group.
+	ReplyPrivately bool `json:"reply_privately,omitempty"`
+	Edit           bool `json:"edit"`
+	Delete         bool `json:"delete"`
+	React          bool `json:"react"`
+	Typing         bool `json:"typing"`
+	ReadReceipts   bool `json:"read_receipts"`
+	Attachments    bool `json:"attachments"`
+	MaxTextLength  int  `json:"max_text_length,omitempty"`
 	// MaxFileSize is the largest file the network takes, in bytes; 0 when it does not say.
 	MaxFileSize int64 `json:"max_file_size,omitempty"`
 
 	Voice    bool `json:"voice"`
 	Stickers bool `json:"stickers"`
 	Location bool `json:"location"`
+	// Contacts says that a contact card can go as a file with the numbers below it. Without it the
+	// card goes as text.
+	Contacts bool `json:"contacts"`
 	Threads  bool `json:"threads"`
 	Polls    bool `json:"polls"`
 	// PollMaxOptions is 0 when the network sets no limit.
@@ -441,7 +446,9 @@ type Sender struct {
 }
 
 type ReplyRef struct {
-	ID         string `json:"id"`
+	ID string `json:"id"`
+	// ChatID is set when it is in another chat: a private answer to a message in a group.
+	ChatID     string `json:"chat_id,omitempty"`
 	SenderName string `json:"sender_name"`
 	Text       string `json:"text"`
 }

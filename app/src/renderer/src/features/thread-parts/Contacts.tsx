@@ -30,7 +30,7 @@ function copy(text: string): void {
 
 /** The number in the form networks look people up with. */
 function lookupNumber(phone: ContactPhone): string {
-  return phone.digits ? `+${phone.digits}` : phone.number
+  return phone.digits ? `+${phone.digits.replace(/^\+/, '')}` : phone.number
 }
 
 function PhoneRow({ accountId, phone }: { accountId: string; phone: ContactPhone }) {

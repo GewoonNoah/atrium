@@ -8,6 +8,7 @@ import type {
   ChatPatch,
   ChatRule,
   Contact,
+  ContactCard,
   FileOptions,
   GeoLocation,
   Health,
@@ -107,6 +108,7 @@ export type DialogState =
   | { type: 'schedule'; chatId: string; text: string; mentions: Mention[]; onDone: () => void }
   | { type: 'reschedule'; id: string }
   | { type: 'forward'; message: Message; more?: Message[] }
+  | { type: 'share-contact'; contact: ContactCard }
   | { type: 't3'; key: string; message?: Message }
   | { type: 'agents'; key: string }
   /** Without a key: in all chats. */

@@ -63,6 +63,7 @@ type Backend interface {
 
 	SendText(ctx context.Context, chat *model.Chat, out model.Outgoing) (*model.Message, error)
 	SendMedia(ctx context.Context, chat *model.Chat, up model.Upload, out model.Outgoing) (*model.Message, error)
+	SendContacts(ctx context.Context, chat *model.Chat, cards []model.ContactCard, out model.Outgoing) (*model.Message, error)
 	SendLocation(ctx context.Context, chat *model.Chat, loc model.Location, out model.Outgoing) (*model.Message, error)
 	SendPoll(ctx context.Context, chat *model.Chat, poll model.Poll, out model.Outgoing) (*model.Message, error)
 	Vote(ctx context.Context, chat *model.Chat, msg *model.Message, answers []string) error
@@ -231,6 +232,7 @@ func (s *Server) routes() *http.ServeMux {
 	route("POST /v1/chats/{id}/disappearing", s.disappearing)
 	route("POST /v1/chats/{id}/polls", s.sendPoll)
 	route("POST /v1/chats/{id}/location", s.sendLocation)
+	route("POST /v1/chats/{id}/contacts", s.sendContacts)
 	route("GET /v1/chats/{id}/receipts", s.receipts)
 	route("PUT /v1/chats/{id}/labels", s.setChatLabels)
 	mux.HandleFunc("GET /v1/chats/{id}/export", s.export)

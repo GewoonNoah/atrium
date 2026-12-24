@@ -346,6 +346,16 @@ func (m *Manager) Resend(ctx context.Context, chat *model.Chat, msg *model.Messa
 	var evt *event.Event
 	if o != nil && msg.EditedAt == 0 {
 		evt = o.evt
+	} else if len(msg.Contacts) > 0 {
+		out := model.Outgoing{ThreadRoot: msg.ThreadRoot}
+		if msg.ReplyTo != nil {
+			out.ReplyTo = msg.ReplyTo.ID
+		}
+		content, err := m.contactContent(ctx, msg.Contacts, relation(out))
+		if err != nil {
+			return nil, err
+		}
+		evt = &event.Event{Type: event.EventMessage, Content: event.Content{Parsed: content}}
 	} else if evt = rebuild(msg); evt == nil {
 		return nil, fmt.Errorf("this kind of message cannot be sent again")
 	}

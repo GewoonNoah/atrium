@@ -87,6 +87,8 @@ export interface MergeSuggestion {
 
 export interface ChatCapabilities {
   reply: boolean
+  /** A direct chat can quote what the person wrote in a group. */
+  reply_privately?: boolean
   edit: boolean
   delete: boolean
   react: boolean
@@ -97,6 +99,8 @@ export interface ChatCapabilities {
   voice: boolean
   stickers: boolean
   location: boolean
+  /** Contacts go as a contact file; without it as text. */
+  contacts?: boolean
   threads: boolean
   polls: boolean
   poll_max_options?: number
@@ -375,7 +379,8 @@ export interface Message {
   text: string
   html?: string
   attachments: Attachment[]
-  reply_to?: { id: string; sender_name: string; text: string }
+  /** `chat_id` when the message is in another chat: a private answer to something in a group. */
+  reply_to?: { id: string; chat_id?: string; sender_name: string; text: string }
   reactions: Reaction[]
   edited_at?: number
   deleted?: boolean

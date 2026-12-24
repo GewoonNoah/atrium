@@ -31,6 +31,12 @@ func (s *Sim) SendLocation(ctx context.Context, ch *model.Chat, loc model.Locati
 	return s.send(ctx, ch, out, store.NewMessage{Kind: "location", Text: name, Location: &loc})
 }
 
+func (s *Sim) SendContacts(ctx context.Context, ch *model.Chat, cards []model.ContactCard, out model.Outgoing) (*model.Message, error) {
+	n := store.NewMessage{}
+	n.SetContacts(cards)
+	return s.send(ctx, ch, out, n)
+}
+
 func (s *Sim) SendPoll(ctx context.Context, ch *model.Chat, poll model.Poll, out model.Outgoing) (*model.Message, error) {
 	for i := range poll.Options {
 		poll.Options[i].ID = fmt.Sprint("o", i+1)

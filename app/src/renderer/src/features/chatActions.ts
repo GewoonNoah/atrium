@@ -12,14 +12,16 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { getClient } from '@/api/session'
-import type { Chat } from '@/api/types'
-import { downloadBlob, fileName } from '@/lib/files'
+import type { Chat, Message } from '@/api/types'
+import { downloadBlob, displayName, fileName } from '@/lib/files'
 import type { HotkeyId } from '@/lib/hotkeys'
 import type { Conversation } from '@/lib/merge'
+import { gist } from '@/lib/moments'
 import { networkInfo } from '@/lib/networks'
 import type { ChatAction } from '@/lib/quick'
 import { useStore } from '@/store'
 import { useHasAi } from '@/lib/helper'
+import { isViewOnce } from './thread-parts/ViewOnce'
 
 const HOUR = 3_600_000
 
@@ -40,6 +42,39 @@ export async function openPersonChat(accountId: string, personId: string): Promi
     showToast('Could not start that chat', { tone: 'error' })
     return false
   }
+}
+
+/** Whether someone else wrote this in a group, so that there is a private chat to answer in. */
+export function canReplyPrivately(m: Message, chat: Chat | undefined): boolean {
+  // A channel you only read posts under its own name.
+  const people = chat?.kind === 'group' || (chat?.kind === 'channel' && !chat.read_only)
+  return people && !m.sender.is_me && !!m.sender.id && !m.deleted && !isViewOnce(m)
+}
+
+/** The message as a quote in the text, for a network that cannot quote from another chat. */
+export function quoteText(m: Message): string {
+  const text = displayName(m.text).trim() || gist(m)
+  const short = text.length > QUOTE_LENGTH ? `${text.slice(0, QUOTE_LENGTH - 1).trimEnd()}…` : text
+  return `${short.replace(/^/gm, '> ')}\n\n`
+}
+const QUOTE_LENGTH = 300
+
+/** Answers a message from a group in the private chat with who wrote it. */
+export async function replyPrivately(m: Message): Promise<void> {
+  const { adoptChats, openChat, showToast } = useStore.getState()
+  let chat: Chat
+  try {
+    chat = await getClient().startChat(m.account_id, m.sender.id)
+  } catch {
+    showToast('Could not start that chat', { tone: 'error' })
+    return
+  }
+  adoptChats([chat])
+  openChat(chat.id)
+  const s = useStore.getState()
+  // The answer belongs to the private chat, whatever chat the quote is from.
+  if (chat.capabilities.reply_privately) return s.setReplyTo({ ...m, chat_id: chat.id })
+  if (s.activeKey) s.setDraft(s.activeKey, quoteText(m) + (s.drafts[s.activeKey]?.text ?? ''))
 }
 
 export function openOwnWindow(c: Conversation): void {

@@ -63,7 +63,10 @@ func (mx *localMX) chatCaps(ctx context.Context, portal *bridgev2.Portal) *model
 		Typing: f.TypingNotifications, ReadReceipts: f.ReadReceipts, MaxTextLength: f.MaxTextLength, MaxFileSize: fileLimit(f),
 		Attachments: accepts(event.MsgImage) || accepts(event.MsgFile),
 		Voice:       accepts(event.CapMsgVoice), Stickers: accepts(event.CapMsgSticker),
-		Location: f.LocationMessage.Partial(), Threads: f.Thread.Partial(),
+		// Only WhatsApp quotes across chats: others look the quoted message up in the chat itself.
+		ReplyPrivately: mx.network == "whatsapp" && !group && f.Reply.Partial(),
+		Contacts:       takesContacts(f),
+		Location:       f.LocationMessage.Partial(), Threads: f.Thread.Partial(),
 		Polls: polls && f.Poll.Partial(), PollMaxOptions: f.PollMaxOptions, PollMultipleOnly: f.PollMultipleChoiceOnly,
 		Rename:        group && renames && state(event.StateRoomName),
 		SetAvatar:     group && avatars && state(event.StateRoomAvatar),
@@ -119,4 +122,10 @@ func fileLimit(f *event.RoomFeatures) int64 {
 		return 0
 	}
 	return f.File[kind].MaxSize
+}
+
+// takesContacts says whether a network takes a contact file with a text below it.
+func takesContacts(f *event.RoomFeatures) bool {
+	file := f.File[event.MsgFile]
+	return file != nil && file.GetMimeSupport(vcardMime).Partial() && !file.Caption.Reject()
 }

@@ -33,10 +33,11 @@ func (s *Server) check(r *http.Request, chat *model.Chat, in outgoing, text stri
 	if in.ThreadRoot != "" && !chat.Capabilities.Threads {
 		return out, badRequest("This network has no threads")
 	}
-	for _, ref := range []string{in.ReplyTo, in.ThreadRoot} {
-		if err := s.checkReply(r, chat, ref); err != nil {
-			return out, err
-		}
+	if err := s.checkReply(r, chat, in.ReplyTo, true); err != nil {
+		return out, err
+	}
+	if err := s.checkReply(r, chat, in.ThreadRoot, false); err != nil {
+		return out, err
 	}
 	return out, nil
 }
@@ -195,6 +196,82 @@ func (s *Server) sendLocation(w http.ResponseWriter, r *http.Request) (any, erro
 	return s.Backend.SendLocation(r.Context(), chat, in.Location, out)
 }
 
+const (
+	maxContacts     = 50
+	maxContactLines = 20  // numbers, and addresses, on one card
+	maxContactText  = 200 // characters
+)
+
+// sendContacts shares people with their numbers.
+func (s *Server) sendContacts(w http.ResponseWriter, r *http.Request) (any, error) {
+	var in struct {
+		outgoing
+		Contacts []model.ContactCard `json:"contacts"`
+	}
+	if err := decode(w, r, &in); err != nil {
+		return nil, err
+	}
+	chat, err := s.chat(r)
+	if err != nil {
+		return nil, err
+	}
+	if len(in.Contacts) == 0 || len(in.Contacts) > maxContacts {
+		return nil, badRequest("Choose 1 to 50 contacts")
+	}
+	for i := range in.Contacts {
+		if err = checkContact(&in.Contacts[i]); err != nil {
+			return nil, err
+		}
+	}
+	out, err := s.check(r, chat, in.outgoing, "")
+	if err != nil {
+		return nil, err
+	}
+	return s.shareContacts(r, chat, in.Contacts, out)
+}
+
+// checkContact tidies a card, and refuses one that says nothing about how to reach someone.
+func checkContact(c *model.ContactCard) error {
+	if len(c.Phones) > maxContactLines || len(c.Emails) > maxContactLines {
+		return badRequest("This contact has too many numbers or addresses")
+	}
+	fields := []*string{&c.Name, &c.Org}
+	for i := range c.Phones {
+		p := &c.Phones[i]
+		if p.Digits = model.PhoneDigits(p.Number); p.Digits == "" {
+			return badRequest("This is not a phone number")
+		}
+		fields = append(fields, &p.Number, &p.Label)
+	}
+	for i := range c.Emails {
+		fields = append(fields, &c.Emails[i])
+	}
+	for _, f := range fields {
+		if *f = strings.Join(strings.Fields(*f), " "); utf8.RuneCountInString(*f) > maxContactText {
+			return badRequest("This contact is too long")
+		}
+	}
+	if len(c.Phones)+len(c.Emails) == 0 {
+		return badRequest("This contact has no phone number or address")
+	}
+	if c.Name == "" {
+		c.Name = *fields[2] // the first number or address
+	}
+	return nil
+}
+
+// shareContacts sends cards as a contact file, or as text to a network that does not take those.
+func (s *Server) shareContacts(r *http.Request, chat *model.Chat, cards []model.ContactCard, out model.Outgoing) (*model.Message, error) {
+	if chat.Capabilities.Contacts {
+		return s.Backend.SendContacts(r.Context(), chat, cards, out)
+	}
+	out.Text = model.ContactsText(cards)
+	if err := checkText(chat, out.Text); err != nil {
+		return nil, err
+	}
+	return s.Backend.SendText(r.Context(), chat, out)
+}
+
 // sendStored sends a file that Atrium already has, such as a sticker.
 func (s *Server) sendStored(r *http.Request, chat *model.Chat, mediaID string, sticker bool, out model.Outgoing) (*model.Message, error) {
 	if !chat.Capabilities.Attachments {
@@ -230,6 +307,8 @@ func (s *Server) forward(w http.ResponseWriter, r *http.Request) (any, error) {
 			return s.Backend.SendLocation(r.Context(), to, *msg.Location, model.Outgoing{TxnID: in.ClientTxnID})
 		}
 		out.Text = mapLink(msg.Location)
+	case len(msg.Contacts) > 0:
+		return s.shareContacts(r, to, msg.Contacts, model.Outgoing{TxnID: in.ClientTxnID})
 	case len(msg.Attachments) > 0:
 		if !to.Capabilities.Attachments {
 			return nil, badRequest("This network does not support attachments")

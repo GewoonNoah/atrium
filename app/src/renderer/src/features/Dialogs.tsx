@@ -4,6 +4,7 @@ import {
   AddMemberDialog,
   BroadcastDialog,
   ForwardDialog,
+  ShareContactDialog,
   MergeDialog,
   NewChatDialog,
   RenameDialog,
@@ -53,6 +54,8 @@ export function Dialogs() {
       return <AgentsDialog chatKey={dialog.key} />
     case 'forward':
       return <ForwardDialog message={dialog.message} more={dialog.more} />
+    case 'share-contact':
+      return <ShareContactDialog contact={dialog.contact} />
     case 'poll':
       return <PollDialog chatId={dialog.chatId} out={dialog.out} />
     case 'location':

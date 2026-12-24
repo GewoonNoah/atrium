@@ -235,7 +235,7 @@ The `export` route writes headers first. If it fails halfway the connection is a
 
 ### Sending
 
-All send routes return the new `Message`, first with `status: "pending"`. The final status arrives as a `message.upserted` event. Common optional fields, on every send route: `reply_to` (message ID in the same chat), `thread_root` (needs `capabilities.threads`), `mentions: [{person_id, name}]` and `client_txn_id`.
+All send routes return the new `Message`, first with `status: "pending"`. The final status arrives as a `message.upserted` event. Common optional fields, on every send route: `reply_to` (message ID in the same chat; with `capabilities.reply_privately` a direct chat can also quote what that person wrote in a group on the same account, and `Message.reply_to.chat_id` then names the group), `thread_root` (needs `capabilities.threads`), `mentions: [{person_id, name}]` and `client_txn_id`.
 
 | Route | Body | Notes |
 | --- | --- | --- |
@@ -244,7 +244,8 @@ All send routes return the new `Message`, first with `status: "pending"`. The fi
 | | multipart form | A file. See below. Needs `capabilities.attachments`. |
 | `POST /v1/chats/{id}/polls` | `{question, options: [text], multiple?}` | 2 or more distinct options up to `poll_max_options` (12 when not set), each at most 100 characters. Without `capabilities.polls` the poll goes as a text message: the question, then the options as a numbered list. |
 | `POST /v1/chats/{id}/location` | `{lat, lng, name?}` | Without `capabilities.location` it goes as a text message with a map link, under the name when there is one. |
-| `POST /v1/messages/{id}/forward` | `{chat_id, client_txn_id?}` | Copies a message to another chat, on any network. Polls and system lines cannot be forwarded. A location becomes a map link when the target has no locations. |
+| `POST /v1/chats/{id}/contacts` | `{contacts: [{name, org?, phones: [{number, label?}], emails?}]}` | 1 to 50 contacts, each with a number or address. With `capabilities.contacts` they go as a contact file (vCard) with the numbers below it, otherwise as text. |
+| `POST /v1/messages/{id}/forward` | `{chat_id, client_txn_id?}` | Copies a message to another chat, on any network. Polls and system lines cannot be forwarded. A location becomes a map link when the target has no locations, and a contact goes as with `/contacts`. |
 
 A message does not fail because the account happens to have no connection: it stays `pending` for up to 5 minutes and goes out when the account is back, in the order of the chat. When it did fail, `POST /v1/messages/{id}/retry` sends it again, and so does the same request with the same `client_txn_id`. It keeps its ID, and WhatsApp shows it once even when the first attempt arrived after all.
 

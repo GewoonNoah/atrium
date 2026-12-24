@@ -2,6 +2,7 @@ package model
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -65,5 +66,35 @@ func TestPhoneDigits(t *testing.T) {
 func TestIsVCard(t *testing.T) {
 	if !IsVCard("text/vcard", "") || !IsVCard("application/octet-stream", "Anouk.VCF") || IsVCard("image/png", "a.png") {
 		t.Fatal("IsVCard wrong")
+	}
+}
+
+func TestFormatVCardsReadsBack(t *testing.T) {
+	cards := []ContactCard{
+		{Name: `Roos, Nina; "N\R"`, Org: "Clubhouse", Phones: []ContactPhone{{Number: "+31 6 5550 0188", Label: "Work", Digits: "+31655500188"}}, Emails: []string{"nina@example.org"}},
+		{Name: "Line\r\nTEL:+31600000000", Phones: []ContactPhone{{Number: "06 5550 0199", Label: "Mobile", Digits: "0655500199"}}},
+	}
+	raw := FormatVCards(cards)
+	if !strings.Contains(string(raw), "waid=31655500188:") || strings.Count(string(raw), "waid=") != 1 {
+		t.Errorf("only an international number has an ID on WhatsApp:\n%s", raw)
+	}
+	got := ParseVCards(raw)
+	cards[0].Phones[0].Digits = "31655500188" // as WhatsApp writes it
+	if again := FormatVCards(cards[:1]); !strings.Contains(string(again), "waid=31655500188:") {
+		t.Errorf("a card that came from WhatsApp loses its ID:\n%s", again)
+	}
+	cards[1].Name = "Line TEL:+31600000000" // a name cannot add a line to the card
+	if !reflect.DeepEqual(got, cards) {
+		t.Errorf("got %+v, want %+v", got, cards)
+	}
+}
+
+func TestContactsText(t *testing.T) {
+	got := ContactsText([]ContactCard{
+		{Name: "Nina Roos", Phones: []ContactPhone{{Number: "+31 6 5550 0188"}}},
+		{Name: "+31 6 5550 0199", Phones: []ContactPhone{{Number: "+31 6 5550 0199"}}, Emails: []string{"a@example.org"}},
+	})
+	if want := "Nina Roos\n+31 6 5550 0188\n\n+31 6 5550 0199\na@example.org"; got != want {
+		t.Errorf("got %q, want %q", got, want)
 	}
 }

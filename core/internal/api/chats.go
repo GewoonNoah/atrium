@@ -317,15 +317,29 @@ func (s *Server) sendMessage(w http.ResponseWriter, r *http.Request) (any, error
 	return s.Backend.SendText(r.Context(), chat, out)
 }
 
-func (s *Server) checkReply(r *http.Request, chat *model.Chat, replyTo string) error {
+// checkReply refuses an answer to a message of another chat. With private, a direct chat may quote
+// what that person wrote in a group, and nobody else: a quote shows the text of the group.
+func (s *Server) checkReply(r *http.Request, chat *model.Chat, replyTo string, private bool) error {
 	if replyTo == "" {
 		return nil
 	}
 	target, err := s.Store.GetMessage(r.Context(), replyTo)
-	if err != nil || target.ChatID != chat.ID {
-		return badRequest("You can only reply within the same chat")
+	if err == nil && (target.ChatID == chat.ID || private && s.wroteElsewhere(r, chat, target)) {
+		return nil
 	}
-	return nil
+	return badRequest("You can only reply within the same chat")
+}
+
+// wroteElsewhere says whether the person of a direct chat wrote a message, in a group on the same
+// account, that this chat can quote.
+func (s *Server) wroteElsewhere(r *http.Request, chat *model.Chat, m *model.Message) bool {
+	if chat.Kind != "dm" || !chat.Capabilities.ReplyPrivately || m.AccountID != chat.AccountID ||
+		m.Sender.IsMe || m.Sender.ID == "" || m.Deleted || m.Kind == model.KindViewOnce {
+		return false
+	}
+	// The same person can have two IDs on WhatsApp, which belong to one contact.
+	return m.Sender.ID == chat.OtherRemoteID ||
+		chat.ContactID != "" && s.Store.LookupContact(r.Context(), chat.Network, m.Sender.ID) == chat.ContactID
 }
 
 func checkText(chat *model.Chat, text string) error {

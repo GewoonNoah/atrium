@@ -1,7 +1,7 @@
 import { Search, Users, X } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { getClient } from '@/api/session'
-import type { Account, Chat, GroupSpec, Message, Person } from '@/api/types'
+import type { Account, Chat, ContactCard, GroupSpec, Message, Person } from '@/api/types'
 import { Avatar } from '@/components/Avatar'
 import { NetworkBadge, useNetwork } from '@/components/NetworkBadge'
 import { useActiveConversation, useAllConversations } from '@/hooks/useConversations'
@@ -845,6 +845,57 @@ export const SEND_LIMIT = 10
 
 export function ForwardDialog({ message, more = [] }: { message: Message; more?: Message[] }) {
   const list = [message, ...more]
+  return (
+    <SendToChats
+      label="Forward message"
+      title={more.length > 0 ? `Forward ${list.length} messages` : 'Forward message'}
+      sends={list.map((m) => (chatId) => getClient().forward(m.id, chatId, newTxnId()))}
+    >
+      <b>{message.sender.is_me ? 'You' : message.sender.name}</b>
+      <span>
+        {clip(message.text, 160) ||
+          (message.attachments.length > 0
+            ? message.attachments.length === 1
+              ? '1 attachment'
+              : `${message.attachments.length} attachments`
+            : 'No text')}
+      </span>
+    </SendToChats>
+  )
+}
+
+export function ShareContactDialog({ contact }: { contact: ContactCard }) {
+  return (
+    <SendToChats
+      label="Forward contact"
+      title="Forward contact"
+      sends={[(chatId) => getClient().sendContacts(chatId, [contact], newTxnId())]}
+    >
+      <b>
+        <bdi>{contact.name}</bdi>
+      </b>
+      {contact.phones.map((p) => (
+        <span key={p.number}>
+          <bdi>{p.number}</bdi>
+        </span>
+      ))}
+    </SendToChats>
+  )
+}
+
+/** Picks chats and sends the same to each of them. The children say what it is. */
+function SendToChats({
+  label,
+  title,
+  sends,
+  children,
+}: {
+  label: string
+  title: string
+  /** What goes to each chat, in this order. */
+  sends: ((chatId: string) => Promise<unknown>)[]
+  children: ReactNode
+}) {
   /** How many each chat has, so trying again does not send them twice. */
   const sent = useRef(new Map<string, number>())
   const [picked, setPicked] = useState<Map<string, Chat>>(new Map())
@@ -866,8 +917,8 @@ export function ForwardDialog({ message, more = [] }: { message: Message; more?:
       const results = await Promise.allSettled(
         targets.map(async (c) => {
           // One after the other, so they arrive in this order.
-          for (let i = sent.current.get(c.id) ?? 0; i < list.length; i += 1) {
-            await getClient().forward(list[i]!.id, c.id, newTxnId())
+          for (let i = sent.current.get(c.id) ?? 0; i < sends.length; i += 1) {
+            await sends[i]!(c.id)
             sent.current.set(c.id, i + 1)
           }
         }),
@@ -890,8 +941,8 @@ export function ForwardDialog({ message, more = [] }: { message: Message; more?:
 
   return (
     <Modal
-      label="Forward message"
-      title={more.length > 0 ? `Forward ${list.length} messages` : 'Forward message'}
+      label={label}
+      title={title}
       width={480}
       fill
       onClose={closeDialog}
@@ -909,21 +960,19 @@ export function ForwardDialog({ message, more = [] }: { message: Message; more?:
         />
       }
     >
-      <blockquote className="dlg-quote tight">
-        <b>{message.sender.is_me ? 'You' : message.sender.name}</b>
-        <span>
-          {clip(message.text, 160) ||
-            (message.attachments.length > 0
-              ? message.attachments.length === 1
-                ? '1 attachment'
-                : `${message.attachments.length} attachments`
-              : 'No text')}
-        </span>
-      </blockquote>
-      <ChatPicker selected={ids} onToggle={toggle} limit={SEND_LIMIT} disabled={busy} />
+      <blockquote className="dlg-quote tight">{children}</blockquote>
+      <ChatPicker
+        selected={ids}
+        onToggle={toggle}
+        limit={SEND_LIMIT}
+        disabled={busy}
+        fits={writable}
+      />
     </Modal>
   )
 }
+
+const writable = (chat: Chat): boolean => !chat.read_only
 
 // ---- broadcast -----------------------------------------------------------------------------
 

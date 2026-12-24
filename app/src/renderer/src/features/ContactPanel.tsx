@@ -7,6 +7,7 @@ import {
   Copy,
   Eye,
   FolderOpen,
+  Forward,
   Pencil,
   Pin,
   PinOff,
@@ -28,6 +29,7 @@ import type { Chat, Contact, MergeSuggestion, Person } from '@/api/types'
 import { Avatar } from '@/components/Avatar'
 import { NetworkBadge, useNetwork } from '@/components/NetworkBadge'
 import { labelsOf } from '@/lib/labels'
+import { cardOf } from '@/lib/phone'
 import { photoOf, type Conversation } from '@/lib/merge'
 import { privacyOf } from '@/lib/prefs'
 import { playSound, SOUNDS, type SoundId } from '@/lib/sound'
@@ -63,6 +65,7 @@ export function ContactPanel({
   const title = conversation.title || 'Unnamed chat'
   const primary = conversation.chats[0]
   const blocked = conversation.chats.some((c) => c.blocked)
+  const card = dm && contact ? cardOf(contact.identities) : null
 
   return (
     <aside className="panel scroll" aria-label="Details">
@@ -90,6 +93,19 @@ export function ContactPanel({
             <Pencil size={13} />
           </button>
         </h2>
+        {card?.phones.map(({ number }) => (
+          <button
+            key={number}
+            type="button"
+            className="panel-phone"
+            aria-label={`Copy ${number}`}
+            title="Copy"
+            onClick={() => copyText(number)}
+          >
+            <bdi>{number}</bdi>
+            <Copy size={13} aria-hidden="true" />
+          </button>
+        ))}
         <PersonLine
           conversation={conversation}
           merged={merged}
@@ -113,6 +129,16 @@ export function ContactPanel({
           <Search size={17} />
           <span>Search</span>
         </button>
+        {card && (
+          <button
+            className="panel-action"
+            title="Forward contact"
+            onClick={() => openDialog({ type: 'share-contact', contact: card })}
+          >
+            <Forward size={17} />
+            <span>Forward</span>
+          </button>
+        )}
       </div>
       {blocked && (
         <section className="panel-note">

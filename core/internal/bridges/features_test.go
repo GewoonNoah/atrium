@@ -235,6 +235,57 @@ func TestLocationInAndOut(t *testing.T) {
 	eventually(t, "the place to be sent", func() (bool, bool) { return true, client.done("m.location Location") })
 }
 
+func TestSendContacts(t *testing.T) {
+	m, st, client, _ := startFake(t)
+	ctx := context.Background()
+	chat := openChat(t, st, client, "bob")
+	if !chat.Capabilities.Contacts {
+		t.Fatal("a network that takes files with a caption takes contacts")
+	}
+	cards := []model.ContactCard{{Name: "Nina/Roos", Phones: []model.ContactPhone{{Number: "+31 6 5550 0188", Digits: "+31655500188"}}}}
+	msg, err := m.SendContacts(ctx, chat, cards, model.Outgoing{})
+	if err != nil || msg.Kind != "contact" || len(msg.Contacts) != 1 {
+		t.Fatalf("contact: %+v %v", msg, err)
+	}
+	eventually(t, "the contact file with the number", func() (bool, bool) { return true, client.done("m.file Nina/Roos\n+31 6 5550 0188") })
+
+	// One that failed before a restart: nothing is left of it but the message itself.
+	cards[0].Name = "Omar"
+	old := store.NewMessage{ID: MessageIDFromEvent(newMessageID("signal")), ChatID: chat.ID, IsMe: true, SenderName: "You", Status: model.StatusFailed}
+	old.SetContacts(cards)
+	failed, err := st.InsertMessage(ctx, old)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = m.Resend(ctx, chat, failed); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "the contact to go again", func() (bool, bool) { return true, client.done("m.file Omar\n+31 6 5550 0188") })
+}
+
+func TestPrivateReplyReachesTheConnector(t *testing.T) {
+	m, st, client, _ := startFake(t)
+	ctx := context.Background()
+	bob := openChat(t, st, client, "bob")
+	client.receive("team", "bob", "in-team", "Who has the key?")
+	msg := eventually(t, "the message in the group", func() (*model.Message, bool) {
+		chats, _, _ := st.ListChats(ctx, store.ChatFilter{})
+		for _, ch := range chats {
+			page, _, _ := st.ListMessages(ctx, []string{ch.ID}, 0, 50)
+			for _, got := range page {
+				if ch.ID != bob.ID && got.Text == "Who has the key?" {
+					return got, true
+				}
+			}
+		}
+		return nil, false
+	})
+	if _, err := m.SendText(ctx, bob, model.Outgoing{Text: "I do", ReplyTo: msg.ID}); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "the quote", func() (bool, bool) { return true, client.done("reply to in-team") })
+}
+
 func TestActionsWaitForTheNetwork(t *testing.T) {
 	m, st, client, _ := startFake(t)
 	ctx := context.Background()

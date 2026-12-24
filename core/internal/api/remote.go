@@ -52,6 +52,7 @@ var remoteRoutes = map[string]bool{
 	"POST /v1/chats/{id}/disappearing":           true,
 	"POST /v1/chats/{id}/polls":                  true,
 	"POST /v1/chats/{id}/location":               true,
+	"POST /v1/chats/{id}/contacts":               true,
 	"GET /v1/chats/{id}/receipts":                true,
 	"PUT /v1/chats/{id}/labels":                  true,
 	"GET /v1/chats/{id}/export":                  true,

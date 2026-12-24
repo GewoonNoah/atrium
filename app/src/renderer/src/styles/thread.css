@@ -695,6 +695,61 @@ button.msg-sender:hover {
   padding: 6px;
 }
 
+/* The message a menu is about. It takes the width of the menu and never makes it wider. */
+.menu-preview {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  box-sizing: border-box;
+  width: 0;
+  min-width: 100%;
+  margin-bottom: 4px;
+  padding: 6px 8px 8px;
+  border-bottom: 1px solid var(--border);
+  font-size: var(--fs-sm);
+}
+
+.menu-preview img {
+  flex-shrink: 0;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--r-sm);
+  object-fit: cover;
+}
+
+.menu-preview-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.menu-preview-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.menu-preview-head b {
+  flex: 1;
+  font-weight: 600;
+}
+
+.menu-preview-head time {
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+
+.menu-preview-body {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: var(--soft);
+  overflow-wrap: anywhere;
+}
+
 .menu-react {
   display: flex;
   gap: 2px;

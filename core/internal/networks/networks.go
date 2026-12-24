@@ -31,11 +31,14 @@ var full = model.ChatCapabilities{
 	Disappearing: []int64{day, 7 * day, 90 * day},
 }
 
+// cards is for the messengers of a phone, where a contact file opens in the address book.
+var cards = with(full, func(c *model.ChatCapabilities) { c.Contacts = true })
+
 // Catalogue, in the order shown in the UI.
 var Catalogue = []Info{
-	{ID: "whatsapp", Name: "WhatsApp", Letter: "W", Color: "#1FA855", Caps: withMax(full, 65536)},
-	{ID: "signal", Name: "Signal", Letter: "S", Color: "#3A76F0", Caps: full},
-	{ID: "telegram", Name: "Telegram", Letter: "T", Color: "#2AA3DF", Caps: withMax(full, 4096)},
+	{ID: "whatsapp", Name: "WhatsApp", Letter: "W", Color: "#1FA855", Caps: with(withMax(cards, 65536), func(c *model.ChatCapabilities) { c.ReplyPrivately = true })},
+	{ID: "signal", Name: "Signal", Letter: "S", Color: "#3A76F0", Caps: cards},
+	{ID: "telegram", Name: "Telegram", Letter: "T", Color: "#2AA3DF", Caps: withMax(cards, 4096)},
 	{ID: "instagram", Name: "Instagram", Letter: "I", Color: "#D6336C", Caps: with(full, func(c *model.ChatCapabilities) {
 		c.Edit, c.Location, c.Polls, c.PollMaxOptions, c.Disappearing, c.Report = false, false, false, 0, nil, true
 	})},

@@ -17,7 +17,7 @@ const msgSelect = `
 SELECT m.id, m.chat_id, c.account_id, c.network, m.sender_id,
 	COALESCE(NULLIF(i.name, ''), m.sender_name), COALESCE(i.avatar, ''), m.is_me,
 	m.ts, m.kind, m.text, m.html, m.attachments, m.reply_to_id,
-	COALESCE(r.sender_name, ''), COALESCE(r.text, ''), COALESCE(r.is_me, 0),
+	COALESCE(r.sender_name, ''), COALESCE(r.text, ''), COALESCE(r.is_me, 0), COALESCE(r.chat_id, ''),
 	m.edited_at, m.deleted, m.status, m.error, m.client_txn_id,
 	COALESCE(NULLIF(c.custom_title, ''), NULLIF(c.title, ''), o.name, ''),
 	m.extra, m.thread_root, m.bookmarked_at,
@@ -31,12 +31,12 @@ LEFT JOIN messages r ON r.id = m.reply_to_id`
 
 func scanMessage(sc interface{ Scan(...any) error }) (*model.Message, error) {
 	var m model.Message
-	var avatar, att, replyID, replySender, replyText, chatTitle, extra string
+	var avatar, att, replyID, replySender, replyText, replyChat, chatTitle, extra string
 	var isMe, replyMe, deleted int
 	err := sc.Scan(&m.ID, &m.ChatID, &m.AccountID, &m.Network, &m.Sender.ID,
 		&m.Sender.Name, &avatar, &isMe,
 		&m.Timestamp, &m.Kind, &m.Text, &m.HTML, &att, &replyID,
-		&replySender, &replyText, &replyMe,
+		&replySender, &replyText, &replyMe, &replyChat,
 		&m.EditedAt, &deleted, &m.Status, &m.Error, &m.ClientTxnID, &chatTitle,
 		&extra, &m.ThreadRoot, &m.BookmarkedAt, &m.ThreadCount, &m.Kept)
 	if err != nil {
@@ -59,6 +59,9 @@ func scanMessage(sc interface{ Scan(...any) error }) (*model.Message, error) {
 		}
 		replyText, _ = model.CutAgentMark(replyText)
 		m.ReplyTo = &model.ReplyRef{ID: replyID, SenderName: replySender, Text: truncate(replyText, 200)}
+		if replyChat != m.ChatID {
+			m.ReplyTo.ChatID = replyChat
+		}
 	}
 	if !m.Deleted {
 		setExtra(&m, extra)

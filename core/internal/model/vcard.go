@@ -1,6 +1,7 @@
 package model
 
 import (
+	"cmp"
 	"strings"
 	"unicode"
 )
@@ -223,3 +224,66 @@ func IsVCard(mime, name string) bool {
 	}
 	return strings.HasSuffix(strings.ToLower(name), ".vcf")
 }
+
+// FormatVCards writes contact cards as a vCard file, in the version every phone can read.
+func FormatVCards(cards []ContactCard) []byte {
+	var b strings.Builder
+	line := func(parts ...string) { b.WriteString(strings.Join(parts, "") + "\r\n") }
+	for _, c := range cards {
+		name := escapeText(c.Name)
+		line("BEGIN:VCARD")
+		line("VERSION:3.0")
+		line("N:;", name, ";;;")
+		line("FN:", name)
+		if c.Org != "" {
+			line("ORG:", escapeText(c.Org))
+		}
+		for _, p := range c.Phones {
+			kind := "CELL"
+			switch p.Label {
+			case "Home", "Work", "Main", "Fax", "Pager":
+				kind = strings.ToUpper(p.Label)
+			}
+			// With this WhatsApp offers to write to the number. It only knows international ones.
+			wa := ""
+			if strings.HasPrefix(p.Digits, "+") || strings.HasPrefix(strings.TrimSpace(p.Number), "+") {
+				wa = ";waid=" + strings.TrimPrefix(cmp.Or(p.Digits, PhoneDigits(p.Number)), "+")
+			}
+			line("TEL;type=", kind, wa, ":", oneLine(p.Number))
+		}
+		for _, e := range c.Emails {
+			line("EMAIL:", escapeText(e))
+		}
+		line("END:VCARD")
+	}
+	return []byte(b.String())
+}
+
+// ContactsText writes contact cards as plain text: the name, and below it the numbers and addresses.
+func ContactsText(cards []ContactCard) string {
+	blocks := make([]string, 0, len(cards))
+	for _, c := range cards {
+		lines := []string{}
+		add := func(s string) {
+			if s = oneLine(s); s != "" && (len(lines) == 0 || lines[0] != s) {
+				lines = append(lines, s)
+			}
+		}
+		add(c.Name)
+		add(c.Org)
+		for _, p := range c.Phones {
+			add(p.Number)
+		}
+		for _, e := range c.Emails {
+			add(e)
+		}
+		blocks = append(blocks, strings.Join(lines, "\n"))
+	}
+	return strings.Join(blocks, "\n\n")
+}
+
+func oneLine(s string) string { return strings.Join(strings.Fields(s), " ") }
+
+var vcardEscapes = strings.NewReplacer(`\`, `\\`, ",", `\,`, ";", `\;`)
+
+func escapeText(s string) string { return vcardEscapes.Replace(oneLine(s)) }

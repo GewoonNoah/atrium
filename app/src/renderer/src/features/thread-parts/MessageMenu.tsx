@@ -12,6 +12,7 @@ import {
   Info,
   Languages,
   Mail,
+  MessageCircleReply,
   MessagesSquare,
   Pencil,
   Plus,
@@ -27,9 +28,11 @@ import { T3Icon } from '@/components/T3Icon'
 import { keysOf, showCombo, type HotkeyId } from '@/lib/hotkeys'
 import { useStore } from '@/store'
 import { favourites } from '@/lib/prefs'
+import { canReplyPrivately, replyPrivately } from '../chatActions'
 import { allows, copyText, isSettled, runAction } from '../messageActions'
 import { Floating, type Anchor } from './Floating'
 import { useSecret } from './hooks'
+import { MenuPreview } from './MenuPreview'
 import { mailMessage } from '../mail/share'
 import { copyPicture, isPicture, saveAttachments } from './save'
 import { isViewOnce } from './ViewOnce'
@@ -72,6 +75,7 @@ export function MessageMenu({
   onClose,
 }: Props) {
   const caps = useStore((s) => s.chats[message.chat_id]?.capabilities)
+  const privately = useStore((s) => canReplyPrivately(message, s.chats[message.chat_id]))
   const aiReady = useSecret('ai')
   const t3 = useT3()
   const chatKey = useStore((s) => s.activeKey)
@@ -166,6 +170,14 @@ export function MessageMenu({
       'Reply in thread',
       () => runAction(message, 'thread'),
       { hotkey: 'msgThread' },
+    )
+  }
+  if (privately && settled) {
+    add(
+      'privately',
+      <MessageCircleReply size={15} />,
+      'Reply privately',
+      () => void replyPrivately(message),
     )
   }
   if (can('forward')) {
@@ -266,6 +278,7 @@ export function MessageMenu({
       side="bottom"
       onClose={onClose}
     >
+      {live && <MenuPreview message={message} attachmentId={state.attachmentId} />}
       {canReact && (
         <div className="menu-react">
           {favourites(quick).map((e) => {

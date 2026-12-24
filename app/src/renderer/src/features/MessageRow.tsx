@@ -544,7 +544,9 @@ function Quote({ message, standalone = false }: { message: Message; standalone?:
       className={`quote ${standalone ? 'standalone' : ''}`}
       aria-label={`Go to the message from ${displayName(quoted.sender_name)}`}
       onClick={() =>
-        void useStore.getState().openMessage({ id: quoted.id, chat_id: message.chat_id })
+        void useStore
+          .getState()
+          .openMessage({ id: quoted.id, chat_id: quoted.chat_id ?? message.chat_id })
       }
     >
       <b className="truncate">

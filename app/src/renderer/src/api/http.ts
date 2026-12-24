@@ -15,6 +15,7 @@ import type {
   ChatRuleLog,
   ChatRuleTrial,
   Contact,
+  ContactCard,
   Deliveries,
   Edit,
   FileOptions,
@@ -342,6 +343,8 @@ export function createHttpClient(
     ) => post<Message>(chat(chatId, '/polls'), body),
     sendLocation: (chatId: string, body: Outgoing & { lat: number; lng: number; name?: string }) =>
       post<Message>(chat(chatId, '/location'), body),
+    sendContacts: (chatId: string, contacts: ContactCard[], txnId: string) =>
+      post<Message>(chat(chatId, '/contacts'), { contacts, client_txn_id: txnId }),
     vote: (id: string, answers: string[]) => post<Message>(message(id, '/vote'), { answers }),
     refreshPoll: (id: string) => post<Message>(message(id, '/refresh')),
     /** Sends your own message again that failed. */

@@ -155,6 +155,9 @@ func (c *fakeClient) HandleMatrixMessage(_ context.Context, msg *bridgev2.Matrix
 	c.sent = append(c.sent, msg.Content.Body)
 	n := len(c.sent)
 	c.did = append(c.did, string(msg.Content.MsgType)+" "+msg.Content.Body)
+	if msg.ReplyTo != nil {
+		c.did = append(c.did, "reply to "+string(msg.ReplyTo.ID))
+	}
 	if msg.Content.Mentions != nil {
 		c.did = append(c.did, fmt.Sprintf("mentions %d", len(msg.Content.Mentions.UserIDs)))
 	}
