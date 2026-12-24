@@ -75,6 +75,8 @@ export interface MailRow {
   /** 0 when nothing could be made of the text. */
   date: number
   unread: boolean
+  /** Only when the page tells it. */
+  files?: boolean
 }
 
 export interface FieldFact {

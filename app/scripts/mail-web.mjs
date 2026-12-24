@@ -3,7 +3,7 @@
 // provider and the app needs no switch to test it. Needs a build (npm run build), the core
 // (make core) and openssl. Exit code 1 on any failure.
 //   node scripts/mail-web.mjs            ATRIUM_OUT=out-x for a build in another folder,
-//   ATRIUM_ONLY=pages,ahead,lists,archive,gmail,inbox,send,silent,refuse,lost,memory to run a part
+//   ATRIUM_ONLY=pages,ahead,lists,archive,data,gmail,inbox,send,silent,refuse,lost,memory to run a part
 import { execFileSync, spawnSync } from 'node:child_process'
 import {
   chmodSync,
@@ -790,6 +790,47 @@ const testArchive = jobPart(
   },
 )
 
+// Outlook that hands its lists to the page in messages: Atrium takes them from there.
+const testData = jobPart(
+  'data',
+  9362,
+  { data: { lang: 'nl', count: 60, tree: true, tabs: true, data: true } },
+  [],
+  async ({ page, server, step }) => {
+    const years = { path: 'Postvak IN > Customers > Years', limit: 5000, quiet: true }
+    const keys = (list) => list.map((m) => m.key)
+    await step('a long folder comes from what Outlook loaded, in order', async () => {
+      const { nested } = server.user('data')
+      nested.Years[100].files = [{ name: 'plan.pdf' }]
+      const from = Date.now()
+      const { messages, complete } = await page.run('data', 'list', years)
+      same([keys(messages), complete], [keys(nested.Years), true], 'the whole folder')
+      const { from: who, date, files } = messages[100]
+      const at = new Date(2026, 11, 22, 23, 59, 27).getTime()
+      same([who, date, files], ['Sender 0 <sender0@example.com>', at, true], 'exactly')
+      same(messages[99].files, false, 'without files')
+      return `${messages.length} mails in ${Date.now() - from} ms`
+    })
+    await step('both parts of the inbox, each with its own mail', async () => {
+      const { inbox } = server.user('data')
+      const { messages, complete } = await page.run('data', 'list', {
+        ...years,
+        path: 'Postvak IN',
+      })
+      const want = [...inbox.filter((m) => !m.other), ...inbox.filter((m) => m.other)]
+      same([keys(messages), complete], [keys(want), true], 'the inbox')
+    })
+    await step('a mail that was put away is not in the next list', async () => {
+      const { inbox } = server.user('data')
+      const far = inbox.filter((m) => !m.other)[35]
+      await page.run('data', 'trash', { key: far.key })
+      assert(!inbox.includes(far), 'it is still there')
+      const { messages } = await page.run('data', 'list', { limit: 100 })
+      same(keys(messages).toSorted(), keys(inbox).toSorted(), 'the inbox')
+    })
+  },
+)
+
 const testGmail = jobPart(
   'gmail',
   9354,
@@ -1328,6 +1369,7 @@ const parts = Object.entries({
     ahead: testAhead,
     lists: testLists,
     archive: testArchive,
+    data: testData,
     gmail: testGmail,
     inbox: testInbox,
   },

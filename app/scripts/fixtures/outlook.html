@@ -406,6 +406,57 @@
           pane,
         )
         const rows = new Map()
+        // With `data` it gets its mail like the real one: a worker sends it in messages, each of
+        // them twice. A list comes in parts of 25 and then 50, which start with the last row of the
+        // part before. The page itself then shows less than the data says.
+        const channel = new MessageChannel()
+        channel.port1.onmessage = (event) => void event.data
+        const tell = (data) => {
+          const value = { data }
+          for (let i = 0; i < 2; i += 1)
+            channel.port2.postMessage({
+              ...{ id: String(i), type: 'APPLY', path: ['next'] },
+              argumentList: [{ type: 'RAW', value }],
+            })
+        }
+        const exactly = (m) => new Date(Date.parse(m.at) + 27_000).toISOString()
+        const mailbox = (name, email) => ({
+          Mailbox: { Name: name, EmailAddress: email, RoutingType: 'SMTP' },
+        })
+        let toldList = ''
+        let toldRows = 0
+        function tellList() {
+          if (!settings.data || query) return
+          const all = visible()
+          const now = JSON.stringify([open, part, all.length, all.slice(0, 25)])
+          if (now !== toldList) {
+            toldList = now
+            toldRows = 0
+            loaded = 74
+          }
+          const send = (from, to) => {
+            const some = all.slice(from, to)
+            const edges = some.map((m) => ({
+              cursor: m.key,
+              node: {
+                ...{ ConversationId: { Id: m.key }, ConversationTopic: m.subject },
+                ...{ UniqueSenders: [m.from], LastSender: mailbox(m.from, m.email) },
+                ...{ Preview: m.snippet, LastDeliveryTime: exactly(m) },
+                ...{ UnreadCount: m.unread ? 1 : 0, HasAttachments: !!m.files?.length },
+              },
+            }))
+            toldRows = from + some.length
+            tell({
+              conversationRows: {
+                ...{ edges, folderId: `folder ${open}`, indexedOffset: toldRows },
+                totalConversationRowsInView: all.length,
+              },
+            })
+          }
+          if (toldRows === 0) send(0, 25)
+          while (toldRows > 0 && toldRows < Math.min(loaded, all.length))
+            send(toldRows - 1, toldRows + 49)
+        }
         async function change(op, key) {
           await act({ op, key })
           await load()
@@ -469,7 +520,7 @@
             el(
               'div',
               { class: 'q2' },
-              el('span', { title: m.email }, m.from),
+              el('span', { title: settings.data ? '' : m.email }, m.from),
               el('span', { title: m.at ?? 'Tue 12/22/2026 10:33' }, (m.at ?? '10:33').slice(-5)),
             ),
             el('div', { style: `font-weight:${m.unread ? 600 : 400}` }, el('span', {}, m.subject)),
@@ -498,7 +549,8 @@
         }
         // Like the real list: only the rows in view exist, and only once the list has a size.
         function drawRows() {
-          const all = settings.lazy ? visible().slice(0, loaded) : visible()
+          tellList()
+          const all = lazy ? visible().slice(0, loaded) : visible()
           const from = Math.max(0, Math.floor(list.scrollTop / 70) - 2)
           const to = Math.min(all.length, from + Math.ceil(list.clientHeight / 70) + 4)
           const want = new Map(all.slice(from, to).map((m, i) => [m.key, [m, from + i]]))
@@ -678,20 +730,21 @@
           state = await (await fetch('/fixture/state')).json()
         }
         // A long list comes in parts, when somebody scrolls to the end, and one of them is slow.
+        const lazy = settings.lazy || settings.data
         let loaded = 40
         let loading = false
         list.onscroll = () => {
           drawRows()
           const end = list.scrollTop + list.clientHeight >= list.scrollHeight - 5
-          if (!settings.lazy || !end || loading) return
+          if (!lazy || !end || loading) return
           loading = true
           setTimeout(
             () => {
-              loaded += 40
+              loaded += settings.data ? 49 : 40
               loading = false
               drawRows()
             },
-            loaded === 80 ? 3000 : 200,
+            loaded === 80 ? 3000 : settings.data ? 500 : 200,
           )
         }
         setTimeout(() => load().then(draw), 400)

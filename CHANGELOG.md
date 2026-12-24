@@ -138,6 +138,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- Outlook on the web is read faster and more exactly. Atrium takes the lists that Outlook already loads for its own page, instead of only the rows that are in view. A long folder is read in fewer steps, and mail in All inboxes has the exact time, the address of the sender and a paperclip when there are files. When Outlook changes this, Atrium reads the page as before ([docs/mail.md](docs/mail.md#outlook-without-an-app-registration)).
 - The list of all versions in Settings, About shows ten at a time, with buttons to go further, so it does not get very long.
 - Atrium in the browser loads two to three times as fast, with a third of the data, and a message you send no longer waits for photos that are still loading. After sleep or a lost connection it goes on sooner. For all of it the sync server and the app on your computer both need this version.
 - Atrium in the cloud, moving your accounts there, which chats the app shows and Atrium in the browser have a page of their own: Settings, Cloud and browser. Account and sync keeps your account, what syncs, your computers and the recovery key.

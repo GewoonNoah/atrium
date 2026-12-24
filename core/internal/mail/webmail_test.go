@@ -164,3 +164,66 @@ func TestWebMailIsInTheOneInbox(t *testing.T) {
 		t.Error("signed out, and the mail is still here", err)
 	}
 }
+
+// Outlook tells more of a mail than its page shows, but not every time.
+func TestWebExactly(t *testing.T) {
+	s := open(t, t.TempDir())
+	box, err := s.Add(t.Context(), New{Provider: ProviderOutlook, Email: "a@org.example", Name: "Org"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	yes, no := true, false
+	minute := time.Now().Truncate(time.Minute).Add(-time.Hour).UnixMilli()
+	put := func(date int64, files *bool) {
+		t.Helper()
+		if err := s.PutWeb(t.Context(), box.ID, WebPage{Messages: []WebRow{{Key: "1", From: "Noor", Subject: "Plan", Date: date, Unread: true, Files: files}}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, _, ch, stop := s.hub.Subscribe(0)
+	defer stop()
+	news := func() (n int) {
+		for len(ch) > 0 {
+			if e := <-ch; e.Type == "mail.new" {
+				n++
+			}
+		}
+		return n
+	}
+	hasFiles := func() bool { t.Helper(); return s.mustList(t, Query{MailboxID: box.ID})[0].HasFiles }
+	put(minute, nil)
+	if hasFiles() {
+		t.Error("files that nobody spoke of")
+	}
+	put(minute+27_000, &yes)
+	put(minute, nil)
+	if !hasFiles() {
+		t.Error("the page alone knows nothing of files, so they stay")
+	}
+	put(minute+27_000, &no)
+	if hasFiles() {
+		t.Error("the files are gone")
+	}
+	if n := news(); n != 0 {
+		t.Errorf("the seconds of a time are no news, %d times", n)
+	}
+	put(minute+60_000, &no)
+	if n := news(); n != 1 {
+		t.Errorf("an answer a minute later is news: %d", n)
+	}
+
+	if err = s.PutWebFolders(t.Context(), box.ID, []WebFolder{{Key: "Old", Name: "Old"}}); err != nil {
+		t.Fatal(err)
+	}
+	line := func(files *bool) bool {
+		t.Helper()
+		rows := []WebRow{{Key: "2", From: "Noor", Subject: "Letter", Date: minute, Files: files}}
+		if err := s.putWebLines(t.Context(), box.ID, "Old", 1, rows, true, false); err != nil {
+			t.Fatal(err)
+		}
+		return s.mustList(t, Query{Text: "letter"})[0].HasFiles
+	}
+	if line(nil) || !line(&yes) || !line(nil) || line(&no) {
+		t.Error("files in the archive")
+	}
+}

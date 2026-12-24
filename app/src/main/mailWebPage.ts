@@ -1,7 +1,10 @@
 import type { WebContents } from 'electron'
 import type { MailWebBox } from '../shared/ipc'
 import { MAIL_WORLD, mailCall, type MailCall } from './mailWebScript'
-import type { PageFacts } from './util/mailWebRead'
+import { TAKE_LISTS, TAP } from './mailWebTap'
+import { MailData } from './util/mailWebData'
+import { parseRow, type MailRow, type PageFacts, type RawRow } from './util/mailWebRead'
+import { onProvider } from './util/mailWebUrls'
 
 const CALL_MS = 8000
 const STEP_MS = 200
@@ -19,6 +22,8 @@ export class MailPage {
   failed = false
   /** Asked when a step of the sign-in cannot be shown a second time. True when it starts again. */
   onFormGone: () => boolean = () => false
+  /** What Outlook loaded for the page. Empty for every other web mail. */
+  readonly data = new MailData()
 
   constructor(
     readonly contents: WebContents,
@@ -30,6 +35,12 @@ export class MailPage {
       this.failed = !(code === FORM_IS_GONE && this.onFormGone())
     })
     contents.on('render-process-gone', () => (this.failed = true))
+    if (this.kind !== 'outlook') return
+    // As early as possible: the first list comes within a second.
+    contents.on('did-navigate', (_event, url) => {
+      this.data.clear()
+      if (onProvider(box, url)) void this.inPage(TAP)
+    })
   }
 
   get alive(): boolean {
@@ -64,6 +75,35 @@ export class MailPage {
     } finally {
       clearTimeout(timer)
     }
+  }
+
+  /** Runs a script in the world of the page. null when that did not work, or takes too long. */
+  private async inPage(code: string): Promise<unknown> {
+    if (!this.alive) return null
+    let timer: NodeJS.Timeout | undefined
+    const late = new Promise<null>((resolve) => {
+      timer = setTimeout(() => resolve(null), CALL_MS)
+    })
+    // Not by the contents: those wait until the page has loaded.
+    const answer = this.contents.mainFrame.executeJavaScript(code).catch(() => null)
+    try {
+      return await Promise.race([answer, late])
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+
+  /** The rows that are in the page now, as exact as it is known. */
+  async rows(lang: string): Promise<MailRow[] | null> {
+    const raw = await this.call<RawRow[]>('rows', this.kind)
+    if (!raw) return null
+    return this.exact(raw.map((row) => parseRow(row, lang)))
+  }
+
+  async exact(rows: MailRow[]): Promise<MailRow[]> {
+    if (this.kind !== 'outlook') return rows
+    this.data.take(await this.inPage(TAKE_LISTS))
+    return rows.map((row) => this.data.exact(row))
   }
 
   /** The start of the text on the page. */

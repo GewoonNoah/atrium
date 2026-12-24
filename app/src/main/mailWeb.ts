@@ -474,10 +474,25 @@ export class MailWeb {
     if (job.quiet) return this.runQuiet(box, job)
     const until = Date.now() + JOB_MS
     const awake = job.action === 'search' ? this.searchAwake(box, job) : this.quick(box, job)
-    const answer = awake.then((done) => done ?? this.runHidden(box, job, until))
+    const answer = awake
+      .then((done) => done ?? this.runHidden(box, job, until))
+      .then((done) => {
+        this.changed(job)
+        return done
+      })
     this.jobs.set(job.id, answer)
     if (this.jobs.size > 200) this.jobs.delete(this.jobs.keys().next().value ?? '')
     return answer
+  }
+
+  /** What Outlook loaded before a change is old now, in every page of the mailbox. */
+  private changed({ mailbox_id: id, action, key }: MailWebJob): void {
+    if (!key) return
+    const helper = this.helper?.box.id === id ? this.helper.page : undefined
+    for (const page of [this.awake.get(id)?.page, helper]) {
+      if (action === 'archive' || action === 'trash') page?.data.forget(key)
+      if (action === 'seen' || action === 'unread') page?.data.mark(key, action === 'unread')
+    }
   }
 
   /** Work that nobody waits for, in the hidden page. It gives way to everything else. */
@@ -918,7 +933,7 @@ export class MailWeb {
       page.list = ''
       return
     }
-    const messages = raw.map((row) => parseRow(row, facts.lang))
+    const messages = await page.page.exact(raw.map((row) => parseRow(row, facts.lang)))
     const tab = parts?.selected ?? ''
     const list = JSON.stringify([tab, complete, messages])
     // The rows change a moment after the tab does, so a list counts when it is still the same.

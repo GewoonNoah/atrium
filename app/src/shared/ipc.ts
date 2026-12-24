@@ -273,6 +273,8 @@ export interface MailWebRecent {
     /** 0 when the page has it in a way that Atrium does not understand. */
     date: number
     unread: boolean
+    /** Has attachments. Missing when the page does not tell. */
+    files?: boolean
   }[]
 }
 

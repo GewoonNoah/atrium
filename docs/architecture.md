@@ -70,6 +70,8 @@ The other way round, "send" in the API becomes an event queued on the right brid
 
 Snapchat has no library: it only lets its own apps in. `internal/snapchat` is a `bridgev2` connector that talks to the official web client, which the desktop app runs in a view without a window (`app/src/main/snapchat`). `internal/webhost` carries the requests and events between the two over the local API. The script in that page finds the parts it needs by what they contain, because their names change with every release; `inject.js` is the place to look when Snapchat stops working.
 
+Web mailboxes run in the page of their provider as well (`app/src/main/mailWeb*.ts`). A script in an isolated world looks at the page and presses in it (`mailWebScript.ts`). Outlook gets its lists in a worker, which hands them to the page in messages; `mailWebTap.ts` looks along at those, in the world of the page, and asks for nothing itself. `util/mailWebData.ts` checks what comes in. The rows in view always decide: a list from there counts only when they are in it, one after another, and without it Atrium scrolls through the page.
+
 `Manager` (`bridges/manager.go`) starts one bridge per registered connector. One that fails is logged and skipped. How to add a network is in [adding-a-network.md](adding-a-network.md).
 
 ### Events

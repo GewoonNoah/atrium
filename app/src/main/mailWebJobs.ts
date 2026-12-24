@@ -16,7 +16,6 @@ import {
   inboxKey,
   inboxTabs,
   notAsAsked,
-  parseRow,
   pictureLine,
   readFacts,
   saysSaved,
@@ -28,7 +27,6 @@ import {
   type ComposeFacts,
   type MailRow,
   type Notices,
-  type RawRow,
 } from './util/mailWebRead'
 import {
   composeUrl,
@@ -61,6 +59,10 @@ const FIT = 20
  * and now and then one of those takes seconds.
  */
 const endOf = (total = Infinity): number => (total <= FIT ? 1 : Math.min(12_000, 2000 + total * 20))
+/** The next part of a list that Outlook says is longer. */
+const MORE_MS = 6000
+/** Older than this, a list that Outlook loaded says nothing about what is below the rows in view. */
+const FRESH_MS = 60_000
 /** Gmail has these on its buttons in every language. */
 const GMAIL_ACT = { archive: '7', trash: '10', seen: '1', unread: '2' } as const
 
@@ -88,6 +90,7 @@ export interface JobPage {
 export class MailJob {
   private readonly page: MailPage
   private lang = ''
+  private readonly since = Date.now() - FRESH_MS
 
   constructor(
     private readonly box: MailWebBox,
@@ -157,8 +160,7 @@ export class MailJob {
   }
 
   private async rows(): Promise<MailRow[] | null> {
-    const rows = await this.page.call<RawRow[]>('rows', this.page.kind)
-    return rows && rows.map((row) => parseRow(row, this.lang))
+    return this.page.rows(this.lang)
   }
 
   /** The rows once they stay the same for a moment. */
@@ -313,10 +315,17 @@ export class MailJob {
     const until = this.by(left())
     const enough = (found: number): boolean => found >= Math.min(limit, total ?? limit)
     const first = await this.settledRows()
-    const rows = await this.collect(first, (found) => enough(found.size), until, endOf(total))
+    const { rows, all } = await this.collect(
+      first,
+      (found) => enough(found.size),
+      until,
+      endOf(total),
+    )
     const ended = Date.now() < until && !this.state.stopped?.() && rows.length < limit
     const complete =
-      ended && (enough(rows.length) || (await this.page.call<boolean>('busy')) === false)
+      all === null
+        ? ended && (enough(rows.length) || (await this.page.call<boolean>('busy')) === false)
+        : all && rows.length <= limit
     return { messages: rows.slice(0, limit), complete }
   }
 
@@ -331,10 +340,18 @@ export class MailJob {
       first: MailRow[],
     ): Promise<Omit<MailWebRecent, 'id'>> => {
       const until = this.by(ms)
-      const rows = await this.collect(first, (found) => found.size >= limit, until, patience)
+      const { rows, all } = await this.collect(
+        first,
+        (found) => found.size >= limit,
+        until,
+        patience,
+      )
       // A page that is slow or still busy may have more than it showed.
-      const all = rows.length < limit && Date.now() < until && !this.state.stopped?.()
-      const complete = all && (await this.page.call<boolean>('busy')) === false
+      const ended = rows.length < limit && Date.now() < until && !this.state.stopped?.()
+      const complete =
+        all === null
+          ? ended && (await this.page.call<boolean>('busy')) === false
+          : all && rows.length <= limit
       await this.page.call('scroll', this.page.kind, true)
       return { tab, complete, messages: rows.slice(0, limit) }
     }
@@ -357,32 +374,54 @@ export class MailJob {
   /**
    * Long lists only have the rows that are in view, so scroll until there are enough. With patience
    * it is only the end when nothing new came for so many ms.
+   *
+   * When it is known which list Outlook loaded, that also gives the rows out of view, and how many
+   * there are: `all` says whether these are all of them. null is when only the page could tell.
+   * With `inView` it stops at a row that is really there, to press it.
    */
   private async collect(
     first: MailRow[],
     enough: (rows: Map<string, MailRow>) => boolean,
     until: number,
     patience = 0,
-  ): Promise<MailRow[]> {
-    const found = new Map(first.map((row) => [row.key, row]))
+    inView = false,
+  ): Promise<{ rows: MailRow[]; all: boolean | null }> {
+    const found = new Map<string, MailRow>()
+    let total: number | null = null
+    const add = (shown: MailRow[]): void => {
+      const list = inView ? null : this.page.data.listOf(shown, this.since)
+      if (list) ({ total } = list)
+      for (const row of [...shown, ...(list?.rows ?? [])]) {
+        if (!found.has(row.key)) found.set(row.key, row)
+      }
+    }
+    add(first)
     let stuck = 0
     let newest = Date.now()
-    const ended = (): boolean =>
-      patience ? stuck > 0 && Date.now() - newest > patience : stuck >= 3
+    const ended = (): boolean => {
+      if (total !== null)
+        return found.size >= total || Date.now() - newest > Math.max(patience, MORE_MS)
+      return patience ? stuck > 0 && Date.now() - newest > patience : stuck >= 3
+    }
     while (!enough(found) && !ended() && Date.now() < until && !this.state.stopped?.()) {
-      const moved = await this.page.call<boolean>('scroll', this.page.kind, false)
-      if (!moved && patience > 1000 && stuck > 0) await this.page.call('nudge', this.page.kind)
+      const { kind } = this.page
+      const moved =
+        total === null
+          ? await this.page.call<boolean>('scroll', kind, false)
+          : await this.page.call<boolean>('toEnd', kind)
+      const patient = total !== null || patience > 1000
+      if (!moved && patient && stuck > 0) await this.page.call('nudge', kind)
       await wait(moved ? 200 : 400)
       const size = found.size
-      for (const row of (await this.rows()) ?? []) if (!found.has(row.key)) found.set(row.key, row)
+      add((await this.rows()) ?? [])
       stuck = found.size > size ? 0 : stuck + 1
       if (stuck === 0) newest = Date.now()
     }
-    return [...found.values()]
+    return { rows: [...found.values()], all: total === null ? null : found.size >= total }
   }
 
   private async upTo(first: MailRow[], limit: number): Promise<{ messages: MailRow[] }> {
-    const rows = await this.collect(first, (found) => found.size >= limit, this.by(FIND_MS))
+    const { rows } = await this.collect(first, (found) => found.size >= limit, this.by(FIND_MS))
     await this.page.call('scroll', this.page.kind, true)
     return { messages: rows.slice(0, limit) }
   }
@@ -491,8 +530,9 @@ export class MailJob {
       if (here) return here
     }
     const look = async (first: MailRow[]): Promise<MailRow | null> => {
-      const all = await this.collect(first, (found) => found.has(key), this.by(FIND_MS))
-      return all.find((row) => row.key === key) ?? null
+      const until = this.by(FIND_MS)
+      const { rows } = await this.collect(first, (found) => found.has(key), until, 0, true)
+      return rows.find((row) => row.key === key) ?? null
     }
     let found: MailRow | null
     if (near?.text) found = await look(await this.find(near.text, near.folder, near.path))

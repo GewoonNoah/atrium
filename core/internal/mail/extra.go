@@ -206,6 +206,11 @@ func upgrade(ctx context.Context, w *sql.DB) error {
 	if _, err = tx.ExecContext(ctx, extraSchema+archiveSchema); err != nil {
 		return err
 	}
+	for _, table := range []string{"web_messages", "web_lines"} {
+		if err = addColumns(ctx, tx, table, webColumns); err != nil {
+			return err
+		}
+	}
 	return tx.Commit()
 }
 

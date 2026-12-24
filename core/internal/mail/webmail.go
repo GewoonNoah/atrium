@@ -34,7 +34,12 @@ type WebRow struct {
 	Snippet string `json:"snippet"`
 	Date    int64  `json:"date"` // 0 when the page has it in a way that nobody understood
 	Unread  bool   `json:"unread"`
+	// Files says whether it has attachments. Nil when the page does not tell, and then what was known stays.
+	Files *bool `json:"files,omitempty"`
 }
+
+// webColumns came later than the tables with the lines of web mailboxes.
+var webColumns = [][2]string{{"files", "INTEGER NOT NULL DEFAULT 0"}}
 
 // WebPage is the start of the inbox in the page, newest first.
 type WebPage struct {
@@ -95,14 +100,15 @@ func (s *Service) PutWeb(ctx context.Context, mailboxID string, p WebPage) error
 	type row struct {
 		tab, subject, snippet string
 		date                  int64
-		unread                bool
+		unread, files         bool
 	}
+	const minute = 60_000
 	now := time.Now()
 	have := map[string]row{}
 	var fresh []Message
 	changed := false
 	err := s.db.tx(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, `SELECT key, tab, subject, snippet, date, unread FROM web_messages WHERE mailbox_id = ?`, mailboxID)
+		rows, err := tx.QueryContext(ctx, `SELECT key, tab, subject, snippet, date, unread, files FROM web_messages WHERE mailbox_id = ?`, mailboxID)
 		if err != nil {
 			return err
 		}
@@ -111,7 +117,7 @@ func (s *Service) PutWeb(ctx context.Context, mailboxID string, p WebPage) error
 		for rows.Next() {
 			var key string
 			var r row
-			if err = rows.Scan(&key, &r.tab, &r.subject, &r.snippet, &r.date, &r.unread); err != nil {
+			if err = rows.Scan(&key, &r.tab, &r.subject, &r.snippet, &r.date, &r.unread, &r.files); err != nil {
 				break
 			}
 			have[key] = r
@@ -139,18 +145,21 @@ func (s *Service) PutWeb(ctx context.Context, mailboxID string, p WebPage) error
 				// Without a time that makes sense, the order of the page is what is left.
 				m.Date = cmp.Or(old.date, now.UnixMilli()-int64(i)*1000)
 			} else {
-				oldest, later = m.Date, m.Date >= newest
+				oldest, later = m.Date, m.Date >= newest-newest%minute
 			}
 			tab := p.Tab
 			if tab == tabFound && had {
 				tab = old.tab // still where it was
 			}
 			from := splitSender(m.From)
-			r := row{tab, clip(oneLine(m.Subject), 500), clip(oneLine(m.Snippet), 300), m.Date, m.Unread}
-			if _, err = tx.ExecContext(ctx, `INSERT INTO web_messages (mailbox_id, key, tab, from_name, from_email, subject, snippet, date, unread, checked) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			r := row{tab, clip(oneLine(m.Subject), 500), clip(oneLine(m.Snippet), 300), m.Date, m.Unread, old.files}
+			if m.Files != nil {
+				r.files = *m.Files
+			}
+			if _, err = tx.ExecContext(ctx, `INSERT INTO web_messages (mailbox_id, key, tab, from_name, from_email, subject, snippet, date, unread, files, checked) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 				ON CONFLICT (mailbox_id, key) DO UPDATE SET tab = excluded.tab, from_name = excluded.from_name, from_email = excluded.from_email, subject = excluded.subject,
-				snippet = excluded.snippet, date = excluded.date, unread = excluded.unread, checked = excluded.checked`,
-				mailboxID, key, r.tab, from.Name, from.Email, r.subject, r.snippet, r.date, r.unread, now.UnixMilli()); err != nil {
+				snippet = excluded.snippet, date = excluded.date, unread = excluded.unread, files = excluded.files, checked = excluded.checked`,
+				mailboxID, key, r.tab, from.Name, from.Email, r.subject, r.snippet, r.date, r.unread, r.files, now.UnixMilli()); err != nil {
 				return err
 			}
 			if p.Found != "" {
@@ -159,9 +168,10 @@ func (s *Service) PutWeb(ctx context.Context, mailboxID string, p WebPage) error
 				}
 			}
 			changed = changed || !had || old != r
-			// A new mail in a conversation keeps its key, and has a later time.
-			if known && p.Tab != tabFound && m.Unread && later && (!had || old.tab == tabFound || m.Date > old.date) {
-				fresh = append(fresh, Message{ID: WebID(mailboxID, key), MailboxID: mailboxID, Web: true, Subject: r.subject, From: from, Date: r.date, Snippet: r.snippet, Unread: true})
+			// A new mail in a conversation keeps its key, and has a later time. The same time can come with
+			// and without its seconds, which is no news.
+			if known && p.Tab != tabFound && m.Unread && later && (!had || old.tab == tabFound || m.Date-m.Date%minute > old.date) {
+				fresh = append(fresh, Message{ID: WebID(mailboxID, key), MailboxID: mailboxID, Web: true, Subject: r.subject, From: from, Date: r.date, Snippet: r.snippet, Unread: true, HasFiles: r.files})
 			}
 		}
 		if p.Tab == tabFound {
@@ -198,7 +208,7 @@ func (s *Service) PutWeb(ctx context.Context, mailboxID string, p WebPage) error
 func WebMessages(mailboxID string, rows []WebRow) []Message {
 	out := make([]Message, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, Message{ID: WebID(mailboxID, r.Key), MailboxID: mailboxID, Web: true, Subject: r.Subject, From: splitSender(r.From), Date: r.Date, Snippet: r.Snippet, Unread: r.Unread})
+		out = append(out, Message{ID: WebID(mailboxID, r.Key), MailboxID: mailboxID, Web: true, Subject: r.Subject, From: splitSender(r.From), Date: r.Date, Snippet: r.Snippet, Unread: r.Unread, HasFiles: r.Files != nil && *r.Files})
 	}
 	return out
 }
@@ -299,7 +309,7 @@ func (d *db) webList(ctx context.Context, q Query) ([]Message, error) {
 		add(`(date, '`+WebPrefix+`' || mailbox_id || ':' || key) < (COALESCE((SELECT sort FROM messages WHERE id = ?), ?), ?)`, q.BeforeID, q.Before, q.BeforeID)
 	}
 	args = append(args, q.Limit+1)
-	list, err := d.webRows(ctx, `SELECT mailbox_id, key, from_name, from_email, subject, snippet, date, unread, CASE tab WHEN '`+tabFound+`' THEN `+deepestOf("web_messages")+` END FROM web_messages WHERE `+strings.Join(where, " AND ")+`
+	list, err := d.webRows(ctx, `SELECT mailbox_id, key, from_name, from_email, subject, snippet, date, unread, files, CASE tab WHEN '`+tabFound+`' THEN `+deepestOf("web_messages")+` END FROM web_messages WHERE `+strings.Join(where, " AND ")+`
 		ORDER BY date DESC, mailbox_id DESC, key DESC LIMIT ?`, args...)
 	if err != nil || q.Text == "" || q.Role != "" {
 		return list, err

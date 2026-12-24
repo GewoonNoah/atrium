@@ -1,7 +1,8 @@
 /**
  * Runs inside the page of a web mailbox, in a world of its own: the page cannot see or change it,
  * and it has no way back to Atrium other than the answer of each call. It looks and presses like a
- * person does; it never reads cookies or storage and never calls the provider itself.
+ * person does; it never reads cookies or storage and never calls the provider itself. What Outlook
+ * loads for its own page is seen by mailWebTap.ts.
  *
  * Plain JavaScript in a string, because the main process has no types for a page. What the answers
  * mean is decided in util/mailWebRead.ts.
@@ -379,6 +380,14 @@ return {
     el.scrollTop = toTop ? 0 : before + el.clientHeight * 0.8
     return el.scrollTop !== before
   },
+  /** To the last row there is now, which makes the page load the ones after it. */
+  toEnd(kind) {
+    const el = listBox(kind)
+    if (!el) return false
+    const before = el.scrollTop
+    el.scrollTop = el.scrollHeight
+    return el.scrollTop !== before
+  },
   /** A bit back up, so that the next step down asks the page again for more. */
   nudge(kind) {
     const el = listBox(kind)
@@ -571,6 +580,7 @@ export type MailCall =
   | 'renewed'
   | 'replaced'
   | 'scroll'
+  | 'toEnd'
   | 'nudge'
   | 'open'
   | 'message'
