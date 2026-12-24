@@ -237,6 +237,13 @@ export function createConnectionActions(set: Set, get: Get): ConnectionActions {
           set((s) => ({ rulesVersion: s.rulesVersion + 1 }))
           return
         }
+        if (event.type === 'typed.updated') {
+          const { chat_id: id } = event.data as { chat_id: string }
+          set((s) => ({
+            typedVersions: { ...s.typedVersions, [id]: (s.typedVersions[id] ?? 0) + 1 },
+          }))
+          return
+        }
         if (event.type === 'hello') {
           // Also when loading failed: what could not be reached then can be now.
           if ((event.data as { resync?: boolean }).resync || get().loadError) void get().loadAll()

@@ -56,6 +56,7 @@ export const useStore = create<AppState>()((set, get) => {
     statusBusy: false,
     history: null,
     rulesVersion: 0,
+    typedVersions: {},
     askIn: null,
     held: {},
     lightbox: null,

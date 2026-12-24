@@ -347,6 +347,26 @@ type Receipt struct {
 	ReadAt int64 `json:"read_at,omitempty"`
 }
 
+// Typed is somebody who began to write and sent nothing. What it was, no network tells.
+type Typed struct {
+	ID     int64  `json:"id"`
+	ChatID string `json:"chat_id"`
+	Name   string `json:"name"`
+	// Voice is set for a voice message that was recorded and not sent.
+	Voice bool `json:"voice,omitempty"`
+	// From and To are the first and the last sign of it.
+	From int64 `json:"from"`
+	To   int64 `json:"to"`
+}
+
+// TypedSettings say whether Atrium remembers who began to write and sent nothing.
+type TypedSettings struct {
+	On bool `json:"on"`
+	// StayOnline keeps accounts online while the person uses their computer, on the networks that
+	// only tell who is typing to somebody who is online.
+	StayOnline bool `json:"stay_online"`
+}
+
 // MessageRead is one person who has read a message.
 type MessageRead struct {
 	PersonID  string `json:"person_id"`
@@ -711,6 +731,8 @@ type Stats struct {
 	MyStarts int `json:"my_starts"`
 	// People is who wrote most, in a group.
 	People []NameCount `json:"people,omitempty"`
+	// Typed is how often others began to write and sent nothing, as far as Atrium remembers.
+	Typed int `json:"typed,omitempty"`
 }
 
 type MonthStats struct {

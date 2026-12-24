@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"maunium.net/go/mautrix/event"
@@ -44,6 +45,9 @@ func (mx *localMX) project(ctx context.Context, sender *intent, roomID id.RoomID
 
 	if accountID := mx.m.accountForChat(ctx, chatID); accountID != "" {
 		mx.m.store.TouchAccount(ctx, accountID)
+	}
+	if isMessage(evtType) && senderID != "" && !isMe {
+		mx.m.wrote(ctx, chatID, senderID, senderName, time.UnixMilli(ts), historical)
 	}
 
 	switch evtType {

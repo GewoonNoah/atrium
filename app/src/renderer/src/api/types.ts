@@ -254,6 +254,25 @@ export interface Receipt {
   read_at?: number
 }
 
+/** Somebody who began to write and sent nothing. What it was, no network tells. */
+export interface Typed {
+  id: number
+  chat_id: string
+  name: string
+  /** A voice message that was recorded and not sent. */
+  voice?: boolean
+  /** The first and the last sign of it. */
+  from: number
+  to: number
+}
+
+export interface TypedSettings {
+  /** Remember who began to write and sent nothing. */
+  on: boolean
+  /** Be online while the person uses their computer, where only that tells who is typing. */
+  stay_online: boolean
+}
+
 export interface MessageRead {
   person_id: string
   name: string
@@ -1016,6 +1035,8 @@ export interface Stats {
   starts: number
   my_starts: number
   people?: NameCount[]
+  /** How often others began to write and sent nothing, as far as Atrium remembers. */
+  typed?: number
 }
 
 export interface TalkStats extends Stats {

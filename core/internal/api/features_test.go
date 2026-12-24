@@ -117,6 +117,27 @@ func TestKeepSetting(t *testing.T) {
 	}
 }
 
+func TestTypedSettings(t *testing.T) {
+	t.Parallel()
+	ts := serve(t)
+	var got model.TypedSettings
+	if call(t, ts, "GET", "/v1/typed", nil, &got); got.On || got.StayOnline {
+		t.Errorf("it is on before anybody asked for it: %+v", got)
+	}
+	call(t, ts, "PUT", "/v1/typed", model.TypedSettings{On: true, StayOnline: true}, nil)
+	if call(t, ts, "GET", "/v1/typed", nil, &got); !got.On || !got.StayOnline {
+		t.Errorf("it did not stay on: %+v", got)
+	}
+	list := []model.Typed{{}}
+	if code := call(t, ts, "GET", "/v1/chats/"+chatNamed(t, ts, "Emma Clarke").ID+"/typed", nil, &list); code != 200 || len(list) != 0 {
+		t.Errorf("%d %+v", code, list)
+	}
+	// The samples have no networks to be online on.
+	if code := call(t, ts, "POST", "/v1/here", map[string]bool{"here": true}, nil); code != 204 {
+		t.Errorf("unexpected answer: %d", code)
+	}
+}
+
 func TestTranscripts(t *testing.T) {
 	t.Parallel()
 	ts := serve(t)

@@ -37,16 +37,14 @@ func (c *shyNet) opened() []string {
 	return slices.Clone(c.open)
 }
 
-func startShy(t *testing.T, needsViewer bool) (*Manager, *shyNet, map[string]*model.Chat) {
+func startShy(t *testing.T, c Connector) (*Manager, *shyNet, map[string]*model.Chat) {
 	t.Helper()
 	old := viewingGrace
 	viewingGrace = 100 * time.Millisecond
 	t.Cleanup(func() { viewingGrace = old })
 	net := &fakeNetwork{}
-	m, st, client, _ := startConnector(t, Connector{
-		Network: "signal", TypingNeedsViewer: needsViewer,
-		New: func() (bridgev2.NetworkConnector, error) { return net, nil },
-	}, net)
+	c.Network, c.New = "signal", func() (bridgev2.NetworkConnector, error) { return net, nil }
+	m, st, client, _ := startConnector(t, c, net)
 	client.receive("bob", "bob", "in-1", "Hello")
 	client.receive("eve", "eve", "in-2", "Hello")
 	chats := eventually(t, "the chats", func() (map[string]*model.Chat, bool) {
@@ -70,7 +68,7 @@ func view(t *testing.T, m *Manager, chat *model.Chat, on bool) {
 }
 
 func TestViewingFollowsTheOpenChat(t *testing.T) {
-	m, shy, chats := startShy(t, true)
+	m, shy, chats := startShy(t, Connector{TypingNeedsViewer: true})
 
 	view(t, m, chats["bob"], true)
 	eventually(t, "the first chat", func() (bool, bool) { return true, len(shy.opened()) == 1 })
@@ -91,7 +89,7 @@ func TestViewingFollowsTheOpenChat(t *testing.T) {
 }
 
 func TestViewingStaysAwayFromOtherNetworks(t *testing.T) {
-	m, shy, chats := startShy(t, false)
+	m, shy, chats := startShy(t, Connector{})
 	view(t, m, chats["bob"], true)
 	view(t, m, chats["bob"], false)
 	time.Sleep(3 * viewingGrace)

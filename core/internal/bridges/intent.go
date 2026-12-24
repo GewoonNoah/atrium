@@ -145,16 +145,20 @@ func (in *intent) MarkUnread(ctx context.Context, roomID id.RoomID, unread bool)
 	return err
 }
 
-func (in *intent) MarkTyping(ctx context.Context, roomID id.RoomID, _ bridgev2.TypingType, timeout time.Duration) error {
+func (in *intent) MarkTyping(ctx context.Context, roomID id.RoomID, what bridgev2.TypingType, timeout time.Duration) error {
 	if in.kind != kindGhost {
 		return nil
 	}
+	chatID, name := store.ChatIDFromRoom(string(roomID)), in.mx.senderName(ctx, in)
 	in.mx.m.store.Emit("typing", map[string]any{
-		"chat_id":     store.ChatIDFromRoom(string(roomID)),
-		"sender_name": in.mx.senderName(ctx, in),
+		"chat_id":     chatID,
+		"sender_name": name,
 		"typing":      timeout > 0,
 		"timeout_ms":  timeout.Milliseconds(),
 	})
+	if !in.mx.isSelf(ctx, in.ghost, in.mx.receiverOf(ctx, roomID)) {
+		in.mx.m.writing(ctx, chatID, string(in.ghost), name, what == bridgev2.TypingTypeRecordingMedia, timeout)
+	}
 	return nil
 }
 

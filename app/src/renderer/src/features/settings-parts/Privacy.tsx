@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { getClient } from '@/api/session'
+import type { Keeping, TypedSettings } from '@/api/types'
 import { useAllConversations } from '@/hooks/useConversations'
 import { useStore } from '@/store'
 import { privateByDefault } from '@/lib/prefs'
@@ -20,49 +21,91 @@ function useMissing(feature: 'read_receipts' | 'typing'): string {
   }, [chats, networks, feature])
 }
 
-/** The core keeps this setting, because messages also disappear while no window is open. */
-function KeepVanishing() {
-  const [on, setOn] = useState<boolean | null>(null)
+interface Kept<T> {
+  read: () => Promise<T>
+  write: (value: T) => Promise<T>
+}
+
+/** A setting that the core keeps, because it also counts while no window is open. */
+function useKept<T>(kept: Kept<T>) {
+  const [value, setValue] = useState<T | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
     let live = true
-    getClient()
-      .keeping()
-      .then((k) => live && setOn(k.vanishing))
+    kept
+      .read()
+      .then((v) => live && setValue(v))
       .catch(() => live && setError('Could not read this setting.'))
     return () => {
       live = false
     }
-  }, [])
+  }, [kept])
 
-  const change = (vanishing: boolean): void => {
-    setOn(vanishing)
+  const change = (next: T): void => {
+    setValue(next)
     setError(null)
-    getClient()
-      .setKeeping({ vanishing })
-      .catch(() => {
-        setOn(!vanishing)
-        setError('Could not change this setting. Try again.')
-      })
+    kept.write(next).catch(() => {
+      setValue(value)
+      setError('Could not change this setting. Try again.')
+    })
   }
+  const problem = error && (
+    <div className="srow">
+      <Problem text={error} />
+    </div>
+  )
+  return { value, change, problem }
+}
 
+const KEEPING: Kept<Keeping> = {
+  read: () => getClient().keeping(),
+  write: (value) => getClient().setKeeping(value),
+}
+const TYPED: Kept<TypedSettings> = {
+  read: () => getClient().typedSettings(),
+  write: (value) => getClient().setTypedSettings(value),
+}
+
+function KeepVanishing() {
+  const { value, change, problem } = useKept(KEEPING)
   return (
     <>
       <Switch
         id="keep-vanishing"
         title="Keep view-once and disappearing messages"
         hint="You can still open them after they are gone from the chat. Atrium encrypts them. The sender does not expect this. View-once photos and videos only work on Signal, Telegram and Instagram: on other networks Atrium does not get them."
-        checked={on ?? false}
-        disabled={on === null}
-        onChange={change}
+        checked={value?.vanishing ?? false}
+        disabled={!value}
+        onChange={(vanishing) => change({ vanishing })}
       />
-      {error && (
-        <div className="srow">
-          <Problem text={error} />
-        </div>
-      )}
+      {problem}
     </>
+  )
+}
+
+function TypedNothing() {
+  const { value, change, problem } = useKept(TYPED)
+  return (
+    <Group title="When others type">
+      <Switch
+        id="typed"
+        title="Show who typed, but sent nothing"
+        hint="A small line in the chat when somebody starts to write and gives up. No network tells what they wrote. Not in channels and chats under Low priority. Turning it off removes the lines."
+        checked={value?.on ?? false}
+        disabled={!value}
+        onChange={(on) => value && change({ ...value, on })}
+      />
+      <Switch
+        id="typed-online"
+        title="Also when no chat is open"
+        hint="WhatsApp and encrypted chats on Messenger only tell it while you are online. With this on you are, for as long as you use this computer. Others see that, also in chats you read privately, and your phone stays quiet meanwhile. X only tells it about the chat that is open."
+        checked={!!value?.on && value.stay_online}
+        disabled={!value?.on}
+        onChange={(stay_online) => value && change({ ...value, stay_online })}
+      />
+      {problem}
+    </Group>
   )
 }
 
@@ -119,6 +162,7 @@ export function PrivacySettings() {
         />
         <KeepVanishing />
       </Group>
+      <TypedNothing />
       {own.length > 0 && (
         <Group title="Different for some chats">
           {own.map(([key, c]) => {

@@ -47,6 +47,7 @@ The app keeps its files in its data folder: `%APPDATA%\Atrium` on Windows, `~/Li
 | The key for those messages | The keychain of your system | On a computer without one, such as most servers with an always-on Atrium, in `core/kept-key.json`, readable only by your user: whoever can copy that file and the database can read them. A backup has the key in it, encrypted with the password of the backup. |
 | The earlier versions of edited messages that are still there | `core/atrium.db` | In clear, like the messages. |
 | What is said in voice messages, once turned into text | `core/atrium.db` | In clear, like the messages. Goes when the message is deleted. |
+| Who began to write and sent nothing, if you turned that on | `core/atrium.db` | In clear: the name, the chat, the time, and whether it was a voice message. No network tells what somebody was writing, so that is not there. Goes when you turn it off. |
 | The speech model, if you downloaded it | `speech/` | 660 MB. Not part of a backup. |
 | Pictures, files, voice messages, avatars                                                        | `core/media/`, named by content hash         | Served only to the local app.                                                                                                                                                                                           |
 | Network sessions and keys (what keeps you logged in)                                            | `core/bridges/<network>.db`                  | Kept by the connectors. Anyone who can read this folder can act as you on that network.                                                                                                                                 |
@@ -96,6 +97,10 @@ Snapchat is different: its website keeps running in the background after you sig
 Settings, Privacy lets you stop Atrium from telling a network that you read a message or are typing, for everything or per chat. "Read privately by default" does both for every chat, also new ones; a chat with its own choice keeps it. Some networks only show these when both sides share them, and some cannot hide them: Atrium only changes what it sends.
 
 WhatsApp, Messenger and X only tell who is typing to somebody who has a chat open. While you look at such a chat and the window has focus, Atrium says so, and you can show as online there, as in their own apps. It stops when you look away. In a chat where you hide read receipts or typing Atrium does not do this, so you do not see there who is typing either.
+
+**Show who typed, but sent nothing** in Settings, Privacy puts a small line in a chat when somebody starts to write and no message follows. Off by default, and only stored where your chats are. A message that still comes takes the line away. Atrium does it for people and groups, not for channels and chats under Low priority.
+
+**Also when no chat is open** goes further. WhatsApp and the encrypted chats of Messenger tell who is typing in every chat, but only while you are online, so Atrium then keeps you online for as long as you use your computer. Others can see that, also in chats you read privately, unless you hide in WhatsApp itself when you are online. Your phone stays quiet meanwhile, because WhatsApp thinks you are reading here. It ends when nobody touched the computer for two minutes, when you lock it and when you quit Atrium. A browser only says that you are there while the page is in front, and so does a Linux desktop that does not tell when a computer is not used.
 
 ## Removing your data
 

@@ -206,8 +206,10 @@ How people use this is in [hands-free.md](hands-free.md). The app uses these rou
 | `POST /v1/chats/{id}/typing` | `{typing: bool}` | `204`. Does nothing when the network has no typing indicators. |
 | `POST /v1/chats/{id}/prepare` | | `204`, at once. Gets the chat ready for a first message in the background: tries the connection and, on WhatsApp, asks which devices the people in it have. Call it when a chat is opened. The other side does not notice, and calling it often does no harm. |
 | `POST /v1/chats/{id}/viewing` | `{viewing: bool}` | `204`. Says that the user looks at this chat, or no longer does. WhatsApp, Messenger and X only tell who is typing while a chat is open; the user shows as online there meanwhile. Repeat it every 30 seconds: after 75 seconds without a word it ends. Other networks ignore it. |
+| `POST /v1/here` | `{here: bool}` | `204`. Says that somebody uses this computer, or no longer does. When `stay_online` is on (`PUT /v1/typed`), the accounts on WhatsApp and Messenger are online meanwhile, also without an open chat; otherwise it does nothing. Repeat it every 30 seconds: after 75 seconds without a word it ends. |
 | `PUT /v1/chats/{id}/labels` | `{labels: [label_id]}` | The `Chat`. Replaces the labels. |
 | `GET /v1/chats/{id}/receipts` | | List of `Receipt`: `{chat_id, person_id, name, avatar_url?, read_up_to, read_at?}`. How far each person has read, and when they read that message. |
+| `GET /v1/chats/{id}/typed` | | List of `Typed`: `{id, chat_id, name, voice?, from, to}`. Who began to write and sent nothing, oldest first, at most the newest 500. `from` and `to` are the first and the last sign of typing, `voice` is set for a recording. Empty while it is off. |
 | `GET /v1/chats/{id}/export` | query `format=txt` (default) or `json` | The whole chat as a file, streamed. `json` is `{"chat": {...}, "messages": [...]}`. |
 | `GET /v1/chats/{id}/members` | | List of `Person`. The user comes first, then admins, then by name. |
 | `POST /v1/chats/{id}/members` | `{person_id}` | The `Chat`. Needs `capabilities.invite`. |
@@ -376,6 +378,8 @@ Only for [Atrium in the browser](web.md).
 | --- | --- |
 | `GET /v1/keep` | `{vanishing}`: whether view-once and disappearing messages are kept, encrypted, after they are gone. `false` until somebody turns it on. |
 | `PUT /v1/keep` | `{vanishing: bool}`. The new value, for messages from now on. |
+| `GET /v1/typed` | `{on, stay_online}`: whether Atrium remembers who began to write and sent nothing, and whether accounts stay online for that while somebody uses their computer. Both `false` until somebody turns them on. |
+| `PUT /v1/typed` | `{on: bool, stay_online: bool}`. The new values. Turning `on` off removes what was remembered. |
 | `GET /v1/storage` | `{media_bytes, unused_bytes}`. Unused files are not used by any message or person and are older than an hour. |
 | `POST /v1/storage/clean` | `{freed_bytes}`. Removes the unused files. |
 
@@ -431,6 +435,7 @@ The first frame is always `hello`:
 | `suggestions.updated` | the full list of merge suggestions |
 | `label.updated` | the `Label` |
 | `rules.updated` | `{}`: the rules, their log or the words changed. |
+| `typed.updated` | `{chat_id}`: ask again who began to write in that chat and sent nothing. An empty `chat_id` means every chat, and the settings. |
 | `label.removed` | `{id}` |
 | `reminder.updated` | the `Reminder` |
 | `reminder.removed` | `{id}` |

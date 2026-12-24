@@ -377,6 +377,8 @@ export interface AtriumBridge {
   onCoreStatus(listener: (status: CoreStatus) => void): () => void
   openLoginWindow(params: LoginWindowParams): Promise<LoginWindowResult>
   setBadgeCount(count: number): void
+  /** Whether somebody uses this computer now, also when they work in another app. */
+  atComputer(): Promise<boolean>
   setTheme(mode: ThemeMode): void
   /** The language of the tray, the Mac menu and native dialogs. */
   setLanguage(language: Language): void
@@ -503,6 +505,7 @@ export const IPC = {
   coreStatus: 'atrium:core-status',
   openLoginWindow: 'atrium:open-login-window',
   setBadgeCount: 'atrium:set-badge-count',
+  atComputer: 'atrium:at-computer',
   setTheme: 'atrium:set-theme',
   setLanguage: 'atrium:set-language',
   notify: 'atrium:notify',

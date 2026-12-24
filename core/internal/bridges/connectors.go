@@ -47,7 +47,7 @@ var WebHost = webhost.New()
 func init() {
 	Register(Connector{
 		Network: "whatsapp",
-		Later:   true, HistoryOnPhone: true, TypingNeedsViewer: true,
+		Later:   true, HistoryOnPhone: true, TypingNeedsViewer: true, StandIn: whatsAppStandIn,
 		Flows: []string{"qr", "phone"},
 		New: configured(func() bridgev2.NetworkConnector { return &whatsapp.WhatsAppConnector{} }, `
 os_name: Atrium
@@ -74,7 +74,7 @@ thread_backfill: {batch_count: 100, batch_delay: 3s, max_concurrent: 1}
 `),
 	})
 	Register(Connector{
-		Network: "messenger", TypingNeedsViewer: true,
+		Network: "messenger", TypingNeedsViewer: true, StandIn: messengerStandIn,
 		Flows: []string{messenger.FlowIDFacebookCookies, messenger.FlowIDMessengerCookies},
 		New:   configured(func() bridgev2.NetworkConnector { return &messenger.MetaConnector{} }, "marketplace_space: false\ndisable_view_once: true\n"),
 	})

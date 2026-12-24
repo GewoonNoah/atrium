@@ -1,0 +1,38 @@
+import { useEffect, useState } from 'react'
+import { getClient } from '@/api/session'
+import { whileHere } from '@/lib/viewing'
+import { useStore } from '@/store'
+
+/** In a browser nobody can say more than whether this page is in front. */
+const atComputer = async (): Promise<boolean> =>
+  (await window.atrium?.atComputer()) ?? document.hasFocus()
+
+/**
+ * Tells the core that somebody uses this computer, for a person who chose to stay online for that:
+ * WhatsApp and Messenger then say who is typing in every chat, not only while one is open.
+ */
+export function useHere(): void {
+  const ready = useStore((s) => s.coreStatus === 'ready' && s.soloKey === null)
+  const epoch = useStore((s) => s.epoch)
+  const version = useStore((s) => s.typedVersions[''] ?? 0)
+  const [wanted, setWanted] = useState(false)
+  useEffect(() => {
+    if (!ready) return
+    let live = true
+    getClient()
+      .typedSettings()
+      .then((s) => live && setWanted(s.on && s.stay_online))
+      .catch(() => undefined)
+    return () => {
+      live = false
+    }
+  }, [ready, epoch, version])
+  useEffect(() => {
+    if (!ready || !wanted) return
+    return whileHere(atComputer, (here) => {
+      void getClient()
+        .here(here)
+        .catch(() => undefined)
+    })
+  }, [ready, wanted, epoch])
+}

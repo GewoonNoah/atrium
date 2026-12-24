@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { REPEAT_MS, whileFocused } from './viewing'
+import { REPEAT_MS, whileFocused, whileHere } from './viewing'
 
 let focused = true
 let win: EventTarget
@@ -48,6 +48,38 @@ describe('whileFocused', () => {
     focused = false
     const tell = vi.fn()
     whileFocused(tell)()
+    expect(tell).not.toHaveBeenCalled()
+  })
+})
+
+describe('whileHere', () => {
+  let here: boolean | Error = true
+  const look = async (): Promise<boolean> => {
+    if (here instanceof Error) throw here
+    return here
+  }
+
+  it('repeats that somebody is here, and says once that they left', async () => {
+    here = true
+    const tell = vi.fn()
+    const stop = whileHere(look, tell)
+    await vi.advanceTimersByTimeAsync(REPEAT_MS)
+    here = false
+    await vi.advanceTimersByTimeAsync(REPEAT_MS * 3)
+    expect(tell.mock.calls).toEqual([[true], [true], [false]])
+    here = true
+    await vi.advanceTimersByTimeAsync(REPEAT_MS)
+    stop()
+    await vi.advanceTimersByTimeAsync(REPEAT_MS * 3)
+    expect(tell.mock.calls.slice(3)).toEqual([[true], [false]])
+  })
+
+  it('counts as away when the computer does not answer', async () => {
+    here = new Error('no answer')
+    const tell = vi.fn()
+    const stop = whileHere(look, tell)
+    await vi.advanceTimersByTimeAsync(REPEAT_MS * 2)
+    stop()
     expect(tell).not.toHaveBeenCalled()
   })
 })

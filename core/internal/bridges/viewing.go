@@ -17,19 +17,22 @@ import (
 //
 // Being online shows on the other side, and keeps the phone quiet. It therefore ends when the
 // user looks away, and also when the app no longer says anything.
-const (
+
+// viewingCallTimeout is how long the network may take to hear about it.
+const viewingCallTimeout = 15 * time.Second
+
+var (
 	// viewingTimeout is how long a chat counts as open after the app last said so (every 30 s).
 	viewingTimeout = 75 * time.Second
-	// viewingCallTimeout is how long the network may take to hear about it.
-	viewingCallTimeout = 15 * time.Second
+	// viewingGrace bridges the moment between two chats, or a short look at another window.
+	viewingGrace = 3 * time.Second
 )
-
-// viewingGrace bridges the moment between two chats, or a short look at another window.
-var viewingGrace = 3 * time.Second
 
 type viewers struct {
 	mu        sync.Mutex
 	byAccount map[string]*viewer
+	// here runs while the person uses their computer and stays online for that, see online.go.
+	here *time.Timer
 }
 
 // viewer is the chat that is open on one account.
@@ -150,6 +153,9 @@ func (m *Manager) tellViewing(accountID string, portal *bridgev2.Portal) {
 			log.Error().Any("panic", p).Msg("Telling which chat is open panicked")
 		}
 	}()
+	if portal == nil && nb.conn.StandIn != nil && m.viewers.isHere() {
+		portal = nb.conn.StandIn()
+	}
 	if err = api.HandleMatrixViewingChat(log.WithContext(ctx), &bridgev2.MatrixViewingChat{Portal: portal}); err != nil {
 		log.Warn().Err(err).Msg("Failed to tell which chat is open")
 	}
@@ -159,6 +165,10 @@ func (m *Manager) tellViewing(accountID string, portal *bridgev2.Portal) {
 func (m *Manager) stopViewing() {
 	m.viewers.mu.Lock()
 	defer m.viewers.mu.Unlock()
+	if m.viewers.here != nil {
+		m.viewers.here.Stop()
+		m.viewers.here = nil
+	}
 	for _, v := range m.viewers.byAccount {
 		v.mu.Lock()
 		if v.timer != nil {

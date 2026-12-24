@@ -45,6 +45,8 @@ import type {
   Space,
   Stats,
   Storage,
+  Typed,
+  TypedSettings,
   VoiceAnswer,
   VoiceJob,
   VoiceTurn,
@@ -182,6 +184,10 @@ export function createHttpClient(
     /** What is kept besides deleted messages. */
     keeping: () => get<Keeping>('/v1/keep'),
     setKeeping: (body: Keeping) => put<Keeping>('/v1/keep', body),
+    typedSettings: () => get<TypedSettings>('/v1/typed'),
+    setTypedSettings: (body: TypedSettings) => put<TypedSettings>('/v1/typed', body),
+    /** Says that somebody uses this computer. Only counts for who chose to stay online for that. */
+    here: (here: boolean) => post<void>('/v1/here', { here }),
     cleanStorage: () => post<{ freed_bytes: number }>('/v1/storage/clean'),
 
     accounts: () => get<Account[]>('/v1/accounts'),
@@ -300,6 +306,7 @@ export function createHttpClient(
     setDisappearing: (id: string, seconds: number) =>
       post<Chat>(chat(id, '/disappearing'), { seconds }),
     receipts: (id: string) => get<Receipt[]>(chat(id, '/receipts')),
+    typed: (id: string) => get<Typed[]>(chat(id, '/typed')),
     setChatLabels: (id: string, labels: string[]) => put<Chat>(chat(id, '/labels'), { labels }),
     exportChat: async (id: string, format: 'txt' | 'json') =>
       (await raw('GET', chat(id, '/export'), { query: { format } })).blob(),

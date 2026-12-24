@@ -182,6 +182,18 @@ const INDEX: SettingEntry[] = [
     words: 'save encrypted timer expire',
   },
   {
+    id: 'typed',
+    section: 'privacy',
+    title: 'Show who typed, but sent nothing',
+    words: 'typing indicator gave up draft unsent',
+  },
+  {
+    id: 'typed-online',
+    section: 'privacy',
+    title: 'Also when no chat is open',
+    words: 'typing online whatsapp messenger presence always every chat',
+  },
+  {
     id: 'notify',
     section: 'notifications',
     title: 'Notify me about new messages',
