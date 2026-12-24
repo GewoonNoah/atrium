@@ -61,6 +61,15 @@ describe('transform', () => {
     )
   })
 
+  it.each([
+    '<p>{ok ? item(() => setView(on ? "inbox" : "files")) : null}</p>',
+    '<p>{ok ? <b onClick={() => answer(id, "files")} /> : null}</p>',
+    '<p>{ok ? <Hint action="files" /> : null}</p>',
+    '<p>{ok ? find("files") : null}</p>',
+  ])('leaves a value alone that is for the code: %s', (code) =>
+    expect(run(code, 'files')).toBe(code),
+  )
+
   it('joins lines like React does', () => {
     expect(jsxText('\n    One\n    two  \n  ')).toBe('One two')
     expect(jsxText(' a ')).toBe(' a ')

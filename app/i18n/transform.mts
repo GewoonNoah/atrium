@@ -141,6 +141,9 @@ export function transform(code: string, file: string, known: (key: string) => bo
     let n: ts.Node = node.parent
     let conditional = false
     while (n && !ts.isStatement(n)) {
+      // What goes into a call, a handler or a property is a value for the code: `setView('files')`.
+      if (ts.isCallExpression(n) || ts.isNewExpression(n)) return true
+      if (ts.isFunctionLike(n) || ts.isJsxAttribute(n)) return true
       if (ts.isConditionalExpression(n)) conditional = true
       if (
         conditional &&

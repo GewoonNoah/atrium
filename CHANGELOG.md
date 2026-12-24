@@ -178,6 +178,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- Files in the More menu and Add snippet in Settings work again when Atrium is not in English; pressing them did nothing. The tip of Reply in Mail shows its shortcut in every language too.
 - Mail from a mailbox without a name of its own went out with only the address. It now has the name that you used before in that mailbox.
 - WhatsApp messages no longer stay at "Sent, not delivered yet" after they arrived on a phone that nobody was using. WhatsApp reports those differently, and Atrium did not count them as delivered, in direct chats and in groups. Messages from before the update are only put right once they are read.
 - Atrium connects again by itself after an unknown error of a network. It never did, so WhatsApp could stay on "status unknown" until you pressed Reconnect. The inbox now also says what is wrong, for example that WhatsApp was opened with the same sign-in in another place.
