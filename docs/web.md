@@ -22,6 +22,10 @@ is in the list of your computers in the app, where you can sign it out. That als
 connection. A closed tab stays in that list until you sign it out, there or in the browser.
 Turning the switch off ends every connection at once.
 
+When all accounts of the computer you opened last moved [to the cloud](cloud.md#moving-the-accounts-of-a-computer)
+or to an always-on Atrium, the page opens that one from then on. To see the old chats, choose the
+computer again with **Use another computer** under Settings, Cloud and browser.
+
 ## The chat list right away
 
 Settings, Account and sync, **Show the chat list right away** makes the page open with the list of

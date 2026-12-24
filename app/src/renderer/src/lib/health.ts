@@ -1,5 +1,6 @@
 import type { Account, Network } from '@/api/types'
-import { networkInfo } from './networks'
+import { movedTo } from './moved'
+import { joinNames, networkInfo } from './networks'
 import { td } from './i18n'
 import { formatQuiet } from './time'
 
@@ -13,6 +14,8 @@ export interface HealthLine {
   reason: boolean
   /** Offers a Reconnect action. */
   reconnect: boolean
+  /** The accounts work in the Atrium with this name now, so there is nothing to sign in to here. */
+  place?: string
 }
 
 export function accountLevel(account: Account): HealthLevel {
@@ -41,21 +44,26 @@ export function accountStatusText(account: Account, networkName: string, now: nu
         : `${networkName} disconnected`
     case 'bad_credentials':
       return `${networkName} needs you to sign in again`
-    case 'logged_out':
-      return `${networkName} was signed out`
+    case 'logged_out': {
+      const place = movedTo(account)
+      return place ? `${networkName} works in “${place}” now` : `${networkName} was signed out`
+    }
     default:
       return account.state_message ? `${networkName} disconnected` : `${networkName} status unknown`
   }
 }
 
-/** One line per account that needs attention, for the inbox footer. */
+/**
+ * One line per account that needs attention, for the inbox footer. Accounts that moved to another
+ * Atrium share a line.
+ */
 export function healthLines(
   accounts: Account[],
   networks: Record<string, Network>,
   now: number,
 ): HealthLine[] {
-  return accounts
-    .filter((a) => accountLevel(a) !== 'ok')
+  const lines: HealthLine[] = accounts
+    .filter((a) => accountLevel(a) !== 'ok' && !movedTo(a))
     .map((a) => {
       const name = networkInfo(networks, a.network).name
       const level = accountLevel(a)
@@ -73,4 +81,17 @@ export function healthLines(
         reconnect: level === 'warn',
       }
     })
+  for (const place of new Set(accounts.flatMap((a) => movedTo(a) ?? []))) {
+    const moved = accounts.filter((a) => movedTo(a) === place)
+    const names = [...new Set(moved.map((a) => networkInfo(networks, a.network).name))]
+    lines.push({
+      accountId: moved[0]!.id,
+      level: 'warn',
+      text: `Now in “${place}”: ${joinNames(names)}`,
+      reason: true,
+      reconnect: false,
+      place,
+    })
+  }
+  return lines
 }

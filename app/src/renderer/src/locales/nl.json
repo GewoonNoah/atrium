@@ -2153,6 +2153,8 @@
   "{0} wants you to do something first. Open {1} itself, then press Reconnect here.": "{0} wil dat je eerst iets doet. Open {1} zelf en druk daarna hier op Opnieuw verbinden.",
   "{0} was not downloaded": "{0} is niet gedownload",
   "{0} was removed": "{0} is verwijderd",
+  "{0} works in “{1}” now": "{0} werkt nu in ‘{1}’",
+  "Now in “{0}”: {1}": "Nu in ‘{0}’: {1}",
   "{0} was signed out": "{0} is uitgelogd",
   "{0} {1} will be read.": "{0} {1} worden gelezen.",
   "{0}, after {1}": "{0}, na {1}",

@@ -7,11 +7,12 @@ import { useNetwork } from '@/components/NetworkBadge'
 import { useNow } from '@/hooks/useNow'
 import { td } from '@/lib/i18n'
 import { accountLevel, accountStatusText } from '@/lib/health'
+import { movedTo } from '@/lib/moved'
 import { isWebVersion } from '@/lib/web'
 import { useStore } from '@/store'
 import { hasSpaces } from '../dialogs/SpacesDialog'
 import { MailSettings } from '../mail/MailSettings'
-import { useOtherComputer } from '../sync/elsewhere'
+import { showPlace, useOtherComputer } from '../sync/elsewhere'
 import { Group, Problem, Switch } from './kit'
 
 export function AccountsSettings() {
@@ -87,6 +88,7 @@ function AccountRow({ account }: { account: Account }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const level = accountLevel(account)
+  const place = movedTo(account)
   const signedOut = account.state === 'bad_credentials' || account.state === 'logged_out'
   const title = account.custom_name || account.display_name || account.handle || name
   const [renaming, setRenaming] = useState(false)
@@ -194,7 +196,14 @@ function AccountRow({ account }: { account: Account }) {
             Servers
           </button>
         )}
+        {place && (
+          <button type="button" className="btn" onClick={() => void showPlace(place)}>
+            Show these chats
+          </button>
+        )}
+        {/* Also after a move: the other Atrium may be gone. Not from elsewhere, where it cannot be done. */}
         {level === 'warn' &&
+          !(place && elsewhere) &&
           (signedOut ? (
             <button
               type="button"

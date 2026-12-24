@@ -83,7 +83,7 @@ import { NetworkStrip } from './NetworkStrip'
 import { chatActionLook, hasOwnWindow, runChatAction } from './chatActions'
 import { LabelIcon } from './labelIcon'
 import { ChatMenu, ContextMenu } from './RowMenu'
-import { useOtherComputer } from './sync/elsewhere'
+import { showPlace, useOtherComputer } from './sync/elsewhere'
 
 const TABS: { id: InboxTab; label: string }[] = [
   { id: 'all', label: 'All' },
@@ -1067,6 +1067,11 @@ function Health() {
           <span key={line.accountId} title={td(account?.state_message ?? '')}>
             <span className={`status-dot ${line.level}`} />
             <span className={line.reason ? undefined : 'truncate'}>{line.text}</span>
+            {line.place && (
+              <button className="link-btn" onClick={() => void showPlace(line.place!)}>
+                Show these chats
+              </button>
+            )}
             {line.reconnect && (
               <button
                 className="link-btn"

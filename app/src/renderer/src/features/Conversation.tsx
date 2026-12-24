@@ -25,6 +25,7 @@ import { accountLevel, accountStatusText } from '@/lib/health'
 import { keysOf, showCombo, type HotkeyId } from '@/lib/hotkeys'
 import { formatShortcut } from '@/lib/keys'
 import { defaultChatId, photoOf, type Conversation as Convo } from '@/lib/merge'
+import { movedTo } from '@/lib/moved'
 import { joinNames, networkInfo } from '@/lib/networks'
 import { privacyOf } from '@/lib/prefs'
 import { useStore } from '@/store'
@@ -32,6 +33,7 @@ import { chatKey } from '@/store/conversations'
 import { mergeTimeline } from '@/store/selectors'
 import { useNarrow, usePhone } from '@/hooks/useNarrow'
 import { Composer } from './Composer'
+import { showPlace } from './sync/elsewhere'
 import { SelectionBar } from './thread-parts/SelectionBar'
 import { ContactPanel } from './ContactPanel'
 import { accountLabel, viaName } from '@/lib/accounts'
@@ -238,6 +240,7 @@ function Notices({ accountId }: { accountId?: string }) {
   const networks = useStore((s) => s.networks)
   const { reconnectAccount, showToast } = useStore.getState()
   const level = account ? accountLevel(account) : 'ok'
+  const place = movedTo(account)
   const signIn = account?.state === 'bad_credentials' || account?.state === 'logged_out'
 
   return (
@@ -258,14 +261,16 @@ function Notices({ accountId }: { accountId?: string }) {
             <button
               className="link-btn"
               onClick={() =>
-                signIn
-                  ? useStore.getState().signIn(account.network)
-                  : void reconnectAccount(account.id).catch(() =>
-                      showToast('Could not reconnect', { tone: 'error' }),
-                    )
+                place
+                  ? void showPlace(place)
+                  : signIn
+                    ? useStore.getState().signIn(account.network)
+                    : void reconnectAccount(account.id).catch(() =>
+                        showToast('Could not reconnect', { tone: 'error' }),
+                      )
               }
             >
-              {signIn ? 'Sign in' : 'Reconnect'}
+              {place ? 'Show these chats' : signIn ? 'Sign in' : 'Reconnect'}
             </button>
           )}
         </div>

@@ -13,6 +13,7 @@ export interface WebSession {
 const KEY = 'atrium.web.session'
 const HOST = 'atrium.web.computer'
 const ASK = 'atrium.web.choose'
+const STAY = 'atrium.web.stay'
 const NOTICE = 'atrium.web.notice'
 const STASH = 'atrium.web.stash'
 /** The chat list of last time, sealed (copy.ts). Only there when the person wants it. */
@@ -78,6 +79,17 @@ export function askForComputer(): void {
 }
 
 export const mustAsk = (): boolean => sessionStorage.getItem(ASK) !== null
+
+/** The person wants the old chats of this computer, although its accounts moved (moved.ts). */
+export function stayHere(): void {
+  const id = chosenComputer()
+  if (id) (localStorage.getItem(KEY) ? localStorage : sessionStorage).setItem(STAY, id)
+}
+
+export const staysHere = (): boolean => {
+  const id = sessionStorage.getItem(STAY) ?? localStorage.getItem(STAY)
+  return id !== null && id === chosenComputer()
+}
 
 /**
  * The app keeps its settings and drafts in localStorage. For somebody who did not ask to stay

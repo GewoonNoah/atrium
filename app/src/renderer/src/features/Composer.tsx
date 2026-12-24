@@ -39,10 +39,12 @@ import { comboOf, keysOf, showCombo } from '@/lib/hotkeys'
 import { completeSmiley } from '@/lib/quick'
 import { openedByKeyboard } from '@/lib/navIntent'
 import { isTouch } from '@/lib/screen'
+import { movedTo } from '@/lib/moved'
 import type { Conversation } from '@/lib/merge'
 import { privacyOf } from '@/lib/prefs'
 import { useRecorder, type Recording } from '@/lib/recorder'
 import { useStore } from '@/store'
+import { showPlace } from './sync/elsewhere'
 import { Floating } from './thread-parts/Floating'
 import { firstName } from './thread-parts/format'
 import { useMembers } from './thread-parts/hooks'
@@ -213,6 +215,15 @@ export function Composer(props: Props) {
       <GateBar
         text={`This chat belongs to an account that was removed from Atrium.`}
         actions={[]}
+      />
+    )
+  }
+  const place = movedTo(account)
+  if (place) {
+    return (
+      <GateBar
+        text={`This account works in “${place}” now. The chats here are from before it moved.`}
+        actions={[{ label: 'Show these chats', primary: true, run: () => void showPlace(place) }]}
       />
     )
   }

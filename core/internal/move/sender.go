@@ -574,6 +574,7 @@ func (s *Sender) finish(j *journal) {
 		}
 	}
 	to := j.Host.Name
+	// The app reads the name from this text (app/src/renderer/src/lib/moved.ts): change both.
 	if err := s.Store.MarkMoved(s.ctx, j.Networks, "This account works in “"+to+"” now. The chats here are from before it moved."); err != nil {
 		s.Log.Warn().Err(err).Msg("Could not mark the accounts that moved")
 	}

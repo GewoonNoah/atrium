@@ -2152,6 +2152,8 @@
   "{0} wants you to do something first. Open {1} itself, then press Reconnect here.": "{0} möchte, dass du zuerst etwas tust. Öffne {1} selbst und klicke dann hier auf „Neu verbinden“.",
   "{0} was not downloaded": "{0} wurde nicht heruntergeladen",
   "{0} was removed": "{0} wurde entfernt",
+  "{0} works in “{1}” now": "{0} läuft jetzt in „{1}“",
+  "Now in “{0}”: {1}": "Jetzt in „{0}“: {1}",
   "{0} was signed out": "{0} wurde abgemeldet",
   "{0} {1} will be read.": "Die KI liest dann {0} {1}.",
   "{0}, after {1}": "{0}, {1} später",

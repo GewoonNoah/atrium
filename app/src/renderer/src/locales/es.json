@@ -2150,6 +2150,8 @@
   "{0} wants you to do something first. Open {1} itself, then press Reconnect here.": "{0} quiere que hagas algo antes. Abre {1} y luego pulsa aquí Volver a conectar.",
   "{0} was not downloaded": "{0} no se ha descargado",
   "{0} was removed": "{0} se ha quitado",
+  "{0} works in “{1}” now": "{0} funciona ahora en «{1}»",
+  "Now in “{0}”: {1}": "Ahora en «{0}»: {1}",
   "{0} was signed out": "Se ha cerrado la sesión de {0}",
   "{0} {1} will be read.": "Se leerán {0} {1}.",
   "{0}, after {1}": "{0}, después de {1}",
