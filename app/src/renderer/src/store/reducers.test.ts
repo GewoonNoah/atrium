@@ -140,6 +140,14 @@ describe('upsertMessage', () => {
 })
 
 describe('upsertMessages, removeMessage, markFailed, omit, indexById', () => {
+  it('keeps the chat and message objects for a single repeated delivery', () => {
+    const before = { c1: [message('1', { status: 'read' })] }
+    expect(upsertMessages(before, [message('1', { status: 'sent' })])).toBe(before)
+    const after = upsertMessages(before, [message('1', { text: 'edited', edited_at: 9 })])
+    expect(after.c1?.[0]?.text).toBe('edited')
+    expect(before.c1[0]?.text).not.toBe('edited')
+  })
+
   it('upsertMessages files messages under their chat', () => {
     const out = upsertMessages({}, [message('1', { chat_id: 'a' }), message('2', { chat_id: 'b' })])
     expect(Object.keys(out).sort()).toEqual(['a', 'b'])

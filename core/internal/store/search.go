@@ -128,22 +128,13 @@ func (s *Store) SearchMessages(ctx context.Context, q SearchQuery) ([]*model.Mes
 	}
 	joins := ""
 	// The chats of in: and the senders of from: as JSON lists, when they were looked up first.
-	var chats, senders string
+	var chats, senderLike string
 	if strings.EqualFold(q.From, "me") {
 		add("m.is_me = 1")
 	} else if q.From != "" {
-		like := "%" + escapeLike(q.From) + "%"
+		senderLike = "%" + escapeLike(q.From) + "%"
 		joins += ` LEFT JOIN identities i ON i.network = c.network AND i.remote_id = m.sender_id`
-		add(`m.is_me = 0 AND (i.name LIKE ? ESCAPE '\' OR m.sender_name LIKE ? ESCAPE '\')`, like, like)
-		// Without the index the test above does it alone, over every message.
-		if s.senderIndex.Load() {
-			ids, n, err := s.valueList(ctx, sendersNamed, like)
-			if err != nil || n == 0 {
-				return []*model.Message{}, err
-			}
-			senders = ids
-			add("m.sender_id IN (SELECT value FROM json_each(?))", senders)
-		}
+		add(`m.is_me = 0 AND (i.name LIKE ? ESCAPE '\' OR m.sender_name LIKE ? ESCAPE '\')`, senderLike, senderLike)
 	}
 	if q.In != "" {
 		if id := networks.Find(q.In); id != "" {
@@ -157,12 +148,20 @@ func (s *Store) SearchMessages(ctx context.Context, q SearchQuery) ([]*model.Mes
 			add("m.chat_id IN (SELECT value FROM json_each(?))", chats)
 		}
 	}
+	// Match the partial indexes used by Shared, then check the exact kind.
+	var mediaIndex string
 	switch q.Has {
-	case "photo":
-		add(`m.attachments LIKE '%"kind":"image"%'`)
-	case "video", "audio", "file":
-		add(`m.attachments LIKE ?`, `%"kind":"`+q.Has+`"%`)
+	case "photo", "video", "audio", "file":
+		mediaIndex = " INDEXED BY messages_files"
+		add("m." + hasFiles)
+		if q.Has == "photo" {
+			add(`m.attachments LIKE '%"kind":"image"%'`)
+		} else {
+			add(`m.attachments LIKE ?`, `%"kind":"`+q.Has+`"%`)
+		}
 	case "link":
+		mediaIndex = " INDEXED BY messages_links"
+		add(hasLink)
 		add(`(m.text LIKE '%http://%' OR m.text LIKE '%https://%')`)
 	}
 	if q.Before > 0 {
@@ -174,21 +173,25 @@ func (s *Store) SearchMessages(ctx context.Context, q SearchQuery) ([]*model.Mes
 	if len(q.ChatIDs) > 0 {
 		add("m.chat_id IN ("+placeholders(len(q.ChatIDs))+")", anySlice(q.ChatIDs)...)
 	}
-	index, err := s.searchIndex(ctx, len(q.ChatIDs) > 0, chats, senders)
-	if err != nil {
-		return nil, err
-	}
-
 	from := `FROM messages m`
 	var lead []any
 	if fq := ftsQuery(q.Text); fq != "" {
-		// Two searches instead of a UNION, which collects every hit before it gives the first one.
-		// SQLite hands them over as one list: thousands of separate rows cost more than the search.
-		hits, n, err := s.idList(ctx, textMatches+` LIMIT ?`, fq, denseHits+1)
+		voice, spoken, err := s.idList(ctx, voiceMatches, fq)
 		if err != nil {
 			return nil, err
 		}
-		voice, spoken, err := s.idList(ctx, voiceMatches, fq)
+		// Plain text and from:me need no other joins or filter parameters.
+		if spoken == 0 && len(args) == 0 && mediaIndex == "" && s.tsIndex.Load() {
+			ids, complete, err := s.recentHits(ctx, fq, where, q.Limit)
+			if err != nil {
+				return nil, err
+			}
+			if complete {
+				return s.searchPage(ctx, ids)
+			}
+		}
+		// SQLite hands them over as one list: thousands of separate rows cost more than the search.
+		hits, n, err := s.idList(ctx, textMatches+` LIMIT ?`, fq, denseHits+1)
 		if err != nil {
 			return nil, err
 		}
@@ -201,7 +204,6 @@ func (s *Store) SearchMessages(ctx context.Context, q SearchQuery) ([]*model.Mes
 			} else {
 				add("(m.rowid IN ("+textMatches+") OR m.rowid IN (SELECT value FROM json_each(?)))", fq, voice)
 			}
-			from += index
 		case spoken == 0:
 			from = `FROM json_each(?) f CROSS JOIN messages m ON m.rowid = f.value`
 			lead = append(lead, hits)
@@ -209,22 +211,73 @@ func (s *Store) SearchMessages(ctx context.Context, q SearchQuery) ([]*model.Mes
 			from = `FROM (SELECT value FROM json_each(?) UNION SELECT value FROM json_each(?)) f CROSS JOIN messages m ON m.rowid = f.value`
 			lead = append(lead, hits, voice)
 		}
-	} else {
+	}
+	if len(lead) == 0 {
+		// With few text hits, testing the names on those alone is cheaper than reading every
+		// stored sender name. Only look up senders when the search starts from messages.
+		var senders string
+		if senderLike != "" && s.senderIndex.Load() {
+			ids, n, err := s.valueList(ctx, sendersNamed, senderLike)
+			if err != nil || n == 0 {
+				return []*model.Message{}, err
+			}
+			senders = ids
+			add("m.sender_id IN (SELECT value FROM json_each(?))", senders)
+		}
+		index, err := s.searchIndex(ctx, len(q.ChatIDs) > 0, chats, senders)
+		if err != nil {
+			return nil, err
+		}
+		if index == byTime && mediaIndex != "" && s.sharedIndex.Load() {
+			index = mediaIndex
+		}
 		from += index
 	}
 	idq := `SELECT m.rowid ` + from + ` JOIN chats c ON c.id = m.chat_id` + joins +
-		` WHERE ` + strings.Join(where, " AND ") + ` ORDER BY m.ts DESC LIMIT ?`
+		` WHERE ` + strings.Join(where, " AND ") + ` ORDER BY m.ts DESC, m.rowid DESC LIMIT ?`
 	args = append(append(lead, args...), q.Limit)
-	ids, n, err := s.idList(ctx, idq, args...)
+	ids, _, err := s.idList(ctx, idq, args...)
 	if err != nil {
 		return nil, err
 	}
-	if n == 0 {
+	return s.searchPage(ctx, ids)
+}
+
+// recentHits tries the last matches added to the full-text index first. Backfill and edits
+// mean insertion order is not time order. Only accept a full page if the time index proves
+// no earlier row can outrank its last message. At equal times the larger rowid wins.
+func (s *Store) recentHits(ctx context.Context, fq string, where []string, limit int) (string, bool, error) {
+	// Keep SELECT first so sqlitedb can retry the read in a snapshot during schema changes.
+	const query = `SELECT * FROM (WITH hits AS MATERIALIZED (` + textMatches + ` ORDER BY rowid DESC LIMIT ?),
+		page AS MATERIALIZED (
+			SELECT m.rowid, m.ts FROM hits f CROSS JOIN messages m ON m.rowid = f.rowid
+			JOIN chats c ON c.id = m.chat_id WHERE `
+	// Leave room for hidden chats, system messages and from:me.
+	probe := 4 * limit
+	var ids string
+	var complete bool
+	err := s.r.QueryRowContext(ctx, query+strings.Join(where, " AND ")+`
+			ORDER BY m.ts DESC, m.rowid DESC LIMIT ?
+		)
+		SELECT json_group_array(rowid), CASE
+			WHEN (SELECT count(*) FROM hits) < ? THEN 1
+			WHEN count(*) < ? THEN 0
+			ELSE NOT EXISTS (
+				SELECT 1 FROM messages INDEXED BY messages_ts
+				WHERE ts > (SELECT min(ts) FROM page) AND rowid < (SELECT min(rowid) FROM hits)
+			) END FROM page)`, fq, probe, limit, probe, limit).Scan(&ids, &complete)
+	return ids, complete, err
+}
+
+func (s *Store) searchPage(ctx context.Context, ids string) ([]*model.Message, error) {
+	if ids == "[]" {
 		return []*model.Message{}, nil
 	}
 	// As one JSON value, so that the statement is the same for every number of hits.
 	return s.queryMessages(ctx, msgSelect+` WHERE m.rowid IN (SELECT value FROM json_each(?)) ORDER BY m.ts DESC, m.rowid DESC`, ids)
 }
+
+const byTime = ` INDEXED BY messages_ts`
 
 // searchIndex says which index leads a search that does not start from the hits of its text.
 // Reading chats is cheap however many messages they hold: they are in order of time, so SQLite
@@ -254,7 +307,7 @@ func (s *Store) searchIndex(ctx context.Context, inChats bool, chats, senders st
 	}
 	// The messages are walked newest first by their time, which ends at the limit.
 	if s.tsIndex.Load() {
-		return ` INDEXED BY messages_ts`, nil
+		return byTime, nil
 	}
 	return "", nil
 }

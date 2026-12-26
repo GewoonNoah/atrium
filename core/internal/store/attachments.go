@@ -93,10 +93,11 @@ const filledFresh = 5 * time.Minute
 // texts, by message ID. An earlier version of Atrium kept a message that could be read later as such
 // a line.
 func (s *Store) EditedNotices(ctx context.Context, network string, starts ...string) (map[string]string, error) {
+	// Start with the edit history. Otherwise SQLite can walk every message for each prefix and network.
 	out := map[string]string{}
 	for _, start := range starts {
 		rows, err := s.r.QueryContext(ctx, `
-			SELECT m.id, m.text FROM message_edits e JOIN messages m ON m.id = e.message_id
+			SELECT m.id, m.text FROM message_edits e CROSS JOIN messages m ON m.id = e.message_id
 			WHERE m.kind = 'notice' AND m.deleted = 0 AND m.edited_at > 0 AND m.text <> ''
 				AND substr(e.text, 1, length(?1)) = ?1
 				AND (SELECT network FROM chats WHERE chats.id = m.chat_id) = ?2`, start, network)
@@ -118,12 +119,14 @@ func (s *Store) EditedNotices(ctx context.Context, network string, starts ...str
 	return out, nil
 }
 
+const isEmptyText = `kind = 'text' AND text = '' AND attachments IN ('', '[]') AND extra = '' AND deleted = 0`
+
 // NameEmptyTexts gives the messages of a network that hold nothing at all this line instead, and says
 // how many there were. An earlier version showed them as an empty bubble.
 func (s *Store) NameEmptyTexts(ctx context.Context, network, line string) (int, error) {
 	rows, err := s.r.QueryContext(ctx, `
 		SELECT id FROM messages
-		WHERE kind = 'text' AND text = '' AND attachments IN ('', '[]') AND extra = '' AND deleted = 0
+		WHERE `+isEmptyText+`
 			AND (SELECT network FROM chats WHERE chats.id = messages.chat_id) = ?`, network)
 	if err != nil {
 		return 0, err
@@ -155,7 +158,7 @@ func (s *Store) NameEmptyTexts(ctx context.Context, network, line string) (int, 
 // kept only its (often empty) text.
 func (s *Store) EmptiedNotices(ctx context.Context) ([]string, error) {
 	rows, err := s.r.QueryContext(ctx, `
-		SELECT DISTINCT m.id FROM message_edits e JOIN messages m ON m.id = e.message_id
+		SELECT DISTINCT m.id FROM message_edits e CROSS JOIN messages m ON m.id = e.message_id
 		WHERE m.kind = 'notice' AND m.deleted = 0 AND e.text LIKE 'Old %. Media will be requested from your phone%'`)
 	if err != nil {
 		return nil, err

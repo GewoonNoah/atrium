@@ -3,6 +3,7 @@ import type { Chat, Message } from '@/api/types'
 import {
   buildConversations,
   conversationKey,
+  conversationList,
   filterConversations,
   personOf,
   type Conversation,
@@ -11,11 +12,25 @@ import {
 } from '@/lib/merge'
 import { ALL_INBOXES, viewKey, webMailOf, type MailView } from '@/lib/mail'
 import { mailOfRow, mixRows } from '@/lib/mixed'
+import { keepSame } from '@/lib/same'
 import { byTime } from './reducers'
 import type { AppState } from './types'
 
-export function allConversations(state: AppState, now: number): Conversation[] {
-  return buildConversations(Object.values(state.chats), state.contacts, now)
+type Sources = Pick<AppState, 'chats' | 'contacts'>
+let built: (Sources & ReturnType<typeof conversationList>) | undefined
+
+/** The inbox, rail, palette and keyboard navigation all use the same order. */
+export function allConversations({ chats, contacts }: Sources, now: number): Conversation[] {
+  if (
+    built?.chats === chats &&
+    built.contacts === contacts &&
+    now >= built.from &&
+    now < built.until
+  )
+    return built.list
+  const { list, from, until } = conversationList(Object.values(chats), contacts, now)
+  built = { chats, contacts, from, until, list: keepSame(built?.list, list) }
+  return built.list
 }
 
 let direct: { chats: AppState['chats']; byPerson: Map<string, Chat[]> } | undefined
@@ -127,8 +142,12 @@ export function mixedMore(state: MixState): boolean {
 }
 
 /** The rows of the inbox from top to bottom: chats, with mail between them when that is on. */
-export const inboxKeys = (state: AppState, now: number): string[] =>
-  mixRows(visibleConversations(state, now), mixedMail(state), mixedMore(state)).map((r) => r.key)
+export function inboxKeys(state: AppState, now: number): string[] {
+  const chats = visibleConversations(state, now)
+  const mail = mixedMail(state)
+  if (mail.length === 0) return chats.map((c) => c.key)
+  return mixRows(chats, mail, mixedMore(state)).map((r) => r.key)
+}
 
 /** Whether a mail opens here. Gmail in its own page has to be read there. */
 export function readsHere(state: Pick<AppState, 'mail'>, id: string): boolean {

@@ -227,6 +227,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- The chat list opens sooner on computers with a long message history, even while the networks are starting.
+- Message search shows results sooner. Large inboxes take fewer requests to reload after a disconnect, and moving through the inbox with the keyboard reuses the order already on screen.
 - Mail opens with all inboxes instead of Today. Today stays at the top of the side bar.
 - Pictures from the internet in a mail load by themselves when you open it, except in junk. They tell the sender that you opened the mail, and trackers in it load too: turn off **Load pictures in mail** in Settings, Accounts to have them wait for a click as before ([docs/privacy.md](docs/privacy.md)).
 - Chats with their own notifications are easier to find and change in the settings: they are together by what they do, with one line each, and you can search them. Click or tap a chat to choose when it notifies you and with which sound, or to set it back to default.

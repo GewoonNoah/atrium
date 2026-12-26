@@ -435,9 +435,6 @@ func factsIn(raw []byte) (pages int, gif bool) {
 
 // backfillFileFacts looks up, once, the pages and GIFs of the messages that are here already.
 func (m *Manager) backfillFileFacts(ctx context.Context, nb *netBridge) {
-	if nb.network != "whatsapp" && nb.phone == nil {
-		return
-	}
 	if done, err := m.store.CoreState(ctx, factsState); err != nil || done != "" {
 		return
 	}

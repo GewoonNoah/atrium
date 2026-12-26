@@ -206,6 +206,10 @@ async function measure(build, base) {
         await tab.send('Input.insertText', { text })
       }
       await tab.evaluate(`document.querySelector('.web-gate button[type=submit]').click()`)
+      // A fresh profile may be offered a passkey. Keep the test on the password sign-in path.
+      const skip = `[...document.querySelectorAll('.web-gate button')].find(b => b.textContent === 'Not now')`
+      await tab.waitFor(`window.shownAt || ${skip}`)
+      await tab.evaluate(`(${skip})?.click()`)
     })
     await sleep(9000) // what a page does in peace: its files and the list for the next visit
     await first.close()

@@ -17,7 +17,9 @@ import { searchWords, Snippet } from './Snippet'
 type Hit = Message & { chat_title?: string }
 
 const MAX_CHATS = 20
-const DELAY_MS = 200
+const DELAY_MS = 60
+// A live jump moves the timeline. Wait for a longer pause before doing that.
+const JUMP_DELAY_MS = 200
 
 interface Found {
   query: string
@@ -53,7 +55,7 @@ function useFind(conversation: Conversation, jump: boolean): Find {
     }
     const chatIds = idsKey.split(',').slice(0, MAX_CHATS)
     return laterSearch(
-      DELAY_MS,
+      jump ? JUMP_DELAY_MS : DELAY_MS,
       (signal) => getClient().search(q, { limit: 100, chatIds, signal }),
       (result) => {
         const newest = jump ? result.messages[0] : undefined

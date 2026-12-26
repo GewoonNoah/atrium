@@ -17,8 +17,12 @@ ATRIUM_BENCH_DB=/path/to/heavy go test ./internal/store -run xxx -bench 'Burst|B
 cd app && npm run build
 ATRIUM_CORE=/path/to/atriumd node scripts/perf.mjs /path/to/heavy
 
-# app: from starting the program to the chat list; give two build folders to compare them
-ATRIUM_CORE=/path/to/atriumd node scripts/startup.mjs /path/to/heavy out out-base
+# app: search in the command bar, from input to visible message results
+ATRIUM_CORE=/path/to/atriumd node scripts/search-perf.mjs /path/to/heavy
+
+# app: start to chat list. Omit ATRIUM_BASE_CORE to compare two apps with the same core.
+ATRIUM_CORE=/path/to/atriumd ATRIUM_BASE_CORE=/path/to/previous/atriumd \
+  node scripts/startup.mjs /path/to/heavy out out-base
 
 # browser: from opening it on a slow phone to the chat list, with sample chats
 cd app && npm run build:web
@@ -300,6 +304,67 @@ of the connection. It happens behind a list that is already there.
   comes after 2.5 s.
 - After an update of the page, and without **Stay signed in**, the logo stays until there are chats.
 
+## Round 10 — search and inbox updates
+
+On Linux with an Intel Core Ultra 5 225U, using the same heavy seed for both builds, the median
+time from entering a query in the desktop command bar to a frame with matching messages went
+from **167 ms to 67 ms**. This includes the wait after typing. The test entered five different
+queries six times each in one session per build. The first query took 211 ms before and 289 ms
+after. In a separate check on the new build, the first query took 254 ms while the rest of the
+inbox was loading and 83 ms when started after that work finished. The first run included a 103 ms
+task on the renderer thread just after the last page came in. Startup timings vary with this overlap.
+
+The store benchmarks below used the same database with background indexes already built.
+Each number is the median of three runs of 25 calls. The old and new binaries took turns.
+
+| Store operation | Before | After |
+| --- | ---: | ---: |
+| Search `meeting` | 9.16 ms | 1.88 ms |
+| Search `co` | 7.40 ms | 2.49 ms |
+| Search `a` | 71.79 ms | 20.82 ms |
+| Search `meeting from:sanne` | 44.49 ms | 11.43 ms |
+| Search `plan from:me` | 7.31 ms | 2.28 ms |
+| Search `the plan` | 29.47 ms | 25.34 ms |
+| Search `has:photo` | 1.49 ms | 0.92 ms |
+| Search with no hits | 0.33 ms | 0.34 ms |
+| Inbox, first 200 | 4.25 ms | 3.53 ms |
+| Inbox, all pages of 200 | 47.85 ms | 44.68 ms |
+
+- For plain text and `from:me`, the core tries the last matches added to the full-text index.
+  The time index checks whether earlier rows could still outrank the page. If they could, for
+  instance after importing history, the full search decides. A matching voice transcript also
+  takes the full search path.
+- With few text matches, the core checks sender names only for those matches. Searches for
+  attachments and links can use the indexes already used by the shared files panel.
+- The first screen still asks for 100 chats. The rest and reconnects use pages of up to 1,000,
+  with the inbox and snoozed chats fetched in parallel. The screen and keyboard shortcuts share
+  the sorted conversations until the data changes or a mute or snooze expires.
+- A single message update scans the loaded messages once. A batch still builds lookup tables.
+  Searches that move the timeline automatically keep the longer pause while typing.
+
+Two isolated renderer checks in Node measured just the work in the store, excluding painting.
+Getting the keyboard order for 5,000 chats with 4,200 different contacts went from 1.38 ms to
+0.13 ms. Adding a live message to 1,000 loaded messages went from 23 to 10 microseconds. These
+are medians of 11 batches of 30 and 500 calls, respectively.
+
+## Round 11 — desktop startup
+
+On the same Linux machine with the heavy seed, the median time from launching Electron to
+the first frame with the chat list fell from **1,991 ms to 594 ms** (3.35× as fast). The
+first page of chats arrived at 501 ms, down from 1,443 ms. The two builds took turns for
+seven measured starts each after two warm-ups each. Both already had the search and inbox
+changes from round 10. Each used its own core, Chromium profile and copy of the same seed.
+
+This measures reopening Atrium with existing data. The core starts the real connectors with
+no live sign-ins. Initial setup, downloading history and signing in to the web app are outside
+this measurement.
+
+- The inbox requests go first, ahead of suggestions and other background work.
+- Local repairs take turns across networks so the inbox can still read the database. Network
+  connections and file downloads continue in parallel. Stopping a network cancels its wait.
+- To repair old messages the core looks through edits first and uses a small partial index
+  for empty texts. The index builds in the background on upgrade.
+
 ## Searching mail
 
 Measured with `MAIL_FIND=100000 go test -run TestSearchSpeed -v ./internal/mail`, 100,000 mails in
@@ -348,8 +413,8 @@ takes 2 s to answer. The real one differs with the connection and the mailbox.
 
 ## Known gaps
 
-- Searching one letter costs about 90 to 120 ms, because most messages match; `perf.mjs` saw
-  54 to 69 ms for the slowest of five ordinary queries against the 50 ms budget.
+- Searches with several common prefixes can still spend most of their time reading the full-text
+  index. A faster search in the store does not remove network latency in the browser.
 - A thumbnail of an animated GIF or WebP is not made (the original is served).
 
 ## Renderer, second round

@@ -149,6 +149,8 @@ func TestQueryPlans(t *testing.T) {
 			return e
 		}, ""},
 		{"search filters only", func() error { _, e := s.SearchMessages(ctx, ParseSearch("from:me before:2030-01-01")); return e }, ""},
+		{"search photos", func() error { _, e := s.SearchMessages(ctx, ParseSearch("has:photo")); return e }, "messages_files"},
+		{"search links", func() error { _, e := s.SearchMessages(ctx, ParseSearch("has:link")); return e }, "messages_links"},
 		{"search chats by title", func() error { _, e := s.SearchChats(ctx, "Person", 20); return e }, ""},
 		{"search in a chat", func() error { _, e := s.SearchMessages(ctx, ParseSearch(`in:"Person 3"`)); return e }, "SEARCH m USING INDEX messages_chat_ts"},
 		{"search from somebody", func() error { _, e := s.SearchMessages(ctx, ParseSearch(`from:"Person 3"`)); return e }, "SEARCH m USING INDEX messages_sender"},
@@ -175,6 +177,8 @@ func TestQueryPlans(t *testing.T) {
 			return e
 		}, ""},
 		{"calls of all chats", func() error { _, _, e := s.CallHistory(ctx, CallQuery{Missed: true}); return e }, "messages_calls"},
+		{"repair edited notices", func() error { _, e := s.EditedNotices(ctx, "signal", "Decrypting message "); return e }, ""},
+		{"repair empty texts", func() error { _, e := s.NameEmptyTexts(ctx, "signal", "Unsupported"); return e }, "messages_empty_text"},
 		{"get a chat", func() error { _, e := s.GetChat(ctx, chats[0]); return e }, ""},
 		{"numbers of a chat", func() error { _, e := s.ChatStats(ctx, []string{chats[3]}, time.UTC); return e }, "reactions_chat_ts (chat_id=?"},
 	}
@@ -187,7 +191,7 @@ func TestQueryPlans(t *testing.T) {
 	// Walking the newest rows along an index is how big searches stay fast; they stop at the limit.
 	// messages_failed only has the few messages with a file that failed, and messages_calls the calls.
 	allowedWalk := map[string]bool{"messages_failed": true, "messages_ts": true, "chats_order": true, "messages_chat_ts": true,
-		"messages_files": true, "messages_links": true, "messages_calls": true}
+		"messages_files": true, "messages_links": true, "messages_calls": true, "messages_empty_text": true}
 
 	for _, o := range ops {
 		spy.mu.Lock()

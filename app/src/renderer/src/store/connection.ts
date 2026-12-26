@@ -79,13 +79,9 @@ let flushScheduled = false
 let repeatsUntil = 0
 const REPEAT_MS = 2000
 
-const CHAT_PAGE = 200
-/** The older chats, that nobody is waiting for: fewer and larger requests, each still under a frame. */
-const OLDER_PAGE = 500
-/** What the first screen needs; the rest of the first load fills in around it. */
+/** Show a small first screen, then use the largest pages the core accepts. */
 const FIRST_SCREEN = 100
-/** Enough to fill the inbox at once; the rest follows without holding up the window. */
-const FIRST_PAGES = 3
+const CHAT_PAGE = 1000
 
 /**
  * A message from before what is loaded of its chat, such as an old photo that came in. Added on its
@@ -107,38 +103,19 @@ export function isBeyond(state: AppState, event: StreamEvent): boolean {
   return from !== undefined && message.timestamp < from
 }
 
-interface ChatSnapshot {
-  chats: Chat[]
-  /** Where each list goes on after the first pages. */
-  rest: { filter: ChatFilter; cursor?: string }[]
-}
-
-async function fetchFirstChats(client: AtriumClient): Promise<ChatSnapshot> {
+/** Each list has its own cursor. Neither has to wait for the other or for the networks. */
+async function fetchChats(
+  client: AtriumClient,
+  filter: ChatFilter,
+  cursor?: string,
+): Promise<Chat[]> {
   const chats: Chat[] = []
-  const rest: ChatSnapshot['rest'] = []
-  for (const filter of ['inbox', 'later'] as ChatFilter[]) {
-    let cursor: string | undefined
-    for (let page = 0; page < FIRST_PAGES; page += 1) {
-      const result = await client.chats({ filter, cursor, limit: CHAT_PAGE })
-      chats.push(...result.chats)
-      cursor = result.next_cursor
-      if (!cursor) break
-    }
-    if (cursor) rest.push({ filter, cursor })
-  }
-  return { chats, rest }
-}
-
-async function fetchOtherChats(client: AtriumClient, rest: ChatSnapshot['rest']): Promise<Chat[]> {
-  const chats: Chat[] = []
-  for (const { filter, cursor } of rest) {
-    let next = cursor
-    do {
-      const result = await client.chats({ filter, cursor: next, limit: OLDER_PAGE })
-      chats.push(...result.chats)
-      next = result.next_cursor === next ? undefined : result.next_cursor
-    } while (next)
-  }
+  do {
+    const result = await client.chats({ filter, cursor, limit: CHAT_PAGE })
+    chats.push(...result.chats)
+    if (result.next_cursor === cursor) break
+    cursor = result.next_cursor
+  } while (cursor)
   return chats
 }
 
@@ -180,6 +157,13 @@ export function createConnectionActions(set: Set, get: Get): ConnectionActions {
    * (which can still be starting), come in behind it.
    */
   async function firstLoad(client: AtriumClient): Promise<void> {
+    // Queue the visible inbox first, before background requests take up the connections.
+    const inbox = Promise.all([
+      client.accounts(),
+      client.chats({ filter: 'inbox', limit: FIRST_SCREEN }),
+      client.contacts(),
+      client.labels(),
+    ])
     const behind = Promise.all([
       client.networks().then((list) => set({ networks: indexById(list) })),
       client.suggestions().then((suggestions) => set({ suggestions })),
@@ -191,12 +175,7 @@ export function createConnectionActions(set: Set, get: Get): ConnectionActions {
       }),
     ])
     behind.catch(() => undefined) // reported by the await below, also when the chats fail first
-    const [accounts, first, contacts, labels] = await Promise.all([
-      client.accounts(),
-      client.chats({ filter: 'inbox', limit: FIRST_SCREEN }),
-      client.contacts(),
-      client.labels(),
-    ])
+    const [accounts, first, contacts, labels] = await inbox
     flushEvents() // events seen before the snapshot must not land on top of it
     set((s) => ({
       accounts: indexById(accounts),
@@ -219,9 +198,10 @@ export function createConnectionActions(set: Set, get: Get): ConnectionActions {
     }
     openWanted()
 
-    const rest: ChatSnapshot['rest'] = [{ filter: 'later' }]
-    if (first.next_cursor) rest.unshift({ filter: 'inbox', cursor: first.next_cursor })
-    const older = await fetchOtherChats(client, rest)
+    const [older, later] = await Promise.all([
+      first.next_cursor ? fetchChats(client, 'inbox', first.next_cursor) : [],
+      fetchChats(client, 'later'),
+    ])
     flushEvents()
     const { copied } = get()
     if (copied) {
@@ -230,7 +210,7 @@ export function createConnectionActions(set: Set, get: Get): ConnectionActions {
       const old = [...copied].filter((id) => !now.has(id))
       set((s) => ({ chats: omitAll(s.chats, old), copied: null }))
     }
-    get().adoptChats(older)
+    get().adoptChats([...older, ...later])
     set((s) => applyEvents(s, duringLoad))
     openWanted() // a window for one chat can be waiting for an older one
     await get().readStatuses()
@@ -429,7 +409,8 @@ export function createConnectionActions(set: Set, get: Get): ConnectionActions {
         const [
           networks,
           accounts,
-          snapshot,
+          inbox,
+          later,
           contacts,
           suggestions,
           health,
@@ -439,7 +420,8 @@ export function createConnectionActions(set: Set, get: Get): ConnectionActions {
         ] = await Promise.all([
           client.networks(),
           client.accounts(),
-          fetchFirstChats(client),
+          fetchChats(client, 'inbox'),
+          fetchChats(client, 'later'),
           client.contacts(),
           client.suggestions(),
           client.health(),
@@ -449,14 +431,13 @@ export function createConnectionActions(set: Set, get: Get): ConnectionActions {
         ])
         // The list is already on screen (after a lost connection): replace it in one go, so
         // the older chats do not disappear for a moment.
-        const chats = [...snapshot.chats, ...(await fetchOtherChats(client, snapshot.rest))]
         // The snapshot has no archived chats; keep the ones that were opened.
         flushEvents() // events seen before the snapshot must not land on top of it
         const archived = Object.values(get().chats).filter((c) => c.archived)
         set({
           networks: indexById(networks),
           accounts: indexById(accounts),
-          chats: indexById([...archived, ...chats]),
+          chats: indexById([...archived, ...inbox, ...later]),
           contacts: indexById(contacts),
           suggestions,
           health,

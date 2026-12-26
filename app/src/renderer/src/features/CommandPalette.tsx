@@ -32,7 +32,7 @@ import { SECTION_ICONS, SECTION_TITLES, type SettingEntry } from './settings-par
 import { searchSettings } from './settings-parts/search'
 import { searchWords, Snippet } from './Snippet'
 
-const SEARCH_DELAY_MS = 120
+const SEARCH_DELAY_MS = 32
 const MAX_JUMPS = 8
 const MAX_PEOPLE = 5
 const MAX_MESSAGES = 20

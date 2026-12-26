@@ -139,6 +139,9 @@ type Manager struct {
 	// or failed to. Filled by Start before anything reads it; Release replaces one, under mu.
 	started map[string]chan struct{}
 
+	// repairs limits background scans of the shared message store across networks.
+	repairs chan struct{}
+
 	// waiters holds a waiter per event ID, see act.
 	waiters sync.Map
 
@@ -183,6 +186,7 @@ func NewManager(log zerolog.Logger, st *store.Store, md *media.Store, dataDir st
 		locked:  make(map[string]bool),
 		logins:  make(map[string]*loginSession),
 		book:    calls.NewBook(st.Emit),
+		repairs: make(chan struct{}, 1),
 	}
 	for _, c := range registry {
 		if c.historySource() != "" {
@@ -352,15 +356,34 @@ func (m *Manager) startNetwork(ctx context.Context, dir string, c Connector) err
 		return err
 	}
 	m.log.Info().Str("network", c.Network).Msg("Network started")
-	go m.restoreMedia(ctx, nb)
-	go m.restoreTexts(ctx, nb)
-	go m.tendFiles(ctx, nb)
-	go m.restoreCalls(ctx, nb)
-	go m.repairGroupReads(ctx, nb)
+	go m.repairHistory(ctx, nb)
 	if c.Later {
 		go m.fetchLater(ctx, nb)
 	}
 	return nil
+}
+
+// repairHistory leaves readers free for the inbox. Only the local repairs take
+// turns: connecting, receiving messages and fetching files don't wait for them.
+func (m *Manager) repairHistory(ctx context.Context, nb *netBridge) {
+	select {
+	case m.repairs <- struct{}{}:
+	case <-ctx.Done():
+		return
+	}
+	for _, repair := range []func(context.Context, *netBridge){
+		m.restoreMedia, m.restoreTexts, m.markLostFiles, m.restoreCalls, m.repairGroupReads,
+	} {
+		if ctx.Err() != nil {
+			break
+		}
+		repair(ctx, nb)
+	}
+	<-m.repairs
+	// This can wait for the phone, so let the next network go first.
+	if nb.network == "whatsapp" && ctx.Err() == nil {
+		m.backfillFileFacts(ctx, nb)
+	}
 }
 
 // Stop shuts all bridges down.
