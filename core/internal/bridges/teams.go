@@ -24,7 +24,7 @@ import (
 // otherwise be typed into the chat after each meeting.
 func init() {
 	Register(Connector{
-		Network: "teams", HistoryPause: 5 * time.Second,
+		Network: "teams", Pace: workPace, HistoryPause: 5 * time.Second,
 		Flows: []string{
 			teams.LoginFlowIDAuthCode, teams.LoginFlowIDDeviceCode, teams.LoginFlowIDDeviceCodeTenant,
 			teams.LoginFlowIDAuthCodePersonal, teams.LoginFlowIDDeviceCodePersonal,

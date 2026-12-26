@@ -332,6 +332,8 @@ func stateText(network string, st *status.BridgeState) string {
 		return name + " was opened with the same sign-in in another place. Stop Atrium there, then press Reconnect here."
 	case "wa-connection-failed":
 		return "Could not connect to " + name + ". Atrium tries again a few times."
+	case "wa-temporary-ban":
+		return "WhatsApp has blocked this account for a while. Open WhatsApp on your phone to see how long it takes, and do not sign in again here until it is over."
 	case "wa-client-outdated":
 		return name + " no longer accepts this version of Atrium. Update Atrium."
 	}

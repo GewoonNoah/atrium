@@ -43,7 +43,7 @@ func parseTelegramKeys(id, hash string) (telegramKeys, error) {
 
 func init() {
 	Register(Connector{
-		Network: "telegram", HistoryPause: 3 * time.Second,
+		Network: "telegram", Pace: chatPace, HistoryPause: 3 * time.Second,
 		Flows: []string{connector.LoginFlowIDQR, connector.LoginFlowIDPhone},
 		New: configured(func() bridgev2.NetworkConnector { return &connector.TelegramConnector{} }, `
 api_id: 0

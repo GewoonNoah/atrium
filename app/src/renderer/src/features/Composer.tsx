@@ -58,6 +58,7 @@ import { useRecorder, type Recording } from '@/lib/recorder'
 import { useStore } from '@/store'
 import { T3CODE, useCoder } from './coder/useCoder'
 import { hotkeyActions } from './commands'
+import { errorMessage } from './dialogs/kit'
 import { bake, type History } from './staging/edits'
 import { OnceMark } from './staging/OnceMark'
 import { pendingFile, release, takesOnce, type PendingFile } from './staging/pendingFile'
@@ -347,8 +348,8 @@ function Writer({ conversation, chat, messages, canSwitch, onSwitch, stage }: Pr
       if (replyTo) setReplyTo(null)
       onSwitch(made.id)
       input.current?.focus()
-    } catch {
-      showToast('Could not start that chat', { tone: 'error' })
+    } catch (e) {
+      showToast(errorMessage(e, 'Could not start that chat'), { tone: 'error' })
     } finally {
       setStarting(false)
     }

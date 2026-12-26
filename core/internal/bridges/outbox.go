@@ -147,6 +147,9 @@ func (m *Manager) handOver(o *outItem) {
 		return
 	}
 	ctx := nb.br.Log.WithContext(m.ctx)
+	if !m.waitForPace(ctx, nb.conn.Pace, o) {
+		return
+	}
 	if waitsForLine(o.evt.Type) {
 		start := time.Now()
 		if o.tries > 0 && !pause(ctx, time.Duration(o.tries)*againAfter) {

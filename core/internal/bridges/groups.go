@@ -161,6 +161,9 @@ func (m *Manager) Invite(ctx context.Context, chat *model.Chat, personID string)
 	if err != nil {
 		return err
 	}
+	if err = m.paces.waitToAdd(ctx, chat.AccountID, nb.conn.Pace); err != nil {
+		return err
+	}
 	user := nb.mx.FormatGhostMXID(networkid.UserID(personID))
 	if err = m.act(ctx, chat, memberEvent(user, event.MembershipLeave, event.MembershipInvite)); err != nil {
 		return err
@@ -182,6 +185,9 @@ func (m *Manager) RemoveMember(ctx context.Context, chat *model.Chat, personID s
 func (m *Manager) CreateGroup(ctx context.Context, accountID, groupType, name string, people []string) (*model.Chat, error) {
 	nb, ul, err := m.connectedLogin(ctx, accountID)
 	if err != nil {
+		return nil, err
+	}
+	if err = m.paces.mayReach(accountID, nb.conn.Pace, reachStart); err != nil {
 		return nil, err
 	}
 	params := &bridgev2.GroupCreateParams{Type: groupType}

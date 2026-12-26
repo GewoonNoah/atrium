@@ -57,8 +57,8 @@ var OnServer bool
 // connector marks them: WhatsApp does not send them, and Messenger does not mark them.
 func init() {
 	Register(Connector{
-		Network: "whatsapp",
-		Later:   true, HistoryOnPhone: true, TypingNeedsViewer: true, StandIn: whatsAppStandIn, ReadsOnSend: true,
+		Network: "whatsapp", Pace: chatPace,
+		Later: true, HistoryOnPhone: true, TypingNeedsViewer: true, StandIn: whatsAppStandIn, ReadsOnSend: true,
 		Flows: []string{"qr", "phone"},
 		New: configured(func() bridgev2.NetworkConnector { return &whatsapp.WhatsAppConnector{} }, `
 os_name: Atrium
@@ -77,6 +77,7 @@ history_sync:
 	})
 	Register(Connector{
 		Network:         "instagram",
+		Pace:            strictPace,
 		Flows:           []string{instagram.FlowIDCookies, instagram.FlowIDWebNative, instagram.FlowIDAndroidNative},
 		CanMarkViewOnce: true,
 		ReadsOnSend:     true,
@@ -87,18 +88,18 @@ thread_backfill: {batch_count: 100, batch_delay: 3s, max_concurrent: 1}
 `),
 	})
 	Register(Connector{
-		Network: "messenger", TypingNeedsViewer: true, StandIn: messengerStandIn, ReadsOnSend: true, HistoryPause: 30 * time.Second,
+		Network: "messenger", Pace: strictPace, TypingNeedsViewer: true, StandIn: messengerStandIn, ReadsOnSend: true, HistoryPause: 30 * time.Second,
 		Flows: []string{messenger.FlowIDFacebookCookies, messenger.FlowIDMessengerCookies},
 		New:   configured(func() bridgev2.NetworkConnector { return &messenger.MetaConnector{} }, "marketplace_space: false\ndisable_view_once: true\n"),
 	})
 	Register(Connector{
-		Network: "slack", HistoryPause: 3 * time.Second,
+		Network: "slack", Pace: workPace, HistoryPause: 3 * time.Second,
 		// The website first: with only an email address Slack often asks for a captcha.
 		Flows: []string{slack.LoginFlowIDAuthToken, slack.LoginFlowIDEmail},
 		New:   configured(func() bridgev2.NetworkConnector { return &slack.SlackConnector{} }, ""),
 	})
 	Register(Connector{
-		Network: "discord", HistoryPause: 4 * time.Second,
+		Network: "discord", Pace: chatPace, HistoryPause: 4 * time.Second,
 		Flows: []string{discord.LoginFlowIDRemoteAuth, discord.LoginFlowIDBrowser, discord.LoginFlowIDMachine},
 		// Only direct messages come in until the user picks servers, see spaces.go.
 		// Messages to strangers stay off: Discord restricts accounts that send them.
@@ -110,7 +111,7 @@ log_when_dropping_messages: false
 `),
 	})
 	Register(Connector{
-		Network: "linkedin", HistoryPause: 30 * time.Second,
+		Network: "linkedin", Pace: strictPace, HistoryPause: 30 * time.Second,
 		Flows: []string{linkedin.FlowIDCookies, linkedin.FlowIDPassword},
 		New: configured(func() bridgev2.NetworkConnector { return &linkedin.LinkedInConnector{} }, `
 displayname_template: "{{ with .Organization }}{{ . }}{{ else }}{{ .FirstName }} {{ .LastName }}{{ end }}"
@@ -119,7 +120,7 @@ sync: {create_limit: 500}
 `),
 	})
 	Register(Connector{
-		Network: "twitter", TypingNeedsViewer: true, HistoryPause: 30 * time.Second,
+		Network: "twitter", Pace: strictPace, TypingNeedsViewer: true, HistoryPause: 30 * time.Second,
 		Flows: []string{twitter.LoginFlowIDCookies, twitter.LoginFlowIDPassword},
 		New: configured(func() bridgev2.NetworkConnector { return &twitter.TwitterConnector{} }, `
 displayname_template: "{{ .DisplayName }}"
@@ -129,17 +130,17 @@ x: true
 `),
 	})
 	Register(Connector{
-		Network: "gmessages", HistoryPause: 3 * time.Second,
+		Network: "gmessages", Pace: chatPace, HistoryPause: 3 * time.Second,
 		New: configured(func() bridgev2.NetworkConnector { return &gmessages.GMConnector{} }, `
 device_meta: {os: Atrium, browser: OTHER, type: TABLET}
 initial_chat_sync_count: 200
 `),
 	})
 	Register(Connector{
-		Network: snapchat.NetworkID,
-		Later:   true,
-		Flows:   []string{snapchat.FlowIDBrowser},
-		New:     configured(func() bridgev2.NetworkConnector { return &snapchat.Connector{Host: WebHost} }, ""),
+		Network: snapchat.NetworkID, Pace: strictPace,
+		Later: true,
+		Flows: []string{snapchat.FlowIDBrowser},
+		New:   configured(func() bridgev2.NetworkConnector { return &snapchat.Connector{Host: WebHost} }, ""),
 	})
 	Register(Connector{
 		Network: t3code.NetworkID,
@@ -148,7 +149,7 @@ initial_chat_sync_count: 200
 		New:   configured(func() bridgev2.NetworkConnector { return &t3code.Connector{Server: OnServer} }, ""),
 	})
 	Register(Connector{
-		Network: "bluesky",
+		Network: "bluesky", Pace: chatPace,
 		New: configured(func() bridgev2.NetworkConnector { return &bluesky.BlueskyConnector{} }, `
 displayname_template: "{{or .DisplayName .Handle}}"
 `),

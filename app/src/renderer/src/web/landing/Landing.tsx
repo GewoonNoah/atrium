@@ -209,8 +209,8 @@ export function Landing({ onSignIn }: { onSignIn: () => void }) {
             </div>
           </div>
           <p className="land-risk">
-            Atrium is an early beta and uses unofficial clients. A network can limit or ban an
-            account that does.{' '}
+            Atrium is an early beta and uses unofficial clients. As with any app that uses them, a
+            network can limit or ban your account.{' '}
             <a href={`${REPO}#risks`} {...outside}>
               Read the risks before you connect one.
             </a>

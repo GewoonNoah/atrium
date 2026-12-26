@@ -42,8 +42,8 @@ export async function openPersonChat(accountId: string, personId: string): Promi
     adoptChats([chat])
     openChat(chat.id)
     return true
-  } catch {
-    showToast('Could not start that chat', { tone: 'error' })
+  } catch (e) {
+    showToast(errorMessage(e, 'Could not start that chat'), { tone: 'error' })
     return false
   }
 }
@@ -69,8 +69,8 @@ export async function replyPrivately(m: Message): Promise<void> {
   let chat: Chat
   try {
     chat = await getClient().startChat(m.account_id, m.sender.id)
-  } catch {
-    showToast('Could not start that chat', { tone: 'error' })
+  } catch (e) {
+    showToast(errorMessage(e, 'Could not start that chat'), { tone: 'error' })
     return
   }
   adoptChats([chat])

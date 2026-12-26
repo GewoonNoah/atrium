@@ -13,7 +13,7 @@ import (
 func init() {
 	noImplicitReads(&signal.SignalConnector{})
 	Register(Connector{
-		Network: "signal", HistoryHere: true, ReadsOnSend: true,
+		Network: "signal", Pace: chatPace, HistoryHere: true, ReadsOnSend: true,
 		New: configured(func() bridgev2.NetworkConnector { return &signal.SignalConnector{} }, `
 displayname_template: '{{or .Nickname .ContactName .ProfileName .PhoneNumber .Username "Unknown"}}'
 use_contact_avatars: true

@@ -5,6 +5,7 @@ import { getClient } from '@/api/session'
 import type { ContactCard, ContactPhone, Message } from '@/api/types'
 import { displayName } from '@/lib/files'
 import { useStore } from '@/store'
+import { errorMessage } from '../dialogs/kit'
 
 /** "Forwarded" above a message, with the original sender when the network tells it. */
 export function ForwardedLabel({ message }: { message: Message }) {
@@ -52,7 +53,7 @@ function PhoneRow({ accountId, phone }: { accountId: string; phone: ContactPhone
           showToast(
             error instanceof ApiError && error.status === 404
               ? 'This number is not on this network'
-              : 'Could not start a chat with this number',
+              : errorMessage(error, 'Could not start a chat with this number'),
             { tone: 'error' },
           ),
       )

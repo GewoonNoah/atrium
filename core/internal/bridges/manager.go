@@ -79,6 +79,8 @@ type Connector struct {
 	// ReadsOnSend is set when the network wants to hear that the chat was read before something is
 	// sent, see readonsend.go.
 	ReadsOnSend bool
+	// Pace is how fast an account may send, and whether reaching new people has a limit, see pace.go.
+	Pace Pace
 }
 
 // Setup asks the user for values a connector needs once, such as API keys.
@@ -155,6 +157,8 @@ type Manager struct {
 	aside asideLanes
 	// out is the way out of each chat, see outbox.go.
 	out outbox
+	// paces keeps an account from sending or reaching new people too fast, see pace.go.
+	paces paces
 	// changes has the edits and deletes without an answer by event ID, see undo.go.
 	changes sync.Map
 	// lines looks after the connections, see line.go.

@@ -146,7 +146,7 @@ Every file and every connection is listed in [docs/privacy.md](docs/privacy.md).
 ## Risks
 
 - Atrium uses unofficial clients. That can violate a network's terms of service.
-- Networks may rate-limit, restrict or ban accounts that use them.
+- Networks may rate-limit, restrict or ban accounts that use them. Atrium keeps to a calm pace to make that less likely, but cannot rule it out ([what it does](docs/faq.md#can-my-account-be-banned)).
 - Use it at your own risk, and start with an account you can afford to lose.
 
 Atrium is not affiliated with or endorsed by any network. Names and logos belong to their owners and are used only to show which network a chat is on.

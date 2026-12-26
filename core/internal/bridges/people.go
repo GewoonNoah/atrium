@@ -64,8 +64,11 @@ func (m *Manager) AccountPeople(ctx context.Context, accountID string) ([]model.
 
 // FindPerson looks someone up by phone number, username or email address.
 func (m *Manager) FindPerson(ctx context.Context, accountID, identifier string) (*model.Person, error) {
-	_, ul, err := m.connectedLogin(ctx, accountID)
+	nb, ul, err := m.connectedLogin(ctx, accountID)
 	if err != nil {
+		return nil, err
+	}
+	if err = m.paces.mayReach(accountID, nb.conn.Pace, reachFind); err != nil {
 		return nil, err
 	}
 	resp, err := provisionutil.ResolveIdentifier(ctx, ul, identifier, false)
@@ -111,6 +114,9 @@ func (m *Manager) StartChat(ctx context.Context, accountID, personID string) (*m
 	}
 	nb, ul, err := m.connectedLogin(ctx, accountID)
 	if err != nil {
+		return nil, err
+	}
+	if err = m.paces.mayReach(accountID, nb.conn.Pace, reachStart); err != nil {
 		return nil, err
 	}
 	resp, err := provisionutil.ResolveIdentifier(ctx, ul, string(nb.mx.FormatGhostMXID(networkid.UserID(personID))), true)

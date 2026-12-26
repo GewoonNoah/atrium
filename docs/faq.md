@@ -40,6 +40,21 @@ The WhatsApp side is a community project, [meowcaller](https://github.com/purpsh
 
 It can. Atrium is not an official app of any network. Networks may limit, lock or ban accounts that use unofficial clients, and some do. Start with an account you can afford to lose, do not send in bulk, and keep the official app on your phone. Atrium cannot remove this risk.
 
+Atrium does make it smaller. It keeps every account at a calm pace, also when an AI agent, scheduled messages or forwarding to many chats would go faster:
+
+| | Goes at once | After that |
+| --- | --- | --- |
+| Messages on WhatsApp, Signal, Telegram, Discord, Google Messages and Bluesky | 20 | One every 3 seconds |
+| Messages on Instagram, Messenger, LinkedIn, X and Snapchat | 15 | One every 5 seconds |
+| Messages on Slack and Microsoft Teams | 20 | One every second |
+| Adding people to a group | 20 | One every 5 seconds |
+| Looking up people | 40 | One every 30 seconds |
+| New chats and groups | 20 | One every 2 minutes |
+
+It works the same in the app, in the browser and with Atrium in the cloud. You do not notice this in ordinary chatting. A message that has to wait shows as being sent, and the one you wrote last goes first. The limits on people do not count for Slack and Teams. No network tells what it allows, so these numbers are a careful guess, and they start again when you restart Atrium.
+
+What you can do yourself: write to people who know you, do not connect an account that you just made, leave **All your messages** off for a network that is strict, and stop when a network gives a warning.
+
 ## Can I get all my old messages?
 
 By itself a network only gives Atrium the newest messages of a chat, up to a few hundred. Older ones come in while you scroll up. To get all of them, open Numbers and choose the network under **All your messages**.
