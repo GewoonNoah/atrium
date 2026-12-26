@@ -301,19 +301,47 @@ func (mx *localMX) dropMedia(ctx context.Context, mc *event.MessageEventContent)
 	if mid == "" {
 		return
 	}
+	err := mx.removeUnused(ctx, mid)
+	if err == nil {
+		return
+	}
+	// Windows does not delete a file that something reads, such as the window that shows it.
+	go func() {
+		ctx := mx.log.WithContext(mx.m.ctx)
+		for _, after := range dropAgain {
+			if !pause(ctx, after) {
+				return
+			}
+			if err = mx.removeUnused(ctx, mid); err == nil {
+				return
+			}
+		}
+		mx.log.Warn().Err(err).Msg("Could not remove a view-once file")
+	}()
+}
+
+// dropAgain is how long to wait before each next try to delete a file.
+var dropAgain = []time.Duration{100 * time.Millisecond, time.Second, 5 * time.Second, 30 * time.Second, 2 * time.Minute, 10 * time.Minute}
+
+// removeUnused deletes a file, unless something uses it: the same photo can be sent again.
+func (mx *localMX) removeUnused(ctx context.Context, mid string) error {
+	mx.m.out.mu.Lock()
+	held := mx.m.out.once[mid] > 0
+	mx.m.out.mu.Unlock()
+	if held {
+		return nil
+	}
 	unused, err := mx.m.store.UnusedMedia(ctx)
 	if err != nil {
-		return
+		return err
 	}
 	if !slices.ContainsFunc(unused, func(u store.MediaMeta) bool { return u.ID == mid }) {
-		return
+		return nil
 	}
-	if err = mx.m.media.Remove(mid); err == nil {
-		err = mx.m.store.DeleteMediaMeta(ctx, mid)
+	if err = mx.m.media.Remove(mid); err != nil {
+		return err
 	}
-	if err != nil {
-		mx.log.Warn().Err(err).Msg("Could not remove a view-once file")
-	}
+	return mx.m.store.DeleteMediaMeta(ctx, mid)
 }
 
 // reparse reads an event into another type. Connectors put polls in the

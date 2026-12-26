@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"time"
 
 	"go.mau.fi/whatsmeow/proto/waE2E"
 	"maunium.net/go/mautrix/bridgev2"
@@ -97,6 +98,34 @@ func TestSendViewOnce(t *testing.T) {
 	if err := m.Delete(context.Background(), chat, failed); err != nil {
 		t.Fatal(err)
 	}
+	fileGone(t, m, file)
+}
+
+// Windows does not delete a file while something reads it.
+func TestAViewOnceFileGoesAfterItWasRead(t *testing.T) {
+	m, st, client, _ := startFake(t)
+	chat := openChat(t, st, client, "bob")
+	client.login.Client = onceNet{client}
+	client.failing.Store(true)
+	msg, file := sendPhotoOnce(t, m, chat, "Look")
+	failed := waitStatus(t, st, msg.ID, model.StatusFailed)
+	f, err := m.media.Open(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = f.Close() }()
+	client.failing.Store(false)
+	if _, err = m.Resend(context.Background(), chat, failed); err != nil {
+		t.Fatal(err)
+	}
+	waitStatus(t, st, msg.ID, model.StatusSent)
+	eventually(t, "the first try", func() (bool, bool) {
+		m.out.mu.Lock()
+		defer m.out.mu.Unlock()
+		return true, m.out.once[file] == 0
+	})
+	time.Sleep(50 * time.Millisecond)
+	_ = f.Close()
 	fileGone(t, m, file)
 }
 

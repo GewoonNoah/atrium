@@ -323,6 +323,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- On Windows a photo or video that opens once no longer stays on the computer when something was still reading it at the moment it had to go.
 - Folders of Outlook on the web with a number in their name, such as "2022 Q1", no longer show that number as unread mail, and a folder such as "Clients (1)" keeps its whole name.
 - Unlocking Atrium in the cloud right after it started again no longer says now and then that it is still being changed.
 - On a phone you can scroll to the last networks when you add an account. They stayed behind the bar at the bottom.
