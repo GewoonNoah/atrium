@@ -96,15 +96,16 @@ func (n news) note(preview bool, t words) note {
 	case !preview && n.last.Call == nil:
 		out.Body = t.one
 	default:
-		// The newest first: a phone may show no more than the first line.
-		body := make([]string, len(n.list))
+		// The newest at the bottom, as in the chat. The older ones get about one line on the screen,
+		// so that they do not push it out of the notification.
+		body := make([]string, 0, len(n.list))
 		var above *model.Message
-		for i, m := range n.list {
+		for i, m := range slices.Backward(n.list) {
 			most := 300
 			if i > 0 {
-				most = 80
+				most = 40
 			}
-			body[i] = n.line(m, above, most, t)
+			body = append(body, n.line(m, above, most, t))
 			above = m
 		}
 		out.Body = strings.Join(body, "\n")

@@ -258,7 +258,7 @@ describe('handleEvent', () => {
     say('p2', 'two')
     await drawn()
     expect(notify.mock.calls).toEqual([
-      [{ title: 'Sanne (2) · WhatsApp', body: 'two\none', chatId: 'c1' }],
+      [{ title: 'Sanne (2) · WhatsApp', body: 'one\ntwo', chatId: 'c1' }],
     ])
     setPrefs({ notificationPreview: false })
     say('p3', 'secret')

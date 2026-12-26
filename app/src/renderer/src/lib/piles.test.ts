@@ -4,12 +4,12 @@ import { amendPile, dropPile, pilePhoto, pileText, pileUp } from './piles'
 describe('the messages in the notification of a chat', () => {
   beforeEach(() => void dropPile('c'))
 
-  it('has the newest first and counts them all', () => {
+  it('has the newest at the bottom and counts them all', () => {
     expect([1, 2, 3, 4, 5].map((n) => pileUp('c', { id: `m${n}`, text: `text ${n}` }))).toEqual([
       1, 2, 3, 4, 5,
     ])
-    expect(pileText('c')).toBe('text 5\ntext 4\ntext 3\ntext 2')
-    expect(pileText('c', '❤️')).toBe('❤️\ntext 5\ntext 4\ntext 3')
+    expect(pileText('c')).toBe('text 2\ntext 3\ntext 4\ntext 5')
+    expect(pileText('c', '❤️')).toBe('text 3\ntext 4\ntext 5\n❤️')
     expect(pileText('other', '❤️')).toBe('❤️')
   })
 
@@ -19,17 +19,18 @@ describe('the messages in the notification of a chat', () => {
     say('m1', 'n', 'Naomi', 'one')
     say('m2', 'a', 'Arjan', 'two')
     say('m3', 'a', 'Arjan', 'three')
-    expect(pileText('c')).toBe('Arjan: three\ntwo\nNaomi: one')
+    expect(pileText('c')).toBe('Naomi: one\nArjan: two\nthree')
     // Without the one in between, and with somebody else who has the same name.
     amendPile('c', 'm3', null)
     say('m4', 'a2', 'Arjan', 'four')
-    expect(pileText('c')).toBe('Arjan: four\nArjan: two\nNaomi: one')
-    // The group itself needs no name on top, but below somebody else it does.
+    expect(pileText('c')).toBe('Naomi: one\nArjan: two\nArjan: four')
+    // The group itself needs no name at the top, but below somebody else it does.
     dropPile('c')
     say('m5', 'g', 'Family', 'five')
     expect(pileText('c')).toBe('five')
     say('m6', 'n', 'Naomi', 'six')
-    expect(pileText('c')).toBe('Naomi: six\nFamily: five')
+    say('m7', 'g', 'Family', 'seven')
+    expect(pileText('c')).toBe('five\nNaomi: six\nFamily: seven')
   })
 
   it('starts again after the chat was read', () => {
@@ -62,6 +63,6 @@ describe('the messages in the notification of a chat', () => {
   it('leaves the room to the newest message', () => {
     pileUp('c', { id: 'm1', text: 'a'.repeat(200) })
     pileUp('c', { id: 'm2', text: 'b'.repeat(200) })
-    expect(pileText('c')).toBe(`${'b'.repeat(200)}\n${'a'.repeat(80)}…`)
+    expect(pileText('c')).toBe(`${'a'.repeat(40)}…\n${'b'.repeat(200)}`)
   })
 })

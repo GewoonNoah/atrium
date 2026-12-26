@@ -289,7 +289,7 @@ func testNotifications(t *testing.T) {
 	w.says("one")
 	w.says("two")
 	w.says("three")
-	w.expect(note{Title: "Friends (4) · WhatsApp", Body: "Bob: three\ntwo\none\nHello", Chat: chat, Network: "whatsapp"})
+	w.expect(note{Title: "Friends (4) · WhatsApp", Body: "Bob: Hello\none\ntwo\nthree", Chat: chat, Network: "whatsapp"})
 
 	w.says("read at once")
 	if _, err := w.Store.MarkChatRead(ctx, chat); err != nil {
@@ -321,7 +321,7 @@ func testNotifications(t *testing.T) {
 	w.expect(note{Title: "Friends · WhatsApp", Body: "3 new messages", Chat: chat, Network: "whatsapp"})
 	w.add(w.phone.device("phone", true))
 	w.says("weer een storing")
-	w.expect(note{Title: "Friends (4) · WhatsApp · storing", Body: "Bob: weer een storing\ner is een storing\nsecret\nsecret", Chat: chat, Network: "whatsapp"})
+	w.expect(note{Title: "Friends (4) · WhatsApp · storing", Body: "Bob: secret\nsecret\ner is een storing\nweer een storing", Chat: chat, Network: "whatsapp"})
 }
 
 func TestABrowserThatWasSignedOutHearsNothing(t *testing.T) {
@@ -609,11 +609,11 @@ func TestNameOncePerSender(t *testing.T) {
 	call := from("1", "Bob", "")
 	call.Call = &model.CallRecord{Result: model.CallMissed}
 	for want, list := range map[string][]*model.Message{
-		"Bob: c\nb\nAnn: a":             {from("1", "Bob", "c"), from("1", "Bob", "b"), from("2", "Ann", "a")},
-		"Bob: c\nAnn: b\nBob: a":        {from("1", "Bob", "c"), from("2", "Ann", "b"), from("1", "Bob", "a")},
-		"Bob: b\nBob: a":                {from("1", "Bob", "b"), from("3", "Bob", "a")}, // two people
-		"c\nBob: b\nFriends: a":         {from("9", "Friends", "c"), from("1", "Bob", "b"), from("9", "Friends", "a")},
-		"Bob: b\n📞 Missed call\nBob: a": {from("1", "Bob", "b"), call, from("1", "Bob", "a")},
+		"Ann: a\nBob: b\nc":             {from("1", "Bob", "c"), from("1", "Bob", "b"), from("2", "Ann", "a")},
+		"Bob: a\nAnn: b\nBob: c":        {from("1", "Bob", "c"), from("2", "Ann", "b"), from("1", "Bob", "a")},
+		"Bob: a\nBob: b":                {from("1", "Bob", "b"), from("3", "Bob", "a")}, // two people
+		"a\nBob: b\nFriends: c":         {from("9", "Friends", "c"), from("1", "Bob", "b"), from("9", "Friends", "a")},
+		"Bob: a\n📞 Missed call\nBob: b": {from("1", "Bob", "b"), call, from("1", "Bob", "a")},
 	} {
 		n := news{chat: &model.Chat{Title: "Friends", Kind: "group"}, last: list[0], list: list, count: len(list)}
 		if got := n.note(true, wordsIn("en")).Body; got != want {

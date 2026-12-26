@@ -186,7 +186,7 @@ iPhone or iPad they only work from the home screen: Share, **Add to Home Screen*
 - Muted, archived and low priority chats stay quiet, as in the app. [Words and rules](../README.md)
   that always notify do so here too. What you read elsewhere within a few seconds does not come.
 - Each chat has one notification, with its last four unread messages and how many there are. The newest
-  is on top, and somebody who sends more in a row in a group is named once. The title also names the network, and the account when you have more on that network, such
+  is at the bottom, and somebody who sends more in a row in a group is named once. The title also names the network, and the account when you have more on that network, such
   as “Sanne (3) · WhatsApp · Work”. A sticker, photo or voice message is called what it is.
 - The picture is the profile photo with the logo of the network. An iPhone or iPad always shows the icon
   of Atrium there: Safari does not let a web app choose another one.

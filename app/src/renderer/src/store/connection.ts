@@ -262,7 +262,7 @@ export function createConnectionActions(set: Set, get: Get): ConnectionActions {
 
   /**
    * Shows a notification with its sound, when the settings and the chat allow it. A chat has one: a
-   * message comes on top of the ones that are not read yet, and so does a reaction.
+   * message comes below the ones that are not read yet, and so does a reaction.
    */
   function notify(message: Message, chat: Chat, isNew: boolean, reaction?: NewReaction): void {
     const state = get()

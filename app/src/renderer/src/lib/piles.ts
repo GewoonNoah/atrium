@@ -2,10 +2,11 @@ import type { Writer } from './notification'
 
 /**
  * What each chat gave a notification about since it was last read. A chat has one notification: a
- * new message comes on top of the ones before it. core/internal/push does the same for browsers.
+ * new message comes below the ones before it. core/internal/push does the same for browsers.
  */
 const LINES = 4
-const OLDER = 80
+/** About one line on the screen: older ones may not push the newest out of the notification. */
+const OLDER = 40
 
 interface Line {
   id: string
@@ -17,6 +18,7 @@ interface Line {
 }
 
 interface Pile {
+  /** The newest first. */
   lines: Line[]
   count: number
 }
@@ -43,12 +45,14 @@ function named({ text, writer }: Line, above?: Writer): string {
   return said ? text : `${writer.name}: ${text}`
 }
 
-/** The lines of a chat, the newest first, below `top` when that is given. */
-export function pileText(chatId: string, top?: string): string {
-  const lines = piles.get(chatId)?.lines.map((l, i, all) => named(l, all[i - 1]?.writer)) ?? []
-  return (top === undefined ? lines : [top, ...lines])
-    .slice(0, LINES)
-    .map((text, i) => short(text, i === 0 ? 300 : OLDER))
+/** The lines of a chat, the newest at the bottom, above `last` when that is given. */
+export function pileText(chatId: string, last?: string): string {
+  const lines = (piles.get(chatId)?.lines ?? [])
+    .slice(0, last === undefined ? LINES : LINES - 1)
+    .reverse()
+    .map((l, i, all) => named(l, all[i - 1]?.writer))
+  return (last === undefined ? lines : [...lines, last])
+    .map((text, i, all) => short(text, i === all.length - 1 ? 300 : OLDER))
     .join('\n')
 }
 
