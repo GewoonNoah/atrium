@@ -9,6 +9,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/rs/zerolog"
@@ -539,4 +540,34 @@ func TestStartDoesNotWaitForNetworks(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("still waiting for a network that has started")
 	}
+}
+
+func TestQueuedRepairStopsWithNetwork(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		m := &Manager{repairs: make(chan struct{}, 1)}
+		m.repairs <- struct{}{} // another network is still checking its files
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			m.repairHistory(ctx, &netBridge{network: "signal"})
+		}()
+		synctest.Wait()
+		select {
+		case <-done:
+			t.Fatal("repair did not wait for the other network")
+		default:
+		}
+		cancel()
+		synctest.Wait()
+		select {
+		case <-done:
+		default:
+			t.Fatal("a stopped network is still waiting for its turn")
+		}
+		if len(m.repairs) != 1 {
+			t.Fatal("cancellation released another network's slot")
+		}
+	})
 }

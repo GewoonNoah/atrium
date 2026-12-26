@@ -301,12 +301,6 @@ var (
 // isPage says that a file comes back with the page of history of its message.
 func isPage(ref string) bool { return strings.HasPrefix(ref, pagePrefix) }
 
-// tendFiles puts right what is wrong with the files of a network, when it starts.
-func (m *Manager) tendFiles(ctx context.Context, nb *netBridge) {
-	m.markLostFiles(ctx, nb)
-	m.backfillFileFacts(ctx, nb)
-}
-
 // mediaFolderFine says that the media folder is there with something in it. When nothing at all is,
 // it is more likely not mounted or not readable than that every file is gone.
 func (m *Manager) mediaFolderFine(ctx context.Context) bool {

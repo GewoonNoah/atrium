@@ -207,3 +207,42 @@ func TestSearchFindsTheGroupsOfACommunity(t *testing.T) {
 		t.Fatalf("got %v", got)
 	}
 }
+
+// History can arrive after live messages. The last rows of the full-text index then need
+// not contain the newest matches, even if they fill the page.
+func TestSearchRecentHitsAndBackfill(t *testing.T) {
+	s, ctx := open(t), context.Background()
+	c := dm(t, s, "whatsapp", "p", "Person")
+	waitForIndexes(t, s)
+	add := func(id string, ts int64, mine bool) {
+		t.Helper()
+		_, err := s.InsertMessage(ctx, NewMessage{ID: id, ChatID: c.ID, Text: "coffee", Timestamp: ts, IsMe: mine})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(text string, want ...string) {
+		t.Helper()
+		q := ParseSearch(text)
+		q.Limit = 2
+		got := []string{}
+		for _, m := range must[[]*model.Message](t)(s.SearchMessages(ctx, q)) {
+			got = append(got, m.ID)
+		}
+		if !slices.Equal(got, want) {
+			t.Fatalf("%s: got %v, want %v", text, got, want)
+		}
+	}
+	add("live", 300, true)
+	for i := range 12 {
+		add(fmt.Sprintf("old%d", i), 100, false)
+	}
+	check("cof", "live", "old11")
+	check("coffee from:me", "live")
+	add("new", 400, true)
+	add("same", 400, false)
+	check("coffee", "same", "new")
+	check("coffee from:me", "new", "live")
+	s.tsIndex.Store(false)
+	check("coffee", "same", "new")
+}

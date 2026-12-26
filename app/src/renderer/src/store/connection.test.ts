@@ -76,6 +76,18 @@ describe('loadAll', () => {
     expect(Object.keys(useStore.getState().chats)).toHaveLength(TOTAL)
   })
 
+  it('requests the visible inbox before contact suggestions', async () => {
+    const order: string[] = []
+    const client = fakeClient(() => order.push('inbox'))
+    client.suggestions = async () => {
+      order.push('suggestions')
+      return []
+    }
+    setClient(client)
+    await useStore.getState().loadAll()
+    expect(order.slice(0, 2)).toEqual(['inbox', 'suggestions'])
+  })
+
   it('shows the first pages before the rest has arrived', async () => {
     const shownAt: boolean[] = []
     setClient(fakeClient((offset) => offset === 600 && shownAt.push(useStore.getState().loaded)))
@@ -106,6 +118,33 @@ describe('loadAll', () => {
     )
     await useStore.getState().loadAll()
     expect(useStore.getState().chats.c3000?.title).toBe('Renamed')
+  })
+
+  it('reloads inbox and snoozed chats together in full pages after a disconnect', async () => {
+    const calls: string[] = []
+    let resume = (): void => {}
+    const waiting = new Promise<void>((resolve) => (resume = resolve))
+    const client = fakeClient()
+    client.chats = async ({ filter, cursor, limit }) => {
+      calls.push(filter)
+      if (filter === 'later') return { chats: [chat(TOTAL)] }
+      if (!cursor) await waiting
+      const start = Number(cursor ?? 0)
+      const size = Math.min(limit ?? PAGE, TOTAL - start)
+      return {
+        chats: Array.from({ length: size }, (_, i) => chat(start + i)),
+        next_cursor: start + size < TOTAL ? String(start + size) : undefined,
+      }
+    }
+    useStore.setState({ loaded: true, chats: { c0: chat(0) } })
+    setClient(client)
+    const loading = useStore.getState().loadAll()
+    expect(calls).toEqual(['inbox', 'later'])
+    expect(Object.keys(useStore.getState().chats)).toEqual(['c0'])
+    resume()
+    await loading
+    expect(calls.filter((filter) => filter === 'inbox')).toHaveLength(4)
+    expect(Object.keys(useStore.getState().chats)).toHaveLength(TOTAL + 1)
   })
 
   it('lets go of what the other chats had loaded when events were missed', async () => {

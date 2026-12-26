@@ -341,6 +341,7 @@ var slowIndexes = []struct{ name, ddl string }{
 	// With the stored name and whether it is mine, so that the senders called something are found in
 	// the index alone.
 	{"messages_sender", `CREATE INDEX IF NOT EXISTS messages_sender ON messages(sender_id, ts, sender_name, is_me)`},
+	{"messages_empty_text", `CREATE INDEX IF NOT EXISTS messages_empty_text ON messages(chat_id) WHERE ` + isEmptyText},
 	{"messages_calls", `CREATE INDEX IF NOT EXISTS messages_calls ON messages(ts) WHERE ` + isCall},
 }
 

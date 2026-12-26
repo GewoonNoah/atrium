@@ -179,7 +179,7 @@ function buildCached(
   members: Chat[],
   contact: Contact | undefined,
   now: number,
-): Conversation {
+): Built {
   const first = members[0] as Chat
   const known = builtFor.get(first)
   if (
@@ -191,7 +191,7 @@ function buildCached(
     known.members.length === members.length &&
     known.members.every((c, i) => c === members[i])
   )
-    return known.conversation
+    return known
   let from = -Infinity
   let until = Infinity
   for (const c of members) {
@@ -202,8 +202,9 @@ function buildCached(
     }
   }
   const conversation = build(key, members, contact, now)
-  builtFor.set(first, { members, contact, from, until, conversation })
-  return conversation
+  const built = { members, contact, from, until, conversation }
+  builtFor.set(first, built)
+  return built
 }
 
 /**
@@ -215,6 +216,17 @@ export function buildConversations(
   contacts: Record<string, Contact>,
   now: number,
 ): Conversation[] {
+  return conversationList(chats, contacts, now).list
+}
+
+/** The list stays valid for as long as every mute and snooze is on the same side of now. */
+export function conversationList(
+  chats: readonly Chat[],
+  contacts: Record<string, Contact>,
+  now: number,
+) {
+  let from = -Infinity
+  let until = Infinity
   const groups: Chat[][] = []
   const byContact = new Map<string, Chat[]>()
   for (const chat of chats) {
@@ -232,11 +244,15 @@ export function buildConversations(
   const conversations = groups.map((members) => {
     const first = members[0] as Chat
     const contact = first.contact_id ? contacts[first.contact_id] : undefined
-    return buildCached(conversationKey(first), members, contact, now)
+    const built = buildCached(conversationKey(first), members, contact, now)
+    from = Math.max(from, built.from)
+    until = Math.min(until, built.until)
+    return built.conversation
   })
-  return conversations.sort(
+  conversations.sort(
     (a, b) => Number(b.pinned) - Number(a.pinned) || b.lastActivityAt - a.lastActivityAt,
   )
+  return { list: conversations, from, until }
 }
 
 /** Chats that only show under their own label: hidden there, snoozed or outside active hours. */

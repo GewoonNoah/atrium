@@ -4,7 +4,8 @@
 //   ATRIUM_CORE=<core binary> node scripts/startup.mjs <seeded data dir> [build folder ...]
 //
 // Build folders are relative to app/ (default: out). They take turns, so a busy moment of the
-// computer hits all of them. The seeded data is copied first. STARTUP_RUNS sets the rounds (7).
+// computer hits all of them. Each build gets its own copy of the seed and its own profile.
+// ATRIUM_BASE_CORE overrides the core for the second build. STARTUP_RUNS sets the rounds (7).
 import { spawn } from 'node:child_process'
 import { cpSync, mkdtempSync, rmSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -27,7 +28,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 const median = (xs) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)]
 
 const work = mkdtempSync(join(tmpdir(), 'atrium-startup-'))
-cpSync(source, join(work, 'data'), { recursive: true })
+const data = (build) => join(work, `data-${builds.indexOf(build)}`)
 
 async function start(build) {
   const profile = join(work, `profile-${build.replace(/\W/g, '_')}`)
@@ -39,13 +40,18 @@ async function start(build) {
       `--user-data-dir=${profile}`,
       `--remote-debugging-port=${port}`,
       '--lang=en-US',
+      ...(process.env.ATRIUM_FLAGS?.split(' ') ?? []),
       '--disable-backgrounding-occluded-windows',
       '--disable-renderer-backgrounding',
     ],
     {
       env: {
         ...process.env,
-        ATRIUM_CORE_ARGS: `--data-dir ${join(work, 'data')}`,
+        ATRIUM_CORE:
+          build === builds[1] && process.env.ATRIUM_BASE_CORE
+            ? process.env.ATRIUM_BASE_CORE
+            : process.env.ATRIUM_CORE,
+        ATRIUM_CORE_ARGS: `--data-dir ${data(build)}`,
         ELECTRON_RENDERER_URL: '',
       },
       stdio: 'ignore',
@@ -82,6 +88,7 @@ async function start(build) {
 
 const results = Object.fromEntries(builds.map((b) => [b, []]))
 try {
+  for (const build of builds) cpSync(source, data(build), { recursive: true })
   // The first two starts of a profile fill Chromium's caches and do not count.
   for (let i = -2; i < runs; i += 1)
     for (const build of builds) {

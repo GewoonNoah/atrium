@@ -36,11 +36,11 @@ SELECT c.id, c.room_id, c.account_id, c.network, c.kind, c.title, c.avatar, c.ot
 const chatJoins = `
 LEFT JOIN identities i ON i.network = c.network AND i.remote_id = c.other_remote_id AND c.kind = 'dm'
 LEFT JOIN chats co ON co.id = c.community_id AND c.community_id <> ''
-LEFT JOIN messages lm ON lm.id = (
-	SELECT id FROM messages WHERE chat_id = c.id AND kind <> 'system' ORDER BY ts DESC LIMIT 1
+LEFT JOIN messages lm ON lm.rowid = (
+	SELECT rowid FROM messages WHERE chat_id = c.id AND kind <> 'system' ORDER BY ts DESC LIMIT 1
 )
-LEFT JOIN reactions lr ON lr.event_id = (
-	SELECT event_id FROM reactions WHERE chat_id = c.id ORDER BY ts DESC, rowid DESC LIMIT 1
+LEFT JOIN reactions lr ON lr.rowid = (
+	SELECT rowid FROM reactions WHERE chat_id = c.id ORDER BY ts DESC, rowid DESC LIMIT 1
 ) AND lr.ts >= lm.ts
 LEFT JOIN messages rm ON rm.id = lr.message_id
 LEFT JOIN identities ri ON ri.network = c.network AND ri.remote_id = lr.sender_id`

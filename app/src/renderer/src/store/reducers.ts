@@ -136,7 +136,7 @@ function mergeMessage(existing: Message, incoming: Message): Message {
   ) {
     merged.status = existing.status
   }
-  return merged
+  return JSON.stringify(merged) === JSON.stringify(existing) ? existing : merged
 }
 
 /**
@@ -157,6 +157,7 @@ export function upsertMessage(list: Message[] | undefined, incoming: Message): M
   }
   const existing = current[index] as Message
   const merged = mergeMessage(existing, incoming)
+  if (merged === existing) return current
   const next = [...current]
   next[index] = merged
   return moves(existing, merged) ? next.sort(byTime) : next
@@ -187,6 +188,8 @@ export function upsertMessages(
  * not change keep their object, so opening a chat again does not render every row again.
  */
 function upsertPage(list: Message[] | undefined, incoming: Message[]): Message[] {
+  // Most live events bring one message. One scan is cheaper than indexing the whole chat twice.
+  if (incoming.length === 1) return upsertMessage(list, incoming[0] as Message)
   const next = [...(list ?? [])]
   const byId = new Map<string, number>()
   const byTxn = new Map<string, number>()
@@ -212,7 +215,7 @@ function upsertPage(list: Message[] | undefined, incoming: Message[]): Message[]
       continue
     }
     const merged = mergeMessage(existing, message)
-    if (JSON.stringify(merged) === JSON.stringify(existing)) continue
+    if (merged === existing) continue
     next[index] = merged
     note(merged, index)
     if (moves(existing, merged)) sorted = false
