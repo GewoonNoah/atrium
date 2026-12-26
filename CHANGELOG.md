@@ -37,6 +37,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- Outlook web mailboxes now open in Atrium with their own inbox and folders on desktop and web. Check both parts of the inbox, filter mail by attachments, drag mail to a folder or choose a folder on your phone. **Open in Outlook** still takes you to the site ([docs/mail.md](docs/mail.md)).
 - One list for the drafts, sent mail, archive, junk or trash of all your mailboxes together, below **All inboxes**, also for Outlook on the web ([docs/mail.md](docs/mail.md#what-you-can-do-with-it)).
 - More of Outlook on the web in Atrium itself: write, answer and forward without going to its page, which still sends it with your own signature. Snooze mail of every web mailbox: it leaves All inboxes and comes back on top at your time, or at once when somebody writes again. A sign-in code gets its copy button in the list and in the notification without opening the mail, and you can swipe for a star. In the app and in the browser ([docs/mail.md](docs/mail.md#outlook-without-an-app-registration)).
 - A phone gives a small tick when you swipe, hold a chat or message, send, react, vote, turn a switch, choose a tab or pick up a call, and two on Android when something did not work. An iPhone with iOS 26.5 or newer only does so when you tap. Turn it off under Settings, Actions and shortcuts, **Haptic feedback** ([docs/web.md](docs/web.md#on-a-phone)).

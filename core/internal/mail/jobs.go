@@ -58,7 +58,9 @@ type Job struct {
 	Path     string `json:"path,omitempty"`   // a folder by its key or its name, instead of Folder
 	ReplyAll bool   `json:"reply_all,omitempty"`
 	// Quiet is for work that nobody waits for. It stops when somebody needs a page.
-	Quiet bool      `json:"quiet,omitempty"`
+	Quiet bool `json:"quiet,omitempty"`
+	// Check asks for the top of a folder and whether it is complete, while a person waits.
+	Check bool      `json:"check,omitempty"`
 	Mail  *Outgoing `json:"mail,omitempty"` // with a Key it answers that message
 	// Forward sends the message of Key on instead of answering it. With are the names of its files,
 	// which the page takes along by itself.

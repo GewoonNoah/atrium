@@ -27,7 +27,14 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { getClient } from '@/api/session'
 import type { MailAddress, MailAttachment, MailBody, MailMessage } from '@/api/mail'
 import { Popover } from '@/components/Popover'
-import { formatAddress, pageDoesMore, pageLabel, personName, webMailOf } from '@/lib/mail'
+import {
+  formatAddress,
+  messageFolder,
+  pageDoesMore,
+  pageLabel,
+  personName,
+  webMailOf,
+} from '@/lib/mail'
 import { isReadyAnswer } from '@/lib/mailAnswers'
 import { showMailKey, type MailKey } from '@/lib/mailKeys'
 import { plainText } from '@/lib/richtext'
@@ -277,18 +284,17 @@ function Toolbar({
   page: string | null
   onAbout: () => void
 }) {
+  const folder = useStore((s) => messageFolder(m, s.mail.folders[m.mailbox_id]))
   const role = useStore((s) => {
-    const own = s.mail.folders[m.mailbox_id]?.find((f) => f.id === m.folder_id)?.role
     // The list says where web mail is: what was thrown away has a way back.
     const { role: listed } = s.mail.view
-    const away = listed === 'archive' || listed === 'junk' || listed === 'trash'
-    return own ?? (m.web && m.folder && away && !s.mail.page ? listed : undefined)
+    return folder?.role ?? (m.web && m.folder && !s.mail.page ? listed : undefined)
   })
   const { moveMail, closeMessageMail, loadMailFolders, snoozeMail, openDialog, openInPage } =
     useStore.getState()
   const web = page !== null
   const more = useStore((s) => pageDoesMore(s.mail.boxes.find((b) => b.id === m.mailbox_id)))
-  // Which folder this is in decides what the buttons do. The page of a web mailbox does not tell.
+  // Opening a conversation from all inboxes should not wake the page to list its folders.
   useEffect(() => {
     if (!web && !useStore.getState().mail.folders[m.mailbox_id]) void loadMailFolders(m.mailbox_id)
   }, [web, m.mailbox_id, loadMailFolders])
@@ -307,10 +313,10 @@ function Toolbar({
       {role === 'drafts' ? (
         <button
           className="btn primary"
-          disabled={!body}
-          onClick={() => body && continueDraft(body)}
+          disabled={!web && !body}
+          onClick={() => (web ? openInPage(m.id) : body && continueDraft(body))}
         >
-          <PenLine size={15} aria-hidden="true" /> Continue writing
+          <PenLine size={15} aria-hidden="true" /> {web ? page : 'Continue writing'}
         </button>
       ) : (
         <>
@@ -338,7 +344,9 @@ function Toolbar({
         </>
       )}
       <span className="mail-tools-gap" />
-      {web && <Tool icon={ExternalLink} label={page} onClick={() => openInPage(m.id)} />}
+      {web && role !== 'drafts' && (
+        <Tool icon={ExternalLink} label={page} onClick={() => openInPage(m.id)} />
+      )}
       {(!web || more) && (
         <Tool
           icon={Star}
@@ -356,7 +364,7 @@ function Toolbar({
           onClick={() => (m.snoozed_until ? void snoozeMail(ids, 0) : askSnooze(ids))}
         />
       )}
-      {(role === 'sent' || (mine && role !== 'drafts' && !!role)) && (
+      {!web && (role === 'sent' || (mine && role !== 'drafts' && !!role)) && (
         <RemindMenu
           label="Remind me when nobody answers"
           onPick={(days) =>
@@ -386,7 +394,9 @@ function Toolbar({
           onClick={() => void moveMail(ids, { role: 'trash' })}
         />
       )}
-      {(!web || more) && <MoveMenu ids={ids} mailbox={m.mailbox_id} from={m.folder_id} />}
+      {(!web || more) && (
+        <MoveMenu ids={ids} mailbox={m.mailbox_id} from={folder?.id ?? m.folder ?? m.folder_id} />
+      )}
       <Tool
         icon={PanelRight}
         label="About this person"

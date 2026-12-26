@@ -258,7 +258,7 @@ function MailboxRow({ box }: { box: Mailbox }) {
   const web = useStore((s) => s.mail.web[box.id])
   const [error, setError] = useState<string | null>(null)
   const problem = boxProblem(box, web)
-  const { openDialog, openMail } = useStore.getState()
+  const { openDialog, openMailboxPage } = useStore.getState()
   return (
     <div className="srow account">
       <BoxMark box={box} size={36} />
@@ -298,11 +298,7 @@ function MailboxRow({ box }: { box: Mailbox }) {
           </button>
         ) : (
           problem && (
-            <button
-              type="button"
-              className="btn"
-              onClick={() => openMail({ mailbox: box.id, folder: null })}
-            >
+            <button type="button" className="btn" onClick={() => openMailboxPage(box.id)}>
               Open
             </button>
           )

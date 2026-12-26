@@ -1,4 +1,4 @@
-import type { MailFolder } from '@/api/mail'
+import type { MailFolder, MailRole } from '@/api/mail'
 import { folderName } from './mail'
 
 /**
@@ -22,6 +22,20 @@ const keyOf = (parts: readonly string[]): string =>
   [/^inbox$/i.test(parts[0] ?? '') ? 'INBOX' : parts[0], ...parts.slice(1)].join(SEP)
 
 const byName = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
+
+// The order of IMAP folders, also when Outlook returns its folders in alphabetical order.
+const rank: Record<MailRole, number> = {
+  inbox: 0,
+  drafts: 1,
+  sent: 2,
+  archive: 3,
+  junk: 4,
+  trash: 5,
+}
+
+/** A web folder id is a path within one mailbox. Keep the two trees independent. */
+export const folderStateKey = (n: FolderNode): string =>
+  n.folder ? `${n.folder.mailbox_id}:${n.key}` : n.key
 
 export function folderTree(folders: readonly MailFolder[]): FolderNode[] {
   const roots: FolderNode[] = []
@@ -49,10 +63,8 @@ export function folderTree(folders: readonly MailFolder[]): FolderNode[] {
     node.key = f.id
     if (f.role) node.label = folderName(f)
   }
-  // The core puts the ones with a role first, in the order people know.
-  const rank = new Map(folders.map((f, i) => [f.id, f.role ? i : Infinity]))
   const sort = (list: FolderNode[]): void => {
-    const at = (n: FolderNode): number => rank.get(n.key) ?? Infinity
+    const at = (n: FolderNode): number => (n.folder?.role ? rank[n.folder.role] : Infinity)
     list.sort((a, b) => {
       const [x, y] = [at(a), at(b)]
       return x === y ? byName.compare(a.label, b.label) : x - y

@@ -24,6 +24,7 @@ import {
   ALL_INBOXES,
   inAtrium,
   listedMail,
+  messageFolder,
   mergePage,
   pageDoesMore,
   personName,
@@ -104,6 +105,8 @@ export interface MailState {
   textOnly: boolean
   /** The folder of a web mailbox that its page is reading now, as the key of its list. */
   reading: string | null
+  refreshProblem: { key: string; message: string } | null
+  folderProblems: Record<string, string>
   /** The list on screen. While someone types a search this is the one before it, so nothing flickers. */
   showing: string
   /** The search that the servers do or did. */
@@ -150,6 +153,9 @@ export interface MailActions {
   searchMailServers(): Promise<void>
   loadMailFolders(mailbox: string): Promise<void>
   openMessageMail(id: string): void
+  /** Opens a web mailbox for sign-in or for work in the provider's own page. */
+  openMailboxPage(mailbox: string): void
+  backToMailList(): void
   /** Opens a mail of a web mailbox in the page of that mailbox, with an answer started or not. */
   openInPage(id: string, answer?: 'reply' | 'replyAll' | 'forward'): void
   closeMessageMail(): void
@@ -232,6 +238,8 @@ export function initialMail(): MailState {
     signs: {},
     textOnly: false,
     reading: null,
+    refreshProblem: null,
+    folderProblems: {},
     showing: viewKey(view),
     server: null,
     openId: null,
@@ -310,6 +318,7 @@ export function createMailActions(set: SetState, get: Get): MailActions {
   const moving = new Set<string>()
   /** Only the newest answer for a list counts. */
   const asked = new Map<string, number>()
+  let latestRefresh = 0
   const opening = new Map<string, Promise<MailBody | null>>()
   /** Loaded ahead, and not looked at yet. */
   const peeked = new Set<string>()
@@ -343,6 +352,8 @@ export function createMailActions(set: SetState, get: Get): MailActions {
         old.starred === m.starred &&
         old.answered === m.answered &&
         old.folder_id === m.folder_id &&
+        old.folder === m.folder &&
+        old.has_files === m.has_files &&
         old.returned_at === m.returned_at &&
         old.snoozed_until === m.snoozed_until &&
         old.snippet === m.snippet &&
@@ -473,7 +484,7 @@ export function createMailActions(set: SetState, get: Get): MailActions {
   /** A web mailbox that shows its own page, so there is no list of it here. */
   const isWeb = (place: MailPlace): boolean => {
     const box = boxOf(place)
-    return !!box && !inAtrium(box)
+    return !!box && !inAtrium(box, place)
   }
 
   /** The folder of a web mailbox is only a path, and a search there goes through all of them. */
@@ -494,25 +505,32 @@ export function createMailActions(set: SetState, get: Get): MailActions {
     return !!web && !pageDoesMore(mail().boxes.find((b) => b.id === web.mailbox))
   }
 
-  /** Asks the servers for news. What they have comes back as events. */
-  function refresh(place: MailPlace): void {
+  /** Asks the servers for news. An explicit check of Outlook waits for the page, even with no unread mail. */
+  async function refresh(place: MailPlace, check = false): Promise<void> {
     const own = mail().boxes.some((b) => b.kind === 'imap')
     if (isWeb(place) || !(place.mailbox || place.role || own)) return
-    const key = viewKey({ ...place, filter: 'all', search: '' })
+    const all: MailView = { ...place, filter: 'all', search: '' }
+    const key = viewKey(all)
+    const web = boxOf(place)?.kind === 'web'
+    const askPage = web && (check || !place.folder)
     // The trash of a web mailbox is only read now, which takes seconds. Until then it is not empty.
-    const slow = !!place.role || (boxOf(place)?.kind === 'web' && !!place.folder)
-    if (slow) patch({ reading: key })
-    getClient()
-      .mail.refresh(queryOf({ ...place, filter: 'all', search: '' }))
-      .catch(() => undefined)
-      .finally(() => {
-        if (!slow || mail().reading !== key) return
-        const done = (): void => {
-          if (mail().reading === key) patch({ reading: null })
-        }
-        if (mail().showing !== key) return done()
-        void read(mail().view).finally(done)
-      })
+    const slow = !!place.role || web
+    if (slow && mail().reading === key) return
+    const turn = ++latestRefresh
+    patch({ reading: slow ? key : null, refreshProblem: null })
+    try {
+      await getClient().mail.refresh({ ...queryOf(all), ...(askPage && { check: 1 }) })
+    } catch (error) {
+      if (web && turn === latestRefresh)
+        patch({ refreshProblem: { key, message: reason(error, 'Could not load your mail') } })
+    } finally {
+      if (slow && turn === latestRefresh) {
+        const { view } = mail()
+        if (!isWeb(view) && viewKey({ ...view, filter: 'all', search: '' }) === key)
+          await read(view)
+        if (turn === latestRefresh) patch({ reading: null })
+      }
+    }
   }
 
   function show(view: MailView): void {
@@ -534,7 +552,8 @@ export function createMailActions(set: SetState, get: Get): MailActions {
     const key = viewKey(view)
     const list = mail().lists[key]
     if (!list || list.loadingMore || list.status !== 'ready') return
-    if (!list.more && (here || list.complete || view.search.trim())) return
+    if (!list.more && (here || list.complete || view.search.trim() || boxOf(view)?.kind === 'web'))
+      return
     const put = (change: Partial<MailList>): void =>
       patch((m) => ({ lists: { ...m.lists, [key]: { ...listOf(m, key), ...change } } }))
     put({ loadingMore: true })
@@ -768,6 +787,7 @@ export function createMailActions(set: SetState, get: Get): MailActions {
       return {
         boxes: m.boxes.filter((b) => b.id !== id),
         folders: omit(m.folders, id),
+        folderProblems: omit(m.folderProblems, id),
         web: omit(m.web, id),
         lists,
         openId: m.openId && gone(m.openId) ? null : m.openId,
@@ -932,6 +952,7 @@ export function createMailActions(set: SetState, get: Get): MailActions {
         place &&
         (place.mailbox !== view.mailbox ||
           place.folder !== view.folder ||
+          !!place.inPage !== !!view.inPage ||
           place.role !== view.role ||
           view.search)
       )
@@ -942,7 +963,7 @@ export function createMailActions(set: SetState, get: Get): MailActions {
         if (!isWeb(view)) void read(view)
       }
       if (place?.mailbox && !isWeb(place)) void get().loadMailFolders(place.mailbox)
-      refresh(mail().view)
+      void refresh(mail().view)
     },
 
     openMailPage(page) {
@@ -1014,9 +1035,10 @@ export function createMailActions(set: SetState, get: Get): MailActions {
     async loadMailList() {
       const { view } = mail()
       if (isWeb(view)) return
-      refresh(view)
       if (!view.mailbox) window.atrium?.mailWebCheck?.()
-      await read(view)
+      if (view.mailbox && mail().folderProblems[view.mailbox])
+        void get().loadMailFolders(view.mailbox)
+      await Promise.all([read(view), refresh(view, true)])
     },
 
     async fetchWebMail(ids) {
@@ -1052,20 +1074,53 @@ export function createMailActions(set: SetState, get: Get): MailActions {
     },
 
     async loadMailFolders(mailbox) {
-      const folders = await getClient()
-        .mail.folders(mailbox)
-        .catch(() => null)
-      if (folders) patch((m) => ({ folders: { ...m.folders, [mailbox]: folders } }))
+      if (mail().folderProblems[mailbox])
+        patch((m) => ({ folderProblems: omit(m.folderProblems, mailbox) }))
+      try {
+        const folders = await getClient().mail.folders(mailbox)
+        if (folders && mail().boxes.some((b) => b.id === mailbox))
+          patch((m) => ({ folders: { ...m.folders, [mailbox]: folders } }))
+      } catch (error) {
+        if (!mail().folders[mailbox] && mail().boxes.some((b) => b.id === mailbox))
+          patch((m) => ({
+            folderProblems: {
+              ...m.folderProblems,
+              [mailbox]: reason(error, 'Could not load the folders'),
+            },
+          }))
+      }
+    },
+
+    openMailboxPage(mailbox) {
+      if (get().soloKey) return
+      const box = mail().boxes.find((b) => b.id === mailbox)
+      if (isWebVersion && inAtrium(box)) {
+        if (box?.url) window.open(box.url, '_blank', 'noopener')
+        return
+      }
+      if (mail().composing) get().closeComposer()
+      const { view, page, beside } = mail()
+      if (inAtrium(box) && view.mailbox === mailbox && !page && !beside) {
+        // Keep the search, filter and folder for the way back.
+        get().setView('mail')
+        patch({ view: { ...view, inPage: true }, selected: NONE })
+      } else {
+        get().openMail({ mailbox, folder: null, inPage: inAtrium(box) })
+      }
+    },
+
+    backToMailList() {
+      const { view } = mail()
+      if (!view.inPage || !view.mailbox) return
+      patch({ view: { ...view, inPage: false } })
+      void get().loadMailFolders(view.mailbox)
+      void get().loadMailList()
     },
 
     openInPage(id, answer) {
       const web = webMailOf(id)
       if (!web) return
-      const box = mail().boxes.find((b) => b.id === web.mailbox)
-      if (isWebVersion && inAtrium(box)) {
-        window.open(box?.url, '_blank', 'noopener')
-        return
-      }
+      if (isWebVersion) return get().openMailboxPage(web.mailbox)
       // First the message, so that a page that still has to load starts there.
       const known = mail().messages[listedMail(id)] ?? mail().messages[id]
       const place: [folder?: string, subject?: string] = known?.folder
@@ -1074,10 +1129,7 @@ export function createMailActions(set: SetState, get: Get): MailActions {
       if (answer) {
         window.atrium?.mailWebOpen?.(web.mailbox, web.key, place[0], place[1], answer)
       } else window.atrium?.mailWebOpen?.(web.mailbox, web.key, ...place)
-      if (mail().composing) get().closeComposer()
-      get().openMail({ mailbox: web.mailbox, folder: null })
-      // The place can be the same as behind the page that was open.
-      patch({ page: null, openId: null })
+      get().openMailboxPage(web.mailbox)
     },
 
     openMessageMail(id) {
@@ -1271,10 +1323,14 @@ export function createMailActions(set: SetState, get: Get): MailActions {
       const start = mail()
       const all = listed(wanted)
       const role = 'role' in to ? to.role : to.folder.role
-      const inTarget = (m: MailMessage): boolean =>
-        'folder' in to
-          ? m.folder_id === to.folder.id
-          : start.folders[m.mailbox_id]?.find((f) => f.id === m.folder_id)?.role === to.role
+      const inTarget = (m: MailMessage): boolean => {
+        const from = messageFolder(m, start.folders[m.mailbox_id])
+        if ('role' in to) return from?.role === to.role
+        return (
+          m.mailbox_id !== to.folder.mailbox_id ||
+          (m.web ? (m.folder ?? from?.id) : m.folder_id) === to.folder.id
+        )
+      }
       const inPage = 'role' in to && to.role !== 'archive' && to.role !== 'trash'
       if (inPage && all.some(pageOnly)) get().showToast(IN_PAGE, { tone: 'error' })
       const list = all.flatMap((id) => {
@@ -1286,7 +1342,13 @@ export function createMailActions(set: SetState, get: Get): MailActions {
       takeOut(ids)
 
       const work = (async () => {
-        const target = 'role' in to ? { role: to.role } : { folder_id: to.folder.id }
+        const target =
+          'role' in to
+            ? { role: to.role }
+            : list[0]?.web &&
+                (role === 'inbox' || role === 'trash' || role === 'junk' || role === 'archive')
+              ? { role }
+              : { folder_id: to.folder.id }
         for (const part of batches([...ids])) await getClient().mail.move(part, target)
       })()
       const [one, many] = role ? DONE[role] : DONE.sent

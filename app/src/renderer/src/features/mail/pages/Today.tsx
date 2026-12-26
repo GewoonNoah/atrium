@@ -155,7 +155,7 @@ function MailTrouble({ o, news: { signIns, attention } }: { o: MailOverview; new
             title={b.name}
             sub={boxProblem(b, web[b.id])}
             warn
-            onOpen={() => useStore.getState().openMail({ mailbox: b.id, folder: null })}
+            onOpen={() => signInAtBox(b)}
           />
         ))}
       </ul>

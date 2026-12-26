@@ -49,8 +49,8 @@ A route that changes something and has nothing to give back answers `204`, or `{
 
 | Route | Body or query | Answer |
 | --- | --- | --- |
-| `GET /v1/mail/messages` | `mailbox, folder, role, q, unread=1, starred=1, before, before_id, limit` | `{messages, more}`, newest first, only what is on this computer |
-| `POST /v1/mail/refresh` | the same query | Gets what is new from the server |
+| `GET /v1/mail/messages` | `mailbox, folder, role, q, unread=1, starred=1, files=1, before, before_id, limit` | `{messages, more}`, newest first, only what is on this computer |
+| `POST /v1/mail/refresh` | the same query, also `check=1` | Gets what is new from the server |
 | `POST /v1/mail/older` | the same query | `{added}`: one more batch of older mail |
 | `POST /v1/mail/search` | the same query, with `q` | Lets the servers search too, then answers like the list, with `not_searched`: `[{mailbox_id, name, error}]` for the mailboxes where that did not work |
 | `GET /v1/mail/index` | | `{enabled, mailboxes: [{mailbox_id, name, done, messages, ready, total}]}`: how far each mailbox can be searched on this computer. Of `ready` messages the text is there. With `web: true` it is Outlook on the web: only the lines of its lists are there, and the numbers count the mail in its folders. A message that a search found there has a `folder`, such as `Inbox > Clients > Ann`. |
@@ -67,6 +67,8 @@ A route that changes something and has nothing to give back answers `204`, or `{
 | `POST /v1/mail/jobs/{id}` | `{data}` or `{error}`, at most 44 MB | The answer of the app to a `mail.job`, see [web mail](#reading-web-mail) |
 
 - Without `folder` and `role` the list is the inbox. With `role` and no `mailbox` it is that folder of all mailboxes together, also those of Outlook on the web, and `refresh` reads all of them again. With `q` it looks everywhere except in junk and trash.
+- `files=1` limits the current list or search to mail with attachments. It keeps the same mailbox and folder scope and applies before pagination.
+- For one Outlook web mailbox, `refresh` with `check=1` waits for the page to check both parts of the inbox even when no mail is unread. With a `folder` it checks that folder again even if Atrium just read it.
 - `q` can have the filters `from:`, `to:`, `subject:`, `after:`, `before:` (days, as `2026-01-31`) and `has:file`, and words in double quotes that belong together. The Dutch and German names work too. What is no filter is text.
 - For the next page give `before` (the `date`) and `before_id` (the `id`) of the last message. The place of that message in the list counts, so keep the order of the answer and do not sort by `date`.
 - `bcc` is only there in your own mail and drafts, when the server knows it.
@@ -95,6 +97,7 @@ These kinds of `mail.job` have an answer of their own:
 | --- | --- |
 | `{action: "read", key, near?, whole: true}` | `{subject, parts: [{id, from: {name, email}, to, cc, date, subject, snippet, html, text, draft, unread, files: [{name, type, size}]}]}`, the oldest first |
 | `{action: "recent"}` | `{parts: [{tab, complete, messages}]}`, the start of the inbox as in `PUT /recent` |
+| `{action: "list", path, limit, check: true}` | `{messages, complete}`, up to 100 conversations from a folder that someone is waiting for |
 | `{action: "archive", keys: [{key, near?}]}`, also `trash`, `seen` and `unread` | `{done: [key], left: [key], error?}`. What is left without an error is asked again in a next job. A single message comes with `key` instead of `keys`. |
 | `{action: "star", keys}`, also `unstar` | The same. The flag of Outlook. |
 | `{action: "move", keys, to}`, or `folder`: `inbox` or `junk`, instead of `to` | The same. `to` is the whole path of the folder. |

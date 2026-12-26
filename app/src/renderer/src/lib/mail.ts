@@ -10,14 +10,15 @@ import type {
 import type { Contact } from '@/api/types'
 import { initials } from './colors'
 import { LABEL_COLORS } from './labels'
-import { isWebVersion } from './web'
 
-export type MailFilter = 'all' | 'unread' | 'starred'
+export type MailFilter = 'all' | 'unread' | 'starred' | 'files'
 
 /** What the list shows: all inboxes, one mailbox (its inbox), or one folder of it. */
 export interface MailPlace {
   mailbox: string | null
   folder: string | null
+  /** Show the provider's page over this list, for example to sign in to Outlook. */
+  inPage?: boolean
   /** Without a mailbox: this folder of all of them together. */
   role?: MailRole
 }
@@ -49,12 +50,11 @@ export const pageDoesMore = (box: Pick<Mailbox, 'provider'> | undefined): boolea
 export const writesHere = (box: Pick<Mailbox, 'kind' | 'provider'> | undefined): boolean =>
   box?.kind === 'imap' || pageDoesMore(box)
 
-/**
- * Whether Atrium itself shows the mail and folders of a mailbox. The app shows a web mailbox in its own
- * page. A browser cannot, so there the computer does the work in that page.
- */
-export const inAtrium = (box: Pick<Mailbox, 'kind' | 'provider'> | undefined): boolean =>
-  box?.kind === 'imap' || (isWebVersion && pageDoesMore(box))
+/** Outlook opens in the shared list unless the person explicitly opened its page. */
+export const inAtrium = (
+  box: Pick<Mailbox, 'kind' | 'provider'> | undefined,
+  place?: MailPlace,
+): boolean => box?.kind === 'imap' || (!place?.inPage && pageDoesMore(box))
 
 /** What a list has for a mail: an older mail in the page of a web mailbox goes with its conversation. */
 export function listedMail(id: string): string {
@@ -64,7 +64,7 @@ export function listedMail(id: string): string {
 
 /** The button that opens a mail in the page of its mailbox. */
 export const pageLabel = (box: Pick<Mailbox, 'provider'> | undefined): string =>
-  box?.provider === 'outlook' || box?.provider === 'outlook-live'
+  box?.provider === 'outlook' || box?.provider === 'outlook-live' || box?.provider === 'owa'
     ? 'Open in Outlook'
     : box?.provider === 'gmail-web'
       ? 'Open in Gmail'
@@ -82,6 +82,7 @@ export function viewQuery(v: MailView): MailQuery {
     q: v.search.trim() || undefined,
     unread: v.filter === 'unread' ? 1 : undefined,
     starred: v.filter === 'starred' ? 1 : undefined,
+    files: v.filter === 'files' ? 1 : undefined,
   }
 }
 
@@ -126,6 +127,15 @@ const FOLDER_NAMES: Record<MailRole, string> = {
 
 export const folderName = (f: Pick<MailFolder, 'name' | 'role'>): string =>
   f.role ? FOLDER_NAMES[f.role] : f.name
+
+/** Outlook gives the path in folder and leaves folder_id empty. Its inbox has no path. */
+export function messageFolder(
+  m: MailMessage,
+  folders?: readonly MailFolder[],
+): MailFolder | undefined {
+  if (m.web && !m.folder) return folders?.find((f) => f.role === 'inbox')
+  return folders?.find((f) => f.id === (m.web ? m.folder : m.folder_id))
+}
 
 /** Where the core puts a message in a list. */
 export const placeOf = (m: Pick<MailMessage, 'date' | 'returned_at'>): number =>

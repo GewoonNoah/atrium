@@ -120,7 +120,13 @@ describe('web mailboxes in a browser', () => {
     expect(useStore.getState().view).toBe('mail')
   })
   it('opens the page of the mailbox in the browser itself', () => {
+    const place = { mailbox: 'w1', folder: 'Inbox > Ann' }
+    useStore.getState().openMail(place)
+    useStore.getState().openMailboxPage('w1')
+    expect(useStore.getState().mail.view).toMatchObject(place)
+    expect(useStore.getState().mail.view.inPage).toBeFalsy()
     useStore.getState().openInPage('web:w1:k')
+    expect(openWindow).toHaveBeenCalledTimes(2)
     expect(openWindow).toHaveBeenCalledWith(
       expect.stringContaining('outlook'),
       '_blank',

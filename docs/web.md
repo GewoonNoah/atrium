@@ -101,9 +101,11 @@ switch keeps working as well, and a computer with an older Atrium only has the s
   computer; the browser gets what you open.
 - A mail opens in a frame that runs none of its own scripts and has no access to the rest of the page.
   Pictures from the internet stay out until you click **Load images**.
-- An Outlook web mailbox opens with its inbox and folders, where the app shows its page. You read, answer, write, snooze, move and archive there; the
-  computer does it in the page where you are signed in, so you do not sign in on your phone. That
-  sign-in, with its cookies, never leaves the computer. It takes a few seconds, and the app has to be open there.
+- An Outlook web mailbox opens with its inbox and folders, just as in the desktop app. On a small
+  screen, use the folder button above the list. You can read, answer, write, snooze, move and archive
+  without signing in to Microsoft on your phone. The desktop app has to be open to do this.
+  - **Open in Outlook** opens the site in a new tab, where Microsoft may ask you to sign in separately.
+    Only the desktop app can show the Outlook page you signed in to there. Its cookies stay on that computer.
   - Mail you write keeps its formatting and gets the signature of Outlook. Up to 10 files, 25 MB
     together, can go along, and a mail that you forward keeps its files. Nothing is sent when the page does
     not show every file, or addresses an answer to other people than you see.

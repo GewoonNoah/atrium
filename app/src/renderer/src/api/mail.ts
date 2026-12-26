@@ -164,6 +164,7 @@ export interface MailQuery {
   q?: string
   unread?: 1
   starred?: 1
+  files?: 1
   before?: number
   before_id?: string
   limit?: number
@@ -556,7 +557,8 @@ export function mailClient(http: Http) {
     /** From this computer; never waits for a server. */
     list: (query: MailQuery) => get<MailPage>('/v1/mail/messages', { ...query }),
     /** Gets what is new from the servers; changes arrive as events. */
-    refresh: (query: MailQuery) => postQuery<void>('/v1/mail/refresh', { ...query }),
+    refresh: (query: MailQuery & { check?: 1 }) =>
+      postQuery<void>('/v1/mail/refresh', { ...query }),
     older: (query: MailQuery) => postQuery<{ added: number }>('/v1/mail/older', { ...query }),
     /** Lets the servers search too, then gives the same as `list`. */
     search: (query: MailQuery) => postQuery<MailFound>('/v1/mail/search', { ...query }),

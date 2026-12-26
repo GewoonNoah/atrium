@@ -169,7 +169,7 @@ export class MailJob {
   run(job: MailWebJob): Promise<unknown> {
     switch (job.action) {
       case 'list':
-        if (job.quiet && job.path) return this.everything(job.path, job.limit ?? 25)
+        if ((job.quiet || job.check) && job.path) return this.everything(job.path, job.limit ?? 25)
         return this.list(job.limit ?? 25, job.folder, job.path)
       case 'recent':
         return this.recent(RECENT).then((parts) => ({ parts }))

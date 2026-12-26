@@ -41,7 +41,7 @@ const WAYS: Way[] = [
   {
     provider: 'outlook-live',
     title: 'Outlook.com or Hotmail, as a web page',
-    text: 'Opens in its own page. You sign in at Microsoft, as in a browser.',
+    text: 'Sign in at Microsoft, then read and write your mail in Atrium.',
     web: true,
   },
   {
@@ -59,7 +59,7 @@ const WAYS: Way[] = [
   {
     provider: 'owa',
     title: 'Outlook on your own server',
-    text: 'The web mail of your organisation, in its own page.',
+    text: 'Sign in on your organisation’s Outlook page to use this mailbox in Atrium.',
     web: true,
   },
 ]
@@ -218,7 +218,8 @@ export function AddMailbox({ ask, insteadId }: { ask?: AgentRequest; insteadId?:
       if (ask) void s.answerAgent(ask, 'done').catch(() => undefined)
       const box = added[0]
       if (!box) return
-      s.openMail({ mailbox: box.id, folder: null })
+      if (box.kind === 'web') s.openMailboxPage(box.id)
+      else s.openMail({ mailbox: box.id, folder: null })
       // Both would show the same mail twice. A person decides, once the new one works.
       if (instead && instead.email.toLowerCase() === box.email.toLowerCase())
         confirmRemoveMailbox(instead, true)

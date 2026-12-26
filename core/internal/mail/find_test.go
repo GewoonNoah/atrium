@@ -33,6 +33,9 @@ func TestFindingThings(t *testing.T) {
 	s := open(t, t.TempDir())
 	m := p.add(t, s)
 	eventually(t, "the inbox", func() bool { return len(s.mustList(t, Query{})) == 7 })
+	if got := subjectsOf(s.mustList(t, Query{MailboxID: m.ID, Files: true})); got != "Photos,Offer" {
+		t.Errorf("inbox with files: %s", got)
+	}
 
 	id := ""
 	for _, o := range s.mustList(t, Query{}) {

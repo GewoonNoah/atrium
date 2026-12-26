@@ -432,6 +432,94 @@ describe('web mailboxes', () => {
   }
   const opened = () => api.get.mock.calls.map(([id]) => id)
 
+  it.each(['outlook', 'outlook-live', 'owa'])(
+    'opens %s in the list and keeps its place across a visit to the page',
+    async (provider) => {
+      page(provider)
+      const inbox = { mailbox: 'w1', folder: null }
+      get().openMail(inbox)
+      expect(api.list).toHaveBeenLastCalledWith(expect.objectContaining({ mailbox: 'w1' }))
+      expect(api.refresh).toHaveBeenCalledWith(expect.objectContaining({ mailbox: 'w1', check: 1 }))
+      expect(api.folders).toHaveBeenCalledWith('w1')
+      const place = { mailbox: 'w1', folder: 'Inbox > Ann' }
+      get().openMail(place)
+      get().setMailFilter('files')
+      expect(api.list).toHaveBeenLastCalledWith(expect.objectContaining({ ...place, files: 1 }))
+      get().setMailSearch('report')
+      const { showing, view } = get().mail
+      get().openMailboxPage('w1')
+      expect(get().mail.view).toMatchObject({ ...view, inPage: true })
+      expect(get().mail.showing).toBe(showing)
+      get().backToMailList()
+      expect(get().mail.view).toMatchObject({ ...view, inPage: false })
+      expect(api.list).toHaveBeenLastCalledWith(
+        expect.objectContaining({ mailbox: 'w1', folder: undefined, files: 1, q: 'report' }),
+      )
+      await vi.waitFor(() => expect(get().mail.reading).toBeNull())
+    },
+  )
+
+  it('can sign in before there is mail, and retries a failed inbox check without losing the list', async () => {
+    page('outlook')
+    api.list.mockClear()
+    get().openMailboxPage('w1')
+    expect(get().mail.view).toMatchObject({ mailbox: 'w1', inPage: true })
+    expect(api.list).not.toHaveBeenCalled()
+    api.refresh.mockRejectedValueOnce(new Error('Outlook did not answer'))
+    get().backToMailList()
+    await vi.waitFor(() => expect(get().mail.reading).toBeNull())
+    expect(get().mail.refreshProblem?.message).toBe('Outlook did not answer')
+    expect(shown()).toHaveLength(3)
+    await get().loadMailList()
+    expect(get().mail.refreshProblem).toBeNull()
+    expect(api.refresh).toHaveBeenCalledTimes(2)
+    await get().loadMoreMail()
+    expect(api.older).not.toHaveBeenCalled()
+  })
+
+  it('takes over a changed Outlook folder and attachment flag on the same conversation', () => {
+    page('outlook')
+    get().adoptMail([web('a', { folder: 'Archive' })])
+    get().adoptMail([web('a', { folder: 'Customers', has_files: true })])
+    expect(get().mail.messages['web:w1:a']).toMatchObject({ folder: 'Customers', has_files: true })
+  })
+
+  it('ignores a late failure after leaving and reopening an Outlook folder', async () => {
+    page('outlook')
+    const inbox = { mailbox: 'w1', folder: null }
+    let fail = (): void => undefined
+    let done = (): void => undefined
+    const first = new Promise<undefined>((_, reject) => {
+      fail = () => reject(new Error('Outlook did not answer'))
+    })
+    const last = new Promise<undefined>((resolve) => {
+      done = () => resolve(undefined)
+    })
+    api.refresh
+      .mockReturnValueOnce(first)
+      .mockResolvedValueOnce(undefined)
+      .mockReturnValueOnce(last)
+    get().openMail(inbox)
+    get().openMail({ mailbox: 'w1', folder: 'Archive' })
+    get().openMail(inbox)
+    fail()
+    await first.catch(() => undefined)
+    expect(get().mail.refreshProblem).toBeNull()
+    expect(get().mail.reading).toBe(get().mail.showing)
+    done()
+    await vi.waitFor(() => expect(get().mail.reading).toBeNull())
+  })
+
+  it('offers another attempt when Outlook fails to list its folders', async () => {
+    page('outlook')
+    api.folders.mockRejectedValueOnce(new Error('Sign in first'))
+    await get().loadMailFolders('w1')
+    expect(get().mail.folderProblems.w1).toBe('Sign in first')
+    await get().loadMailFolders('w1')
+    expect(get().mail.folderProblems.w1).toBeUndefined()
+    expect(get().mail.folders.w1).toEqual(folders)
+  })
+
   it('opens a message here, and marks it as read', async () => {
     vi.useRealTimers()
     page('outlook')
@@ -557,11 +645,22 @@ describe('web mailboxes', () => {
 
   it('moves mail to a folder of the page', async () => {
     vi.useRealTimers()
-    get().adoptMail([web('a')])
+    page('outlook')
+    get().adoptMail([web('a'), web('b', { folder: 'Clients > Ann' })])
     api.move.mockClear()
-    const ann = { ...folders[0]!, id: 'Clients > Ann', mailbox_id: 'w1', name: 'Clients > Ann' }
-    await get().moveMail(['web:w1:a'], { folder: ann })
+    const ann = {
+      id: 'Clients > Ann',
+      mailbox_id: 'w1',
+      name: 'Clients / Ann',
+      total: 1,
+      unread: 0,
+    }
+    await get().moveMail(['web:w1:a'], { folder: { ...ann, mailbox_id: 'w2' } })
+    expect(api.move).not.toHaveBeenCalled()
+    await get().moveMail(['web:w1:a', 'web:w1:b'], { folder: ann })
     expect(api.move).toHaveBeenCalledWith(['web:w1:a'], { folder_id: 'Clients > Ann' })
+    await get().moveMail(['web:w1:b'], { folder: { ...ann, id: 'Inbox', role: 'inbox' } })
+    expect(api.move).toHaveBeenLastCalledWith(['web:w1:b'], { role: 'inbox' })
   })
 
   it('flags mail of Outlook, and puts back what left its inbox', async () => {

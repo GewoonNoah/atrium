@@ -76,7 +76,7 @@ func (s *Service) RefreshWebRole(ctx context.Context, role string) error {
 	read := func(p webPlace) {
 		turns <- struct{}{}
 		defer func() { <-turns }()
-		<-s.readAgain(p.box, p.path)
+		<-s.readAgain(p.box, p.path, false)
 	}
 	first := make(chan struct{})
 	go func() {

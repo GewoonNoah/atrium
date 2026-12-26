@@ -8,6 +8,10 @@ export interface PinnedFolder {
   folder: string
 }
 
+/** Outlook uses a path such as "Archive" as the id, which other mailboxes can have too. */
+export const samePin = (a: PinnedFolder, b: PinnedFolder): boolean =>
+  a.mailbox === b.mailbox && a.folder === b.folder
+
 interface FolderState {
   /** Only what somebody opened or closed; the inbox starts open, the rest closed. */
   open: Record<string, boolean>
@@ -53,7 +57,7 @@ export const useFolders = create<FolderState>()((set, get) => {
     setOpen: (changes) => keep({ open: { ...get().open, ...changes } }),
     togglePin: (pin) => {
       const { pins } = get()
-      const rest = pins.filter((p) => p.folder !== pin.folder)
+      const rest = pins.filter((p) => !samePin(p, pin))
       keep({ pins: rest.length < pins.length ? rest : [...pins, pin] })
     },
     setDrag: (drag) => set({ drag }),

@@ -11,8 +11,8 @@ import (
 	"golang.org/x/sync/singleflight"
 )
 
-// Listing the folders of a web mailbox in Atrium itself, for where its page cannot be shown: Atrium in
-// the browser. The lines are those of the archive; opening a folder reads the top of it again.
+// The folders of a web mailbox in Atrium. The lines are those of the archive, and opening a folder
+// reads the top of it again.
 
 // webTop is how much of a folder is read again when somebody opens it. The page gives no more at once.
 const webTop = 100
@@ -29,7 +29,7 @@ var webRoles = []struct {
 	{RoleInbox, regexp.MustCompile(`(?i)^(inbox|postvak in|posteingang|boîte de réception|bandeja de entrada)$`)},
 	{RoleSent, regexp.MustCompile(`(?i)^(sent( items| mail)?|verzonden( items)?|gesendet(e elemente)?|(éléments )?envoyés|(elementos )?enviados)$`)},
 	{RoleDrafts, regexp.MustCompile(`(?i)^(drafts?|concepten|entwürfe|brouillons|borradores)$`)},
-	{RoleArchive, regexp.MustCompile(`(?i)^(archived?|archief|archiv|archives?|archivo)$`)},
+	{RoleArchive, regexp.MustCompile(`(?i)^(archive[ds]?|archief|archiveren|archiv|archivieren|archivo)$`)},
 }
 
 // WebFolderRole tells what a folder is for, or nothing for one of the person.
@@ -91,16 +91,18 @@ func (d *db) olderInbox(ctx context.Context, q Query) ([]Message, error) {
 	return list, err
 }
 
-// RefreshWeb reads the top of a folder of a web mailbox again, or of its inbox. What came in is told as a
-// change. This waits only for a folder that was never read, and for an inbox that counts unread mail
-// while none of it is known here.
-func (s *Service) RefreshWeb(ctx context.Context, mailboxID, folder string) error {
+// RefreshWeb reads the top of a folder or the inbox. With check, somebody wants the current list,
+// even when all mail is read. Otherwise only an empty folder or missing unread mail needs to wait.
+func (s *Service) RefreshWeb(ctx context.Context, mailboxID, folder string, check bool) error {
 	box, err := s.db.mailbox(ctx, mailboxID)
 	if err != nil {
 		return err
 	}
 	if box.Kind != KindWeb || s.ctx == nil {
 		return nil
+	}
+	if check && folder == "" {
+		return s.readRecent(ctx, mailboxID)
 	}
 	if folder == "" && box.PageUnread > 0 {
 		if listed, err := s.db.webUnreadListed(ctx, mailboxID); err != nil {
@@ -122,14 +124,14 @@ func (s *Service) RefreshWeb(ctx context.Context, mailboxID, folder string) erro
 	if err != nil {
 		return missing(err)
 	}
-	if time.Since(time.UnixMilli(at)) < webFresh {
+	if !check && time.Since(time.UnixMilli(at)) < webFresh && !s.left.since(mailboxID, time.UnixMilli(at)) {
 		return nil
 	}
-	done := s.readAgain(mailboxID, folder)
-	if at > 0 {
+	wait := check || at == 0
+	done := s.readAgain(mailboxID, folder, wait)
+	if !wait {
 		return nil
 	}
-	// Junk and trash have nothing to show until now, so this once the answer is worth the wait.
 	select {
 	case r := <-done:
 		return r.Err
@@ -139,9 +141,9 @@ func (s *Service) RefreshWeb(ctx context.Context, mailboxID, folder string) erro
 }
 
 // readAgain reads the top of a folder, the same one once at a time.
-func (s *Service) readAgain(mailboxID, folder string) <-chan singleflight.Result {
+func (s *Service) readAgain(mailboxID, folder string, wait bool) <-chan singleflight.Result {
 	return s.talks.reading.DoChan("folder "+mailboxID+" "+folder, func() (any, error) {
-		err := s.readTop(s.ctx, mailboxID, folder)
+		err := s.readTop(s.ctx, mailboxID, folder, wait)
 		if err != nil {
 			s.log.Debug().Err(err).Str("mailbox", mailboxID).Msg("A folder of a web mailbox was not read again")
 		}
@@ -197,8 +199,8 @@ func (s *Service) WebInTrash(ctx context.Context, mailboxID, key string) (bool, 
 	return there, err
 }
 
-func (s *Service) readTop(ctx context.Context, mailboxID, path string) error {
-	raw, err := s.jobs.Run(ctx, Job{MailboxID: mailboxID, Action: JobList, Path: path, Limit: webTop, Quiet: true})
+func (s *Service) readTop(ctx context.Context, mailboxID, path string, wait bool) error {
+	raw, err := s.jobs.Run(ctx, Job{MailboxID: mailboxID, Action: JobList, Path: path, Limit: webTop, Quiet: !wait, Check: wait})
 	if err != nil {
 		return err
 	}

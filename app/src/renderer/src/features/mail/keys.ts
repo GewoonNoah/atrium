@@ -152,7 +152,7 @@ export function onMailKey(combo: string, target: EventTarget | null): boolean {
   last = { combo, at: Date.now(), moved: action === 'next' || action === 'previous' }
   if (!action) return false
   const box = s.mail.boxes.find((b) => b.id === s.mail.view.mailbox)
-  const web = !s.mail.page && !!box && !inAtrium(box)
+  const web = !s.mail.page && !!box && !inAtrium(box, s.mail.view)
   if (web && !ANYWHERE.has(action)) return false
   const el = target instanceof HTMLElement ? target : null
   // Enter presses the button that has focus, unless someone just walked through the list.
@@ -207,6 +207,7 @@ export function mailBack(): boolean {
   const { selected, composing, openId, view } = s.mail
   if (selected.length > 0) s.clearMailSelection()
   else if (composing) s.closeComposer()
+  else if (view.inPage && !s.mail.page) s.backToMailList()
   else if (openId) s.closeMessageMail()
   else if (view.search && !s.mail.page) s.setMailSearch('')
   else return false

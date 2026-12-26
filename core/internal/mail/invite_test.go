@@ -531,9 +531,8 @@ const exchangeAbove = "Microsoft Outlook Web Access: https://outlook.office365.c
 	"To receive meeting invitations as .iCalendar attachments instead of Outlook Web App links, go to https://outlook.office365.com/owa/example.com/?path=/options/popandimap and select Send meeting invitations in iCalendar format."
 
 func TestTheListSaysWhenAMeetingIs(t *testing.T) {
-	was := time.Local
-	time.Local = time.FixedZone("here", 2*3600)
-	defer func() { time.Local = was }()
+	// Use a local meeting time without changing the clock for other mail workers.
+	local := strings.ReplaceAll(outlookInvite, ";TZID=W. Europe Standard Time:", ":")
 	mail := func(text, calendar string) string {
 		raw := "Content-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\nContent-Type: text/plain\r\n\r\n" + text + "\r\n"
 		if calendar != "" {
@@ -546,7 +545,7 @@ func TestTheListSaysWhenAMeetingIs(t *testing.T) {
 		return p.body("x").snippet
 	}
 	for _, c := range []struct{ text, calendar, want string }{
-		{exchangeAbove, outlookInvite, "2026-07-07 10:00–11:30 · Zaal 3, eerste verdieping"},
+		{exchangeAbove, local, "2026-07-07 10:00–11:30 · Zaal 3, eerste verdieping"},
 		{exchangeAbove, event("DTSTART;VALUE=DATE:20260707", "DTEND;VALUE=DATE:20260709"), "2026-07-07 – 2026-07-08"},
 		{exchangeAbove + "\n\nDemo on Monday", outlookInvite, "Demo on Monday"},
 		{exchangeAbove, "", ""},

@@ -263,6 +263,8 @@ export interface MailWebJob {
   pictures?: { name: string; type: string; width: number; data: string; link?: string }[]
   /** Nobody waits for it: a whole folder for the archive. It stops when somebody needs a page. */
   quiet?: boolean
+  /** A person is waiting for the top of a folder, including whether it is complete. */
+  check?: boolean
   mail?: {
     to: { name?: string; email: string }[]
     cc: { name?: string; email: string }[]

@@ -3,6 +3,7 @@ import {
   Archive,
   Check,
   Clock,
+  ExternalLink,
   Mail,
   MailOpen,
   Paperclip,
@@ -27,10 +28,12 @@ import { useShallow } from 'zustand/react/shallow'
 import type { Mailbox, MailMessage } from '@/api/mail'
 import type { MailWebState } from '@shared/ipc'
 import { useNow } from '@/hooks/useNow'
+import { useCompactMail } from '@/hooks/useNarrow'
 import { hasMod, isComposing, isTypingTarget } from '@/lib/keys'
 import {
   folderName,
   pageDoesMore,
+  pageLabel,
   personName,
   viewKey,
   webMailOf,
@@ -44,6 +47,7 @@ import { useStore } from '@/store'
 import { useFolders } from '@/store/mailFolders'
 import { BoxMark, BoxTag } from './BoxMark'
 import { CodeChip } from './CodeChip'
+import { FolderPicker } from './FolderTree'
 import { toggleUnread } from './keys'
 import { useSwipeActions } from '../SwipeActions'
 import { mailSwipe } from './keys'
@@ -56,6 +60,7 @@ const FILTERS: { id: MailFilter; label: string }[] = [
   { id: 'all', label: 'All' },
   { id: 'unread', label: 'Unread' },
   { id: 'starred', label: 'Starred' },
+  { id: 'files', label: 'With files' },
 ]
 
 const ROW = 80
@@ -66,13 +71,18 @@ const AHEAD = 900
 export function MailList() {
   const list = useStore((s) => s.mail.lists[s.mail.showing])
   const view = useStore((s) => s.mail.view)
-  const reading = useStore((s) => s.mail.reading !== null && s.mail.reading === s.mail.showing)
+  const box = useStore((s) => s.mail.boxes.find((b) => b.id === view.mailbox))
+  const folderKey = viewKey({ ...view, filter: 'all', search: '' })
+  const reading = useStore((s) => s.mail.reading === folderKey)
+  const problem = useStore((s) =>
+    s.mail.refreshProblem?.key === folderKey ? s.mail.refreshProblem.message : null,
+  )
+  const compactMail = useCompactMail()
   const cursorId = useStore((s) => s.mail.cursorId)
   const openId = useStore((s) => s.mail.openId)
   const selecting = useStore((s) => s.mail.selected.length > 0)
   const compact = useStore((s) => s.prefs.compact)
   const title = useStore((s) => {
-    const box = s.mail.boxes.find((b) => b.id === view.mailbox)
     if (!box) return view.role ? folderName({ name: '', role: view.role }) : 'All inboxes'
     const folder = s.mail.folders[box.id]?.find((f) => f.id === view.folder)
     return folder && folder.role !== 'inbox' ? folderLabel(folder) : box.name
@@ -124,16 +134,29 @@ export function MailList() {
     <section className="inbox mail-list" aria-label={path}>
       <div className="inbox-head">
         <div className="inbox-title">
+          {box && compactMail && <FolderPicker key={box.id} box={box} current={view.folder} />}
           <h1 className="truncate" title={path}>
             {title}
           </h1>
+          {box?.kind === 'web' && (
+            <button
+              className="icon-btn small"
+              aria-label={pageLabel(box)}
+              title={pageLabel(box)}
+              onClick={() => useStore.getState().openMailboxPage(box.id)}
+            >
+              <ExternalLink size={16} aria-hidden="true" />
+            </button>
+          )}
           <button
             className="icon-btn small"
             aria-label="Check for new mail"
             title="Check for new mail"
+            disabled={reading}
+            aria-busy={reading}
             onClick={() => void loadMailList()}
           >
-            <RefreshCw size={15} />
+            {reading ? <span className="spinner" aria-hidden="true" /> : <RefreshCw size={15} />}
           </button>
         </div>
         <SearchField />
@@ -141,20 +164,40 @@ export function MailList() {
           <SelectionBar />
         ) : (
           <div className="tabs" role="group" aria-label="Show">
-            {FILTERS.filter((f) => f.id !== 'starred' || stars).map((f) => (
-              <button
-                key={f.id}
-                aria-pressed={view.filter === f.id}
-                onClick={() => setMailFilter(f.id)}
-              >
-                {f.label}
-                <Tick />
-              </button>
-            ))}
+            <div className="tabs-row">
+              {FILTERS.filter((f) => f.id !== 'starred' || stars).map((f) => (
+                <button
+                  key={f.id}
+                  aria-label={f.label}
+                  title={f.label}
+                  aria-pressed={view.filter === f.id}
+                  onClick={() => setMailFilter(f.id)}
+                >
+                  {f.id === 'files' ? <Paperclip size={15} aria-hidden="true" /> : f.label}
+                  <Tick />
+                </button>
+              ))}
+            </div>
           </div>
         )}
       </div>
       {searching && <ServerSearch />}
+      {problem && !busy && list?.status === 'ready' && (
+        <div className="mail-refresh-problem" role="status">
+          <span>{td(problem)}</span>
+          <button className="link-btn" onClick={() => void loadMailList()}>
+            Try again
+          </button>
+          {box && (
+            <button
+              className="link-btn"
+              onClick={() => useStore.getState().openMailboxPage(box.id)}
+            >
+              {pageLabel(box)}
+            </button>
+          )}
+        </div>
+      )}
       {(!list || (count === 0 && (list.status === 'loading' || busy))) && <Skeleton />}
       {list?.status === 'error' && (
         <div className="empty">
@@ -164,7 +207,9 @@ export function MailList() {
           </button>
         </div>
       )}
-      {list?.status === 'ready' && count === 0 && !busy && <Empty searching={searching} />}
+      {list?.status === 'ready' && count === 0 && !busy && !problem && (
+        <Empty searching={searching} />
+      )}
       {count > 0 && (
         <VList
           ref={handle}
@@ -189,6 +234,7 @@ function End() {
     if (!list || list.loadingMore) return 'busy'
     if (list.more) return 'more'
     if (s.mail.view.search.trim()) return 'none'
+    if (s.mail.boxes.some((b) => b.id === s.mail.view.mailbox && b.kind === 'web')) return 'none'
     return list.complete ? 'complete' : 'older'
   })
   const { loadMoreMail } = useStore.getState()
@@ -219,7 +265,8 @@ function useWaitingBoxes(): Mailbox[] {
       s.mail.boxes.filter(
         (b) =>
           (!s.mail.view.mailbox || s.mail.view.mailbox === b.id) &&
-          (locked(b, s.mail.web[b.id]) || (b.kind === 'web' && b.unread > 0 && !s.mail.view.role)),
+          (locked(b, s.mail.web[b.id]) ||
+            (b.kind === 'web' && b.unread > 0 && !s.mail.view.role && !s.mail.view.folder)),
       ),
     ),
   )
@@ -234,13 +281,18 @@ const FETCH_MS = 20_000
  */
 function useMissingMail(empty: boolean): boolean {
   const wanted = useStore(({ mail: { view, boxes, web, webSettings } }) => {
-    if (!empty || view.folder || view.role || view.search.trim() || view.filter === 'starred')
+    if (
+      !empty ||
+      view.mailbox ||
+      view.role ||
+      view.search.trim() ||
+      (view.filter !== 'all' && view.filter !== 'unread')
+    )
       return ''
     // Who chose "Never" wants no pages that open by themselves.
     if (webSettings.checkMinutes <= 0) return ''
     return boxes
       .filter((b) => b.kind === 'web' && b.unread > 0 && !locked(b, web[b.id]))
-      .filter((b) => !view.mailbox || view.mailbox === b.id)
       .map((b) => `${b.id} ${b.unread}`)
       .join('\n')
   })
@@ -265,7 +317,11 @@ function useMissingMail(empty: boolean): boolean {
 function Empty({ searching }: { searching: boolean }) {
   const waiting = useWaitingBoxes()
   const web = useStore((s) => s.mail.web)
-  const servers = useStore((s) => s.mail.boxes.some((b) => b.kind === 'imap'))
+  const servers = useStore((s) =>
+    s.mail.boxes.some(
+      (b) => b.kind === 'imap' && (!s.mail.view.mailbox || s.mail.view.mailbox === b.id),
+    ),
+  )
   const filter = useStore((s) => s.mail.view.filter)
   const older = useStore((s) => {
     const list = s.mail.lists[s.mail.showing]
@@ -277,7 +333,9 @@ function Empty({ searching }: { searching: boolean }) {
       ? ['Nothing unread', 'You are up to date.']
       : filter === 'starred'
         ? ['No stars yet', 'Press S on a mail to find it back here.']
-        : ['No mail here', 'New mail shows up by itself.']
+        : filter === 'files'
+          ? ['No mail with attachments', '']
+          : ['No mail here', 'New mail shows up by itself.']
   if (!searching && filter === 'all' && waiting.length > 0) {
     const signIn = waiting.some((b) => locked(b, web[b.id]))
     return (
@@ -313,7 +371,7 @@ function Empty({ searching }: { searching: boolean }) {
   return (
     <div className="empty">
       <h2>{title}</h2>
-      <p>{text}</p>
+      {text && <p>{text}</p>}
       {!searching && filter !== 'unread' && older && servers && (
         <button className="btn" onClick={() => void useStore.getState().loadMoreMail()}>
           Get older mail
@@ -547,7 +605,9 @@ const Row = memo(function Row({ id, tabbable, mixed }: RowProps) {
   )
   const compact = useStore((s) => s.prefs.compact)
   // In a list of one folder every row would say the same.
-  const inRole = useStore((s) => !!s.mail.view.role)
+  const inRole = useStore(
+    (s) => !!s.mail.view.role || (!!s.mail.view.folder && !s.mail.view.search.trim()),
+  )
   const now = useNow()
   const fingers = useSwipeActions(() =>
     m && useStore.getState().mail.selected.length === 0 ? mailSwipe(m) : null,
@@ -584,7 +644,7 @@ const Row = memo(function Row({ id, tabbable, mixed }: RowProps) {
         onPointerDown={(e) => {
           if (e.button === 0) void useStore.getState().loadMailBody(id)
         }}
-        draggable={!m.web}
+        draggable={!m.web || pageDoesMore(box)}
         onDragStart={(e) => dragMail(e, id, subject)}
         onDragEnd={() => setTimeout(() => useFolders.getState().setDrag(null))}
         onClick={onClick}

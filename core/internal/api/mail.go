@@ -131,7 +131,7 @@ func (s *Server) mailRoutes(mux *http.ServeMux, route func(string, handlerFunc))
 	route("POST /v1/mail/refresh", func(_ http.ResponseWriter, r *http.Request) (any, error) {
 		q := mailQuery(r)
 		if s.isWebBox(r.Context(), q.MailboxID) {
-			return nil, s.Mail.RefreshWeb(r.Context(), q.MailboxID, q.FolderID)
+			return nil, s.Mail.RefreshWeb(r.Context(), q.MailboxID, q.FolderID, r.URL.Query().Get("check") == "1")
 		}
 		if q.MailboxID != "" || q.FolderID != "" {
 			return nil, s.Mail.Refresh(r.Context(), q)
@@ -268,7 +268,8 @@ func mailQuery(r *http.Request) mail.Query {
 	limit, _ := strconv.Atoi(q.Get("limit"))
 	return mail.Query{
 		MailboxID: q.Get("mailbox"), FolderID: q.Get("folder"), Role: q.Get("role"), Text: q.Get("q"),
-		Unread: q.Get("unread") == "1", Starred: q.Get("starred") == "1", Before: before, BeforeID: q.Get("before_id"), Limit: limit,
+		Unread: q.Get("unread") == "1", Starred: q.Get("starred") == "1", Files: q.Get("files") == "1",
+		Before: before, BeforeID: q.Get("before_id"), Limit: limit,
 	}
 }
 

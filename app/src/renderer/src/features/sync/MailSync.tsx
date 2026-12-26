@@ -87,7 +87,7 @@ function WebRow({ box }: { box: SyncMailSignIn }) {
         <button
           className="btn primary"
           type="button"
-          onClick={() => useStore.getState().openMail({ mailbox: box.id, folder: null })}
+          onClick={() => useStore.getState().openMailboxPage(box.id)}
         >
           Open
         </button>

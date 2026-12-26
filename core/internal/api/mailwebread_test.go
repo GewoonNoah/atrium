@@ -55,6 +55,47 @@ func addWebBox(t *testing.T, ts *httptest.Server, provider, name string) string 
 	return box.ID
 }
 
+func TestCheckingAnOutlookInboxAndFilteringFiles(t *testing.T) {
+	t.Parallel()
+	ts, _, hub := serveMail(t)
+	box := addWebBox(t, ts, "outlook", "work")
+	jobs := webPage(t, ts, hub, func(j mail.Job) map[string]any {
+		return map[string]any{"data": map[string]any{"parts": []any{
+			map[string]any{"tab": "focused", "complete": true, "messages": []any{
+				map[string]any{"key": "plain", "subject": "Without", "date": 1700000000003},
+				map[string]any{"key": "first", "subject": "Report", "date": 1700000000002, "files": true},
+			}},
+			map[string]any{"tab": "other", "complete": true, "messages": []any{
+				map[string]any{"key": "second", "subject": "Notes", "date": 1700000000001, "files": true},
+			}},
+		}}}
+	})
+	// No unread count, and no archive yet. A manual check must still get both parts.
+	if code := call(t, ts, "POST", "/v1/mail/refresh?mailbox="+box+"&check=1", nil, nil); code != 204 {
+		t.Fatal(code)
+	}
+	if got := jobs(); len(got) != 1 || got[0].Action != mail.JobRecent || got[0].MailboxID != box {
+		t.Fatalf("jobs: %+v", got)
+	}
+	list := func(query string) mail.Page {
+		t.Helper()
+		var page mail.Page
+		call(t, ts, "GET", "/v1/mail/messages?mailbox="+box+"&files=1"+query, nil, &page)
+		return page
+	}
+	first := list("&limit=1")
+	if !first.More || len(first.Messages) != 1 || first.Messages[0].Subject != "Report" {
+		t.Fatalf("first: %+v", first)
+	}
+	next := list("&before=1700000000002&before_id=" + url.QueryEscape(first.Messages[0].ID))
+	if next.More || len(next.Messages) != 1 || next.Messages[0].Subject != "Notes" {
+		t.Fatalf("next: %+v", next)
+	}
+	if got := list("&q=report"); len(got.Messages) != 1 || got.Messages[0].Subject != "Report" {
+		t.Errorf("search: %+v", got)
+	}
+}
+
 func TestReadingWebMailInAtriumAndByAnAgent(t *testing.T) {
 	t.Parallel()
 	ts, dir, hub := serveMail(t)

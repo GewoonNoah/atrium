@@ -270,6 +270,7 @@ type Query struct {
 	Text      string
 	Unread    bool
 	Starred   bool
+	Files     bool
 	Before    int64  // date of the last message of the page before
 	BeforeID  string // and its id; its place in the list counts then
 	Limit     int

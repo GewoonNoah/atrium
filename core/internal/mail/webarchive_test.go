@@ -24,11 +24,12 @@ type webApp struct {
 	lines   map[string][]WebRow
 	stop    string // this folder is never read to the end
 	asked   []string
+	check   bool // a person is checking this folder
 }
 
 func (a *webApp) answer(s *Service, j Job) {
-	if !j.Quiet {
-		_ = s.jobs.Finish(j.ID, nil, "that is no quiet job", false)
+	if j.Check != a.check || j.Quiet == a.check {
+		_ = s.jobs.Finish(j.ID, nil, "unexpected priority for this job", false)
 		return
 	}
 	data := map[string]any{"folders": a.folders}

@@ -354,6 +354,9 @@ func (d *db) webList(ctx context.Context, q Query) ([]Message, error) {
 	if q.Starred {
 		add(`starred = 1`)
 	}
+	if q.Files {
+		add(`files = 1`)
+	}
 	if q.Before > 0 {
 		add(`(sort, '`+WebPrefix+`' || mailbox_id || ':' || key) < (COALESCE((SELECT sort FROM messages WHERE id = ?), ?), ?)`, q.BeforeID, q.Before, q.BeforeID)
 	}

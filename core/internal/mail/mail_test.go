@@ -221,6 +221,8 @@ func (p *provider) add(t *testing.T, s *Service) *Mailbox {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Also when the service started first, stop reconnecting before the provider and its test roots go away.
+	t.Cleanup(func() { s.stopWorker(m.ID) })
 	return m
 }
 

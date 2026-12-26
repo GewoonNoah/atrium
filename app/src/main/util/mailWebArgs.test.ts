@@ -101,6 +101,10 @@ describe('parseJob', () => {
     expect(parseJob({ ...job, action: 'list', folder: 'archive' })?.folder).toBe('archive')
     expect(parseJob({ ...job, action: 'list', folder: 'toString' })).toBeNull()
     expect(parseJob({ ...job, action: 'recent' })).toEqual({ ...job, action: 'recent' })
+    const check = { ...job, action: 'list', path: 'Inbox > Ann', check: true, limit: 5000 }
+    expect(parseJob(check)).toMatchObject({ check: true, limit: 100 })
+    expect(parseJob({ ...check, quiet: true })?.check).toBeUndefined()
+    expect(parseJob({ ...check, path: '' })?.check).toBeUndefined()
     const near = { text: ' plan ', folder: 'archive', subject: '' }
     expect(parseJob({ ...job, action: 'read', key: 'k', near })?.near).toEqual({
       ...{ text: 'plan', folder: 'archive' },

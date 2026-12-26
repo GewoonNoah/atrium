@@ -300,6 +300,7 @@ export function parseJob(value: unknown): MailWebJob | null {
     if (value.path) {
       if (!isText(value.path, 1000)) return null
       job.path = value.path.trim()
+      if (action === 'list' && job.path && !job.quiet && value.check === true) job.check = true
     }
     if (action === 'list') return job
     if (!isText(value.text, 500) || !value.text.trim()) return null

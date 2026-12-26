@@ -393,6 +393,7 @@ func (d *db) archiveList(ctx context.Context, q Query) ([]Message, error) {
 		folder = `f.path` // where it is listed, and where it goes back to
 	} else if q.FolderID != "" {
 		add(`l.path = ?`, q.FolderID)
+		folder = `f.path` // undo must use the folder that was open, even when the thread is in several
 	} else {
 		add(notAway("l"))
 	}
@@ -402,7 +403,7 @@ func (d *db) archiveList(ctx context.Context, q Query) ([]Message, error) {
 	if !search.Before.IsZero() {
 		add(`l.date < ?`, search.Before.UnixMilli())
 	}
-	if search.Files {
+	if q.Files || search.Files {
 		add(`l.files = 1`)
 	}
 	if q.Unread {

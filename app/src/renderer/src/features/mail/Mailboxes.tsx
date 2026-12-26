@@ -5,6 +5,7 @@ import {
   CalendarCheck,
   ChevronRight,
   Clock,
+  ExternalLink,
   Files,
   Filter,
   Folder,
@@ -27,8 +28,9 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type DragEven
 import { useShallow } from 'zustand/react/shallow'
 import { getClient } from '@/api/session'
 import type { Mailbox, MailRole } from '@/api/mail'
+import { useCompactMail } from '@/hooks/useNarrow'
 import { td } from '@/lib/i18n'
-import { ALL_INBOXES, folderName, inAtrium, TOGETHER } from '@/lib/mail'
+import { ALL_INBOXES, folderName, inAtrium, pageLabel, TOGETHER } from '@/lib/mail'
 import { isReadyAnswer } from '@/lib/mailAnswers'
 import { inboxHasFolders } from '@/lib/mailFolders'
 import type { MailPageId } from '@/store/mail'
@@ -57,6 +59,7 @@ function Count({ n }: { n: number }) {
 
 export function Mailboxes() {
   const boxes = useStore((s) => s.mail.boxes)
+  const compact = useCompactMail()
   const place = useStore(
     useShallow((s) =>
       s.mail.page
@@ -79,12 +82,14 @@ export function Mailboxes() {
     )
   }
   // The open folder has the mark, not its mailbox as well.
-  const inFolder = useStore(
-    (s) =>
-      !!s.mail.web[s.mail.view.mailbox ?? '']?.folders?.some((f) => f.selected) ||
-      (!s.mail.web[s.mail.view.mailbox ?? ''] &&
-        inboxHasFolders(s.mail.folders[s.mail.view.mailbox ?? ''])),
-  )
+  const inPage = useStore((s) => !s.mail.page && !!s.mail.view.inPage)
+  const inFolder = useStore((s) => {
+    const id = s.mail.view.mailbox ?? ''
+    const box = s.mail.boxes.find((b) => b.id === id)
+    return inAtrium(box, s.mail.view)
+      ? inboxHasFolders(s.mail.folders[id])
+      : !!s.mail.web[id]?.folders?.some((f) => f.selected)
+  })
   // While mail is dragged its mailbox shows its folders, to drop it in one.
   const target = useFolders((s) => s.drag?.mailbox)
   const over = (event: DragEvent<HTMLElement>, index: number): void => {
@@ -137,7 +142,7 @@ export function Mailboxes() {
         )}
         {boxes.length > 0 && !place[0] && !place[2] && <Together current={role} />}
         <ReadyRow />
-        <PinnedFolders />
+        {!compact && <PinnedFolders />}
         <div onDrop={drop} onDragEnd={() => setDrag(null)}>
           {boxes.map((box, i) => (
             <div
@@ -150,7 +155,7 @@ export function Mailboxes() {
               <BoxRow
                 box={box}
                 open={place[0] === box.id}
-                current={place[0] === box.id && !place[1] && !inFolder}
+                current={place[0] === box.id && (compact || ((inPage || !place[1]) && !inFolder))}
                 onDrag={(e) => {
                   e.dataTransfer.effectAllowed = 'move'
                   e.dataTransfer.setData('text/x-atrium-mailbox', box.id)
@@ -158,10 +163,14 @@ export function Mailboxes() {
                 }}
                 onMenu={(x, y) => setMenu({ box, x, y })}
               />
-              {(place[0] === box.id || target === box.id) && inAtrium(box) && (
-                <Folders mailbox={box.id} current={place[0] === box.id ? place[1] : null} />
+              {!compact &&
+                ((place[0] === box.id && !inPage) || target === box.id) &&
+                inAtrium(box) && (
+                  <Folders mailbox={box.id} current={place[0] === box.id ? place[1] : null} />
+                )}
+              {!compact && place[0] === box.id && (inPage || !inAtrium(box)) && (
+                <WebFolders box={box} />
               )}
-              {place[0] === box.id && !inAtrium(box) && <WebFolders box={box} />}
             </div>
           ))}
         </div>
@@ -286,26 +295,25 @@ function Places({ full }: { full: boolean }) {
       ] as const
     }),
   )
-  if (!full && planned === 0) return null
   return (
     <div className="box-places">
-      {full && (
+      <PlaceRow
+        page="snoozed"
+        icon={Clock}
+        label="Snoozed"
+        count={snoozed}
+        counted={snoozed === 1 ? '1 mail' : `${snoozed} mails`}
+      />
+      {(full || planned > 0) && (
         <PlaceRow
-          page="snoozed"
-          icon={Clock}
-          label="Snoozed"
-          count={snoozed}
-          counted={snoozed === 1 ? '1 mail' : `${snoozed} mails`}
+          page="outbox"
+          icon={SendHorizontal}
+          label="Outbox"
+          count={planned}
+          counted={planned === 1 ? '1 mail' : `${planned} mails`}
+          warn={stuck}
         />
       )}
-      <PlaceRow
-        page="outbox"
-        icon={SendHorizontal}
-        label="Outbox"
-        count={planned}
-        counted={planned === 1 ? '1 mail' : `${planned} mails`}
-        warn={stuck}
-      />
       {full && (
         <>
           <PlaceRow
@@ -342,7 +350,9 @@ function BoxRow({
 }) {
   const web = useStore((s) => s.mail.web[box.id])
   // The row of the inbox right below says the same number.
-  const counted = useStore((s) => open && !web && inboxHasFolders(s.mail.folders[box.id]))
+  const counted = useStore(
+    (s) => open && inAtrium(box, s.mail.view) && inboxHasFolders(s.mail.folders[box.id]),
+  )
   const problem = boxProblem(box, web)
   const busy = box.state === 'connecting' || web?.status === 'loading'
   const pointing = useRef<ReturnType<typeof setTimeout>>(undefined)
@@ -362,7 +372,11 @@ function BoxRow({
       }}
       onPointerLeave={pointAway}
       onDragStart={onDrag}
-      onClick={() => useStore.getState().openMail({ mailbox: box.id, folder: null })}
+      onClick={() =>
+        web?.status === 'signed_out'
+          ? useStore.getState().openMailboxPage(box.id)
+          : useStore.getState().openMail({ mailbox: box.id, folder: null })
+      }
       onContextMenu={(e) => {
         e.preventDefault()
         onMenu(e.clientX, e.clientY)
@@ -428,7 +442,6 @@ function WebFolders({ box }: { box: Mailbox }) {
     return all || !long || n <= FOLDERS_SHOWN || f.selected
   })
   const change = (key: string, how: 'open' | 'expand' | 'collapse'): void => {
-    if (how === 'open') useStore.getState().openMail({ mailbox: box.id, folder: null })
     void window.atrium?.mailWebFolder?.(box.id, key, how)
   }
   return (
@@ -566,6 +579,9 @@ function BoxMenu({
   return (
     <>
       {item(Pencil, 'Edit mailbox…', () => openDialog({ type: 'mail-edit', id: box.id }))}
+      {box.kind === 'web' &&
+        inAtrium(box) &&
+        item(ExternalLink, pageLabel(box), () => useStore.getState().openMailboxPage(box.id))}
       {box.kind === 'imap'
         ? item(RefreshCw, 'Connect again', () => {
             getClient()

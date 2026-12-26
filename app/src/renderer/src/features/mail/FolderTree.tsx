@@ -9,7 +9,9 @@ import {
   PinOff,
 } from 'lucide-react'
 import { useEffect, useMemo, useState, type DragEvent, type KeyboardEvent } from 'react'
-import type { MailFolder } from '@/api/mail'
+import type { Mailbox, MailFolder } from '@/api/mail'
+import { Popover } from '@/components/Popover'
+import { td } from '@/lib/i18n'
 import {
   allFolders,
   findFolders,
@@ -17,6 +19,7 @@ import {
   foldersAbove,
   folderLabel,
   folderRows,
+  folderStateKey,
   folderTree,
   inboxHasFolders,
   unreadInside,
@@ -24,7 +27,7 @@ import {
 } from '@/lib/mailFolders'
 import { isComposing } from '@/lib/keys'
 import { useStore } from '@/store'
-import { useFolders } from '@/store/mailFolders'
+import { samePin, useFolders } from '@/store/mailFolders'
 import { ContextMenu } from '../RowMenu'
 import { BoxMark } from './BoxMark'
 import { countText, ROLE_ICONS } from './folderIcons'
@@ -37,7 +40,7 @@ const SPRING_MS = 600
 const isOpen =
   (open: Record<string, boolean>) =>
   (n: FolderNode): boolean =>
-    n.children.length > 0 && (open[n.key] ?? n.folder?.role === 'inbox')
+    n.children.length > 0 && (open[folderStateKey(n)] ?? open[n.key] ?? n.folder?.role === 'inbox')
 
 /** Lets mail be dropped on a folder of its own mailbox. */
 function useMailDrop(folder: MailFolder | null, onRest?: () => void) {
@@ -128,6 +131,37 @@ function onTreeKey(e: KeyboardEvent<HTMLUListElement>): void {
   e.stopPropagation()
 }
 
+/** Outlook's inbox count comes from the page. The folder index can be incomplete. */
+function useFolderCount(folder: MailFolder | null): number {
+  return useStore((s) => {
+    if (!folder) return 0
+    if (folder.role === 'inbox') {
+      const box = s.mail.boxes.find((b) => b.id === folder.mailbox_id)
+      if (box?.kind === 'web') return box.unread
+    }
+    return folderCount(folder)
+  })
+}
+
+/** A direct button keeps the folder picker open without a second sheet on top. */
+function PinButton({ folder }: { folder: MailFolder }) {
+  const pin = { mailbox: folder.mailbox_id, folder: folder.id }
+  const pinned = useFolders((s) => s.pins.some((p) => samePin(p, pin)))
+  const Icon = pinned ? PinOff : Pin
+  const label = pinned ? 'Unpin from the top' : 'Pin to the top'
+  return (
+    <button
+      className="box-fold-more"
+      aria-label={label}
+      aria-description={folder.name}
+      title={label}
+      onClick={() => useFolders.getState().togglePin(pin)}
+    >
+      <Icon size={15} aria-hidden="true" />
+    </button>
+  )
+}
+
 function Row({
   node: n,
   depth,
@@ -135,6 +169,7 @@ function Row({
   current,
   where,
   onMenu,
+  onChoose,
 }: {
   node: FolderNode
   depth: number
@@ -144,12 +179,13 @@ function Row({
   /** The folders around it, where the tree does not show them. */
   where?: string
   onMenu: OpenMenu
+  onChoose?: () => void
 }) {
   const f = n.folder
-  const toggle = (): void => useFolders.getState().setOpen({ [n.key]: !open })
+  const toggle = (): void => useFolders.getState().setOpen({ [folderStateKey(n)]: !open })
   const drop = useMailDrop(f, open === false ? toggle : undefined)
   const Icon = f?.role ? ROLE_ICONS[f.role] : open ? FolderOpen : Folder
-  const own = f ? folderCount(f) : 0
+  const own = useFolderCount(f)
   // A closed folder also speaks for the ones inside it.
   const inside = open === false ? unreadInside(n) : 0
   const count = own + inside
@@ -172,19 +208,24 @@ function Row({
       )}
       <button
         className="box-row folder"
-        data-folder={n.key}
+        data-folder={folderStateKey(n)}
         data-depth={depth}
         data-open={open}
         aria-current={current || undefined}
         title={f?.name}
-        onClick={() => (f ? openFolder(f) : toggle())}
+        onClick={() => {
+          if (!f) return toggle()
+          openFolder(f)
+          onChoose?.()
+        }}
         onContextMenu={(e) => {
-          if (!f) return
+          if (!f || onChoose) return
           e.preventDefault()
           onMenu(f, e.clientX, e.clientY)
         }}
         onKeyDown={(e) => {
-          if (!f || (e.key !== 'ContextMenu' && !(e.key === 'F10' && e.shiftKey))) return
+          if (!f || onChoose || (e.key !== 'ContextMenu' && !(e.key === 'F10' && e.shiftKey)))
+            return
           e.preventDefault()
           menuAt(e.currentTarget, (x, y) => onMenu(f, x, y))
         }}
@@ -198,7 +239,8 @@ function Row({
           <span className={`mail-count${own === 0 ? ' inside' : ''}`}>{countText(count)}</span>
         )}
       </button>
-      {f && (
+      {f && onChoose && <PinButton folder={f} />}
+      {f && !onChoose && (
         <button
           className="box-fold-more"
           tabIndex={-1}
@@ -215,8 +257,14 @@ function Row({
 
 function useFolderMenu() {
   const [menu, setMenu] = useState<{ folder: MailFolder; x: number; y: number } | null>(null)
-  const pinned = useFolders((s) => !!menu && s.pins.some((p) => p.folder === menu.folder.id))
-  const anyOpen = useFolders((s) => Object.values(s.open).some(Boolean))
+  const pinned = useFolders(
+    (s) =>
+      !!menu &&
+      s.pins.some((p) => samePin(p, { mailbox: menu.folder.mailbox_id, folder: menu.folder.id })),
+  )
+  const folders = useStore((s) => menu && s.mail.folders[menu.folder.mailbox_id])
+  const expanded = useFolders((s) => s.open)
+  const openNodes = folders ? allFolders(folderTree(folders)).filter(isOpen(expanded)) : []
   const { togglePin, setOpen } = useFolders.getState()
   const close = (): void => setMenu(null)
   const item = (Icon: typeof Pin, label: string, run: () => void) => (
@@ -251,17 +299,9 @@ function useFolderMenu() {
               .getState()
               .openDialog({ type: 'mail-folder', mailbox: f.mailbox_id, parent: f.id }),
           )}
-        {anyOpen &&
+        {openNodes.length > 0 &&
           item(ChevronsDownUp, 'Close all folders', () => {
-            const { open } = useFolders.getState()
-            const all = useStore.getState().mail.folders[f.mailbox_id] ?? []
-            setOpen(
-              Object.fromEntries(
-                [...Object.keys(open), ...allFolders(folderTree(all)).map((n) => n.key)].map(
-                  (key) => [key, false],
-                ),
-              ),
-            )
+            setOpen(Object.fromEntries(openNodes.map((n) => [folderStateKey(n), false])))
           })}
       </ContextMenu>
     ),
@@ -269,17 +309,30 @@ function useFolderMenu() {
 }
 
 /** The folders of a mailbox, those inside others too. */
-export function Folders({ mailbox, current }: { mailbox: string; current: string | null }) {
+export function Folders({
+  mailbox,
+  current,
+  onChoose,
+}: {
+  mailbox: string
+  current: string | null
+  onChoose?: () => void
+}) {
   const folders = useStore((s) => s.mail.folders[mailbox])
+  const problem = useStore((s) => s.mail.folderProblems[mailbox])
   const here = useStore((s) => !s.mail.page && s.mail.view.mailbox === mailbox)
   const open = useFolders((s) => s.open)
+  const dragging = useFolders((s) => s.drag?.mailbox === mailbox)
+  const pins = useFolders((s) => s.pins)
   const [find, setFind] = useState('')
   const { onMenu, menu } = useFolderMenu()
   const tree = useMemo(() => {
     const roots = folderTree(folders ?? [])
     // Without folders in it, the inbox is the row of the mailbox itself.
-    return inboxHasFolders(folders) ? roots : roots.filter((n) => n.folder?.role !== 'inbox')
-  }, [folders])
+    return onChoose || dragging || inboxHasFolders(folders)
+      ? roots
+      : roots.filter((n) => n.folder?.role !== 'inbox')
+  }, [folders, onChoose, dragging])
 
   // A folder that was opened from another place shows where it is.
   useEffect(() => {
@@ -288,14 +341,39 @@ export function Folders({ mailbox, current }: { mailbox: string; current: string
     const state = isOpen(useFolders.getState().open)
     const closed = node ? foldersAbove(node).filter((n) => !state(n)) : []
     if (closed.length > 0)
-      useFolders.getState().setOpen(Object.fromEntries(closed.map((n) => [n.key, true])))
+      useFolders
+        .getState()
+        .setOpen(Object.fromEntries(closed.map((n) => [folderStateKey(n), true])))
     // Not when the tree changes: then a folder that somebody closed would open again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [current, !!folders])
 
-  if (!folders) return null
+  if (!folders)
+    return (
+      <div className="box-folders box-none" role="status">
+        {problem ? (
+          <>
+            <span title={td(problem)}>Could not load the folders</span>{' '}
+            <button
+              className="link-btn"
+              onClick={() => void useStore.getState().loadMailFolders(mailbox)}
+            >
+              Try again
+            </button>
+          </>
+        ) : (
+          'Loading the folders…'
+        )}
+      </div>
+    )
   const words = find.trim()
   const rows = words ? findFolders(tree, words) : folderRows(tree, isOpen(open))
+  const pinned =
+    onChoose && !words && pins.length
+      ? allFolders(tree).filter((n) =>
+          pins.some((p) => p.mailbox === mailbox && p.folder === n.folder?.id),
+        )
+      : []
   return (
     <>
       <ul className="box-folders" onKeyDown={onTreeKey}>
@@ -316,11 +394,24 @@ export function Folders({ mailbox, current }: { mailbox: string; current: string
                 } else if (e.key === 'Enter' && words && rows[0]?.folder) {
                   openFolder(rows[0].folder)
                   setFind('')
+                  onChoose?.()
                 }
               }}
             />
           </li>
         )}
+        {pinned.length > 0 && <li className="section-label">Pinned</li>}
+        {pinned.map((n) => (
+          <Row
+            key={`pin:${n.key}`}
+            node={n}
+            depth={0}
+            current={false}
+            onMenu={onMenu}
+            onChoose={onChoose}
+          />
+        ))}
+        {pinned.length > 0 && <li className="menu-sep" role="separator" />}
         {rows.map((n) => (
           <Row
             key={n.key}
@@ -338,6 +429,7 @@ export function Folders({ mailbox, current }: { mailbox: string; current: string
                 : undefined
             }
             onMenu={onMenu}
+            onChoose={onChoose}
           />
         ))}
         {words && rows.length === 0 && <li className="box-none">No folder with that name</li>}
@@ -347,12 +439,38 @@ export function Folders({ mailbox, current }: { mailbox: string; current: string
   )
 }
 
+/** In narrow windows the side bar has room for mailbox icons only. */
+export function FolderPicker({ box, current }: { box: Mailbox; current: string | null }) {
+  const label = `Folders in ${box.name}`
+  return (
+    <Popover
+      align="start"
+      label={label}
+      className="mail-folder-picker scroll"
+      trigger={(p) => (
+        <button className="icon-btn small" aria-label={label} title={label} {...p}>
+          <FolderOpen size={17} aria-hidden="true" />
+        </button>
+      )}
+    >
+      {(close) => (
+        <>
+          <div className="section-label truncate">
+            <bdi>{box.name}</bdi>
+          </div>
+          <Folders mailbox={box.id} current={current} onChoose={close} />
+        </>
+      )}
+    </Popover>
+  )
+}
+
 /** Folders of any mailbox that somebody wants close by. */
 export function PinnedFolders() {
   const pins = useFolders((s) => s.pins)
   const folders = useStore((s) => s.mail.folders)
   const boxes = useStore((s) => s.mail.boxes)
-  const place = useStore((s) => (s.mail.page ? null : s.mail.view.folder))
+  const place = useStore((s) => (s.mail.page || s.mail.view.inPage ? null : s.mail.view))
   const { onMenu, menu } = useFolderMenu()
   const known = JSON.stringify([...new Set(pins.map((p) => p.mailbox))])
   const loaded = boxes.length > 0
@@ -374,11 +492,14 @@ export function PinnedFolders() {
       <ul className="box-folders">
         {shown.map(({ folder, box }) => (
           <PinnedRow
-            key={folder.id}
+            key={`${box.id}:${folder.id}`}
             folder={folder}
             mark={boxes.length > 1 ? <BoxMark box={box} size={18} /> : null}
             box={box.name}
-            current={place === folder.id}
+            current={
+              place?.mailbox === box.id &&
+              place.folder === (folder.role === 'inbox' ? null : folder.id)
+            }
             onMenu={onMenu}
           />
         ))}
@@ -403,7 +524,7 @@ function PinnedRow({
 }) {
   const drop = useMailDrop(f)
   const Icon = f.role ? ROLE_ICONS[f.role] : Folder
-  const count = folderCount(f)
+  const count = useFolderCount(f)
   return (
     <li
       className={`box-fold${drop.over ? ' drop-into' : ''}${drop.off ? ' drop-off' : ''}`}

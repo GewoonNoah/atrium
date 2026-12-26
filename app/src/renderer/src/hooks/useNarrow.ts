@@ -21,3 +21,6 @@ export const useNarrow = mediaHook(NARROW_QUERY)
 
 /** True while there is room for one thing at a time, as on a phone. */
 export const usePhone = mediaHook(PHONE_QUERY)
+
+/** Below this width the folders move from the mail sidebar to a picker above the list. */
+export const useCompactMail = mediaHook('(max-width: 860px)')

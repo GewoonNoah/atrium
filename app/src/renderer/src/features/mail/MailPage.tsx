@@ -32,7 +32,7 @@ export function MailPage() {
   const none = useStore((s) => s.mail.boxes.length === 0)
   const web = useStore((s) => {
     const box = s.mail.boxes.find((b) => b.id === s.mail.view.mailbox)
-    return box && !inAtrium(box) ? box : null
+    return box && !inAtrium(box, s.mail.view) ? box : null
   })
   const page = useStore((s) => s.mail.page)
   const openId = useStore((s) => s.mail.openId)

@@ -387,6 +387,9 @@ func (d *db) list(ctx context.Context, q Query) (*Page, error) {
 	if q.Starred {
 		where = append(where, `x.starred = 1`)
 	}
+	if q.Files {
+		where = append(where, `x.has_files = 1`)
+	}
 	if q.Before > 0 {
 		where = append(where, `(x.sort, x.id) < (COALESCE((SELECT sort FROM messages WHERE id = ?), ?), ?)`)
 		args = append(args, q.BeforeID, q.Before, q.BeforeID)

@@ -1,6 +1,7 @@
-import { ArrowLeft, ExternalLink, Home, RefreshCw, Zap } from 'lucide-react'
+import { ArrowLeft, ExternalLink, Home, List, RefreshCw, Zap } from 'lucide-react'
 import { useEffect, useRef, type RefObject } from 'react'
 import type { Mailbox } from '@/api/mail'
+import { inAtrium } from '@/lib/mail'
 import { isWebVersion } from '@/lib/web'
 import { useStore } from '@/store'
 import { BoxMark, boxStatus } from './BoxMark'
@@ -92,6 +93,17 @@ export function WebMail({ box }: { box: Mailbox }) {
   return (
     <section className="mail-web" aria-label={box.name}>
       <header>
+        {inAtrium(box) && (
+          <button
+            className="btn mail-web-return"
+            aria-label="Back to Atrium"
+            title="Back to Atrium"
+            onClick={() => useStore.getState().backToMailList()}
+          >
+            <List size={16} aria-hidden="true" />
+            <span>Back to Atrium</span>
+          </button>
+        )}
         <button
           className="icon-btn"
           aria-label="Back"

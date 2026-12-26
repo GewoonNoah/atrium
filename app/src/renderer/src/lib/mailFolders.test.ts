@@ -5,11 +5,13 @@ import {
   findFolders,
   folderLabel,
   folderRows,
+  folderStateKey,
   foldersAbove,
   folderTree,
   inboxHasFolders,
   unreadInside,
 } from './mailFolders'
+import { useFolders } from '../store/mailFolders'
 
 const folder = (name: string, unread = 0, role?: MailRole): MailFolder => ({
   id: `f-${name}`,
@@ -35,6 +37,35 @@ const shape = (nodes = folderTree(list)): unknown =>
   nodes.map((n) => (n.children.length ? [n.label, shape(n.children)] : n.label))
 
 describe('the folders of a mailbox', () => {
+  it('keeps the inbox first when cached Outlook folders arrive in another order', () => {
+    const folders = [
+      folder('Archiveren', 0, 'archive'),
+      folder('Concepten', 0, 'drafts'),
+      folder('Inbox', 3, 'inbox'),
+      folder('Verzonden', 0, 'sent'),
+    ]
+    expect(folderTree(folders).map((n) => n.folder?.role)).toEqual([
+      'inbox',
+      'drafts',
+      'sent',
+      'archive',
+    ])
+  })
+
+  it('keeps pins and expanded folders separate for identical Outlook paths', () => {
+    const path = 'Inbox > Customers'
+    const keys = ['work', 'home'].map((mailbox) => {
+      const f = { ...folder('Customers'), id: path, mailbox_id: mailbox }
+      useFolders.getState().togglePin({ mailbox, folder: path })
+      return folderStateKey(folderTree([f])[0]!)
+    })
+    expect(keys[0]).not.toBe(keys[1])
+    expect(useFolders.getState().pins).toHaveLength(2)
+    useFolders.getState().togglePin({ mailbox: 'work', folder: path })
+    expect(useFolders.getState().pins).toEqual([{ mailbox: 'home', folder: path }])
+    useFolders.getState().togglePin({ mailbox: 'home', folder: path })
+  })
+
   it('are inside each other, also when the one around them is not in the list', () => {
     expect(shape()).toEqual([
       ['Inbox', [['Infaris', ['Alerts']]]],

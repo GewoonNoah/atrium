@@ -1,7 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Mailbox } from '@/api/mail'
 
-const state = vi.hoisted(() => ({ openDialog: vi.fn(), openMail: vi.fn(), showToast: vi.fn() }))
+const state = vi.hoisted(() => ({
+  openDialog: vi.fn(),
+  openMailboxPage: vi.fn(),
+  showToast: vi.fn(),
+}))
 const web = vi.hoisted(() => ({ isWebVersion: false }))
 vi.mock('@/store', () => ({ useStore: { getState: () => state } }))
 vi.mock('@/lib/web', () => web)
@@ -20,7 +24,7 @@ describe('signInAtBox', () => {
   it('goes to Microsoft for a mailbox of Microsoft, also when that mailbox is open already', () => {
     signInAtBox(box('microsoft', 'imap'))
     expect(state.openDialog).toHaveBeenCalledWith({ type: 'mail-signin', id: 'm1' })
-    expect(state.openMail).not.toHaveBeenCalled()
+    expect(state.openMailboxPage).not.toHaveBeenCalled()
   })
 
   it('asks for the new password of other mailboxes', () => {
@@ -30,7 +34,7 @@ describe('signInAtBox', () => {
 
   it('opens the page of a web mailbox', () => {
     signInAtBox(box('outlook', 'web'))
-    expect(state.openMail).toHaveBeenCalledWith({ mailbox: 'm1', folder: null })
+    expect(state.openMailboxPage).toHaveBeenCalledWith('m1')
     expect(state.openDialog).not.toHaveBeenCalled()
   })
 
@@ -40,6 +44,6 @@ describe('signInAtBox', () => {
     signInAtBox(box('outlook', 'web'))
     expect(state.showToast).toHaveBeenCalledTimes(2)
     expect(state.openDialog).not.toHaveBeenCalled()
-    expect(state.openMail).not.toHaveBeenCalled()
+    expect(state.openMailboxPage).not.toHaveBeenCalled()
   })
 })

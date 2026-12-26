@@ -287,6 +287,12 @@ func TestWebMailWithFiles(t *testing.T) {
 	}, true, true); err != nil {
 		t.Fatal(err)
 	}
+	if got := subjectsOf(s.mustList(t, Query{MailboxID: box, Files: true})); got != "Offer" {
+		t.Errorf("inbox with files: %s", got)
+	}
+	if got := subjectsOf(s.mustList(t, Query{MailboxID: box, Text: "offer", Files: true})); got != "Offer,Offer in the archive" {
+		t.Errorf("search with files: %s", got)
+	}
 	for text, want := range map[string]string{
 		"has:file":             "Offer,Offer in the archive",
 		"offer has:file":       "Offer,Offer in the archive",

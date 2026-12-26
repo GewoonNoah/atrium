@@ -58,13 +58,28 @@ func TestFoldersOfAWebMailboxInAtrium(t *testing.T) {
 
 	// Opening it reads it again: one came, and one went away.
 	app.lines[ann] = []WebRow{row("a3", 1), row("a1", 2)}
-	if err := s.readTop(t.Context(), box, ann); err != nil {
+	if err := s.readTop(t.Context(), box, ann, false); err != nil {
 		t.Fatal(err)
 	}
 	if got := list(Query{MailboxID: box, FolderID: ann}); got != "a3,a1" {
 		t.Errorf("read again: %s", got)
 	}
-	for path, role := range map[string]string{"Inbox": RoleInbox, "Verzonden items": RoleSent, "Archief": RoleArchive, ann: "", "Archief 2024": ""} {
+	// Asking explicitly also refreshes a folder that was read a moment ago.
+	file := row("a4", 0)
+	file.Files = new(true)
+	app.lines[ann] = append(app.lines[ann], file)
+	app.check = true
+	if err := s.RefreshWeb(t.Context(), box, ann, true); err != nil {
+		t.Fatal(err)
+	}
+	if got := list(Query{MailboxID: box, FolderID: ann, Files: true}); got != "a4" {
+		t.Errorf("with files: %s", got)
+	}
+	for path, role := range map[string]string{
+		"Inbox": RoleInbox, "Verzonden items": RoleSent, "Archief": RoleArchive,
+		"Archiveren": RoleArchive, "Archivieren": RoleArchive, "Archives": RoleArchive,
+		ann: "", "Archief 2024": "", "Postvak IN > Archiveren": "",
+	} {
 		if got := WebFolderRole(path); got != role {
 			t.Errorf("%s: %q", path, got)
 		}
@@ -95,11 +110,18 @@ func TestTrashOfAWebMailbox(t *testing.T) {
 		t.Errorf("the trash keeps the archive from being done: %v %v", done, err)
 	}
 	// The first time it waits for the page.
-	if err := s.RefreshWeb(t.Context(), box, "Deleted Items"); err != nil {
+	app.check = true
+	if err := s.RefreshWeb(t.Context(), box, "Deleted Items", false); err != nil {
 		t.Fatal(err)
 	}
+	app.check = false
 	if got := len(s.mustList(t, trash)); got != 2 {
 		t.Errorf("trash: %d", got)
+	}
+	for _, m := range s.mustList(t, trash) {
+		if m.Folder != trash.FolderID {
+			t.Errorf("the open folder is where undo should put %s: %q", m.Subject, m.Folder)
+		}
 	}
 	if got := subjectsOf(s.mustList(t, Query{MailboxID: box, Text: "old"})); got != "" {
 		t.Errorf("a search found what was thrown away: %s", got)
@@ -186,7 +208,7 @@ func TestRefreshGetsMailThatIsOnlyCounted(t *testing.T) {
 		if _, err := s.SetWebUnread(t.Context(), box, unread); err != nil {
 			t.Fatal(err)
 		}
-		if err := s.RefreshWeb(t.Context(), box, ""); err != nil {
+		if err := s.RefreshWeb(t.Context(), box, "", false); err != nil {
 			t.Fatal(err)
 		}
 	}
