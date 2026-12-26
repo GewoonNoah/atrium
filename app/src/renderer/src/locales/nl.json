@@ -4639,5 +4639,8 @@
   "This is not an address": "Dit is geen adres",
   "This version of T3 Code speaks another protocol than Atrium. Update both": "Deze versie van T3 Code gebruikt een ander protocol dan Atrium. Werk beide bij",
   "Turn on T3 Connect in T3 Code first, so that Atrium can reach this computer from elsewhere": "Zet eerst T3 Connect aan in T3 Code, zodat Atrium deze computer van elders kan bereiken",
-  "Use an https address, or http for a computer in your own network": "Gebruik een https-adres, of http voor een computer in je eigen netwerk"
+  "Use an https address, or http for a computer in your own network": "Gebruik een https-adres, of http voor een computer in je eigen netwerk",
+  "Page {0}": "Pagina {0}",
+  "This page could not be shown.": "Deze pagina kon niet worden getoond.",
+  "This file has a password. Save it to open it in another app.": "Dit bestand heeft een wachtwoord. Sla het op om het in een andere app te openen."
 }

@@ -4639,5 +4639,8 @@
   "This is not an address": "Esto no es una dirección",
   "This version of T3 Code speaks another protocol than Atrium. Update both": "Esta versión de T3 Code usa otro protocolo que Atrium. Actualiza ambos",
   "Turn on T3 Connect in T3 Code first, so that Atrium can reach this computer from elsewhere": "Activa primero T3 Connect en T3 Code para que Atrium pueda alcanzar este ordenador desde otro lugar",
-  "Use an https address, or http for a computer in your own network": "Usa una dirección https, o http para un ordenador de tu propia red"
+  "Use an https address, or http for a computer in your own network": "Usa una dirección https, o http para un ordenador de tu propia red",
+  "Page {0}": "Página {0}",
+  "This page could not be shown.": "No se pudo mostrar esta página.",
+  "This file has a password. Save it to open it in another app.": "Este archivo tiene contraseña. Guárdalo para abrirlo en otra app."
 }

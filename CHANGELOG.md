@@ -323,6 +323,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- A PDF opens on a phone or tablet with all its pages, in a chat and in mail in the browser. On an iPhone it stayed white. You can pinch to zoom and tap links ([docs/web.md](docs/web.md)).
 - On Windows a photo or video that opens once no longer stays on the computer when something was still reading it at the moment it had to go.
 - Folders of Outlook on the web with a number in their name, such as "2022 Q1", no longer show that number as unread mail, and a folder such as "Clients (1)" keeps its whole name.
 - Unlocking Atrium in the cloud right after it started again no longer says now and then that it is still being changed.

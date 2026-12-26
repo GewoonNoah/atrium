@@ -130,6 +130,9 @@ the same chats, or an AI key in the cloud.
 A key that you [saved in the cloud](cloud.md#keys-and-settings) needs no computer: the cloud does it then.
 
 PDF, Word, Excel and csv files open in the browser itself, without a service in between.
+A PDF opens in the reader of the browser. An iPhone, iPad or Android phone has none that works inside a
+page, so there Atrium draws the pages itself: pinch or use the buttons to zoom, and tap a link to open
+it. Selecting text and typing a password do not work there; save the file for that.
 
 ## Chats in their own window
 
