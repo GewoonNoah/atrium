@@ -9,8 +9,10 @@ name: Stable
 # must be the last one of its version (see promotable in scripts/next-version.mjs) and have been out
 # for STABLE_AFTER_HOURS (repository variable, 24 without it). An open issue with the label
 # release-blocker stops it, and once that is closed as completed only betas made after it count,
-# because older ones do not have the fix. Started by hand (Actions, Stable, Run workflow) it takes
-# the newest beta, does not wait and does not look at issues.
+# because older ones do not have the fix. A beta from before a change to the release steps is
+# skipped too: the steps are those of main but build the code of the beta, which may not have a file
+# that a new step needs. Started by hand (Actions, Stable, Run workflow) it takes the newest beta,
+# does not wait, does not look at issues and only warns about changed steps.
 on:
   schedule:
     - cron: "23 7,10,13 * * 1-5"
@@ -58,6 +60,14 @@ jobs:
             echo "go=false" >> "$GITHUB_OUTPUT"
             exit 0
           }
+          # Whether the steps of this run differ from those that made the beta. Comments and new
+          # versions of actions do not count, they need nothing from the code.
+          steps_changed() {
+            local changes
+            changes="$(git diff -I '^ *#' -I '^ *(- )?uses: [^ ]+@' "v$1" "$GITHUB_SHA" -- \
+              .github/workflows/build.yml .github/workflows/publish.yml .github/workflows/check.yml)" || exit 1
+            [ -n "$changes" ]
+          }
           git tag | node scripts/next-version.mjs promote > betas.txt
           [ -s betas.txt ] || stop "No beta newer than the last stable release."
           read -r beta stable < betas.txt
@@ -76,12 +86,16 @@ jobs:
                 echo "v$beta is out for $age hours, it can become stable after $HOURS." | tee -a "$GITHUB_STEP_SUMMARY"
               elif [ "$(git log -1 --format=%ct "v$beta")" -lt "$fixed" ]; then
                 echo "v$beta is older than the fix of a release-blocker." | tee -a "$GITHUB_STEP_SUMMARY"
+              elif steps_changed "$beta"; then
+                echo "v$beta is from before a change to the release steps." | tee -a "$GITHUB_STEP_SUMMARY"
               else
                 found="yes"
                 break
               fi
             done < betas.txt
             [ -n "$found" ] || stop "No beta is ready to become stable."
+          elif steps_changed "$beta"; then
+            echo "::warning::v$beta is from before a change to the release steps, so this may fail."
           fi
           sha="$(git rev-parse "v$beta^{commit}")"
           git merge-base --is-ancestor "$sha" origin/main || { echo "::error::v$beta is not on main"; exit 1; }

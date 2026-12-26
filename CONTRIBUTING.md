@@ -122,7 +122,7 @@ Contributions are licensed under AGPL-3.0-only, like the rest of the project.
 Releases make themselves, in two steps:
 
 1. **Beta.** After every green CI on `main` that changed the app or the core (tests and docs do not count), the Beta workflow takes the newest green commit, builds it, installs and starts every installer on Windows, macOS and Linux, updates each system to a throwaway next version, publishes the beta and checks the published files. A release that is being made is always finished first; the next one then has everything that was merged meanwhile, not one release per merge. Only the newest run waits; GitHub shows the ones it replaces as cancelled.
-2. **Stable.** On working days the Stable workflow takes the newest beta that is the last one of its version and has been out for 24 hours, builds the same commit as a stable version, with the same tests, and publishes that as the latest release. Newer betas can keep coming out meanwhile.
+2. **Stable.** On working days the Stable workflow takes the newest beta that is the last one of its version and has been out for 24 hours, builds the same commit as a stable version, with the same tests, and publishes that as the latest release. Newer betas can keep coming out meanwhile. A beta from before a change to the release steps (`build.yml`, `publish.yml` or `check.yml`) is skipped, because its code may not have what the new steps need; after such a change the next stable release waits for a beta that was made with it.
 
 If anything fails, the run stops and the last release stays the latest one.
 
