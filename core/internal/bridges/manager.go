@@ -381,7 +381,7 @@ func (m *Manager) repairHistory(ctx context.Context, nb *netBridge) {
 	}
 	<-m.repairs
 	// This can wait for the phone, so let the next network go first.
-	if ctx.Err() == nil {
+	if nb.network == "whatsapp" && ctx.Err() == nil {
 		m.backfillFileFacts(ctx, nb)
 	}
 }
