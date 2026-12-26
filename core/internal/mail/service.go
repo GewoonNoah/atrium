@@ -952,6 +952,21 @@ func (m *Message) HasRemote() bool {
 	return remote
 }
 
+// InJunk says whether a message is with the junk. When that cannot be found out it counts as junk.
+func (s *Service) InJunk(ctx context.Context, m *Message) bool {
+	if !m.Web {
+		f, err := s.db.folder(ctx, m.FolderID)
+		return err != nil || f.Role == RoleJunk
+	}
+	if m.Folder == "" {
+		return false // in the inbox
+	}
+	places, err := s.db.webPlaces(ctx, RoleJunk, m.MailboxID)
+	return err != nil || slices.ContainsFunc(places, func(p webPlace) bool {
+		return m.Folder == p.path || strings.HasPrefix(m.Folder, p.path+" > ")
+	})
+}
+
 // File downloads a file of a message.
 func (s *Service) File(ctx context.Context, id, part string) (*Attachment, []byte, error) {
 	if _, _, web := SplitWebID(id); web {

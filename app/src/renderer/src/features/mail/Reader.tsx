@@ -65,7 +65,9 @@ export function Reader({ id }: { id: string }) {
   const body = useStore((s) => s.mail.bodies[id])
   const problem = useStore((s) => s.mail.problems[id])
   const box = useStore((s) => s.mail.boxes.find((b) => b.id === row?.mailbox_id))
-  const [images, setImages] = useState(false)
+  const [asked, setAsked] = useState(false)
+  const byItself = useStore((s) => s.prefs.mailImages)
+  const images = asked || (byItself && !body?.junk)
   const about = useStore((s) => s.mail.about)
   const { loadMailBody, openInPage, openMessageMail } = useStore.getState()
   const web = !!webMailOf(id)
@@ -157,9 +159,11 @@ export function Reader({ id }: { id: string }) {
         {body?.remote_images && !images && (
           <div className="mail-notice">
             <span>
-              Pictures from the internet are off. They tell the sender that you opened this.
+              {body.junk
+                ? 'Pictures from the internet are off in junk. They tell the sender that you opened this.'
+                : 'Pictures from the internet are off. They tell the sender that you opened this.'}
             </span>
-            <button className="btn" onClick={() => setImages(true)}>
+            <button className="btn" onClick={() => setAsked(true)}>
               Load images
             </button>
           </div>

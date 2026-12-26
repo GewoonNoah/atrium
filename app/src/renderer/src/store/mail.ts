@@ -1340,6 +1340,16 @@ export function createMailActions(set: SetState, get: Get): MailActions {
       if (list.length === 0) return
       const ids = new Set(list.map((m) => m.id))
       takeOut(ids)
+      // A text that is here already has to know too: pictures do not load by themselves in junk.
+      const setJunk = (of: (id: string) => boolean | undefined): void =>
+        patch((m) => ({
+          bodies: Object.fromEntries(
+            Object.entries(m.bodies).map(([id, b]) => [
+              id,
+              ids.has(id) ? { ...b, junk: of(id) } : b,
+            ]),
+          ),
+        }))
 
       const work = (async () => {
         const target =
@@ -1355,7 +1365,10 @@ export function createMailActions(set: SetState, get: Get): MailActions {
       const undo = (): void =>
         void work
           .then(() => moveBack(list, to))
-          .then(() => get().showToast('Put back'))
+          .then(() => {
+            setJunk((id) => start.bodies[id]?.junk)
+            get().showToast('Put back')
+          })
           .catch((e: unknown) =>
             get().showToast(reason(e, 'Could not put it back'), { tone: 'error' }),
           )
@@ -1372,6 +1385,7 @@ export function createMailActions(set: SetState, get: Get): MailActions {
         await reread()
         return
       }
+      setJunk(() => role === 'junk')
       outAgain(ids)
       // In a search the mail can still be there, in its new place.
       if (mail().view.search.trim()) void reread()

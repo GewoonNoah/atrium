@@ -184,7 +184,8 @@ func (s *Server) mailRoutes(mux *http.ServeMux, route func(string, handlerFunc))
 		return map[string]string{"html": page}, err
 	})
 	route("POST /v1/mail/messages/{id}/pictures", func(_ http.ResponseWriter, r *http.Request) (any, error) {
-		return withRemote(s.Mail.Pictures(r.Context(), r.PathValue("id")))
+		m, err := s.Mail.Pictures(r.Context(), r.PathValue("id"))
+		return s.withRemote(r.Context(), m, err)
 	})
 	mux.HandleFunc("GET /v1/mail/messages/{id}/frame", s.mailFrame)
 	mux.HandleFunc("GET /v1/mail/mailboxes/{id}/signature/frame", s.signatureFrame)
@@ -290,18 +291,20 @@ func (s *Server) getMail(_ http.ResponseWriter, r *http.Request) (any, error) {
 	if !peek {
 		s.Mail.Opened(r.Context(), m.ID)
 	}
-	return withRemote(m, nil)
+	return s.withRemote(r.Context(), m, nil)
 }
 
-// withRemote also says whether a message has pictures from the internet.
-func withRemote(m *mail.Message, err error) (any, error) {
+// withRemote also says whether a message has pictures from the internet, and whether it is junk: the
+// app does not load them there by itself.
+func (s *Server) withRemote(ctx context.Context, m *mail.Message, err error) (any, error) {
 	if err != nil {
 		return nil, err
 	}
 	return struct {
 		*mail.Message
 		RemoteImages bool `json:"remote_images"`
-	}{m, m.HasRemote()}, nil
+		Junk         bool `json:"junk,omitempty"`
+	}{m, m.HasRemote(), s.Mail.InJunk(ctx, m)}, nil
 }
 
 func (s *Server) markMail(w http.ResponseWriter, r *http.Request) (any, error) {

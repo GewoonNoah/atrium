@@ -109,6 +109,8 @@ export interface Prefs {
   channelsInInbox: boolean
   /** Mail is among the chats, by date, instead of only on its own screen. */
   mailInInbox: boolean
+  /** Pictures from the internet show when a mail opens, except in junk. */
+  mailImages: boolean
   /** The pages in the bar at the bottom of a phone, in their order. Empty: Atrium chooses. */
   phoneTabs: PhoneTab[]
 
@@ -213,6 +215,7 @@ export const defaultPrefs: Prefs = {
   hiddenAccounts: [],
   channelsInInbox: false,
   mailInInbox: false,
+  mailImages: true,
   phoneTabs: [],
   undoSend: 0,
   snippets: [],

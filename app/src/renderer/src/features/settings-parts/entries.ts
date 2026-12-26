@@ -57,6 +57,12 @@ const ENTRIES: SettingEntry[] = [
     words: 'email merge combine one list together unified inbox',
   },
   {
+    id: 'mail-images',
+    section: 'accounts',
+    title: 'Load pictures in mail',
+    words: 'images photos internet remote external tracking tracker pixel privacy sender',
+  },
+  {
     id: 'mail-awake',
     section: 'accounts',
     title: 'Web mailboxes that stay awake',

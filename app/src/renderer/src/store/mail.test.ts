@@ -29,7 +29,7 @@ const box = (id: string, patch: Partial<Mailbox> = {}): Mailbox => ({
   unread: 0,
   ...patch,
 })
-const folders: MailFolder[] = (['inbox', 'archive', 'trash'] as const).map((role) => ({
+const folders: MailFolder[] = (['inbox', 'archive', 'junk', 'trash'] as const).map((role) => ({
   id: `f-${role}`,
   mailbox_id: 'b1',
   name: role,
@@ -197,6 +197,15 @@ describe('changing mail', () => {
     await vi.waitFor(() => expect(server.filter((m) => m.folder_id === 'f-inbox')).toHaveLength(3))
     await vi.waitFor(() => expect(shown()).toHaveLength(3))
     expect(get().toast?.text).toBe('Put back')
+  })
+
+  it('tells a mail that is here already that it is in junk now, and back', async () => {
+    await get().loadMailBody('m1')
+    await get().moveMail(['m1'], { role: 'junk' })
+    expect(get().mail.bodies.m1).toMatchObject({ text: 'Hi', junk: true })
+    get().toast?.undo?.()
+    await vi.waitFor(() => expect(get().toast?.text).toBe('Put back'))
+    expect(get().mail.bodies.m1?.junk).toBeFalsy()
   })
 
   it('brings mail back in the list when a move fails', async () => {

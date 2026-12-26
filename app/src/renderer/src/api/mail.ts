@@ -124,6 +124,8 @@ export interface MailBody extends MailMessage {
   attachments?: MailAttachment[]
   /** The HTML has pictures from the internet, which tell the sender that the mail was opened. */
   remote_images: boolean
+  /** It is with the junk, where those pictures wait for a click. */
+  junk?: boolean
   /** In a web mailbox: pictures inside the mail that only its page can show. */
   hidden_pictures?: boolean
 }

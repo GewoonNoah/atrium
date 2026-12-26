@@ -33,7 +33,12 @@ export function MailSettings() {
     return (
       <Group title="Mailboxes">
         {at === 'here' && boxes.map((b) => <MailboxRow key={b.id} box={b} />)}
-        {at === 'here' && boxes.length > 0 && <AmongChats />}
+        {at === 'here' && boxes.length > 0 && (
+          <>
+            <AmongChats />
+            <Pictures />
+          </>
+        )}
         {at === 'here' && boxes.some((b) => b.kind === 'imap') && canTakeMailLinks() && (
           <WebMailLinks />
         )}
@@ -75,7 +80,12 @@ export function MailSettings() {
           <Plus size={15} aria-hidden="true" /> Add mailbox
         </button>
       </div>
-      {boxes.length > 0 && <AmongChats />}
+      {boxes.length > 0 && (
+        <>
+          <AmongChats />
+          <Pictures />
+        </>
+      )}
       {boxes.some((b) => b.kind === 'imap') && (
         <>
           <SearchAll />
@@ -127,6 +137,19 @@ function AmongChats() {
       hint="Shows the mail of all inboxes in All chats and Unread, in one list by date. The mail screen stays as it is."
       checked={on}
       onChange={(v) => useStore.getState().setPref('mailInInbox', v)}
+    />
+  )
+}
+
+function Pictures() {
+  const on = useStore((s) => s.prefs.mailImages)
+  return (
+    <Switch
+      id="mail-images"
+      title="Load pictures in mail"
+      hint="Pictures from the internet show when you open a mail. They tell the sender that you opened it. In junk they always wait for a click."
+      checked={on}
+      onChange={(v) => useStore.getState().setPref('mailImages', v)}
     />
   )
 }

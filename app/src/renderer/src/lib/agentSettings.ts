@@ -234,6 +234,9 @@ const APP: Record<AppName, Setting<any>> = {
   mailInInbox: onOff(
     'Show mail among the chats in All chats and Unread, by date, instead of only on the mail screen.',
   ),
+  mailImages: onOff(
+    'Load pictures from the internet when a mail opens, except in junk. They tell the sender that it was opened.',
+  ),
   phoneTabs: someOf(
     'Pages in the bar at the bottom of a phone, in their order; the others are under More. Empty: Atrium chooses.',
     MAX_PHONE_TABS,

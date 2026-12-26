@@ -52,6 +52,7 @@ func TestSettingAllowedIsClosedByDefault(t *testing.T) {
 		"chatpref:c":          `{"incognito":true,"hideAgents":true,"sound":"pop"}`,
 		"draft:c":             `{"text":"hi","at":5}`,
 		"pref:mailInInbox":    `true`,
+		"pref:mailImages":     `false`,
 		"hidden:a1":           `true`,
 		"pref:theme\x00":      ``,
 	}
