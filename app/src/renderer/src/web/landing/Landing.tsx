@@ -1,10 +1,10 @@
 import { Download } from 'lucide-react'
-import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Logo } from '@/components/Logo'
 import { NetworkBadge } from '@/components/NetworkBadge'
-import { LOGOS } from '@/lib/logos'
 import { Courtyard } from './Courtyard'
 import { Desktop } from './Desktop'
+import { Door } from './Door'
 import { Mark } from './Mark'
 import { Merge } from './Merge'
 import { OpenSource } from './OpenSource'
@@ -15,21 +15,22 @@ import './landing.css'
 const REPO = 'https://github.com/IAMichan/Atrium'
 const RELEASES = `${REPO}/releases`
 
+/** The networks, and the colour of the light behind their door. */
 const NETWORKS = [
-  ['whatsapp', 'WhatsApp'],
-  ['telegram', 'Telegram'],
-  ['signal', 'Signal'],
-  ['instagram', 'Instagram'],
-  ['messenger', 'Messenger'],
-  ['slack', 'Slack'],
-  ['teams', 'Teams'],
-  ['discord', 'Discord'],
-  ['linkedin', 'LinkedIn'],
-  ['gmessages', 'Google Messages'],
-  ['twitter', 'X'],
-  ['snapchat', 'Snapchat'],
-  ['t3code', 'T3 Code'],
-  ['bluesky', 'Bluesky'],
+  ['whatsapp', 'WhatsApp', '#25d366'],
+  ['telegram', 'Telegram', '#37aee2'],
+  ['signal', 'Signal', '#4a54ff'],
+  ['instagram', 'Instagram', '#f0386b'],
+  ['messenger', 'Messenger', '#8a45ff'],
+  ['slack', 'Slack', '#ecb22e'],
+  ['teams', 'Teams', '#6a6fe0'],
+  ['discord', 'Discord', '#5865f2'],
+  ['linkedin', 'LinkedIn', '#1c7fe0'],
+  ['gmessages', 'Google Messages', '#2f86ff'],
+  ['twitter', 'X', '#a9bccb'],
+  ['snapchat', 'Snapchat', '#ffe600'],
+  ['t3code', 'T3 Code', '#b49be8'],
+  ['bluesky', 'Bluesky', '#1f92ff'],
 ] as const
 
 const MORE = [
@@ -67,13 +68,16 @@ export function Landing({ onSignIn }: { onSignIn: () => void }) {
     if (walk.current) watch.observe(walk.current)
     const reveal = new IntersectionObserver(
       (entries) => {
-        for (const { isIntersecting, target } of entries)
-          if (isIntersecting) {
+        // What comes into view together goes one after the other.
+        entries
+          .filter((entry) => entry.isIntersecting)
+          .forEach(({ target }, i) => {
+            if (target instanceof HTMLElement) target.style.setProperty('--turn', `${i}`)
             target.setAttribute('data-seen', '')
             reveal.unobserve(target)
-          }
+          })
       },
-      { root: page.current, threshold: 0.2 },
+      { root: page.current, threshold: 0.5 },
     )
     for (const el of page.current?.querySelectorAll('[data-reveal]') ?? []) reveal.observe(el)
     return () => {
@@ -135,25 +139,19 @@ export function Landing({ onSignIn }: { onSignIn: () => void }) {
 
         <Merge />
 
-        <section className="land-doors land-wide" data-reveal>
+        <section className="land-doors land-wide">
           <h2>A door for every network.</h2>
           <ul>
-            {NETWORKS.map(([id, name], i) => (
-              <li key={id} style={{ '--i': i, '--tile': LOGOS[id]?.tile } as CSSProperties}>
-                <span className="land-niche">
-                  <NetworkBadge id={id} size={48} brand />
-                </span>
-                {name}
-              </li>
+            {NETWORKS.map(([id, name, glow]) => (
+              <Door key={id} name={name} glow={glow}>
+                <NetworkBadge id={id} size={48} brand />
+              </Door>
             ))}
-            <li style={{ '--i': NETWORKS.length, '--tile': 'var(--accent)' } as CSSProperties}>
-              <span className="land-niche">
-                <span className="land-at" aria-hidden="true">
-                  @
-                </span>
+            <Door name="Gmail, Outlook and IMAP" glow="#1fc2a9">
+              <span className="land-at" aria-hidden="true">
+                @
               </span>
-              Gmail, Outlook and IMAP
-            </li>
+            </Door>
           </ul>
         </section>
 

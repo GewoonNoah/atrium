@@ -826,8 +826,10 @@
   --y: 464px;
 }
 
-/* ===== The networks, each in an arch ===== */
+/* ===== The networks, each behind a door ===== */
 .land-doors {
+  --swing: cubic-bezier(0.3, 0, 0.1, 1);
+  --wood: color-mix(in oklab, var(--accent) 34%, #06201f);
   padding-block: 90px 150px;
 }
 
@@ -835,91 +837,224 @@
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 52px 20px;
+  gap: 48px 34px;
   margin-top: 64px;
 }
 
 .land-doors li {
-  width: calc((100% - 140px) / 8);
-  color: var(--soft);
+  --wait: calc(var(--turn, 0) * 0.06s);
+  position: relative;
+  width: calc((100% - 238px) / 8);
   font-size: 15px;
   font-weight: 500;
   line-height: 1.3;
   text-align: center;
 }
 
-.land-niche {
+/* The wall around the door, with the light on one side as in the other arches. */
+.land-door {
   position: relative;
-  display: grid;
-  align-items: end;
-  justify-items: center;
-  height: 190px;
-  margin-bottom: 14px;
-  padding-bottom: 20px;
-  overflow: hidden;
+  z-index: 1;
+  display: block;
+  height: 204px;
+  padding: 8px 8px 5px;
   border-radius: 999px 999px 0 0;
   background: linear-gradient(
     100deg,
-    color-mix(in oklab, var(--accent) 52%, var(--bg)),
-    color-mix(in oklab, var(--accent) 30%, var(--bg))
+    color-mix(in oklab, var(--accent) 62%, #ffe2b8),
+    color-mix(in oklab, var(--accent) 72%, var(--bg)) 24%,
+    color-mix(in oklab, var(--accent) 38%, var(--bg)) 70%,
+    color-mix(in oklab, var(--accent) 50%, var(--bg))
   );
-  box-shadow: inset 0 -3px color-mix(in oklab, var(--accent) 60%, var(--bg));
+  perspective: 440px;
+  perspective-origin: 50% 62%;
 }
 
-/* The back of the niche, seen a little from the side. */
-.land-niche::after {
-  position: absolute;
-  inset: 13px 4px 13px 15px;
+/* A passage into the light: every arch is further away, and brighter. */
+.land-room {
+  position: relative;
+  display: block;
+  height: 100%;
+  overflow: hidden;
   border-radius: inherit;
   background: linear-gradient(
-    color-mix(in oklab, var(--accent) 24%, var(--bg)),
-    color-mix(in oklab, var(--accent) 7%, var(--bg)) 80%
+    color-mix(in oklab, var(--glow) 30%, #04211f),
+    color-mix(in oklab, var(--glow) 62%, #04211f)
   );
+}
+
+.land-room::before,
+.land-room::after {
+  position: absolute;
+  inset: 17% 15% 13%;
+  border-radius: 999px 999px 0 0;
+  background: color-mix(in oklab, var(--glow) 82%, #04211f);
   content: '';
-  transition: opacity 0.4s var(--ease);
 }
 
-.land-doors li:hover .land-niche::after {
-  opacity: 0.25;
+.land-room::after {
+  inset: 32% 28% 23%;
+  background: linear-gradient(#ffffff, color-mix(in oklab, var(--glow) 30%, #ffffff));
+  box-shadow: 0 0 30px 6px color-mix(in oklab, var(--glow) 60%, #ffffff);
 }
 
-/* The light goes on in the colour of the network. */
-.land-niche::before {
+/* The floor of the passage, up to the last arch. */
+.land-guest::before {
+  position: absolute;
+  z-index: -1;
+  inset: auto 0 -11px;
+  height: 45px;
+  background: linear-gradient(
+    color-mix(in oklab, var(--glow) 30%, #ffffff),
+    color-mix(in oklab, var(--glow) 90%, #ffffff)
+  );
+  clip-path: polygon(28% 0, 72% 0, 100% 100%, 0 100%);
+  content: '';
+}
+
+.land-guest {
+  position: absolute;
+  z-index: 1;
+  inset: auto 0 11px;
+  display: grid;
+  justify-items: center;
+}
+
+.land-guest > span {
+  opacity: 0;
+  scale: 0.4;
+  translate: 0 -30px;
+  box-shadow:
+    0 0 0 1px rgb(255 255 255 / 0.22),
+    0 12px 18px -6px rgb(2 20 20 / 0.6);
+  transform-origin: 50% 100%;
+  transition:
+    opacity 0.3s var(--ease) calc(var(--wait) + 0.3s),
+    scale 0.9s var(--ease) calc(var(--wait) + 0.3s),
+    translate 0.9s var(--ease) calc(var(--wait) + 0.3s);
+}
+
+.land-leaf {
+  position: absolute;
+  z-index: 2;
+  inset: 8px 50% 5px 8px;
+  border-radius: 999px 0 0;
+  background: linear-gradient(
+    90deg,
+    color-mix(in oklab, var(--wood) 86%, #ffffff),
+    var(--wood) 30%,
+    color-mix(in oklab, var(--wood) 80%, #000000)
+  );
+  /* Before the door opens there is light in the gap already. */
+  box-shadow: inset -1px 0 color-mix(in oklab, var(--glow) 80%, #ffffff);
+  transform-origin: 0 50%;
+  transition: transform 1.15s var(--swing) var(--wait);
+}
+
+.land-leaf.right {
+  inset: 8px 8px 5px 50%;
+  border-radius: 0 999px 0 0;
+  box-shadow: inset 1px 0 color-mix(in oklab, var(--glow) 80%, #ffffff);
+  transform-origin: 100% 50%;
+}
+
+/* Two panels in the wood. */
+.land-leaf::before {
+  position: absolute;
+  inset: 12% 16% 8% 20%;
+  border-radius: inherit;
+  background: linear-gradient(transparent 58%, var(--wood) 58% 63%, transparent 63%);
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 0.14),
+    inset 1px 2px 5px rgb(0 0 0 / 0.4);
+  content: '';
+}
+
+.land-leaf.right::before {
+  inset: 12% 20% 8% 16%;
+}
+
+/* The inside of an open door is in the light. */
+.land-leaf::after {
   position: absolute;
   inset: 0;
-  background: var(--tile);
+  border-radius: inherit;
+  background: linear-gradient(
+    90deg,
+    color-mix(in oklab, var(--glow) 80%, #ffffff),
+    color-mix(in oklab, var(--glow) 45%, var(--wood)) 45%,
+    var(--wood)
+  );
   content: '';
   opacity: 0;
-  transition: opacity 0.4s var(--ease);
+  transition: opacity 0.6s var(--ease) calc(var(--wait) + 0.2s);
 }
 
-.land-doors li:hover .land-niche::before {
-  opacity: 0.85;
+.land-leaf.right::after {
+  scale: -1 1;
+  border-radius: 999px 0 0;
 }
 
-.land-niche > span {
+/* The light on the floor, with the name in it. */
+.land-doors li::after {
+  position: absolute;
+  top: 203px;
+  right: -16px;
+  left: -16px;
+  height: 78px;
+  background: linear-gradient(var(--glow), transparent);
+  clip-path: polygon(24px 0, calc(100% - 24px) 0, 100% 100%, 0 100%);
+  content: '';
+  opacity: 0;
+  scale: 1 0.2;
+  transform-origin: 50% 0;
+  transition:
+    opacity 0.8s var(--ease) calc(var(--wait) + 0.15s),
+    scale 1s var(--swing) calc(var(--wait) + 0.1s);
+}
+
+.land-name {
   position: relative;
   z-index: 1;
-  box-shadow: 0 12px 22px -8px rgb(2 30 28 / 0.55);
-  transition: translate 0.5s var(--ease);
+  display: block;
+  min-height: 40px;
+  margin: 18px -8px 0;
+  text-wrap: balance;
 }
 
-.land-doors li:hover .land-niche > span {
-  translate: 0 -36px;
+.land-doors [data-seen] .land-leaf {
+  transform: rotateY(-98deg);
 }
 
-.land-doors[data-reveal] .land-niche > span {
-  translate: 0 -170px;
+.land-doors [data-seen] .land-leaf.right {
+  transform: rotateY(98deg);
 }
 
-.land-doors[data-seen] .land-niche > span {
+.land-doors [data-seen] .land-leaf::after {
+  opacity: 1;
+}
+
+.land-doors [data-seen] .land-guest > span {
+  opacity: 1;
+  scale: 1;
   translate: 0;
-  transition: translate 0.8s cubic-bezier(0.3, 1.25, 0.5, 1) calc(var(--i) * 0.05s);
 }
 
-.land-doors[data-seen] li:hover .land-niche > span {
-  translate: 0 -36px;
-  transition: translate 0.4s var(--ease);
+.land-doors li[data-seen]::after {
+  opacity: 0.42;
+  scale: 1;
+}
+
+@media (hover: hover) {
+  .land-doors li[data-seen]:hover .land-guest > span {
+    scale: 1.16;
+    transition: scale 0.35s var(--ease);
+  }
+
+  .land-doors li[data-seen]:hover::after {
+    opacity: 0.7;
+    transition: opacity 0.25s var(--ease);
+  }
 }
 
 .land-at {
@@ -1458,6 +1593,13 @@
 }
 
 /* ===== Smaller screens ===== */
+@media (max-width: 1080px) {
+  .land-doors li {
+    width: calc((100% - 136px) / 5);
+    max-width: 150px;
+  }
+}
+
 @media (max-width: 940px) {
   .land-merge,
   .land-desk-head,
@@ -1558,17 +1700,24 @@
   }
 
   .land-doors ul {
-    gap: 32px 14px;
-    margin-top: 40px;
+    gap: 30px 24px;
+    margin-top: 44px;
   }
 
   .land-doors li {
-    width: calc((100% - 28px) / 3);
+    width: calc((100% - 48px) / 3);
     max-width: 150px;
   }
 
-  .land-niche {
-    height: 150px;
+  .land-door {
+    height: 168px;
+  }
+
+  .land-doors li::after {
+    top: 167px;
+    right: -11px;
+    left: -11px;
+    clip-path: polygon(19px 0, calc(100% - 19px) 0, 100% 100%, 0 100%);
   }
 
   .land-house,
@@ -1731,12 +1880,9 @@
   }
 
   .landing *,
-  .landing *::before {
+  .landing *::before,
+  .landing *::after {
     animation: none !important;
     transition: none !important;
-  }
-
-  .land-doors[data-reveal] .land-niche > span {
-    translate: 0;
   }
 }
