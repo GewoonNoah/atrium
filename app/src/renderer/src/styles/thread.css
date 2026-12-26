@@ -1918,11 +1918,9 @@ button.msg-sender:hover {
   background: var(--field);
 }
 
-/* A PDF opens; next to it is saving it. */
 .file-row {
   display: flex;
   align-items: center;
-  gap: 4px;
   max-width: 100%;
 }
 

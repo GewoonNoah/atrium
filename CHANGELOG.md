@@ -230,6 +230,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - Notifications show the messages of a chat in the order they were written, with the newest at the bottom, in the app and in the browser.
 - The chat list opens sooner on computers with a long message history, even while the networks are starting.
+- A file in a chat no longer has a separate save button next to it. Open the file to save it, or use **Save file** in the menu of the message.
 - Message search shows results sooner. Large inboxes take fewer requests to reload after a disconnect, and moving through the inbox with the keyboard reuses the order already on screen.
 - Mail opens with all inboxes instead of Today. Today stays at the top of the side bar.
 - Pictures from the internet in a mail load by themselves when you open it, except in junk. They tell the sender that you opened the mail, and trackers in it load too: turn off **Load pictures in mail** in Settings, Accounts to have them wait for a click as before ([docs/privacy.md](docs/privacy.md)).

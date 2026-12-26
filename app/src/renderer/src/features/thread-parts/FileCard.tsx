@@ -153,17 +153,6 @@ export function FileCard({
           {content}
         </div>
       )}
-      {here && reader && (
-        <button
-          type="button"
-          className="icon-btn"
-          aria-label={`Save ${name}`}
-          title="Save"
-          onClick={() => void saveAttachments([a])}
-        >
-          <Download size={16} />
-        </button>
-      )}
     </div>
   )
 }
