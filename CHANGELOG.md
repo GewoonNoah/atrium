@@ -38,6 +38,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Added
 
 - Atrium in the browser can move to a new address with one click. You stay signed in, and your settings and drafts go along ([docs/web.md](docs/web.md#moving-to-another-address)).
+- With `ATRIUM_SYNC_PUBLIC` search engines may list the page about Atrium on one address of a sync server, and a link to it shows a picture. Without it they are still asked to leave out everything ([docs/web.md](docs/web.md#search-engines)).
 - Atrium in the browser is also on [atrium.infaris.app](https://atrium.infaris.app). The old address keeps working, and you sign in once on each ([docs/web.md](docs/web.md#more-than-one-address)). Who runs Atrium in the cloud can name more addresses for its page with `ATRIUM_CLOUD_PAGES`.
 - Atrium keeps your accounts at a calm pace, so that a network is less likely to take you for spam: a burst of messages goes out spread over time, and looking up people, starting new chats and adding people to groups has a limit. You do not notice it in ordinary chatting. When WhatsApp blocks an account for a while, Atrium says to wait ([docs/faq.md](docs/faq.md#can-my-account-be-banned)).
 - Choose your own background, side bar, messages and text colour, for the light and the dark theme apart: Settings, Appearance, **Your own colours**. The other colours follow and text stays readable. They sync to your other devices and are in the code of your look. The window buttons on Windows and Linux now have the colour of every theme too.

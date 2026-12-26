@@ -20,6 +20,7 @@
   "include": [
     "i18n/**/*",
     "electron.vite.config.mts",
+    "front.mts",
     "src/main/**/*",
     "src/preload/**/*",
     "src/shared/**/*"

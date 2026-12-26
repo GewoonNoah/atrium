@@ -43,6 +43,9 @@ type Config struct {
 	// WebDir is the built browser version of Atrium. With it, the server also connects browsers
 	// to the computers of their account; without it, both are off.
 	WebDir string
+	// PublicURL is the one address whose front page search engines may list. Everything else, and
+	// every other address of the server, asks them not to.
+	PublicURL string
 	// CloudURL is the service that runs an Atrium for accounts of this server (atriumd cloud).
 	CloudURL string
 	// Moved is the old and the new address of the page in the browser. Both keep working.
@@ -71,6 +74,7 @@ func isOrigin(v string) bool {
 //	ATRIUM_SYNC_SESSION_DAYS          a device not seen for this long is signed out (default 180)
 //	ATRIUM_SYNC_SNAPSHOT_HOURS        consistent backup copy interval (default 6, 0 is off)
 //	ATRIUM_SYNC_WEB                   folder with the browser version of Atrium (default none: off)
+//	ATRIUM_SYNC_PUBLIC                address whose front page search engines may list (default none: nothing is listed)
 //	ATRIUM_SYNC_CLOUD                 address of Atrium in the cloud for these accounts (default none: off)
 //	ATRIUM_SYNC_MOVED                 old and new address of the page, for browsers to move along (default none)
 //	INFARIS_AUTH_URL                  sign in with a code by email, through this Infaris Auth project
@@ -100,6 +104,13 @@ func ConfigFromEnv(get func(string) string) (Config, error) {
 	}
 	c.InviteCode = get("ATRIUM_SYNC_INVITE_CODE")
 	c.WebDir = get("ATRIUM_SYNC_WEB")
+	if v := strings.TrimRight(get("ATRIUM_SYNC_PUBLIC"), "/"); v != "" {
+		// It is written into the page, so only a plain address will do.
+		if !isOrigin(v) || strings.ContainsAny(v, `"'<>&`) {
+			return c, errors.New("ATRIUM_SYNC_PUBLIC must be an address such as https://atrium.example.org")
+		}
+		c.PublicURL = v
+	}
 	if v := strings.TrimRight(get("ATRIUM_SYNC_CLOUD"), "/"); v != "" {
 		if u, err := url.Parse(v); err != nil || u.Host == "" || u.Path != "" || (u.Scheme != "https" && u.Scheme != "http") {
 			return c, errors.New("ATRIUM_SYNC_CLOUD must be an address such as https://cloud.example.org")

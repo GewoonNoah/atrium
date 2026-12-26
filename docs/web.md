@@ -405,6 +405,12 @@ search away for people who try passwords. There is no `robots.txt`, on purpose: 
 search engine may not read can still end up in its list. A link to your server in a chat can show the
 name Atrium with one line about it, the same for every server.
 
+One address can be an exception: `ATRIUM_SYNC_PUBLIC=https://atrium.example.org`. Search engines may then
+list the page about Atrium on that address, and only that page. It gets a title, a description, a picture
+for links and its text for who has no scripts, and the address has a `robots.txt` and a `sitemap.xml`.
+The files, the API and every other address of the same server still ask to be left out. Infaris uses it for
+`https://atrium.infaris.app`. Leave it empty for a server of your own, unless you want strangers to find it.
+
 ## More than one address
 
 The page of Infaris is on `https://atrium.infaris.app` and on `https://atrium-sync.infaris.app`. It is

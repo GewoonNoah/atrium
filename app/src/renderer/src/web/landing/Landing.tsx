@@ -9,6 +9,7 @@ import { Mark } from './Mark'
 import { Merge } from './Merge'
 import { OpenSource } from './OpenSource'
 import { Plan } from './Plan'
+import { Rooms } from './Rooms'
 import { Walk } from './Walk'
 import './landing.css'
 
@@ -31,21 +32,6 @@ const NETWORKS = [
   ['snapchat', 'Snapchat', '#ffe600'],
   ['t3code', 'T3 Code', '#b49be8'],
   ['bluesky', 'Bluesky', '#1f92ff'],
-] as const
-
-const MORE = [
-  [
-    'Find it at once',
-    'Search runs on your own computer: about 10 ms in a test with half a million messages.',
-  ],
-  ['Hands on the keys', 'Press Ctrl K to search, jump to a chat or run any command.'],
-  ['Not now', 'Snooze a chat until it suits you. Write a message tonight and send it tomorrow.'],
-  ['Read in peace', 'Read a chat without the other side seeing it. You choose for each chat.'],
-  ['Hands free', 'Hear your messages and answer with your voice while you do something else.'],
-  [
-    'With your AI agent',
-    'Let an agent catch up for you. It is off until you allow it, and you choose how much it may do.',
-  ],
 ] as const
 
 const outside = { target: '_blank', rel: 'noreferrer' } as const
@@ -107,7 +93,7 @@ export function Landing({ onSignIn }: { onSignIn: () => void }) {
           >
             Desktop app
           </button>
-          <a href={REPO} {...outside}>
+          <a href={REPO} aria-label="GitHub" {...outside}>
             <Mark of="github" />
             <span>GitHub</span>
           </a>
@@ -183,17 +169,7 @@ export function Landing({ onSignIn }: { onSignIn: () => void }) {
           </div>
         </section>
 
-        <section className="land-more land-wide">
-          <h2>Room for how you work.</h2>
-          <dl>
-            {MORE.map(([title, text]) => (
-              <div key={title}>
-                <dt>{title}</dt>
-                <dd>{text}</dd>
-              </div>
-            ))}
-          </dl>
-        </section>
+        <Rooms />
 
         <OpenSource repo={REPO} />
 

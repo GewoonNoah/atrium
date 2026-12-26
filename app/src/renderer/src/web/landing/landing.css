@@ -163,7 +163,6 @@
 
 .land-head nav a:hover,
 .land-link:hover,
-.land-open figcaption a:hover,
 .land-foot a:hover {
   text-decoration: underline;
 }
@@ -1397,108 +1396,7 @@
   color: #06302d;
 }
 
-/* ===== The rest ===== */
-.land-more {
-  padding-block: 150px;
-}
-
-.land-more dl {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 52px 56px;
-  margin: 64px 0 0;
-}
-
-.land-more dt {
-  font-family: var(--display);
-  font-size: 22px;
-  letter-spacing: -0.025em;
-}
-
-.land-more dd {
-  margin-top: 8px;
-}
-
-/* ===== The code, through an arch ===== */
-.land-open {
-  display: grid;
-  grid-template-columns: 1fr 1.05fr;
-  align-items: center;
-  gap: clamp(40px, 6vw, 96px);
-  padding-block: 0 160px;
-}
-
-.land-open figure {
-  min-width: 0;
-  margin: 0;
-}
-
-.land-code {
-  position: relative;
-  height: 640px;
-  overflow: hidden;
-  border-radius: 999px 999px 0 0;
-  background: var(--hall);
-  color: #8fe0cf;
-}
-
-.land-code pre {
-  margin: 0;
-  padding: 90px 0 0 56px;
-  font:
-    13px/1.75 ui-monospace,
-    'Cascadia Code',
-    Menlo,
-    Consolas,
-    monospace;
-  animation: land-read 160s linear infinite alternate;
-}
-
-@keyframes land-read {
-  to {
-    transform: translateY(calc(-100% + 640px));
-  }
-}
-
-/* The thickness of the wall, as in the arch at the end. */
-.land-code::after {
-  position: absolute;
-  inset: 0;
-  padding: 20px 20px 0;
-  border-radius: inherit;
-  background: linear-gradient(100deg, #ffe2b8, #7fd3bd 22%, #0b5f57 62%, #15786d);
-  content: '';
-  mask:
-    linear-gradient(#000 0 0) content-box exclude,
-    linear-gradient(#000 0 0);
-}
-
-.land-open figcaption {
-  margin-top: 16px;
-  font-size: 15px;
-  text-align: center;
-}
-
-.land-open figcaption a {
-  color: var(--soft);
-  text-decoration: none;
-}
-
-.land-open dl {
-  margin: 36px 0;
-}
-
-.land-open dl > div {
-  padding: 16px 0;
-  border-top: 1px solid var(--border-strong);
-}
-
-.land-open .land-btn.solid,
-.land-open .land-btn.solid:hover {
-  background: var(--text);
-  color: var(--bg);
-}
-
+/* ===== The end ===== */
 .land-last {
   padding: 0 24px 90px;
   text-align: center;
@@ -1603,7 +1501,6 @@
 @media (max-width: 940px) {
   .land-merge,
   .land-desk-head,
-  .land-open,
   .land-house > div {
     grid-template-columns: 1fr;
     gap: 56px;
@@ -1613,10 +1510,6 @@
     width: 100%;
     max-width: 620px;
     margin-inline: auto;
-  }
-
-  .land-more dl {
-    grid-template-columns: repeat(2, 1fr);
   }
 }
 
@@ -1720,8 +1613,7 @@
     clip-path: polygon(19px 0, calc(100% - 19px) 0, 100% 100%, 0 100%);
   }
 
-  .land-house,
-  .land-more {
+  .land-house {
     padding-block: 90px;
   }
 
@@ -1761,31 +1653,6 @@
   .land-systems {
     grid-template-columns: 1fr;
     gap: 10px;
-  }
-
-  .land-open {
-    padding-bottom: 100px;
-  }
-
-  .land-open figure {
-    width: 100%;
-    max-width: 480px;
-    margin-inline: auto;
-  }
-
-  .land-code {
-    height: 440px;
-  }
-
-  .land-code pre {
-    padding-left: 40px;
-    font-size: 11px;
-  }
-
-  .land-more dl {
-    grid-template-columns: 1fr;
-    gap: 30px;
-    margin-top: 40px;
   }
 
   .land-copy > p {

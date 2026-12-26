@@ -373,6 +373,7 @@ Environment:
 | `ATRIUM_SYNC_RESET_DAYS` | `30` | Waiting time of "Start over" without proof (with the password or recovery key it is 1 hour) |
 | `ATRIUM_SYNC_SNAPSHOT_HOURS` | `6` | Consistent backup copy interval, `0` is off |
 | `ATRIUM_SYNC_WEB` | | Folder with [Atrium in the browser](web.md), served on `/`. Empty: no page |
+| `ATRIUM_SYNC_PUBLIC` | | The one address whose front page [search engines may list](web.md#search-engines), such as `https://atrium.example.org`. Empty: nothing is listed |
 | `ATRIUM_SYNC_CLOUD` | | Address of [Atrium in the cloud](cloud.md) for the accounts of this server. Empty: not offered |
 | `ATRIUM_SYNC_MOVED` | | The old and the new address of the page in the browser, with a space between them. The old one then offers to [move browsers along](web.md#moving-to-another-address) |
 

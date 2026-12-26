@@ -5,6 +5,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -146,6 +147,66 @@ func TestWebFilesAreGuarded(t *testing.T) {
 			if got := w.Header().Get(name); got != want {
 				t.Errorf("%s: %s is %q, want %q", path, name, got, want)
 			}
+		}
+	}
+}
+
+// With a public address only its front page may be listed. The same server on another address, and
+// everything next to that page, stays out.
+func TestOnlyTheFrontPageOfThePublicAddressIsListed(t *testing.T) {
+	dir := t.TempDir()
+	for name, body := range map[string]string{"index.html": "index", "front.html": "front {{address}}/", "sw.js": "sw"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s, err := New(Config{DataDir: t.TempDir(), WebDir: dir, Signup: SignupClosed, PublicURL: "https://atrium.example.org"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = s.Close() }()
+	const no = "noindex, nofollow"
+	for _, c := range []struct {
+		host, path string
+		status     int
+		robots     string
+		body       string
+	}{
+		{"atrium.example.org", "/", 200, listed, "front https://atrium.example.org/"},
+		{"ATRIUM.example.org", "/?chat=1", 200, listed, "front https://atrium.example.org/"},
+		{"sync.example.org", "/", 200, no, "index"},
+		{"atrium.example.org", "/sw.js", 200, no, "sw"},
+		{"atrium.example.org", "/front.html", 404, no, ""},
+		{"atrium.example.org", "/robots.txt", 200, no, "Sitemap: https://atrium.example.org/sitemap.xml"},
+		{"atrium.example.org", "/sitemap.xml", 200, no, "<loc>https://atrium.example.org/</loc>"},
+		{"sync.example.org", "/robots.txt", 404, no, ""},
+		{"sync.example.org", "/sitemap.xml", 404, no, ""},
+	} {
+		w := httptest.NewRecorder()
+		s.Handler().ServeHTTP(w, httptest.NewRequest(http.MethodGet, "https://"+c.host+c.path, nil))
+		if got := w.Header().Get("X-Robots-Tag"); w.Code != c.status || got != c.robots || !strings.Contains(w.Body.String(), c.body) {
+			t.Errorf("%s%s: %d, X-Robots-Tag %q, %q", c.host, c.path, w.Code, got, w.Body)
+		}
+	}
+}
+
+func TestThePublicAddressIsPlain(t *testing.T) {
+	for value, want := range map[string]string{
+		"":                               "",
+		"https://atrium.example.org/":    "https://atrium.example.org",
+		"atrium.example.org":             "error",
+		"https://atrium.example.org/a":   "error",
+		"https://atrium.example.org?a=b": "error",
+		"https://a\"><script>":           "error",
+	} {
+		c, err := ConfigFromEnv(func(name string) string {
+			if name == "ATRIUM_SYNC_PUBLIC" {
+				return value
+			}
+			return ""
+		})
+		if got := c.PublicURL; (err != nil) != (want == "error") || err == nil && got != want {
+			t.Errorf("%q: %q, %v", value, got, err)
 		}
 	}
 }

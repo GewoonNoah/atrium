@@ -507,6 +507,7 @@ func (s *Server) Handler() http.Handler {
 // unlisted keeps everything here out of search engines: a person's own server is nobody else's
 // business, and its sign-in page should not be one search away. A robots.txt would not do that: an
 // address that may not be read can still be listed, because then nobody sees that it asks not to be.
+// Only the front page of ATRIUM_SYNC_PUBLIC says otherwise (web.go).
 func unlisted(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Robots-Tag", "noindex, nofollow")

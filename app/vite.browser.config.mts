@@ -6,6 +6,7 @@ import react from '@vitejs/plugin-react'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { build, defineConfig, type HtmlTagDescriptor, type Rollup } from 'vite'
+import { frontPage } from './front.mts'
 import { i18n } from './i18n/plugin.mts'
 import { LogoLoading } from './src/renderer/src/components/LogoLoading'
 import { PICTURE, pictureFile, SCREENS, sizesOf } from './src/renderer/src/web/startScreen'
@@ -25,6 +26,12 @@ const icon = (size: number) =>
   )
 const touchIcon = icon(180)
 const icons = [192, 512].map((size) => ({ size, ...icon(size) }))
+/** Under a link to the page in a chat (front.mts). */
+const sharePicture = named(
+  'share',
+  'jpg',
+  readFileSync(resolve(__dirname, 'src/renderer/web-icons/share.jpg')),
+)
 const ABOUT = 'One calm inbox for all your chats and mail.'
 /** Makes Atrium an app of its own on the home screen of a phone. */
 const manifestOf = (colour: string) =>
@@ -194,7 +201,8 @@ const HEAD = [
   // The server says so too, for everything it has (syncserver/server.go).
   '<meta name="robots" content="noindex" />',
   // Also under a link to this page in a chat. No Open Graph picture or canonical address: those need
-  // the full address of the server, which a build does not know.
+  // the full address of the server, which a build does not know. For the one address that may be found
+  // front.mts makes another head.
   `<meta name="description" content="${ABOUT} Sign in to open yours in this browser." />`,
   '<meta name="theme-color" content="#ffffff" />',
   '<meta name="mobile-web-app-capable" content="yes" />',
@@ -213,7 +221,8 @@ const START = `<div class="page-start"><div class="stage">${renderToStaticMarkup
 /**
  * Atrium in the browser: the renderer, started by src/web instead of by the desktop app. The
  * sync server serves the result (ATRIUM_SYNC_WEB) with its own content security policy. It only
- * serves "/", "/sw.js" and "/assets/*", so nothing else may come out of this.
+ * serves "/" (index.html, or front.html on its public address), "/sw.js" and "/assets/*", so nothing
+ * else may come out of this.
  */
 export default defineConfig({
   root: resolve(__dirname, 'src/renderer'),
@@ -249,6 +258,7 @@ export default defineConfig({
           ...scans,
           touchIcon,
           ...icons,
+          sharePicture,
         ])
           this.emitFile({ type: 'asset', fileName, source })
       },
@@ -327,8 +337,11 @@ export default defineConfig({
       name: 'atrium-web-pack',
       apply: 'build',
       // The sync server gives these copies to every browser that takes them (syncserver/web.go).
-      writeBundle({ dir }) {
+      async writeBundle({ dir }) {
         writeFileSync(join(dir ?? '', kept.fileName), kept.source)
+        const index = readFileSync(join(dir ?? '', 'index.html'), 'utf8')
+        const front = await frontPage(index, { picture: sharePicture.fileName, alias })
+        writeFileSync(join(dir ?? '', 'front.html'), front)
         const assets = join(dir ?? '', 'assets')
         for (const file of readdirSync(assets)) {
           if (!/\.(js|css|svg)$/.test(file)) continue

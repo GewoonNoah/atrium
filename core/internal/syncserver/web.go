@@ -1,7 +1,9 @@
 package syncserver
 
 import (
+	"bytes"
 	"errors"
+	"io"
 	"io/fs"
 	"net/http"
 	"net/url"
@@ -18,7 +20,7 @@ import (
 // webTypes are named here, because what the system knows about extensions differs per computer.
 var webTypes = map[string]string{
 	".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".woff2": "font/woff2", ".svg": "image/svg+xml",
-	".png": "image/png", ".webmanifest": "application/manifest+json", ".json": "application/json",
+	".png": "image/png", ".jpg": "image/jpeg", ".webmanifest": "application/manifest+json", ".json": "application/json",
 }
 
 func checkWebDir(dir string) error {
@@ -94,6 +96,22 @@ func onlyHTTPS(h http.Header, r *http.Request) {
 	}
 }
 
+// listed is what the front page tells search engines: list it, with a large picture and as much text
+// as they like.
+const listed = "index, follow, max-image-preview:large, max-snippet:-1"
+
+// isPublic says whether this request is for the address that search engines may list.
+func (s *Server) isPublic(r *http.Request) bool {
+	u, err := url.Parse(s.cfg.PublicURL)
+	return err == nil && u.Host != "" && strings.EqualFold(u.Host, r.Host)
+}
+
+// frontPage is the page for the public address, with that address in it (app/front.mts).
+func (s *Server) frontPage(files fs.FS) ([]byte, error) {
+	page, err := fs.ReadFile(files, "front.html")
+	return bytes.ReplaceAll(page, []byte("{{address}}"), []byte(s.cfg.PublicURL)), err
+}
+
 func (s *Server) webRoutes(mux *http.ServeMux) {
 	files := os.DirFS(s.cfg.WebDir)
 	policy := webPolicy(s.cfg.AuthURL, s.cfg.CloudURL)
@@ -135,12 +153,38 @@ func (s *Server) webRoutes(mux *http.ServeMux) {
 			return
 		}
 		h := w.Header()
+		if s.isPublic(r) {
+			// An older build has no front page. Then this address is not listed either.
+			if front, err := s.frontPage(files); err == nil {
+				page = front
+				h.Set("X-Robots-Tag", listed)
+			}
+		}
 		h.Set("Content-Type", "text/html; charset=utf-8")
 		h.Set("Cache-Control", "no-cache")
 		guard(h)
 		onlyHTTPS(h, r)
 		_, _ = w.Write(page)
 	})
+	// Only on the public address. Elsewhere a robots.txt would do harm, see unlisted.
+	public := func(kind, body string) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			if !s.isPublic(r) {
+				http.NotFound(w, r)
+				return
+			}
+			w.Header().Set("Content-Type", kind)
+			w.Header().Set("X-Content-Type-Options", "nosniff")
+			_, _ = io.WriteString(w, body)
+		}
+	}
+	// Nothing is closed off: a search engine needs the scripts to see the page, and has to be able to
+	// read that the rest asks not to be listed.
+	mux.HandleFunc("GET /robots.txt", public("text/plain; charset=utf-8",
+		"User-agent: *\nAllow: /\n\nSitemap: "+s.cfg.PublicURL+"/sitemap.xml\n"))
+	mux.HandleFunc("GET /sitemap.xml", public("application/xml; charset=utf-8",
+		`<?xml version="1.0" encoding="UTF-8"?>`+"\n"+
+			`<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>`+s.cfg.PublicURL+"/</loc></url></urlset>\n"))
 	mux.HandleFunc("GET /frame", serveFrame)
 	mux.HandleFunc("GET /sw.js", func(w http.ResponseWriter, r *http.Request) { serve(w, r, "sw.js", "no-cache") })
 	// The names of these files change with their content.
