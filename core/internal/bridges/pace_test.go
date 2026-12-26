@@ -35,7 +35,8 @@ func TestABurstOfMessagesIsSpreadOut(t *testing.T) {
 }
 
 func TestTheNewestChatGoesFirst(t *testing.T) {
-	q := &sendQueue{limit: rate.NewLimiter(rate.Every(100*time.Millisecond), 1)}
+	// Nobody gets a turn until all of them wait, however slow the computer is.
+	q := &sendQueue{limit: rate.NewLimiter(rate.Every(time.Hour), 1), running: true}
 	if !q.turn(t.Context()) {
 		t.Fatal("the first has to wait")
 	}
@@ -52,6 +53,10 @@ func TestTheNewestChatGoesFirst(t *testing.T) {
 			return true, len(q.waiting) == i+1
 		})
 	}
+	q.mu.Lock()
+	q.limit = rate.NewLimiter(rate.Every(200*time.Millisecond), 1)
+	q.mu.Unlock()
+	go q.run(t.Context())
 	if a, b, c := <-went, <-went, <-went; a != 2 || b != 1 || c != 0 {
 		t.Errorf("went in the order %d %d %d", a, b, c)
 	}
