@@ -418,6 +418,34 @@ With a server of your own, name the other addresses in `ATRIUM_CLOUD_PAGES` of
 [Atrium in the cloud](cloud.md#running-it) if you run that too, and in the allowed origins of the
 service people sign in with.
 
+### Moving to another address
+
+When the server names an old and a new address (`ATRIUM_SYNC_MOVED`), the old one shows **Atrium has a
+new address**. One click on **Move now** takes this browser along: the sign-in, the settings, the
+passcode of the lock and what you were writing. After that the old address keeps nothing in this
+browser and brings you to the new one by itself. It keeps working for everybody else, and for the
+apps, which sync with it.
+
+What a browser ties to an address cannot go along:
+
+- **Notifications**: the new address asks once whether they may be on again.
+- **Passkeys**: the new address offers to make one when you signed in less than about a quarter of an
+  hour before. Otherwise sign out later and choose **My passkey is from the old address**: sign in there, move, and
+  make the new one.
+- **Face ID, a fingerprint or Windows Hello for the lock**: the passcode still works. Turn the other
+  on again in Settings, Privacy.
+- **An icon on the home screen** opens its own address, so Atrium does not offer it there. Open the new
+  address and add the icon again.
+- **Files in a mail you are writing**: send the mail or save it as a draft first. Atrium says so.
+
+If you are signed in on the new address already, that stays, and the old one keeps what it has.
+
+The two pages hand it over through the part of the address after the `#`, which a browser does not send
+to a server. It is encrypted for a key that only the tab on the new address has and that is used once,
+so what stays in the history opens nothing. A link from somebody else cannot start this.
+
+The desktop app has none of this: it has no address in a browser.
+
 ## Running it on your own server
 
 The sync server serves the page when `ATRIUM_SYNC_WEB` names the folder with the built app. The

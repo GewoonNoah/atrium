@@ -111,6 +111,21 @@ export const sealForPasskey = (secret: Uint8Array, id: string, plain: Uint8Array
 export const openForPasskey = (secret: Uint8Array, id: string, blob: Uint8Array): Bytes =>
   open(derive(secret, 'passkey-seal'), blob, `passkey|${id}`)
 
+/** For the other address of this page (move.ts): only the tab that made `pub` can open it. */
+const moveKey = (shared: Uint8Array, once: Uint8Array, pub: Uint8Array): Uint8Array =>
+  derive(concat(shared, once, pub), 'browser-move')
+export function sealMove(pub: Uint8Array, id: string, plain: Uint8Array): Bytes {
+  const priv = random(32)
+  const once = x25519.getPublicKey(priv)
+  const key = moveKey(x25519.getSharedSecret(priv, pub), once, pub)
+  return concat(once, seal(key, plain, `browser-move|${id}`))
+}
+export function openMove(priv: Uint8Array, id: string, blob: Uint8Array): Bytes {
+  const once = blob.subarray(0, 32)
+  const key = moveKey(x25519.getSharedSecret(priv, once), once, x25519.getPublicKey(priv))
+  return open(key, blob.subarray(32), `browser-move|${id}`)
+}
+
 /** Opens what the Atrium in the cloud keeps, and nothing else of the account. */
 export const cloudKey = (dataKey: Uint8Array): Uint8Array => derive(dataKey, 'cloud-vault')
 

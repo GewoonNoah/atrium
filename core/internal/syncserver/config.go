@@ -12,6 +12,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/IAMichan/atrium/core/internal/sync/proto"
 )
 
 // Sign-up modes. A fresh server is invite-only: it never opens by accident.
@@ -43,8 +45,16 @@ type Config struct {
 	WebDir string
 	// CloudURL is the service that runs an Atrium for accounts of this server (atriumd cloud).
 	CloudURL string
-	Log      *slog.Logger
+	// Moved is the old and the new address of the page in the browser. Both keep working.
+	Moved *proto.Moved
+	Log   *slog.Logger
 	// TestKDF lets tests use cheap Argon2 parameters on the fake salt path.
+}
+
+// isOrigin says whether v is an address exactly as a browser writes the origin of a page.
+func isOrigin(v string) bool {
+	u, err := url.Parse(v)
+	return err == nil && u.Hostname() != "" && (u.Scheme == "https" || u.Scheme == "http") && v == u.Scheme+"://"+strings.ToLower(u.Host)
 }
 
 // ConfigFromEnv reads the configuration from environment variables:
@@ -62,6 +72,7 @@ type Config struct {
 //	ATRIUM_SYNC_SNAPSHOT_HOURS        consistent backup copy interval (default 6, 0 is off)
 //	ATRIUM_SYNC_WEB                   folder with the browser version of Atrium (default none: off)
 //	ATRIUM_SYNC_CLOUD                 address of Atrium in the cloud for these accounts (default none: off)
+//	ATRIUM_SYNC_MOVED                 old and new address of the page, for browsers to move along (default none)
 //	INFARIS_AUTH_URL                  sign in with a code by email, through this Infaris Auth project
 //	INFARIS_AUTH_KEY                  its publishable key. Both also work with NEXT_PUBLIC_ in front, as Hosting sets them
 func ConfigFromEnv(get func(string) string) (Config, error) {
@@ -94,6 +105,12 @@ func ConfigFromEnv(get func(string) string) (Config, error) {
 			return c, errors.New("ATRIUM_SYNC_CLOUD must be an address such as https://cloud.example.org")
 		}
 		c.CloudURL = v
+	}
+	if v := strings.Fields(get("ATRIUM_SYNC_MOVED")); len(v) > 0 {
+		if len(v) != 2 || !isOrigin(v[0]) || !isOrigin(v[1]) || v[0] == v[1] {
+			return c, errors.New("ATRIUM_SYNC_MOVED must be the old and the new address, such as https://old.example.org https://new.example.org")
+		}
+		c.Moved = &proto.Moved{From: v[0], To: v[1]}
 	}
 	either := func(name string) string {
 		if v := get(name); v != "" {

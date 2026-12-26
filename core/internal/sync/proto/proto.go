@@ -52,6 +52,14 @@ type AuthInfo struct {
 	Passwords bool `json:"passwords,omitempty"`
 	// Cloud is the address of the service that runs an Atrium for an account (docs/cloud.md).
 	Cloud string `json:"cloud,omitempty"`
+	// Moved says that the page in the browser has a new address. Apps keep syncing with the old one.
+	Moved *Moved `json:"moved,omitempty"`
+}
+
+// Moved has the old and the new address of the page, such as https://atrium.example.org.
+type Moved struct {
+	From string `json:"from"`
+	To   string `json:"to"`
 }
 
 // IdentityResponse says which account belongs to an identity token.

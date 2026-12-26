@@ -72,6 +72,8 @@ export interface AuthInfo {
   passwords?: boolean
   /** The service that runs an Atrium for an account (docs/cloud.md). */
   cloud?: string
+  /** The page has a new address, and browsers move there (move.ts). */
+  moved?: { from: string; to: string }
 }
 
 export const authInfo = (): Promise<AuthInfo> => call('GET', '/v1/auth')

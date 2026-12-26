@@ -4657,5 +4657,16 @@
   "Use an https address, or http for a computer in your own network": "Utilisez une adresse https, ou http pour un ordinateur de votre propre réseau",
   "Page {0}": "Page {0}",
   "This page could not be shown.": "Cette page n’a pas pu être affichée.",
-  "This file has a password. Save it to open it in another app.": "Ce fichier a un mot de passe. Enregistrez-le pour l’ouvrir dans une autre app."
+  "This file has a password. Save it to open it in another app.": "Ce fichier a un mot de passe. Enregistrez-le pour l’ouvrir dans une autre app.",
+  "Atrium has a new address": "Atrium a une nouvelle adresse",
+  "{0}. You stay signed in, and your settings and drafts go along.": "{0}. Vous restez connecté, et vos réglages et brouillons vous suivent.",
+  "Move now": "Déplacer maintenant",
+  "Turn your notifications on again": "Réactivez vos notifications",
+  "Your browser asks for this once on the new address.": "Votre navigateur le demande une fois à la nouvelle adresse.",
+  "Atrium moved. The old address now brings you here.": "Atrium a déménagé. L’ancienne adresse vous amène maintenant ici.",
+  "A mail you are writing has files. Send it or save it as a draft first.": "Un e-mail que vous écrivez contient des fichiers. Envoyez-le ou enregistrez-le d’abord comme brouillon.",
+  "Your drafts are too large to take along. Send or remove a few first.": "Vos brouillons sont trop volumineux pour vous suivre. Envoyez-en ou supprimez-en d’abord quelques-uns.",
+  "This server has no new address": "Ce serveur n’a pas de nouvelle adresse",
+  "Sign in on the new address": "Se connecter à la nouvelle adresse",
+  "My passkey is from the old address": "Ma clé d’accès vient de l’ancienne adresse"
 }

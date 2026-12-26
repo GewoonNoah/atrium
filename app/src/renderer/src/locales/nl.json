@@ -4657,5 +4657,16 @@
   "Use an https address, or http for a computer in your own network": "Gebruik een https-adres, of http voor een computer in je eigen netwerk",
   "Page {0}": "Pagina {0}",
   "This page could not be shown.": "Deze pagina kon niet worden getoond.",
-  "This file has a password. Save it to open it in another app.": "Dit bestand heeft een wachtwoord. Sla het op om het in een andere app te openen."
+  "This file has a password. Save it to open it in another app.": "Dit bestand heeft een wachtwoord. Sla het op om het in een andere app te openen.",
+  "Atrium has a new address": "Atrium heeft een nieuw adres",
+  "{0}. You stay signed in, and your settings and drafts go along.": "{0}. Je blijft ingelogd en je instellingen en concepten gaan mee.",
+  "Move now": "Nu overzetten",
+  "Turn your notifications on again": "Zet je meldingen weer aan",
+  "Your browser asks for this once on the new address.": "Je browser vraagt dit één keer op het nieuwe adres.",
+  "Atrium moved. The old address now brings you here.": "Atrium is overgezet. Het oude adres brengt je nu hierheen.",
+  "A mail you are writing has files. Send it or save it as a draft first.": "Een mail die je schrijft heeft bestanden. Verstuur die eerst of sla hem op als concept.",
+  "Your drafts are too large to take along. Send or remove a few first.": "Je concepten zijn te groot om mee te nemen. Verstuur of verwijder er eerst een paar.",
+  "This server has no new address": "Deze server heeft geen nieuw adres",
+  "Sign in on the new address": "Inloggen op het nieuwe adres",
+  "My passkey is from the old address": "Mijn passkey is van het oude adres"
 }

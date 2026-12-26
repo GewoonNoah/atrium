@@ -33,6 +33,7 @@ import { leaveDoor, useDoor } from './door'
 import type { Line } from './line'
 import { MEDIA_BASE, serveMedia } from './media'
 import { followBackButton } from './backButton'
+import { canOfferPasskey } from './move'
 import { followMoved } from './moved'
 import { followMainWindow } from './ownWindow'
 import { followNotifications } from './push'
@@ -71,12 +72,17 @@ export function WebApp() {
   const [ready, setReady] = useState(() => !!session && startFromCopy(session))
   // Only for who has to sign in; it stays until the app is there, so that nothing jumps.
   const [arcade] = useState(!session)
+  // A passkey of the old address does not work on this one.
+  const [offer, setOffer] = useState(() => !!session && canOfferPasskey())
   // A window with one chat leaves what is about all chats to the tab that opened it.
   const [solo] = useState(() => useStore.getState().soloKey !== null)
   const main = ready && !solo
   const { signingIn, go } = useDoor()
   /** The computer that the person chose from the list just now. */
   const picked = useRef<string | null>(null)
+  useEffect(() => {
+    if (offer) void canUsePasskeys().then((can) => !can && setOffer(false))
+  }, [offer])
   useEffect(followKeyboard, [])
   useEffect(followTheme, [])
   useEffect(forgetOldShared, [])
@@ -121,7 +127,9 @@ export function WebApp() {
               </button>
             )}
           </h1>
-          {session ? (
+          {session && offer ? (
+            <OfferPasskey session={session} onDone={() => setOffer(false)} />
+          ) : session ? (
             <Computers
               session={session}
               onPick={(id) => (picked.current = id)}
@@ -235,7 +243,21 @@ function Gate({ onSession }: { onSession: (session: WebSession) => void }) {
           onEmail={info.method === 'infaris' ? () => setEmail(true) : undefined}
         />
       )}
+      {info.moved && <OtherAddress {...info.moved} />}
     </>
+  )
+}
+
+/** Leads to the other address: from the old one, or to it for a passkey that was made there. */
+function OtherAddress({ from, to }: { from: string; to: string }) {
+  const old = location.origin === from
+  if (!old && location.origin !== to) return null
+  return (
+    <p className="auth-switch">
+      <button type="button" onClick={() => location.assign(`${old ? to : from}/#sign-in`)}>
+        {old ? 'Sign in on the new address' : 'My passkey is from the old address'}
+      </button>
+    </p>
   )
 }
 

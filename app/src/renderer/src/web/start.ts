@@ -3,7 +3,7 @@ import { openLine } from './line'
 import { refreshKept, startWorker } from './media'
 import { painted } from './painted'
 import { showPicture } from './picture'
-import { chosenComputer, loadSession, type WebSession } from './session'
+import { chosenComputer, isMoving, loadSession, type WebSession } from './session'
 
 // A small script of its own next to the app (vite.browser.config.mts), so it shares no variables
 // with it. It shows the chat list of last time, and connects to the computer of last time while the
@@ -18,7 +18,7 @@ function connectEarly(session: WebSession, host: string): Early {
 try {
   const session = loadSession()
   const host = chosenComputer()
-  if (session && host) {
+  if (session && host && !isMoving()) {
     // First, because its trips to the server go on while the list is drawn.
     window.atriumEarly = connectEarly(session, host)
     showPicture(session, host)

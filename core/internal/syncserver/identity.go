@@ -62,7 +62,7 @@ func (s *Server) identified(r *http.Request, name string) error {
 }
 
 func (s *Server) authInfo(_ http.ResponseWriter, r *http.Request) (any, error) {
-	out := proto.AuthInfo{Method: proto.MethodPassword, Invite: s.cfg.Signup == SignupInvite, Cloud: s.cfg.CloudURL}
+	out := proto.AuthInfo{Method: proto.MethodPassword, Invite: s.cfg.Signup == SignupInvite, Cloud: s.cfg.CloudURL, Moved: s.cfg.Moved}
 	if s.identity != nil {
 		out.Method, out.URL, out.Key = proto.MethodInfaris, s.identity.URL(), s.cfg.AuthKey
 		err := s.db.QueryRowContext(r.Context(), `SELECT EXISTS(SELECT 1 FROM users WHERE name NOT LIKE ?)`,

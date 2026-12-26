@@ -10,7 +10,7 @@ function forget(notice?: string): void {
   // What still waits to be written would come back in the storage while the page reloads.
   flushDrafts()
   flushMailDrafts()
-  forgetEverything(notice)
+  void forgetEverything(notice)
 }
 
 /** Signs this browser out and starts from an empty page. */

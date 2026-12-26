@@ -374,6 +374,7 @@ Environment:
 | `ATRIUM_SYNC_SNAPSHOT_HOURS` | `6` | Consistent backup copy interval, `0` is off |
 | `ATRIUM_SYNC_WEB` | | Folder with [Atrium in the browser](web.md), served on `/`. Empty: no page |
 | `ATRIUM_SYNC_CLOUD` | | Address of [Atrium in the cloud](cloud.md) for the accounts of this server. Empty: not offered |
+| `ATRIUM_SYNC_MOVED` | | The old and the new address of the page in the browser, with a space between them. The old one then offers to [move browsers along](web.md#moving-to-another-address) |
 
 Limits that always apply: wrong passwords and wrong recovery keys are delayed
 per account name and per address (an address that the account used before gets a

@@ -27,6 +27,9 @@ export const PICTURE = 'atrium.web.picture'
 export const COPY_ON = 'atrium.web.copy.on'
 /** Set when the computer was not there: the page then starts without the copy and says why. */
 export const COPY_SKIP = 'atrium.web.copy.skip'
+/** On an address that this browser moved away from (move.ts): the new one. */
+export const MOVED = 'atrium.web.moved'
+const SIGNED_IN = 'atrium.web.signed-in'
 /** After this long the list says little, and somebody may have forgotten this browser. */
 export const COPY_DAYS = 7 * 24 * 60 * 60_000
 
@@ -45,10 +48,14 @@ export function loadSession(): WebSession | null {
 }
 
 /** `stay` keeps it after the browser closes; without it, it ends with the tab. */
-export function saveSession(session: WebSession, stay: boolean): void {
+export function saveSession(session: WebSession, stay: boolean, at = Date.now()): void {
   const raw = JSON.stringify({ ...session, dataKey: toBase64(session.dataKey) } satisfies Stored)
   ;(stay ? localStorage : sessionStorage).setItem(KEY, raw)
+  sessionStorage.setItem(SIGNED_IN, String(at))
 }
+
+/** When the person signed in, as far as this tab knows. */
+export const signedInAt = (): number => Number(sessionStorage.getItem(SIGNED_IN) ?? 0)
 
 /** Whether the sign-in is still there after the browser was closed. */
 export const staysSignedIn = (): boolean => {
@@ -67,14 +74,61 @@ export function dropCopy(): void {
   localStorage.removeItem(PICTURE)
 }
 
-/** Leaves nothing of the account behind in this browser: drafts and settings go as well. */
-export function forgetEverything(notice?: string): void {
+/** Empties the storage, but this browser still knows that Atrium has another address. */
+export function clearLocal(): void {
+  const moved = localStorage.getItem(MOVED)
   localStorage.clear()
+  if (moved) localStorage.setItem(MOVED, moved)
+}
+
+/** Leaves nothing of the account behind in this browser: drafts and settings go as well. */
+export async function forgetEverything(notice?: string): Promise<void> {
+  clearLocal()
   sessionStorage.clear()
-  void clearChatPictures()
-  void clearMailStore()
-  void clearGifPreviews()
   if (notice) sessionStorage.setItem(NOTICE, notice)
+  await Promise.all([clearChatPictures(), clearMailStore(), clearGifPreviews()])
+}
+
+/** What goes along to another address: the settings, the drafts and the computer of last time. */
+export interface StoredHere {
+  local: Record<string, string>
+  tab: Record<string, string>
+}
+
+export function storedHere(): StoredHere {
+  const pick = (from: Storage, wants: (key: string) => boolean): Record<string, string> =>
+    Object.fromEntries(Object.entries({ ...from }).filter(([k]) => wants(k))) as Record<
+      string,
+      string
+    >
+  const local = pick(localStorage, (k) => ![KEY, COPY, PICTURE, MOVED].includes(k))
+  const lock = local['atrium.lock']
+  // Face ID and the like belong to the address. The passcode works on.
+  if (lock) local['atrium.lock'] = JSON.stringify({ ...(JSON.parse(lock) as object), bio: '' })
+  return { local, tab: pick(sessionStorage, (k) => [HOST, STAY, ASK].includes(k)) }
+}
+
+export function storeHere({ local, tab }: StoredHere): void {
+  for (const [k, v] of Object.entries(local)) localStorage.setItem(k, v)
+  for (const [k, v] of Object.entries(tab)) sessionStorage.setItem(k, v)
+}
+
+/** The page was opened to move this browser to another address, or by the other one (move.ts). */
+export const isMoving = (): boolean => location.hash.startsWith('#move-')
+
+/**
+ * Leads a browser that moved to the new address, with what the link was for. Not for who comes to
+ * sign in here, such as with a passkey of this address.
+ */
+export function followNewAddress(): boolean {
+  try {
+    const to = localStorage.getItem(MOVED)
+    if (!to || loadSession() || isMoving() || location.hash === '#sign-in') return false
+    location.replace(`${to}/${location.search}${location.hash}`)
+    return true
+  } catch {
+    return false
+  }
 }
 
 /** Whether the page has to say why somebody was signed out. */
@@ -144,7 +198,7 @@ export function keepStorageWithTheTab(): void {
   try {
     // Left behind by a tab that could not clean up, such as after a crash.
     if (!sessionStorage.getItem(STASH) && !loadSession()) {
-      localStorage.clear()
+      clearLocal()
       void clearChatPictures()
       void clearMailStore()
       void clearGifPreviews()
@@ -155,7 +209,7 @@ export function keepStorageWithTheTab(): void {
       if (localStorage.getItem(KEY) || besideItsTab()) return
       if (sessionStorage.getItem(KEY))
         sessionStorage.setItem(STASH, JSON.stringify({ ...localStorage }))
-      localStorage.clear()
+      clearLocal()
       void clearChatPictures()
     })
     window.addEventListener('pageshow', (e) => {

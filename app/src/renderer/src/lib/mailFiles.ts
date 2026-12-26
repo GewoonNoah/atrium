@@ -57,6 +57,21 @@ export async function loadMailPages(draftIds: readonly string[]): Promise<Map<st
   return new Map([...found].filter((e): e is [string, string] => typeof e[1] === 'string'))
 }
 
+/** What is kept here now, for a browser that moves to another address (web/move.ts). */
+export async function keptMail(): Promise<{ files: number; pages: Record<string, string> }> {
+  const files = (await FILES('readonly', (s) => s.count())) ?? 0
+  const pages: Record<string, string> = {}
+  for (const key of (await PAGES('readonly', (s) => s.getAllKeys())) ?? []) {
+    const html = await PAGES<unknown>('readonly', (s) => s.get(key))
+    if (typeof html === 'string') pages[String(key)] = html
+  }
+  return { files, pages }
+}
+
+export async function putMailPages(pages: Record<string, string>): Promise<void> {
+  await Promise.all(Object.entries(pages).map(([id, html]) => put(PAGES, id, html)))
+}
+
 /** For who signs out: nothing of a mail stays in the browser. */
 export async function clearMailStore(): Promise<void> {
   clearTimeout(timer)
