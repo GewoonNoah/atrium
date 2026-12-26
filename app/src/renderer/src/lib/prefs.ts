@@ -1,5 +1,6 @@
 import type { ThemeMode } from '@shared/ipc'
 import { DEFAULT_ACCENT } from './palette'
+import type { OwnColors } from './ownColors'
 import type { PhoneTab } from './phoneTabs'
 import { storedLanguage, type UiLanguage } from './i18n'
 import {
@@ -65,6 +66,9 @@ export interface Prefs {
   darkVariant: 'default' | 'dim' | 'black' | 'infaris' | 'zinc'
   /** A preset id or "#rrggbb". */
   accent: string
+  /** Your own background and other colours on top of the light and the dark theme. */
+  lightColors: OwnColors
+  darkColors: OwnColors
   messageStyle: MessageStyle
   bubbleWidth: BubbleWidth
   corners: CornerStyle
@@ -185,6 +189,8 @@ export const defaultPrefs: Prefs = {
   lightVariant: 'default',
   darkVariant: 'default',
   accent: DEFAULT_ACCENT,
+  lightColors: {},
+  darkColors: {},
   messageStyle: 'bubbles',
   bubbleWidth: 'normal',
   corners: 'soft',

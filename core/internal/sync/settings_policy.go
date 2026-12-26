@@ -49,6 +49,7 @@ var prefKinds = map[string]int{
 // account, so for these a removal only counts when it says that it was meant (see removalCounts).
 var laterPrefKinds = map[string]int{
 	"phoneTabs": kindStringList, "haptics": kindBool, "mailImages": kindBool,
+	"lightColors": kindStringMap, "darkColors": kindStringMap,
 }
 
 // laterSetting says whether an older Atrium can remove this key without anybody asking for it.

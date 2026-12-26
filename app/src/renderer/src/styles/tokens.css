@@ -18,7 +18,8 @@
  *   data-inbox-width    custom (only when changed)    --inbox-width holds the width in px
  *   data-contrast       more (only when the OS asks)  see the prefers-contrast block
  * VARIABLES SET INLINE ON <html> (always safe to use): --accent --accent-hover --accent-soft
- *   --on-accent --on-accent-soft --link, plus --font-sans --logo-scale --inbox-width.
+ *   --on-accent --on-accent-soft --link, plus --font-sans --logo-scale --inbox-width. With colours of
+ *   your own (lib/ownColors.ts) also the surfaces, text and lines.
  * The static accent values below are the default teal for the first paint; lib/appearance.ts
  * replaces them. theme.test.ts keeps this file and lib/palette.ts in step and checks contrast.
  */
@@ -340,10 +341,11 @@
 /* The OS asks for more contrast: stronger lines, quiet text becomes normal text. */
 @media (prefers-contrast: more) {
   :root {
-    --border: color-mix(in srgb, var(--text) 45%, var(--bg));
-    --border-strong: color-mix(in srgb, var(--text) 70%, var(--bg));
-    --muted: var(--soft);
-    --soft: color-mix(in srgb, var(--text) 92%, var(--bg));
+    /* Also over colours of your own, which are on <html> itself. */
+    --border: color-mix(in srgb, var(--text) 45%, var(--bg)) !important;
+    --border-strong: color-mix(in srgb, var(--text) 70%, var(--bg)) !important;
+    --muted: var(--soft) !important;
+    --soft: color-mix(in srgb, var(--text) 92%, var(--bg)) !important;
     --scroll-thumb: color-mix(in srgb, var(--text) 55%, transparent);
   }
 }
@@ -351,11 +353,11 @@
 /* Windows high contrast and similar: let the system colours do the work. */
 @media (forced-colors: active) {
   :root {
-    --border: CanvasText;
-    --border-strong: CanvasText;
+    --border: CanvasText !important;
+    --border-strong: CanvasText !important;
     --focus: Highlight;
     --link: LinkText;
-    --muted: CanvasText;
-    --soft: CanvasText;
+    --muted: CanvasText !important;
+    --soft: CanvasText !important;
   }
 }

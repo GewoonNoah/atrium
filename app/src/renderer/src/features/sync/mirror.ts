@@ -57,7 +57,7 @@ function plausible(name: string, value: unknown): boolean {
   if (Array.isArray(value)) {
     return value.length <= 20 && value.every((v) => typeof v === 'string' && v.length <= 40)
   }
-  if (name === 'hotkeys') {
+  if (name === 'hotkeys' || name === 'lightColors' || name === 'darkColors') {
     return (
       typeof value === 'object' &&
       value !== null &&

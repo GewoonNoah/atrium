@@ -165,6 +165,7 @@ export function registerIpc(deps: IpcDeps): void {
   listen(IPC.setTheme, (_event, mode: unknown) => {
     if (mode === 'system' || mode === 'light' || mode === 'dark') nativeTheme.themeSource = mode
   })
+  listen(IPC.setWindowColors, (_event, colors: unknown) => windows.setColors(colors))
   listen(IPC.setLanguage, (_event, language: unknown) => {
     if (isLanguage(language)) void setLanguage(language)
   })

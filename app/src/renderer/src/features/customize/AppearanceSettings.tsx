@@ -22,6 +22,7 @@ import {
   removeChatPicture,
 } from '@/lib/chatPictures'
 import { INBOX_WIDTH, readableFont, resolveScheme } from '@/lib/appearance'
+import { colorOf, OWN_COLORS, schemeOf, withOwnColors, type OwnColor } from '@/lib/ownColors'
 import {
   ACCENTS,
   accentHex,
@@ -38,9 +39,12 @@ import { useStore } from '@/store'
 import { Group, Problem, Row, Segmented, Switch } from '../settings-parts/kit'
 import {
   chooseAccent,
+  chooseColor,
   chooseTheme,
+  colorsKey,
   currentChoice,
   lookOfPrefs,
+  moveBackground,
   resetLook,
   THEME_CHOICES,
   updatePrefs,
@@ -170,13 +174,24 @@ function ThemePicker() {
   )
 }
 
-function AccentPicker() {
-  const accent = usePref('accent')
-  const theme = usePref('theme')
+/** The palette on the screen, with your own colours in it. */
+function usePalette(): { palette: Palette; colors: Prefs['lightColors'] } {
+  const scheme = resolveScheme(usePref('theme'))
   const light = usePref('lightVariant')
   const dark = usePref('darkVariant')
-  const scheme = resolveScheme(theme)
-  const palette = paletteFor(scheme, scheme === 'dark' ? dark : light)
+  const colors = useStore((s) => s.prefs[colorsKey(s.prefs)])
+  return useMemo(
+    () => ({
+      palette: withOwnColors(paletteFor(scheme, scheme === 'dark' ? dark : light), colors),
+      colors,
+    }),
+    [scheme, light, dark, colors],
+  )
+}
+
+function AccentPicker() {
+  const accent = usePref('accent')
+  const { palette } = usePalette()
   const preset = ACCENTS.find((a) => a.id === accent)
   const custom = preset ? null : accentHex(accent)
   const [text, setText] = useState(custom ?? '')
@@ -239,6 +254,89 @@ function AccentPicker() {
         />
       </span>
     </div>
+  )
+}
+
+const COLOR_LABELS: Record<OwnColor, string> = {
+  bg: 'Background',
+  sidebar: 'Side bar',
+  bubble: 'Messages of others',
+  text: 'Text',
+}
+
+function ColorField({ name, own, shown }: { name: OwnColor; own?: string; shown: string }) {
+  const [draft, setDraft] = useState<string | null>(null)
+  const label = COLOR_LABELS[name]
+  const full = (value: string): string => (value.startsWith('#') ? value : `#${value}`)
+  const valid = (value: string): boolean => /^#[0-9a-f]{6}$/i.test(full(value))
+  return (
+    <div className="ap-colour" role="group" aria-label={label}>
+      <input
+        type="color"
+        aria-label={`Pick a colour: ${label}`}
+        value={own ?? shown}
+        onChange={(e) => {
+          setDraft(null)
+          chooseColor(name, e.target.value)
+        }}
+      />
+      <span className="ap-colour-name">{label}</span>
+      <input
+        className="input"
+        value={draft ?? own ?? ''}
+        placeholder={shown}
+        maxLength={7}
+        spellCheck={false}
+        aria-label={`Hex code: ${label}`}
+        aria-invalid={draft !== null && draft.replace('#', '').length >= 6 && !valid(draft)}
+        onChange={(e) => {
+          const value = e.target.value.trim()
+          setDraft(value)
+          if (!value) chooseColor(name, null)
+          else if (valid(value)) chooseColor(name, full(value).toLowerCase())
+        }}
+        onBlur={() => setDraft(null)}
+      />
+      <button
+        type="button"
+        className="icon-btn"
+        aria-label={`Back to the colour of the theme: ${label}`}
+        title="Back to the colour of the theme"
+        disabled={!own}
+        onClick={() => {
+          setDraft(null)
+          chooseColor(name, null)
+        }}
+      >
+        <RotateCcw size={14} aria-hidden="true" />
+      </button>
+    </div>
+  )
+}
+
+function ColorPicker() {
+  const { palette, colors } = usePalette()
+  const other = colors.bg && schemeOf(colors.bg) !== palette.scheme
+  return (
+    <>
+      <div className="ap-colours">
+        {OWN_COLORS.map((name) => (
+          <ColorField key={name} name={name} own={colors[name]} shown={colorOf(palette, name)} />
+        ))}
+      </div>
+      {other && (
+        <div className="ap-colour-note" role="status">
+          <span>
+            {palette.scheme === 'light'
+              ? 'This background is too dark for a light theme, so it is shown lighter.'
+              : 'This background is too light for a dark theme, so it is shown darker.'}
+          </span>
+          <button type="button" className="btn" onClick={moveBackground}>
+            {palette.scheme === 'light' ? 'Use a dark theme' : 'Use a light theme'}
+          </button>
+        </div>
+      )}
+    </>
   )
 }
 
@@ -594,6 +692,7 @@ export function AppearanceSettings() {
   const isDefault = useStore(
     (s) => JSON.stringify(lookOfPrefs(s.prefs)) === JSON.stringify(lookOfPrefs(defaultPrefs)),
   )
+  const dark = resolveScheme(usePref('theme')) === 'dark'
   const readable = readableFont()
   const fonts = [
     {
@@ -632,6 +731,18 @@ export function AppearanceSettings() {
           stacked
         >
           <AccentPicker />
+        </Row>
+        <Row
+          id="colours"
+          title="Your own colours"
+          hint={
+            dark
+              ? 'For the dark theme; the light theme has its own. What you do not choose follows the background, and text stays easy to read.'
+              : 'For the light theme; the dark theme has its own. What you do not choose follows the background, and text stays easy to read.'
+          }
+          stacked
+        >
+          <ColorPicker />
         </Row>
       </Group>
 

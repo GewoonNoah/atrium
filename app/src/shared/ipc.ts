@@ -398,6 +398,13 @@ export interface SharedFiles {
 
 export type ThemeMode = 'system' | 'light' | 'dark'
 
+/** All "#rrggbb". */
+export interface WindowColors {
+  page: string
+  bar: string
+  symbols: string
+}
+
 export interface AtriumBridge {
   platform: string
   getAppVersion(): Promise<string>
@@ -421,6 +428,8 @@ export interface AtriumBridge {
   /** Whether this window is the one in front, also while a page of a mailbox in it has the keys. */
   inFront(): Promise<boolean>
   setTheme(mode: ThemeMode): void
+  /** The colours of the page, for the window itself and its buttons on Windows and Linux. */
+  setWindowColors?(colors: WindowColors): void
   /** The language of the tray, the Mac menu and native dialogs. */
   setLanguage(language: Language): void
   notify(payload: NotifyPayload): void
@@ -563,6 +572,7 @@ export const IPC = {
   canTouchId: 'atrium:can-touch-id',
   askTouchId: 'atrium:ask-touch-id',
   setTheme: 'atrium:set-theme',
+  setWindowColors: 'atrium:set-window-colors',
   setLanguage: 'atrium:set-language',
   notify: 'atrium:notify',
   clearNotification: 'atrium:clear-notification',

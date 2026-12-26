@@ -575,6 +575,74 @@
   border-color: var(--danger);
 }
 
+/* Your own background, side bar, messages and text */
+.ap-colours {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr));
+  gap: var(--space-2) var(--space-6);
+  width: 100%;
+}
+
+.ap-colour {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.ap-colour input[type='color'] {
+  flex-shrink: 0;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-pill);
+  background: none;
+  cursor: pointer;
+  appearance: none;
+}
+
+.ap-colour input[type='color']::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+
+.ap-colour input[type='color']::-webkit-color-swatch {
+  border: 0;
+  border-radius: var(--r-pill);
+}
+
+.ap-colour-name {
+  flex: 1;
+  min-width: 0;
+}
+
+.ap-colour .input {
+  flex-shrink: 0;
+  width: 96px;
+  height: 30px;
+  font-family: var(--font-mono);
+  font-size: var(--fs-sm);
+  text-transform: lowercase;
+}
+
+.ap-colour .input[aria-invalid='true'] {
+  border-color: var(--danger);
+}
+
+.ap-colour .icon-btn:disabled {
+  visibility: hidden;
+}
+
+.ap-colour-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  margin-top: var(--space-3);
+  color: var(--soft);
+  font-size: var(--fs-sm);
+}
+
 /* Cards that show a choice as a picture */
 .ap-cards {
   display: grid;

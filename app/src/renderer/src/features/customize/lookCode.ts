@@ -1,3 +1,4 @@
+import { cleanColors, type OwnColor, type OwnColors } from '@/lib/ownColors'
 import { accentHex, DEFAULT_ACCENT } from '@/lib/palette'
 import type { Prefs } from '@/lib/prefs'
 
@@ -8,7 +9,7 @@ import type { Prefs } from '@/lib/prefs'
  * code is refused.
  */
 const PREFIX = 'atrium-look-1'
-const MAX_LENGTH = 400
+const MAX_LENGTH = 600
 
 const CHOICES = {
   theme: ['system', 'light', 'dark'],
@@ -64,9 +65,23 @@ const FIELDS: {
   { word: 'panel', pref: 'panelSide', out: (p) => p.panelSide, in: (v) => v },
 ]
 
+/** Colours of your own, only in the code when there are any. */
+const COLORS: Record<string, { pref: 'lightColors' | 'darkColors'; name: OwnColor }> = {
+  lightbg: { pref: 'lightColors', name: 'bg' },
+  lightside: { pref: 'lightColors', name: 'sidebar' },
+  lightbubble: { pref: 'lightColors', name: 'bubble' },
+  lighttext: { pref: 'lightColors', name: 'text' },
+  darkbg: { pref: 'darkColors', name: 'bg' },
+  darkside: { pref: 'darkColors', name: 'sidebar' },
+  darkbubble: { pref: 'darkColors', name: 'bubble' },
+  darktext: { pref: 'darkColors', name: 'text' },
+}
+
 export const LOOK_KEYS = [
   ...FIELDS.map((f) => f.pref),
   'accent',
+  'lightColors',
+  'darkColors',
   'inboxWidth',
 ] as const satisfies readonly (keyof Prefs)[]
 
@@ -76,7 +91,12 @@ export function encodeLook(prefs: Prefs): string {
     .filter(({ word, value }) => (CHOICES[word] as readonly string[]).includes(value))
     .map(({ word, value }) => `${word}=${value}`)
   const accent = accentHex(prefs.accent) ? prefs.accent : DEFAULT_ACCENT
-  return [PREFIX, ...words, `accent=${accent}`, `inbox=${Math.round(prefs.inboxWidth)}`].join(' ')
+  const colors = Object.entries(COLORS).flatMap(([word, { pref, name }]) => {
+    const color = cleanColors(prefs[pref])[name]
+    return color ? [`${word}=${color}`] : []
+  })
+  const inbox = `inbox=${Math.round(prefs.inboxWidth)}`
+  return [PREFIX, ...words, `accent=${accent}`, ...colors, inbox].join(' ')
 }
 
 export type Decoded = { ok: true; patch: Partial<Prefs> } | { ok: false; error: string }
@@ -90,6 +110,7 @@ export function decodeLook(code: string): Decoded {
   }
   const patch: Record<string, unknown> = {}
   const seen = new Set<string>()
+  const own: Record<'lightColors' | 'darkColors', OwnColors> = { lightColors: {}, darkColors: {} }
   for (const part of parts.slice(1)) {
     const match = /^([a-z]+)=([#a-zA-Z0-9-]{1,12})$/.exec(part)
     const word = match?.[1]
@@ -100,6 +121,11 @@ export function decodeLook(code: string): Decoded {
     if (word === 'accent') {
       if (!accentHex(value)) return { ok: false, error: 'The accent colour is not valid.' }
       patch.accent = value.startsWith('#') ? value.toLowerCase() : value
+    } else if (Object.hasOwn(COLORS, word)) {
+      const { pref, name } = COLORS[word] as (typeof COLORS)[string]
+      const color = cleanColors({ [name]: value })[name]
+      if (!color) return { ok: false, error: `“${value}” does not fit “${word}”.` }
+      own[pref][name] = color
     } else if (word === 'inbox') {
       const n = Number(value)
       if (!Number.isInteger(n) || n < 280 || n > 460) {
@@ -116,5 +142,9 @@ export function decodeLook(code: string): Decoded {
     }
   }
   if (seen.size === 0) return { ok: false, error: 'This code has no settings.' }
+  // A theme comes with its colours, so those of the look before it do not stay.
+  if (seen.has('light') || Object.keys(own.lightColors).length > 0)
+    patch.lightColors = own.lightColors
+  if (seen.has('dark') || Object.keys(own.darkColors).length > 0) patch.darkColors = own.darkColors
   return { ok: true, patch: patch as Partial<Prefs> }
 }

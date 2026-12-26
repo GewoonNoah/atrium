@@ -4,6 +4,7 @@ import { INBOX_WIDTH } from './appearance'
 import { isPictureId } from './chatPictures'
 import { HOTKEYS } from './hotkeys'
 import { newTxnId } from './id'
+import { cleanColors, OWN_COLORS } from './ownColors'
 import { ACCENTS, accentHex } from './palette'
 import { MAX_PHONE_TABS, PHONE_TABS } from './phoneTabs'
 import { UNDO_SECONDS, clockMinutes, snippetName, type Prefs, type Snippet } from './prefs'
@@ -193,6 +194,22 @@ const accent: Setting<string> = {
   },
 }
 
+const colors = (theme: string): Setting<Prefs['lightColors']> => ({
+  about: `Colours of the user on top of the ${theme} theme: bg (background), sidebar, bubble (messages of others) and text. Give only what changes. Text stays readable by itself.`,
+  values: 'an object such as {"bg": "#10203a"}. null takes a colour away',
+  parse(value, now) {
+    const next: Record<string, unknown> = { ...now }
+    for (const [name, color] of Object.entries(asObject(value))) {
+      if (!(OWN_COLORS as readonly string[]).includes(name))
+        throw new Error(`has no colour named ${name}`)
+      if (color === null) delete next[name]
+      else if (name in cleanColors({ [name]: color })) next[name] = color
+      else throw new Error(`: ${name} must be a colour such as #10203a`)
+    }
+    return cleanColors(next)
+  },
+})
+
 type AppName = Exclude<keyof Prefs, 'chats' | 'aiUrl' | 'panelOpen' | 'hiddenAccounts'>
 type DesktopName = Exclude<keyof DesktopSettings, 'proxy' | 'proxyLocked'>
 
@@ -202,6 +219,8 @@ const APP: Record<AppName, Setting<any>> = {
   lightVariant: oneOf('The light theme.', 'default', 'warm', 'infaris', 'zinc'),
   darkVariant: oneOf('The dark theme.', 'default', 'dim', 'black', 'infaris', 'zinc'),
   accent,
+  lightColors: colors('light'),
+  darkColors: colors('dark'),
   textSize: oneOf('Size of the text.', 'small', 'normal', 'large', 'huge'),
   font: oneOf(
     'The font. "readable" needs a font for dyslexia on this computer.',

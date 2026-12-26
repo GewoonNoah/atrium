@@ -48,12 +48,20 @@ describe('settings for an AI agent', () => {
     expect(app).toMatchObject({ lightVariant: 'zinc', darkVariant: 'zinc' })
   })
 
+  it('changes one colour and keeps the others', () => {
+    const prefs = { ...defaultPrefs, darkColors: { bg: '#10203a', text: '#ffffff' } }
+    const { app } = parseSettings({ darkColors: { sidebar: '#0C1830', text: null } }, prefs, null)
+    expect(app.darkColors).toEqual({ bg: '#10203a', sidebar: '#0c1830' })
+  })
+
   it.each<{ input: unknown }>(
     [
       { theme: 'pink' },
       { compact: 'yes' },
       { undoSend: 7 },
       { accent: 'url(x)' },
+      { darkColors: { bg: 'url(x)' } },
+      { darkColors: { border: '#000000' } },
       { inboxWidth: 9000 },
       { quietUntil: '2020-01-01' },
       { proxy: '' },

@@ -1,4 +1,6 @@
 import type { ThemeMode } from '@shared/ipc'
+import { resolveScheme } from '@/lib/appearance'
+import { hasColors, schemeOf, type OwnColor } from '@/lib/ownColors'
 import { accentHex, INFARIS_ACCENT, OWN_FILLS, ZINC_ACCENT } from '@/lib/palette'
 import { defaultPrefs, savePrefs, type Prefs } from '@/lib/prefs'
 import { useStore } from '@/store'
@@ -93,8 +95,49 @@ export function chooseTheme(choice: ThemeChoice): void {
       ...patch,
     }
   }
-  updatePrefs(patch)
+  // Another theme shows its own colours. The same one again keeps yours.
+  const before = lookOfPrefs(prefs)
+  const after = { ...prefs, ...patch }
+  const light = after.lightVariant !== prefs.lightVariant && hasColors(prefs.lightColors)
+  const dark = after.darkVariant !== prefs.darkVariant && hasColors(prefs.darkColors)
+  updatePrefs({ ...patch, ...(light && { lightColors: {} }), ...(dark && { darkColors: {} }) })
   window.atrium?.setTheme(patch.theme as ThemeMode)
+  if (light || dark)
+    useStore.getState().showToast('Your own colours are gone with the other theme.', {
+      undo: () => putBack(before),
+    })
+}
+
+function putBack(look: Partial<Prefs>): void {
+  updatePrefs(look)
+  window.atrium?.setTheme((look.theme ?? defaultPrefs.theme) as ThemeMode)
+}
+
+/** The setting with your own colours for the theme that is on the screen now. */
+export const colorsKey = (prefs: Prefs): 'lightColors' | 'darkColors' =>
+  resolveScheme(prefs.theme) === 'dark' ? 'darkColors' : 'lightColors'
+
+/** Sets one colour of the theme on the screen, or takes it away with null. */
+export function chooseColor(name: OwnColor, color: string | null): void {
+  const { prefs } = useStore.getState()
+  const key = colorsKey(prefs)
+  const colors = { ...prefs[key] }
+  if (color) colors[name] = color
+  else delete colors[name]
+  updatePrefs({ [key]: colors })
+}
+
+/** Goes to the light or dark theme that the background you chose belongs to, and uses it there. */
+export function moveBackground(): void {
+  const { prefs } = useStore.getState()
+  const from = colorsKey(prefs)
+  const { bg, ...rest } = prefs[from]
+  if (!bg) return
+  const theme = schemeOf(bg)
+  const to = theme === 'dark' ? 'darkColors' : 'lightColors'
+  if (to === from) return
+  updatePrefs({ theme, [from]: rest, [to]: { ...prefs[to], bg } })
+  window.atrium?.setTheme(theme)
 }
 
 export function chooseAccent(accent: string): void {
@@ -113,9 +156,6 @@ export function resetLook(): void {
   updatePrefs(lookOfPrefs(defaultPrefs))
   window.atrium?.setTheme(defaultPrefs.theme)
   useStore.getState().showToast('Appearance is back to the default.', {
-    undo: () => {
-      updatePrefs(before)
-      window.atrium?.setTheme((before.theme ?? defaultPrefs.theme) as ThemeMode)
-    },
+    undo: () => putBack(before),
   })
 }

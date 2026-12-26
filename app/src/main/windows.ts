@@ -1,7 +1,7 @@
 import { join } from 'node:path'
 import { app, BrowserWindow, nativeTheme, screen } from 'electron'
 import { READER_ORIGIN } from '../shared/csp'
-import { IPC } from '../shared/ipc'
+import { IPC, type WindowColors } from '../shared/ipc'
 import { loadImage } from './assets'
 import { readJson, writeJsonSync } from './jsonFile'
 import { APP_ORIGIN } from './protocol'
@@ -31,7 +31,25 @@ export interface WindowsOptions {
   onSessionEnd: () => void
 }
 
+/** What the page says its colours are; null for anything else than three colours. */
+export function windowColors(value: unknown): WindowColors | null {
+  if (typeof value !== 'object' || value === null) return null
+  const { page, bar, symbols } = value as Record<string, unknown>
+  const ok = (v: unknown): v is string => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v)
+  return ok(page) && ok(bar) && ok(symbols) ? { page, bar, symbols } : null
+}
+
+/** Null until the page is there: then the standard look counts. */
+let colors: WindowColors | null = null
+
 function chrome(): { background: string; color: string; symbolColor: string; height: number } {
+  if (colors)
+    return {
+      background: colors.page,
+      color: colors.bar,
+      symbolColor: colors.symbols,
+      height: TITLEBAR_HEIGHT,
+    }
   return nativeTheme.shouldUseDarkColors
     ? { background: '#0F1115', color: '#14171C', symbolColor: '#B3B9C4', height: TITLEBAR_HEIGHT }
     : { background: '#FFFFFF', color: '#F7F7F8', symbolColor: '#4B5160', height: TITLEBAR_HEIGHT }
@@ -136,6 +154,14 @@ export class Windows {
   hideFromCapture(on: boolean): void {
     this.hidden = on
     for (const win of BrowserWindow.getAllWindows()) win.setContentProtection(on)
+  }
+
+  /** The page has these colours now, such as after another theme or a background of your own. */
+  setColors(value: unknown): void {
+    const next = windowColors(value)
+    if (!next || JSON.stringify(next) === JSON.stringify(colors)) return
+    colors = next
+    this.updateChrome()
   }
 
   /** Both title bars follow the theme on Windows and Linux. */

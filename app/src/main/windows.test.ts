@@ -16,7 +16,7 @@ vi.mock('electron', () => ({
   shell: {},
 }))
 vi.mock('./assets', () => ({ loadImage: () => undefined }))
-const { Windows } = await import('./windows')
+const { Windows, windowColors } = await import('./windows')
 
 it('keeps every window out of screenshots, also a document', () => {
   const windows = new Windows({
@@ -39,4 +39,11 @@ it('keeps every window out of screenshots, also a document', () => {
   expect(open().setContentProtection).toHaveBeenLastCalledWith(true)
   windows.hideFromCapture(false)
   expect(before.setContentProtection).toHaveBeenLastCalledWith(false)
+})
+
+it('takes only real colours for the window', () => {
+  const colors = { page: '#10203a', bar: '#0c1830', symbols: '#C4C4C4' }
+  expect(windowColors(colors)).toEqual(colors)
+  for (const bad of [null, 'x', {}, { ...colors, bar: 'red' }, { ...colors, page: 5 }])
+    expect(windowColors(bad)).toBeNull()
 })

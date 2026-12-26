@@ -10,6 +10,8 @@ describe('look codes', () => {
       theme: 'dark',
       darkVariant: 'black',
       accent: '#7c3aed',
+      lightColors: { bg: '#fff4e0', sidebar: '#ffe9c0', bubble: '#ffe0b0', text: '#301800' },
+      darkColors: { bg: '#10203a', sidebar: '#0c1830', bubble: '#1c3050', text: '#e0ecff' },
       compact: true,
       messageStyle: 'flat',
       bubbleWidth: 'wide',
@@ -34,6 +36,19 @@ describe('look codes', () => {
     expect(decodeLook(code).ok).toBe(true)
   })
 
+  it('takes colours of your own away with a theme that has none', () => {
+    const r = decodeLook('atrium-look-1 dark=dim darktext=#ABCDEF light=warm')
+    expect(r).toEqual({
+      ok: true,
+      patch: {
+        lightVariant: 'warm',
+        darkVariant: 'dim',
+        lightColors: {},
+        darkColors: { text: '#abcdef' },
+      },
+    })
+  })
+
   it('stays short', () => {
     expect(encodeLook(defaultPrefs).length).toBeLessThan(260)
   })
@@ -53,6 +68,8 @@ describe('look codes', () => {
     'atrium-look-1 unknown=1',
     'atrium-look-1 accent=red',
     'atrium-look-1 accent=#12345',
+    'atrium-look-1 darkbg=red',
+    'atrium-look-1 darkbg=#12345',
     'atrium-look-1 accent=url(x)',
     'atrium-look-1 inbox=100',
     'atrium-look-1 inbox=1e3',

@@ -111,6 +111,12 @@ const ENTRIES: SettingEntry[] = [
     title: 'Accent colour',
     words: 'colour color highlight custom',
   },
+  {
+    id: 'colours',
+    section: 'appearance',
+    title: 'Your own colours',
+    words: 'colour color background bg side bar sidebar messages bubbles text custom hex theme',
+  },
   { id: 'text-size', section: 'appearance', title: 'Text size', words: 'font bigger smaller zoom' },
   {
     id: 'density',

@@ -1,5 +1,6 @@
 import { deriveAccent } from './accent'
 import { chatPictureUrl, isPictureId, loadChatPictures } from './chatPictures'
+import { cleanColors, withOwnColors, type OwnColors } from './ownColors'
 import {
   accentHex,
   DEFAULT_ACCENT,
@@ -31,6 +32,8 @@ export interface Look {
   scheme: Scheme
   variant: Variant
   accent: string
+  /** Your own colours for this scheme. */
+  colors: OwnColors
   density: 'comfortable' | 'compact'
   textSize: TextSize
   messageStyle: MessageStyle
@@ -98,6 +101,7 @@ export function lookOf(prefs: Partial<Prefs>): Look {
     scheme,
     variant: scheme === 'light' ? light : dark,
     accent: accentHex(String(prefs.accent ?? '')) ? String(prefs.accent) : DEFAULT_ACCENT,
+    colors: cleanColors(scheme === 'light' ? prefs.lightColors : prefs.darkColors),
     density: prefs.compact === true ? 'compact' : 'comfortable',
     textSize: pick(prefs.textSize, ['small', 'normal', 'large', 'huge'], 'normal'),
     messageStyle: pick(prefs.messageStyle, ['bubbles', 'flat'], 'bubbles'),
@@ -189,12 +193,21 @@ export function applyAppearance(prefs: Prefs): Look {
     !before ||
     before.accent !== look.accent ||
     before.scheme !== look.scheme ||
-    before.variant !== look.variant
+    before.variant !== look.variant ||
+    JSON.stringify(before.colors) !== JSON.stringify(look.colors)
   ) {
-    const tokens = deriveAccent(
-      accentHex(look.accent) ?? DEFAULT_ACCENT_HEX,
-      paletteFor(look.scheme, look.variant),
-    )
+    const base = paletteFor(look.scheme, look.variant)
+    const palette = withOwnColors(base, look.colors)
+    // Without colours of your own the values of tokens.css count.
+    for (const name of [...Object.keys(base.tokens), 'raised']) {
+      const value = palette === base ? undefined : palette.tokens[name]
+      if (value) root.style.setProperty(`--${name}`, value)
+      else root.style.removeProperty(`--${name}`)
+    }
+    const { bg, rail, soft } = palette.tokens
+    // Not in an older desktop shell or in the browser.
+    if (bg && rail && soft) window.atrium?.setWindowColors?.({ page: bg, bar: rail, symbols: soft })
+    const tokens = deriveAccent(accentHex(look.accent) ?? DEFAULT_ACCENT_HEX, palette)
     // The colour that belongs to a look is used as it is there.
     const own = OWN_FILLS[look.variant]
     const fill = own?.accent === look.accent ? own[look.scheme] : tokens
