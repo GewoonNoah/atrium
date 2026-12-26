@@ -316,6 +316,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- Folders of Outlook on the web with a number in their name, such as "2022 Q1", no longer show that number as unread mail, and a folder such as "Clients (1)" keeps its whole name.
 - Unlocking Atrium in the cloud right after it started again no longer says now and then that it is still being changed.
 - On a phone you can scroll to the last networks when you add an account. They stayed behind the bar at the bottom.
 - **Read privately** also counts when you answer or react. WhatsApp, Instagram, Messenger and Signal then still heard that you had read the chat. A change of it also reaches your computer or the cloud at once. With your chats in the cloud, the cloud needs this version too.

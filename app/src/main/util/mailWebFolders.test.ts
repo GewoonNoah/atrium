@@ -63,6 +63,34 @@ describe('foldersOf', () => {
       ['Concepten', 0, false],
     ])
   })
+  it('takes the numbers in a name for the name, not for a count', () => {
+    const row = (title: string, text = title): FolderFact => folder(title, { text })
+    const list = foldersOf(
+      owa,
+      page([
+        row('2022 Q1'), // An empty folder can come without its numbers.
+        row('Open dag 2026', 'Open dag 2026 3'),
+        row('123.example'),
+        row('Molen'),
+        row('Molen (1)'),
+        row('Contracten 2024-2025'),
+        row('2021 Q4 - 4 items (1 ongelezen)', '2021 Q4 1'),
+        row('Dag (2026) - 1.024 items (2 ongelezen)', 'Dag (2026) 2'),
+        row('Plan - 2026 acties - 5 items (0 ongelezen)', 'Plan - 2026 acties'),
+      ]),
+    )
+    expect(list.map((f) => [f.name, f.unread, f.total])).toEqual([
+      ['2022 Q1', 0, undefined],
+      ['Open dag 2026', 3, undefined],
+      ['123.example', 0, undefined],
+      ['Molen', 0, undefined],
+      ['Molen (1)', 0, undefined],
+      ['Contracten 2024-2025', 0, undefined],
+      ['2021 Q4', 1, 4],
+      ['Dag (2026)', 2, 1024],
+      ['Plan - 2026 acties', 0, 5],
+    ])
+  })
   it('keeps the order and the depth of the tree, and one of each name', () => {
     const list = foldersOf(
       owa,

@@ -192,15 +192,57 @@ export const tidy = (text: string): string => text.replace(/\s+/g, ' ').trim()
 
 const toNumber = (text: string): number => Number(text.replace(/\D/g, '').slice(0, 7))
 
+const ITEMS = 'items?|berichten|elementen|elemente|éléments'
+const NUMBER = String.raw`(\d[\d.,'\s]*)`
+
+/**
+ * How a page writes a folder with its numbers, always up to the end: a name can have numbers of its
+ * own, such as "2022 Q1", "Contracts 2024-2025" or "Clients (1)".
+ */
+const COUNTED: { pattern: RegExp; total?: number; unread?: number }[] = [
+  // "Inbox - 1,024 items (12 unread)", in any language.
+  {
+    pattern: new RegExp(
+      String.raw`^(.+?)\s*[-–]\s*${NUMBER}[^\d()]*\(${NUMBER}\+?\s*\p{L}[^\d()]*\)$`,
+      'u',
+    ),
+    ...{ total: 2, unread: 3 },
+  },
+  { pattern: new RegExp(String.raw`^(.+?)\s*[-–]\s*${NUMBER}(?:${ITEMS})$`, 'iu'), total: 2 },
+  {
+    pattern: new RegExp(String.raw`^(.+?)\s*\(${NUMBER}\+?\s*(?:${UNREAD})\)$`, 'iu'),
+    unread: 2,
+  },
+  { pattern: new RegExp(String.raw`^(.+?)\s+${NUMBER}\+?\s*(?:${UNREAD})$`, 'iu'), unread: 2 },
+  { pattern: new RegExp(String.raw`^(.+?)\s+${NUMBER}(?:${ITEMS})$`, 'iu'), total: 2 },
+]
+
+/** The name of a folder and the numbers that the page wrote behind it. */
+function counted(text: string): { name: string; total?: number; unread?: number } {
+  const all = tidy(text)
+  for (const { pattern, total, unread } of COUNTED) {
+    const found = pattern.exec(all)
+    if (!found) continue
+    return {
+      name: tidy(found[1] ?? ''),
+      ...(total && { total: toNumber(found[total] ?? '') }),
+      ...(unread && { unread: toNumber(found[unread] ?? '') }),
+    }
+  }
+  return { name: all }
+}
+
 /** "Inbox - 1,024 items (12 unread)", "Inbox 12 unread" or the 12 next to the name. */
 export function countIn(folder: FolderFact): number {
-  for (const text of [folder.title, folder.label]) {
-    const inside = /\((\d[\d.,'\s]*)[^)]*\)/.exec(text)
-    if (inside?.[1]) return toNumber(inside[1])
-    const word = new RegExp(`(\\d[\\d.,']*)\\s*(?:${UNREAD})`, 'i').exec(text)
-    if (word?.[1]) return toNumber(word[1])
+  for (const text of [folder.title, folder.label, folder.text]) {
+    const { unread } = counted(text)
+    if (unread !== undefined) return unread
   }
-  const beside = /\d[\d.,']*/.exec(folder.text)
+  // Numbers in the name itself count nothing.
+  const text = tidy(folder.text)
+  const name = nameOfFolder(folder)
+  const at = text.indexOf(name)
+  const beside = /\d[\d.,']*/.exec(at < 0 ? text : text.slice(at + name.length))
   return beside ? toNumber(beside[0]) : 0
 }
 
@@ -364,16 +406,13 @@ const NOT_FOLDERS =
   /^(favou?rites?|favorieten|favoriten|favoris|favoritos|preferiti|folders?|mappen|ordner|dossiers|carpetas|cartelle|pastas|groups?|groepen|gruppen|groupes|grupos|gruppi|grupper|search folders?|zoekmappen|suchordner|dossiers de recherche|categories|categorie[eë]n|kategorien|catégories|categorías|categorie|categorias)$/i
 
 /** "Inbox - 1,024 items (12 unread)" is "Inbox". */
-const COUNT_WORDS =
-  /(\s*[-–(]\s*\d|\s+\d[\d.,']*\s*(unread|ongelezen|ungelesen|non lus?|no le[ií]dos?|non letti|n[aã]o lidos?|items?|berichten|elementen|elemente|éléments)\b).*$/i
-
 function nameOfFolder(f: FolderFact): string {
   // A title is the name; a year can be one. Elsewhere a number is the count, not the name.
-  const title = tidy(tidy(f.title).replace(COUNT_WORDS, ''))
+  const title = counted(f.title).name
   if (title) return title
-  const label = tidy(tidy(f.label).replace(COUNT_WORDS, ''))
+  const label = counted(f.label).name
   if (label && !/^\d/.test(label)) return label
-  const own = tidy(f.text.replace(/\d[\d.,']*\s*$/, ''))
+  const own = tidy(counted(f.text).name.replace(/\d[\d.,']*\s*$/, ''))
   if (own) return own
   // The page's own word ("sentitems"), better than nothing.
   return f.name ? f.name.charAt(0).toUpperCase() + f.name.slice(1) : ''
@@ -413,10 +452,7 @@ function thrownAway(f: FolderFact): MailWebFolder['role'] {
 }
 
 /** "Clients - 3,308 items (0 unread)" is 3308. */
-function totalIn(f: FolderFact): number | undefined {
-  const found = /[-–]\s*(\d[\d.,'\s]*)\s*\p{L}/u.exec(tidy(f.title).slice(nameOfFolder(f).length))
-  return found?.[1] ? toNumber(found[1]) : undefined
-}
+const totalIn = (f: FolderFact): number | undefined => counted(f.title).total
 
 /** Rows below each other as folders, each with the names of what it is in. */
 function place(rows: FolderFact[], depthOf: (f: FolderFact) => number, above: string[]): Placed[] {
