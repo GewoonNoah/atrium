@@ -382,3 +382,36 @@ func TestCloudSweepLeavesAccountsAlone(t *testing.T) {
 		free()
 	}
 }
+
+// The page can have more than one address; every other site stays out.
+func TestCloudPages(t *testing.T) {
+	pages, err := cloudPages("https://atrium.example.org, https://chat.example.org/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := (&cloudServer{server: "https://sync.example.org", pages: pages}).handler()
+	for from, want := range map[string]string{
+		"https://sync.example.org":            "https://sync.example.org",
+		"https://atrium.example.org":          "https://atrium.example.org",
+		"https://chat.example.org":            "https://chat.example.org",
+		"http://atrium.example.org":           "https://sync.example.org",
+		"https://atrium.example.org.evil.org": "https://sync.example.org",
+		"null":                                "https://sync.example.org",
+		"":                                    "https://sync.example.org",
+	} {
+		for _, method := range []string{"OPTIONS", "GET"} {
+			req := httptest.NewRequest(method, "/v1/cloud", nil)
+			if from != "" {
+				req.Header.Set("Origin", from)
+			}
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, req)
+			if got := rec.Header().Get("Access-Control-Allow-Origin"); got != want {
+				t.Errorf("%s from %q: open to %q, want %q", method, from, got, want)
+			}
+		}
+	}
+	if _, err = cloudPages("ftp://atrium.example.org"); err == nil {
+		t.Error("took an address that is not a page")
+	}
+}

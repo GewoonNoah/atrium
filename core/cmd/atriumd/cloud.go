@@ -14,6 +14,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime/debug"
+	"slices"
 	"strconv"
 	"strings"
 	gosync "sync"
@@ -57,8 +58,9 @@ const (
 
 type cloudServer struct {
 	log    zerolog.Logger
-	dir    string // of the accounts
-	server string // the sync server; accounts of other ones are refused
+	dir    string   // of the accounts
+	server string   // the sync server; accounts of other ones are refused
+	pages  []string // other addresses of its page that may ask here too
 	max    int
 	limit  callers
 	memory int64 // GOMEMLIMIT of each account; 0 is no limit
@@ -96,10 +98,15 @@ func runCloud(ctx context.Context, o options, _ console) error {
 			return errors.New("ATRIUM_CLOUD_MAX is not a number")
 		}
 	}
+	pages, err := cloudPages(os.Getenv("ATRIUM_CLOUD_PAGES"))
+	if err != nil {
+		return err
+	}
 	c, err := newCloud(ctx, log, filepath.Join(o.dataDir, "accounts"), server, most)
 	if err != nil {
 		return err
 	}
+	c.pages = pages
 	hs := &http.Server{Addr: cloudAddr(), Handler: c.handler(), ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second, IdleTimeout: 2 * time.Minute}
 	failed := make(chan error, 1)
 	go func() { failed <- hs.ListenAndServe() }()
@@ -114,6 +121,28 @@ func runCloud(ctx context.Context, o options, _ console) error {
 	_ = hs.Shutdown(sctx)
 	c.close()
 	return err
+}
+
+// cloudPages reads the other addresses on which the sync server shows its page.
+func cloudPages(list string) ([]string, error) {
+	var out []string
+	for _, v := range strings.FieldsFunc(list, func(r rune) bool { return r == ',' || r == ' ' }) {
+		page, err := sync.NormalizeServer(v)
+		if err != nil {
+			return nil, fmt.Errorf("ATRIUM_CLOUD_PAGES must be addresses of the sync server: %w", err)
+		}
+		out = append(out, originOf(page))
+	}
+	return out, nil
+}
+
+// originOf is an address the way a browser names the site of a page.
+func originOf(address string) string {
+	u, err := url.Parse(address)
+	if err != nil {
+		return ""
+	}
+	return u.Scheme + "://" + u.Host
 }
 
 func cloudAddr() string {
@@ -517,8 +546,8 @@ func (c *cloudServer) handler() http.Handler {
 	mux.HandleFunc("POST /v1/cloud/unlock", c.route(c.unlock))
 	mux.HandleFunc("POST /v1/cloud/lock", c.route(c.lock))
 	mux.HandleFunc("POST /v1/cloud/key", c.route(c.replaceKey))
-	mux.HandleFunc("OPTIONS /v1/", func(w http.ResponseWriter, _ *http.Request) {
-		c.cors(w)
+	mux.HandleFunc("OPTIONS /v1/", func(w http.ResponseWriter, r *http.Request) {
+		c.cors(w, r)
 		w.Header().Set("Access-Control-Allow-Methods", "GET, PUT, POST, DELETE")
 		w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type")
 		w.Header().Set("Access-Control-Max-Age", "600")
@@ -527,17 +556,21 @@ func (c *cloudServer) handler() http.Handler {
 	return mux
 }
 
-// cors lets the page of the sync server in, and no other site.
-func (c *cloudServer) cors(w http.ResponseWriter) {
-	if u, err := url.Parse(c.server); err == nil {
-		w.Header().Set("Access-Control-Allow-Origin", u.Scheme+"://"+u.Host)
+// cors lets the page of the sync server in, on each of its addresses, and no other site.
+func (c *cloudServer) cors(w http.ResponseWriter, r *http.Request) {
+	allowed := originOf(c.server)
+	if from := r.Header.Get("Origin"); slices.Contains(c.pages, from) {
+		allowed = from
+	}
+	if allowed != "" {
+		w.Header().Set("Access-Control-Allow-Origin", allowed)
 	}
 	w.Header().Set("Vary", "Origin")
 }
 
 func (c *cloudServer) route(h func(*http.Request, string) (proto.CloudStatus, error)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		c.cors(w)
+		c.cors(w, r)
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("X-Content-Type-Options", "nosniff")

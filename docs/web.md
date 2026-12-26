@@ -402,6 +402,19 @@ search away for people who try passwords. There is no `robots.txt`, on purpose: 
 search engine may not read can still end up in its list. A link to your server in a chat can show the
 name Atrium with one line about it, the same for every server.
 
+## More than one address
+
+The page of Infaris is on `https://atrium.infaris.app` and on `https://atrium-sync.infaris.app`. It is
+the same server with the same accounts. The app keeps using the second one to sync.
+
+A browser keeps what it knows for each address apart: you sign in once on each, and a passkey only
+works on the address where you made it. On another address, sign in another way first and make a
+passkey there.
+
+With a server of your own, name the other addresses in `ATRIUM_CLOUD_PAGES` of
+[Atrium in the cloud](cloud.md#running-it) if you run that too, and in the allowed origins of the
+service people sign in with.
+
 ## Running it on your own server
 
 The sync server serves the page when `ATRIUM_SYNC_WEB` names the folder with the built app. The

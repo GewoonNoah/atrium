@@ -111,6 +111,7 @@ of the service. That is what makes the choice show up in the app and the browser
 | Variable of the service                    |                                                                                            |
 | ------------------------------------------ | ------------------------------------------------------------------------------------------ |
 | `ATRIUM_CLOUD_SYNC`                        | Address of the sync server. Only its accounts are accepted. Required.                      |
+| `ATRIUM_CLOUD_PAGES` | Other addresses on which people open the page of that sync server, separated by commas. Without them only the address in `ATRIUM_CLOUD_SYNC` can turn the cloud on or off in a browser. |
 | `ATRIUM_CLOUD_MAX`                         | Most accounts (default 25). When it is full, nobody new can turn it on.                    |
 | `ATRIUM_DATA`                              | The data folder.                                                                           |
 | `ATRIUM_CREDENTIALS_KEY` | Only when an older version of the service had it: it opens the sign-ins that were sealed with it. Remove it when every account has started once. |
