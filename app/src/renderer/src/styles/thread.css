@@ -1880,6 +1880,65 @@ button.msg-sender:hover {
   font-variant-numeric: tabular-nums;
 }
 
+.poll-faces {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+.poll-faces .avatar {
+  border-radius: 50%;
+  box-shadow: 0 0 0 1.5px var(--field);
+}
+
+.poll-faces .avatar + .avatar {
+  margin-left: -6px;
+}
+
+.poll-who {
+  min-height: 40px;
+  margin: 4px -12px -12px;
+  border-top: 1px solid var(--border);
+  border-radius: 0 0 var(--r-lg) var(--r-lg);
+  color: var(--link);
+  font-size: var(--fs-base);
+  text-align: center;
+}
+
+.poll-who:hover {
+  background: var(--hover);
+}
+
+.poll-votes {
+  flex-shrink: 0;
+}
+
+.poll-votes + .poll-votes {
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+.poll-votes h3 {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 4px;
+  font-size: var(--fs-base);
+  font-weight: var(--fw-semibold);
+  overflow-wrap: anywhere;
+}
+
+.poll-votes h3 > span {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 5px;
+  color: var(--muted);
+  font-weight: var(--fw-regular);
+  font-variant-numeric: tabular-nums;
+}
+
 @media (max-width: 1100px) {
   :root {
     --thread-pad: 20px;

@@ -4668,5 +4668,9 @@
   "Your drafts are too large to take along. Send or remove a few first.": "Deine Entwürfe sind zu groß zum Mitnehmen. Sende oder entferne zuerst einige.",
   "This server has no new address": "Dieser Server hat keine neue Adresse",
   "Sign in on the new address": "Auf der neuen Adresse anmelden",
-  "My passkey is from the old address": "Mein Passkey ist von der alten Adresse"
+  "My passkey is from the old address": "Mein Passkey ist von der alten Adresse",
+  "View votes": "Stimmen ansehen",
+  "Poll votes": "Stimmen der Umfrage",
+  "Most votes": "Meiste Stimmen",
+  "The network did not say who gave the other votes.": "Das Netzwerk hat nicht mitgeteilt, von wem die anderen Stimmen sind."
 }

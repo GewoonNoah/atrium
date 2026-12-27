@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 
 	"maunium.net/go/mautrix/bridgev2"
@@ -257,6 +258,13 @@ func (m *Manager) RefreshPoll(ctx context.Context, chat *model.Chat, msg *model.
 	})
 	if err != nil {
 		return err
+	}
+	// Only a change is a new vote: the time of the vote shows in the list of votes.
+	before := m.store.OwnVote(ctx, msg.ID)
+	slices.Sort(before)
+	slices.Sort(mine)
+	if slices.Equal(before, mine) {
+		return nil
 	}
 	_, err = m.store.SetPollVote(ctx, msg.ID, "", "You", true, mine, 0)
 	return err

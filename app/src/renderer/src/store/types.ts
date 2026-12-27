@@ -125,6 +125,7 @@ export type DialogState =
   | { type: 'edits'; message: Message }
   | { type: 'deleted'; message: Message }
   | { type: 'message-info'; message: Message }
+  | { type: 'poll-votes'; message: Message }
   | { type: 'labels'; key: string }
   | { type: 'label'; label?: Label }
   | { type: 'rename'; key: string }

@@ -313,6 +313,14 @@ export function createSendingActions(set: Set, get: Get): SendingActions {
       const before = message.poll
       if (!before) return
       const voted = before.options.some((o) => o.me)
+      const account = get().accounts[message.account_id]
+      const self = {
+        id: '',
+        name: 'You',
+        avatar_url: account?.avatar_url,
+        me: true,
+        voted_at: Date.now(),
+      }
       put({
         ...message,
         poll: {
@@ -320,7 +328,13 @@ export function createSendingActions(set: Set, get: Get): SendingActions {
           total_voters: before.total_voters + (answers.length > 0 ? 1 : 0) - (voted ? 1 : 0),
           options: before.options.map((o) => {
             const me = answers.includes(o.id)
-            return { ...o, me, votes: o.votes + Number(me) - Number(o.me) }
+            const others = o.people?.filter((p) => !p.me) ?? []
+            return {
+              ...o,
+              me,
+              votes: o.votes + Number(me) - Number(o.me),
+              people: me ? [...others, self] : others,
+            }
           }),
         },
       })

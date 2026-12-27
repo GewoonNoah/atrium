@@ -4668,5 +4668,9 @@
   "Your drafts are too large to take along. Send or remove a few first.": "Vos brouillons sont trop volumineux pour vous suivre. Envoyez-en ou supprimez-en d’abord quelques-uns.",
   "This server has no new address": "Ce serveur n’a pas de nouvelle adresse",
   "Sign in on the new address": "Se connecter à la nouvelle adresse",
-  "My passkey is from the old address": "Ma clé d’accès vient de l’ancienne adresse"
+  "My passkey is from the old address": "Ma clé d’accès vient de l’ancienne adresse",
+  "View votes": "Voir les votes",
+  "Poll votes": "Votes du sondage",
+  "Most votes": "Le plus de votes",
+  "The network did not say who gave the other votes.": "Le réseau n’a pas indiqué de qui viennent les autres votes."
 }

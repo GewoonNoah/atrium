@@ -1,7 +1,11 @@
 import { Tick } from '@/components/Tick'
+import { Avatar } from '@/components/Avatar'
 import { Check } from 'lucide-react'
 import type { Message } from '@/api/types'
 import { useStore } from '@/store'
+
+/** So many faces next to an option; the rest is in the list of votes. */
+const MAX_FACES = 3
 
 /** A poll with a bar per option. Votes go out as you click; a second click takes yours back. */
 export function PollView({ message }: { message: Message }) {
@@ -35,6 +39,7 @@ export function PollView({ message }: { message: Message }) {
   }
 
   const votes = poll.total_voters
+  const known = poll.options.some((o) => o.people?.length)
   return (
     <div className="poll" role="group" aria-label={`Poll: ${poll.question}`}>
       <b className="poll-question">{poll.question}</b>
@@ -60,6 +65,13 @@ export function PollView({ message }: { message: Message }) {
                 {o.me && <Check size={11} strokeWidth={3} />}
               </span>
               <span className="poll-text">{o.text}</span>
+              {!!o.people?.length && (
+                <span className="poll-faces" aria-hidden="true">
+                  {o.people.slice(-MAX_FACES).map((p) => (
+                    <Avatar key={p.id} name={p.name} seed={p.id} url={p.avatar_url} size={20} />
+                  ))}
+                </span>
+              )}
               <span className="poll-count">{o.votes}</span>
               <Tick />
             </button>
@@ -67,6 +79,15 @@ export function PollView({ message }: { message: Message }) {
         ))}
       </ul>
       <span className="poll-total">{votes === 1 ? '1 vote' : `${votes} votes`}</span>
+      {known && (
+        <button
+          type="button"
+          className="poll-who"
+          onClick={() => useStore.getState().openDialog({ type: 'poll-votes', message })}
+        >
+          View votes
+        </button>
+      )}
     </div>
   )
 }

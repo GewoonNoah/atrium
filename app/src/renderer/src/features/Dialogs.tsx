@@ -16,6 +16,7 @@ import { LabelDialog, LabelsDialog } from './dialogs/LabelDialogs'
 import { ChatRuleDialog } from './dialogs/ChatRuleDialog'
 import { BookmarksDialog, EditsDialog, RemindersDialog } from './dialogs/ListDialogs'
 import { MessageInfoDialog } from './dialogs/MessageInfo'
+import { PollVotesDialog } from './dialogs/PollVotes'
 import { ShortcutsDialog } from './dialogs/ShortcutsDialog'
 import { SendContactsDialog } from './dialogs/SendContacts'
 import { SpacesDialog } from './dialogs/SpacesDialog'
@@ -93,6 +94,8 @@ export function Dialogs() {
       return <DeletedDialog message={dialog.message} />
     case 'message-info':
       return <MessageInfoDialog message={dialog.message} />
+    case 'poll-votes':
+      return <PollVotesDialog message={dialog.message} />
     case 'chat-rule':
       return <ChatRuleDialog rule={dialog.rule} />
     case 'labels':

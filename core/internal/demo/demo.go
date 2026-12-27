@@ -463,8 +463,10 @@ func (s *Sim) seedChat(ctx context.Context, i int, c chat, names map[string]stri
 		if _, err = s.store.InsertMessage(ctx, n); err != nil {
 			return err
 		}
+		voted := n.Timestamp
 		for who, answers := range l.votes {
-			if _, err = s.store.SetPollVote(ctx, ids[j], who, names[who], false, answers, 0); err != nil {
+			voted += 4 * 60_000
+			if _, err = s.store.SetPollVote(ctx, ids[j], who, names[who], false, answers, voted); err != nil {
 				return err
 			}
 		}

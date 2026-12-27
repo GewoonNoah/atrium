@@ -349,6 +349,14 @@ type PollOption struct {
 	Votes  int      `json:"votes"`
 	Me     bool     `json:"me"`
 	Voters []string `json:"voters"`
+	// People is who voted for it, first vote first, in the order of Voters.
+	People []PollVoter `json:"people,omitempty"`
+}
+
+// PollVoter is a person behind a vote.
+type PollVoter struct {
+	Reactor
+	VotedAt int64 `json:"voted_at"`
 }
 
 type Poll struct {

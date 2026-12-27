@@ -4668,5 +4668,9 @@
   "Your drafts are too large to take along. Send or remove a few first.": "Je concepten zijn te groot om mee te nemen. Verstuur of verwijder er eerst een paar.",
   "This server has no new address": "Deze server heeft geen nieuw adres",
   "Sign in on the new address": "Inloggen op het nieuwe adres",
-  "My passkey is from the old address": "Mijn passkey is van het oude adres"
+  "My passkey is from the old address": "Mijn passkey is van het oude adres",
+  "View votes": "Bekijk stemmen",
+  "Poll votes": "Pollstemmen",
+  "Most votes": "Meeste stemmen",
+  "The network did not say who gave the other votes.": "Het netwerk zegt niet van wie de andere stemmen zijn."
 }

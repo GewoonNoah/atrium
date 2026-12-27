@@ -26,6 +26,7 @@ let actions: ReturnType<typeof createSendingActions>
 function setup(undoSend = 0): void {
   state = {
     chats: { c1: chat('c1'), g1: chat('g1', { kind: 'group' }) },
+    accounts: {},
     contacts: {},
     messages: {},
     held: {},
@@ -609,6 +610,7 @@ describe('vote', () => {
     await actions.vote(m, ['b'])
     expect(during?.poll?.options.map((o) => o.votes)).toEqual([0, 1])
     expect(during?.poll?.total_voters).toBe(1)
+    expect(during?.poll?.options.map((o) => o.people?.map((p) => p.me))).toEqual([[], [true]])
   })
 
   it('puts the old poll back and tells the user when it fails', async () => {

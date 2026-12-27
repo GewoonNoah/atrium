@@ -37,6 +37,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- See who voted in a poll: the faces are next to each option, and **View votes** lists everybody with the time of their vote. Some networks only tell how many votes there are.
 - Atrium in the browser can move to a new address with one click. You stay signed in, and your settings and drafts go along ([docs/web.md](docs/web.md#moving-to-another-address)).
 - With `ATRIUM_SYNC_PUBLIC` search engines may list the page about Atrium on one address of a sync server, and a link to it shows a picture. Without it they are still asked to leave out everything ([docs/web.md](docs/web.md#search-engines)).
 - Atrium in the browser is also on [atrium.infaris.app](https://atrium.infaris.app). The old address keeps working, and you sign in once on each ([docs/web.md](docs/web.md#more-than-one-address)). Who runs Atrium in the cloud can name more addresses for its page with `ATRIUM_CLOUD_PAGES`.

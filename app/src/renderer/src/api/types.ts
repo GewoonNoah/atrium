@@ -282,6 +282,16 @@ export interface PollOption {
   votes: number
   me: boolean
   voters: string[]
+  /** Who voted for it, first vote first. Absent when nobody did or the network only gives totals. */
+  people?: PollVoter[]
+}
+
+export interface PollVoter {
+  id: string
+  name: string
+  avatar_url?: string
+  me: boolean
+  voted_at: number
 }
 
 export interface Poll {
