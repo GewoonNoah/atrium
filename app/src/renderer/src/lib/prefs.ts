@@ -42,6 +42,24 @@ export function favourites(stored: readonly unknown[]): string[] {
   return own.length > 0 ? own : defaultPrefs.quickReactions
 }
 
+const plainEmoji = (emoji: string): string => emoji.replaceAll('\uFE0F', '')
+
+/** Whether a chat takes this reaction. Some networks write an emoji without its last, invisible part. */
+export function takesReaction(allowed: readonly string[] | undefined, emoji: string): boolean {
+  return !allowed?.length || allowed.some((a) => plainEmoji(a) === plainEmoji(emoji))
+}
+
+/** Your usual reactions that this chat takes, or else the first ones that it does take. */
+export function favouritesIn(
+  stored: readonly unknown[],
+  allowed: readonly string[] | undefined,
+): string[] {
+  const own = favourites(stored)
+  if (!allowed?.length) return own
+  const fit = own.filter((e) => takesReaction(allowed, e))
+  return fit.length > 0 ? fit : allowed.slice(0, own.length)
+}
+
 export type TextSize = 'small' | 'normal' | 'large' | 'huge'
 export type MessageStyle = 'bubbles' | 'flat'
 export type BubbleWidth = 'narrow' | 'normal' | 'wide'

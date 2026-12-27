@@ -16,8 +16,8 @@ export function insertText(
   el.dispatchEvent(new Event('input', { bubbles: true }))
 }
 
-/** The markers the core turns into formatting: *bold*, _italic_, ~strike~ and `code`. */
-export const MARKERS: Record<string, string> = { b: '*', i: '_', x: '~', e: '`' }
+/** The markers the core turns into formatting: *bold*, _italic_, ~strike~, `code` and ||hidden||. */
+export const MARKERS: Record<string, string> = { b: '*', i: '_', x: '~', e: '`', hidden: '||' }
 
 /** Wraps the selection in a marker, or takes it off again when it is already there. */
 export function toggleMarker(el: HTMLTextAreaElement, marker: string): void {

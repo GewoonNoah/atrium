@@ -172,6 +172,27 @@ func (s *Store) SetPreviews(ctx context.Context, messageID string, previews []mo
 	return err
 }
 
+// SetButtons replaces the buttons under a message; none takes them away.
+func (s *Store) SetButtons(ctx context.Context, messageID string, buttons []model.Button) error {
+	raw, err := json.Marshal(map[string][]model.Button{"buttons": buttons})
+	if err != nil {
+		return err
+	}
+	res, err := s.w.ExecContext(ctx, `
+		UPDATE messages SET extra = CASE WHEN extra = '' THEN ?1 ELSE json_patch(extra, ?1) END
+		WHERE id = ?2 AND deleted = 0
+			AND COALESCE(CASE WHEN extra <> '' THEN json_extract(extra, '$.buttons') END, '') <> COALESCE(json_extract(?1, '$.buttons'), '')`,
+		string(raw), messageID)
+	if err != nil {
+		return err
+	}
+	if n, err := res.RowsAffected(); err != nil || n == 0 {
+		return err
+	}
+	_, err = s.emitMessage(ctx, messageID)
+	return err
+}
+
 // Edits returns earlier versions of a message, oldest first. Those of a deleted one are encrypted
 // with the rest of it.
 func (s *Store) Edits(ctx context.Context, messageID string) ([]model.Edit, error) {
@@ -558,6 +579,7 @@ func (s *Store) shownMedia(ctx context.Context, extra ...string) (map[string]boo
 		`SELECT json_extract(attachments, '$[0].cover_id') FROM messages WHERE attachments LIKE '%"cover_id"%'`,
 		`SELECT replace(json_extract(p.value, '$.image_url'), '/v1/media/', '') FROM messages, json_each(messages.extra, '$.previews') p
 			WHERE messages.extra LIKE '%image_url%'`,
+		`SELECT substr(key, 7, instr(substr(key, 7), ':') - 1) FROM reactions WHERE key LIKE 'emoji:%'`,
 		`SELECT json_extract(extra, '$.sender_avatar') FROM messages WHERE extra LIKE '%sender_avatar%'`,
 	}, extra...) {
 		rows, err := s.r.QueryContext(ctx, q)

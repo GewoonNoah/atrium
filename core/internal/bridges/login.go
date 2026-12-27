@@ -34,6 +34,8 @@ type loginSession struct {
 	cancel context.CancelFunc
 
 	submitMu sync.Mutex
+	// extra is set when this does something more for an account that is here already.
+	extra bool
 	// setupFlow is the login flow to start once the network's setup is done.
 	setupFlow string
 
@@ -42,8 +44,9 @@ type loginSession struct {
 	changed chan struct{}
 }
 
-// StartLogin begins connecting a new account.
-func (m *Manager) StartLogin(ctx context.Context, network, flowID string) (*model.LoginStep, error) {
+// StartLogin begins connecting a new account. With an account it does something more for that one,
+// such as getting its old messages.
+func (m *Manager) StartLogin(ctx context.Context, network, flowID, accountID string) (*model.LoginStep, error) {
 	nb, err := m.net(network)
 	if err != nil {
 		return nil, err
@@ -52,18 +55,32 @@ func (m *Manager) StartLogin(ctx context.Context, network, flowID string) (*mode
 	if err != nil {
 		return nil, err
 	}
+	var override *bridgev2.UserLogin
+	if accountID != "" {
+		var own *netBridge
+		if own, override, err = m.connectedLogin(ctx, accountID); err != nil {
+			return nil, err
+		}
+		if own != nb {
+			return nil, errors.New("this account is of another network")
+		}
+	}
 	var proc bridgev2.LoginProcess
-	if nb.ready.Load() {
+	if flowID == ChallengeFlow {
+		if proc, err = challengeOf(ctx, override); err != nil {
+			return nil, err
+		}
+	} else if nb.ready.Load() {
 		if proc, err = nb.br.Network.CreateLogin(ctx, user, flowID); err != nil {
 			return nil, err
 		}
 	}
 	// The login outlives the HTTP request that started it.
 	lctx, cancel := context.WithTimeout(nb.br.Log.WithContext(m.ctx), loginTimeout)
-	ls := &loginSession{id: randomID(), m: m, nb: nb, proc: proc, ctx: lctx, cancel: cancel, changed: make(chan struct{})}
+	ls := &loginSession{id: randomID(), m: m, nb: nb, proc: proc, ctx: lctx, cancel: cancel, changed: make(chan struct{}), extra: override != nil}
 	var first *bridgev2.LoginStep
 	if proc != nil {
-		if first, err = proc.Start(lctx); err != nil {
+		if first, err = startProcess(lctx, proc, flowID, override); err != nil {
 			cancel()
 			return nil, err
 		}
@@ -84,6 +101,38 @@ func (m *Manager) StartLogin(ctx context.Context, network, flowID string) (*mode
 		return ls.publish(step), nil
 	}
 	return ls.advance(first), nil
+}
+
+// ChallengeFlow is the login flow that shows a network that the user is not a robot, for an account
+// that is connected already.
+const ChallengeFlow = "challenge"
+
+var errNoChallenge = errors.New("the network does not ask for this any more. Try to send your message again")
+
+func challengeOf(ctx context.Context, ul *bridgev2.UserLogin) (bridgev2.LoginProcess, error) {
+	if ul == nil {
+		return nil, errNoChallenge
+	}
+	api, ok := ul.Client.(bridgev2.ChallengeProvidingNetworkAPI)
+	if !ok {
+		return nil, errNoChallenge
+	}
+	proc, err := api.Challenge(ctx)
+	if err == nil && proc == nil {
+		err = errNoChallenge
+	}
+	return proc, err
+}
+
+func startProcess(ctx context.Context, proc bridgev2.LoginProcess, flowID string, override *bridgev2.UserLogin) (*bridgev2.LoginStep, error) {
+	if override == nil || flowID == ChallengeFlow {
+		return proc.Start(ctx)
+	}
+	p, ok := proc.(bridgev2.LoginProcessWithOverride)
+	if !ok {
+		return nil, errors.New("this cannot be done for an account that is connected already")
+	}
+	return p.StartWithOverride(ctx, override)
 }
 
 // finishSetup stores the setup values and starts the login itself.
@@ -189,6 +238,15 @@ func (ls *loginSession) fail(shown *model.LoginStep, err error) {
 func (ls *loginSession) onComplete(step *bridgev2.LoginStep) {
 	if step.CompleteParams == nil {
 		return
+	}
+	if ls.nb.network == "messenger" {
+		// The encrypted chats may have old messages now.
+		if err := ls.m.store.ReopenHistory(ls.ctx, AccountID(ls.nb.network, step.CompleteParams.UserLoginID)); err != nil {
+			ls.nb.mx.log.Err(err).Msg("Failed to look for old messages again")
+		}
+	}
+	if ls.extra {
+		return // the account is here already
 	}
 	ls.nb.mx.selfCache.Clear()
 	patch := store.AccountPatch{Network: ls.nb.network}

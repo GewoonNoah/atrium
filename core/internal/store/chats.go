@@ -28,7 +28,7 @@ SELECT c.id, c.room_id, c.account_id, c.network, c.kind, c.title, c.avatar, c.ot
 	c.unread_count, c.mentions, c.last_activity_at, c.archived, c.pinned, c.low_priority,
 	COALESCE(c.muted_until, 0), COALESCE(c.snoozed_until, 0), c.done_at,
 	c.caps, c.custom_title, c.mentions_only, c.request, c.blocked, c.disappearing, c.read_only, c.agents, c.community,
-	c.community_id, COALESCE(co.avatar, ''),
+	c.community_id, COALESCE(co.avatar, ''), c.topic,
 	(SELECT COALESCE(group_concat(label_id), '') FROM chat_labels WHERE chat_id = c.id),
 	lm.sender_name, lm.is_me, lm.text, lm.ts, lm.kind, lm.attachments, lm.deleted, lm.status,
 	COALESCE(NULLIF(ri.name, ''), lr.sender_name), lr.is_me, lr.key, lr.ts, rm.text, rm.attachments`
@@ -62,7 +62,7 @@ func scanChat(sc interface{ Scan(...any) error }) (*model.Chat, error) {
 		&c.UnreadCount, &c.Mentions, &c.LastActivityAt, &archived, &pinned, &low,
 		&c.MutedUntil, &c.SnoozedUntil, &c.DoneAt,
 		&caps, &c.CustomTitle, &mentionsOnly, &request, &blocked, &c.Disappearing, &readOnly, &agents, &c.Community,
-		&communityID, &communityAvatar, &labels,
+		&communityID, &communityAvatar, &c.Topic, &labels,
 		&lmSender, &lmMe, &lmText, &lmTS, &lmKind, &lmAtt, &lmDeleted, &lmStatus,
 		&lrSender, &lrMe, &lrKey, &lrTS, &rmText, &rmAtt)
 	if err != nil {
@@ -300,6 +300,7 @@ type ChatMeta struct {
 	Network       string
 	Kind          string // dm, group, channel, space
 	Title         string
+	Topic         string // the description of a group
 	AvatarID      string
 	OtherRemoteID string
 	Community     string // the name of the community a group is in
@@ -333,11 +334,11 @@ func (s *Store) ResolveChat(ctx context.Context, roomID string, m ChatMeta) (*mo
 	_, err = s.w.ExecContext(ctx, `
 		UPDATE chats SET account_id = ?, network = ?, kind = ?,
 			title = COALESCE(NULLIF(?, ''), title), avatar = COALESCE(NULLIF(?, ''), avatar),
-			other_remote_id = ?, hidden = ?, request = ?, blocked = ?, disappearing = ?, read_only = ?, community = ?, community_id = ?,
+			other_remote_id = ?, hidden = ?, request = ?, blocked = ?, disappearing = ?, read_only = ?, community = ?, community_id = ?, topic = ?,
 			caps = COALESCE(NULLIF(?, ''), caps),
 			low_priority = CASE WHEN ? AND account_id = '' THEN 1 ELSE low_priority END
 		WHERE id = ?`, m.AccountID, m.Network, m.Kind, m.Title, m.AvatarID, m.OtherRemoteID, hidden,
-		b2i(m.Request), b2i(m.Blocked), m.Disappearing, b2i(m.ReadOnly), m.Community, m.CommunityID, caps, b2i(m.StartLow), id)
+		b2i(m.Request), b2i(m.Blocked), m.Disappearing, b2i(m.ReadOnly), m.Community, m.CommunityID, m.Topic, caps, b2i(m.StartLow), id)
 	if err != nil {
 		return nil, err
 	}
@@ -349,6 +350,15 @@ func (s *Store) SetChatProfile(ctx context.Context, roomID, title, avatarID stri
 	_, err := s.w.ExecContext(ctx, `
 		UPDATE chats SET title = COALESCE(NULLIF(?, ''), title), avatar = COALESCE(NULLIF(?, ''), avatar)
 		WHERE room_id = ?`, title, avatarID, roomID)
+	if err == nil {
+		_, _ = s.emitChat(ctx, ChatIDFromRoom(roomID))
+	}
+	return err
+}
+
+// SetChatTopic changes the description of a group.
+func (s *Store) SetChatTopic(ctx context.Context, roomID, topic string) error {
+	_, err := s.w.ExecContext(ctx, `UPDATE chats SET topic = ? WHERE room_id = ?`, topic, roomID)
 	if err == nil {
 		_, _ = s.emitChat(ctx, ChatIDFromRoom(roomID))
 	}

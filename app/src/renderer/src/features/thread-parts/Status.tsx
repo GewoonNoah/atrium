@@ -5,6 +5,7 @@ import { Avatar } from '@/components/Avatar'
 import { firstNames } from '@/lib/people'
 import { formatClock, formatMoment } from '@/lib/time'
 import { td } from '@/lib/i18n'
+import { ROBOT_CHECK, ROBOT_FLOW } from '@/lib/robotCheck'
 import { useStore } from '@/store'
 import { HoverCard, useHoverCard } from './HoverCard'
 import { useReads } from './useReads'
@@ -174,10 +175,20 @@ function HeldOr({ message, time }: { message: Message; time: string }) {
 }
 
 export function FailedLine({ message }: { message: Message }) {
+  const check = (): void => {
+    const state = useStore.getState()
+    state.setView('add-account')
+    void state.startLogin(message.network, ROBOT_FLOW, message.account_id)
+  }
   return (
     <span className="msg-failed" role="alert">
       <CircleAlert size={13} aria-hidden="true" />
       <span>Not sent{message.error ? `: ${td(message.error)}` : ''}</span>
+      {message.error === ROBOT_CHECK && (
+        <button type="button" className="link-btn" onClick={check}>
+          Do the check
+        </button>
+      )}
       {(message.client_txn_id || !message.id.startsWith('pending:')) && (
         <button
           type="button"

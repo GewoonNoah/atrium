@@ -13,6 +13,8 @@ import {
   Pin,
   PinOff,
   Search,
+  Shield,
+  ShieldOff,
   Tag,
   Timer,
   UserMinus,
@@ -41,6 +43,7 @@ import { isMentionsOnly, openPersonChat, unblock } from './chatActions'
 import { LabelIcon } from './labelIcon'
 import { useMembers } from './members'
 import { copyText } from './messageActions'
+import { GroupLink, GroupTopic } from './thread-parts/GroupInfo'
 import { GroupPhoto } from './thread-parts/GroupPhoto'
 
 const MAX_MEDIA = 9
@@ -66,7 +69,8 @@ export function ContactPanel({
   const merged = (contact?.identities.length ?? 0) > 1
   const title = conversation.title || 'Unnamed chat'
   const primary = conversation.chats[0]
-  const blocked = conversation.chats.some((c) => c.blocked)
+  const blocked = conversation.chats.filter((c) => c.blocked)
+  const mayUnblock = blocked.some((c) => !c.capabilities.no_unblock)
   const card = dm && contact ? cardOf(contact.identities) : null
 
   return (
@@ -142,12 +146,19 @@ export function ContactPanel({
           </button>
         )}
       </div>
-      {blocked && (
+      {group && primary && <GroupTopic chat={primary} />}
+      {blocked.length > 0 && (
         <section className="panel-note">
-          <p>You blocked this contact.</p>
-          <button className="btn" onClick={() => unblock(conversation)}>
-            Unblock
-          </button>
+          {mayUnblock ? (
+            <>
+              <p>You blocked this contact.</p>
+              <button className="btn" onClick={() => unblock(conversation)}>
+                Unblock
+              </button>
+            </>
+          ) : (
+            <p>You blocked this contact. You can only undo that in the network’s own app.</p>
+          )}
         </section>
       )}
       <Preferences conversation={conversation} />
@@ -472,6 +483,7 @@ function Members({ chat, conversation }: { chat: Chat; conversation: Conversatio
   const me = people?.find((p) => p.is_me)
   const anyAdmin = people?.some((p) => p.admin) ?? false
   const mayRemove = caps.remove_members && (!anyAdmin || !!me?.admin)
+  const mayAppoint = !!caps.set_admins && !!me?.admin
 
   const shown = useMemo(() => {
     const list = [...(people ?? [])].sort(
@@ -501,6 +513,27 @@ function Members({ chat, conversation }: { chat: Chat; conversation: Conversatio
     })
   }
 
+  const setAdmin = (person: Person, admin: boolean): void => {
+    useStore.getState().openDialog({
+      type: 'confirm',
+      title: admin ? `Make ${person.name} admin?` : `Take admin away from ${person.name}?`,
+      text: admin
+        ? 'Admins can add and remove people and change the group.'
+        : `${person.name} stays in the group as a member.`,
+      action: admin ? 'Make admin' : 'Take away',
+      danger: !admin,
+      run: async () => {
+        const ok = await useStore
+          .getState()
+          .changeChat(
+            getClient().setAdmin(chat.id, person.id, admin),
+            admin ? `${person.name} is admin now` : `${person.name} is no longer admin`,
+          )
+        if (ok) reload()
+      },
+    })
+  }
+
   return (
     <section>
       <div className="section-head">
@@ -514,6 +547,7 @@ function Members({ chat, conversation }: { chat: Chat; conversation: Conversatio
           </button>
         )}
       </div>
+      {caps.invite_link && (!anyAdmin || me?.admin) && <GroupLink chat={chat} />}
       {(people?.length ?? 0) > MEMBERS_SEARCH_FROM && (
         <label className="side-field member-search">
           <Search size={14} aria-hidden="true" />
@@ -549,15 +583,29 @@ function Members({ chat, conversation }: { chat: Chat; conversation: Conversatio
             <MemberName person={p} accountId={chat.account_id} />
             {p.is_me && <span className="member-role">You</span>}
             {p.admin && <span className="member-role">Admin</span>}
-            {mayRemove && !p.is_me && (
-              <button
-                className="icon-btn small member-remove"
-                aria-label={`Remove ${p.name}`}
-                title="Remove from group"
-                onClick={() => remove(p)}
-              >
-                <UserMinus size={14} />
-              </button>
+            {(mayAppoint || mayRemove) && !p.is_me && (
+              <span className="member-tools">
+                {mayAppoint && (
+                  <button
+                    className="icon-btn small"
+                    aria-label={p.admin ? `Take admin away from ${p.name}` : `Make ${p.name} admin`}
+                    title={p.admin ? 'Take admin away' : 'Make admin'}
+                    onClick={() => setAdmin(p, !p.admin)}
+                  >
+                    {p.admin ? <ShieldOff size={14} /> : <Shield size={14} />}
+                  </button>
+                )}
+                {mayRemove && (
+                  <button
+                    className="icon-btn small member-remove"
+                    aria-label={`Remove ${p.name}`}
+                    title="Remove from group"
+                    onClick={() => remove(p)}
+                  >
+                    <UserMinus size={14} />
+                  </button>
+                )}
+              </span>
             )}
           </li>
         ))}

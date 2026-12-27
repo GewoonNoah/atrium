@@ -42,11 +42,59 @@ func (s *Server) startLogin(w http.ResponseWriter, r *http.Request) (any, error)
 	var in struct {
 		Network string `json:"network"`
 		FlowID  string `json:"flow_id"`
+		// AccountID is set to do more for an account that is here already.
+		AccountID string `json:"account_id"`
 	}
 	if err := decode(w, r, &in); err != nil {
 		return nil, err
 	}
-	return s.Backend.StartLogin(r.Context(), in.Network, in.FlowID)
+	return s.Backend.StartLogin(r.Context(), in.Network, in.FlowID, in.AccountID)
+}
+
+func (s *Server) workStatus(_ http.ResponseWriter, r *http.Request) (any, error) {
+	acc, err := s.Store.GetAccount(r.Context(), r.PathValue("id"))
+	if err != nil {
+		return nil, err
+	}
+	return s.Backend.WorkStatus(r.Context(), acc.ID)
+}
+
+var workStatuses = []string{model.StatusAuto, model.StatusAvailable, model.StatusBusy, model.StatusQuiet, model.StatusBack, model.StatusAway, model.StatusOffline}
+
+// setWorkStatus changes what colleagues see of an account.
+func (s *Server) setWorkStatus(w http.ResponseWriter, r *http.Request) (any, error) {
+	var in model.WorkStatusPatch
+	if err := decode(w, r, &in); err != nil {
+		return nil, err
+	}
+	if in.Availability != nil && !slices.Contains(workStatuses, *in.Availability) {
+		return nil, badRequest("Unknown status")
+	}
+	if in.Note != nil {
+		*in.Note = strings.TrimSpace(*in.Note)
+		if utf8.RuneCountInString(*in.Note) > 280 {
+			return nil, badRequest("A status message can be at most 280 characters")
+		}
+	}
+	if a := in.Away; a != nil {
+		a.Text, a.Outside = strings.TrimSpace(a.Text), strings.TrimSpace(a.Outside)
+		switch {
+		case a.On && a.Text == "":
+			return nil, badRequest("Type what people get as an answer while you are away")
+		case len(a.Text) > 8000 || len(a.Outside) > 8000:
+			return nil, badRequest("This text is too long")
+		case (a.From == 0) != (a.Until == 0) || a.Until < a.From:
+			return nil, badRequest("The end must be after the start")
+		}
+	}
+	acc, err := s.Store.GetAccount(r.Context(), r.PathValue("id"))
+	if err != nil {
+		return nil, err
+	}
+	if err = s.Backend.SetWorkStatus(r.Context(), acc.ID, in); err != nil {
+		return nil, err
+	}
+	return nil, nil
 }
 
 func (s *Server) submitLogin(w http.ResponseWriter, r *http.Request) (any, error) {

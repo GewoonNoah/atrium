@@ -41,6 +41,10 @@ export const MESSAGE_META: Record<
   t3: { label: 'Send to T3 Code', icon: T3Icon },
 }
 
+/** Whether the network no longer takes a change to a message of this age. */
+const tooLate = (m: Message, seconds: number | undefined): boolean =>
+  !!seconds && Date.now() - m.timestamp > seconds * 1000
+
 /** Whether the network and the state of the message allow it. */
 export function allows(
   m: Message,
@@ -69,11 +73,11 @@ export function allows(
     case 'remind':
       return true
     case 'edit':
-      return me && !!caps?.edit && hasText && !m.poll
+      return me && !!caps?.edit && hasText && !m.poll && !tooLate(m, caps.edit_seconds)
     case 'select':
       return !where.panel && !once
     case 'delete':
-      return me && !!caps?.delete
+      return me && !!caps?.delete && !tooLate(m, caps.delete_seconds)
     case 't3':
       return !!where.t3 && !once
   }
@@ -88,10 +92,14 @@ export function copyText(text: string): void {
 }
 
 export function confirmDeleteMessage(message: Message): void {
-  useStore.getState().openDialog({
+  const s = useStore.getState()
+  const onlyMe = !!s.chats[message.chat_id]?.capabilities.delete_for_me
+  s.openDialog({
     type: 'confirm',
     title: 'Delete this message?',
-    text: 'It is removed for everyone in this chat. You can still read it yourself.',
+    text: onlyMe
+      ? 'It is removed on your phone and in Atrium. The others keep it: this network cannot take a message back.'
+      : 'It is removed for everyone in this chat. You can still read it yourself.',
     action: 'Delete',
     danger: true,
     run: () => useStore.getState().deleteMessage(message),

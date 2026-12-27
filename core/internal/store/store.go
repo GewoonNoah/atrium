@@ -684,6 +684,14 @@ ALTER TABLE chats ADD COLUMN community_id TEXT NOT NULL DEFAULT '';
 	`
 ALTER TABLE chats ADD COLUMN done_at INTEGER NOT NULL DEFAULT 0;
 `,
+	// The description of a group.
+	`
+ALTER TABLE chats ADD COLUMN topic TEXT NOT NULL DEFAULT '';
+	`,
+	// An emoji of a network itself was kept as an address that nothing could show.
+	`
+UPDATE reactions SET key = 'emoji:' || substr(key, length('mxc://atrium.local/') + 1) || ':emoji' WHERE key LIKE 'mxc://atrium.local/%';
+`,
 }
 
 func migrate(ctx context.Context, db *sql.DB) error {

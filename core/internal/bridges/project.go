@@ -65,6 +65,11 @@ func (mx *localMX) project(ctx context.Context, sender *intent, roomID id.RoomID
 			if nc == nil {
 				nc = mc
 			}
+			if mx.network == "telegram" {
+				if err = mx.m.store.SetButtons(ctx, MessageIDFromEvent(mc.RelatesTo.EventID), buttonsOf(nc)); err != nil {
+					return err
+				}
+			}
 			err = mx.applyEdit(ctx, MessageIDFromEvent(mc.RelatesTo.EventID), evtType, nc, ts, content.Raw["com.beeper.dont_render_edited"] == true)
 			if err == store.ErrNotFound {
 				err = nil
@@ -78,7 +83,7 @@ func (mx *localMX) project(ctx context.Context, sender *intent, roomID id.RoomID
 		n := store.NewMessage{
 			ID: msgID, ChatID: chatID, SenderID: senderID, SenderName: senderName, IsMe: isMe,
 			Forwarded: forwarded,
-			Timestamp: ts, Text: capText(mc.Body), HTML: safeHTML(mc), CountUnread: !historical,
+			Timestamp: ts, Text: markSpoilers(capText(mc.Body), mc.FormattedBody, isMe), HTML: safeHTML(mc), CountUnread: !historical,
 		}
 		if evtType == event.EventMessage {
 			if mx.network == "telegram" && isCallEvent(mc) {
@@ -128,6 +133,10 @@ func (mx *localMX) project(ctx context.Context, sender *intent, roomID id.RoomID
 				setPlace(&n, mc)
 			}
 		}
+		n.Buttons = buttonsOf(mc)
+		if mx.network == "whatsapp" {
+			setInvite(&n, content.Raw, mc.FormattedBody)
+		}
 		if cards := telegramContact(content.Raw); len(cards) > 0 && evtType == event.EventMessage {
 			n.SetContacts(cards)
 		}
@@ -160,7 +169,7 @@ func (mx *localMX) project(ctx context.Context, sender *intent, roomID id.RoomID
 		if !ok || rc.RelatesTo.EventID == "" {
 			return nil
 		}
-		_, err = mx.m.store.AddReaction(ctx, string(evtID), MessageIDFromEvent(rc.RelatesTo.EventID), senderID, senderName, isMe, rc.RelatesTo.Key, ts)
+		_, err = mx.m.store.AddReaction(ctx, string(evtID), MessageIDFromEvent(rc.RelatesTo.EventID), senderID, senderName, isMe, ownReaction(rc.RelatesTo.Key, content.Raw), ts)
 		if err == store.ErrNotFound {
 			err = nil
 		}

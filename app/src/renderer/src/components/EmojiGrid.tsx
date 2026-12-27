@@ -13,7 +13,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
-import { favourites } from '@/lib/prefs'
+import { favouritesIn } from '@/lib/prefs'
 import { isComposing } from '@/lib/keys'
 import { isTouch } from '@/lib/screen'
 import { useStore } from '@/store'
@@ -107,10 +107,32 @@ interface Props {
   onPick: (emoji: string) => void
   /** A row of your usual reactions on top, for reacting to a message. */
   quick?: boolean
+  /** The chat takes no other emoji than these. */
+  only?: readonly string[]
 }
 
 /** The emoji picker: search, categories, recents and a skin tone. Its data loads on first use. */
-export function EmojiGrid({ onPick, quick = false }: Props) {
+export function EmojiGrid(props: Props) {
+  return props.only?.length ? <FewEmoji only={props.only} {...props} /> : <AllEmoji {...props} />
+}
+
+function FewEmoji({ only, onPick }: Props & { only: readonly string[] }) {
+  const scroller = useRef<HTMLDivElement>(null)
+  return (
+    <div className="emoji-picker">
+      <p className="emoji-note">This chat takes only these reactions.</p>
+      <div className="emoji-scroll scroll" ref={scroller}>
+        <EmojiCells
+          cells={only.map((e) => ({ id: e, emoji: e, label: e }))}
+          scroller={scroller}
+          onPick={onPick}
+        />
+      </div>
+    </div>
+  )
+}
+
+function AllEmoji({ onPick, quick = false }: Props) {
   const [data, setData] = useState<EmojiData | null>(null)
   const [failed, setFailed] = useState(false)
   const usual = useStore((s) => s.prefs.quickReactions)
@@ -208,7 +230,7 @@ export function EmojiGrid({ onPick, quick = false }: Props) {
     <div className="emoji-picker">
       {quick && (
         <div className="emoji-quick">
-          {favourites(usual).map((e) => (
+          {favouritesIn(usual, undefined).map((e) => (
             <button type="button" key={e} aria-label={`React with ${e}`} onClick={() => pick(e)}>
               {e}
             </button>

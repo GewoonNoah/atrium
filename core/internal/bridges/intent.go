@@ -89,6 +89,12 @@ func (in *intent) SendState(ctx context.Context, roomID id.RoomID, evtType event
 		}
 	}
 	switch evtType {
+	case event.StateTopic:
+		if topic, ok := content.Parsed.(*event.TopicEventContent); ok {
+			if err = in.mx.m.store.SetChatTopic(ctx, string(roomID), topic.Topic); err != nil {
+				return nil, err
+			}
+		}
 	case event.StateRoomAvatar, event.StateBridge, event.StateHalfShotBridge, event.StateBeeperDisappearingTimer, event.StateBeeperRoomFeatures, event.StatePowerLevels:
 		// The portal changed: a request was accepted, a timer was set, a community got a photo, ...
 		in.mx.queueResolve(roomID)

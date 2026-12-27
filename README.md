@@ -77,12 +77,12 @@ You also get snooze, reminders, labels, rules, words that always notify, one pag
 | <img alt="" src="docs/images/networks/whatsapp.svg" width="24"> | **WhatsApp** | QR code or phone number |
 | <img alt="" src="docs/images/networks/telegram.svg" width="24"> | **Telegram** | QR code or phone number, with [your own free API keys](docs/faq.md#why-does-telegram-ask-for-keys) |
 | <img alt="" src="docs/images/networks/instagram.svg" width="24"> | **Instagram** | Browser, or username and password |
-| <img alt="" src="docs/images/networks/messenger.svg" width="24"> | **Messenger** | Facebook or Messenger sign-in page |
+| <img alt="" src="docs/images/networks/messenger.svg" width="24"> | **Messenger** | Facebook or Messenger sign-in page, or username and password |
 | <img alt="" src="docs/images/networks/slack.svg" width="24"> | **Slack** | Email code, or the workspace sign-in page |
 | <img alt="" src="docs/images/networks/teams.svg" width="24"> | **Microsoft Teams** | Microsoft sign-in page, or a code in your browser. Chats and channels, [no calls](docs/faq.md#what-works-with-microsoft-teams) |
 | <img alt="" src="docs/images/networks/linkedin.svg" width="24"> | **LinkedIn** | Browser, or username and password |
 | <img alt="" src="docs/images/networks/google-messages.svg" width="24"> | **Google Messages** | QR code, or Google sign-in with emoji check |
-| <img alt="" src="docs/images/networks/x.svg" width="24"> | **X** | Browser, or username and password |
+| <img alt="" src="docs/images/networks/x.svg" width="24"> | **X** | Browser, username and password, Google or Apple |
 | <img alt="" src="docs/images/networks/bluesky.svg" width="24"> | **Bluesky** | App password |
 | <img alt="" src="docs/images/networks/discord.svg" width="24"> | **Discord** | QR code, browser, or email and password |
 | <img alt="" src="docs/images/networks/snapchat.svg" width="24"> | **Snapchat** | Browser. Shows photos and voice messages, sends text only, [through Snapchat for Web](docs/faq.md#how-does-snapchat-work) |

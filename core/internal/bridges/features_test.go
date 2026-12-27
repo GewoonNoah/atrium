@@ -299,7 +299,7 @@ func TestActionsWaitForTheNetwork(t *testing.T) {
 	if err := m.BlockUser(ctx, chat, false, false); err == nil || !strings.Contains(err.Error(), "not now") {
 		t.Errorf("a refusal by the network got lost: %v", err)
 	}
-	if err := m.DeleteChat(ctx, chat); err != nil {
+	if err := m.DeleteChat(ctx, chat, true); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := st.GetChat(ctx, chat.ID); !errors.Is(err, store.ErrNotFound) {

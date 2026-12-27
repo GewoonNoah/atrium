@@ -92,7 +92,13 @@ Responses carry `X-Content-Type-Options: nosniff` and `Referrer-Policy: no-refer
 | `PATCH /v1/accounts/{id}` | `{custom_name}` | The account. At most 40 characters on one line, empty clears. |
 | `POST /v1/accounts/{id}/reconnect` | | The account. |
 | `DELETE /v1/accounts/{id}` | | `204`. Logs out and removes the local data of this account. |
-| `POST /v1/logins` | `{network, flow_id}` | A `LoginStep`. |
+| `GET /v1/accounts/{id}/status` | | What colleagues see of a Microsoft Teams account: `{availability, note, away?: {on, text, outside?, from?, until?}}`. `availability` is `available`, `busy`, `do_not_disturb`, `be_right_back`, `away` or `offline`, and empty when Teams says something else. `away` are the automatic replies, with `outside` for people of other organisations and `from` and `until` in milliseconds; it is left out when the organisation does not let Atrium see them. `422` on other networks. |
+| `PUT /v1/accounts/{id}/status` | `{availability?, note?, away?}` | `204`. Changes only what is given. `availability: "auto"` lets Teams choose again, and an empty `note` removes it (at most 280 characters). |
+| `GET /v1/accounts/{id}/sticker-packs` | | List of `StickerPack`: `{url, name, added?, stickers?: [{id, media_id, url, mime, label?}], moving?}`, here without the stickers. Only WhatsApp, Signal and Telegram have packs. |
+| `POST /v1/accounts/{id}/sticker-packs` | `{url, add?: bool}` | The `StickerPack` behind a link, with its `stickers`. With `add` it stays in the list. `moving` counts the stickers that Atrium cannot send because they move. |
+| `DELETE /v1/accounts/{id}/sticker-packs` | query `url` | `204`. Takes a pack out of the list. |
+| `POST /v1/accounts/{id}/meetings` | `{subject}` | `{link}`: the link to a new Microsoft Teams meeting that can start right away. Nothing is sent. Needs `capabilities.meeting` in the chat. |
+| `POST /v1/logins` | `{network, flow_id, account_id?}` | A `LoginStep`. With `account_id` it does something more for an account that is here already: `messenger-history-restore` gets the old messages of encrypted Messenger chats, and `challenge` shows Signal that the user is not a robot after a message failed for that. |
 | `POST /v1/logins/{id}/submit` | `{step_id, fields?, cookies?, webauthn?}` | The next `LoginStep`. |
 | `POST /v1/logins/{id}/wait` | `{step_id}` | The next `LoginStep`, when a `display_and_wait` step (QR code) finishes or changes. Long poll. |
 | `DELETE /v1/logins/{id}` | | `204`. Cancels the login. |
@@ -207,6 +213,8 @@ How people use this is in [hands-free.md](hands-free.md). The app uses these rou
 | `PUT /v1/accounts/{id}/spaces/{space}` | `{on: bool}` | The new list. Brings the chats of a place in (they follow in the background, under low priority) or removes them here. Nothing changes on the network. |
 | `GET /v1/accounts/{id}/groups` | | List of `GroupSpec`: `{type, name_needed, name_used, min_people, max_people?}`. The kinds of group this network lets you create. |
 | `POST /v1/accounts/{id}/groups` | `{type, name?, people: [person_id]}` | The new `Chat`. |
+| `POST /v1/accounts/{id}/invites` | `{link}` | An `Invite`: `{name, topic?, members?, channel?, joined?, approval?}`. What an invite link of WhatsApp or Telegram leads to, without joining. `joined` is set when the account is in it already, `approval` when an admin has to let people in. |
+| `POST /v1/accounts/{id}/join` | `{link}` | `204`. Joins that group or channel, or asks to. The chat follows as an event. |
 
 ### Chats
 
@@ -240,14 +248,19 @@ How people use this is in [hands-free.md](hands-free.md). The app uses these rou
 | `GET /v1/chats/{id}/members` | | List of `Person`. The user comes first, then admins, then by name. |
 | `POST /v1/chats/{id}/members` | `{person_id}` | The `Chat`. Needs `capabilities.invite`. |
 | `DELETE /v1/chats/{id}/members/{person}` | | The `Chat`. Needs `capabilities.remove_members`. |
+| `PUT /v1/chats/{id}/members/{person}/admin` | `{admin: bool}` | The `Chat`. Makes a member admin, or takes that back. Needs `capabilities.set_admins`, and the network refuses it when the user is no admin. |
+| `POST /v1/chats/{id}/invite-link` | `{reset?: bool}` | `{link}`: the link to join the group with. With `reset` the network makes a new one and the old one stops working. Needs `capabilities.invite_link`. |
+| `GET /v1/chats/{id}/join-requests` | | List of `Person`: who asked to join the group and waits for an admin. Needs `capabilities.join_requests`. |
+| `PUT /v1/chats/{id}/join-requests/{person}` | `{accept: bool}` | The `Chat`. Lets this person in, or not. |
+| `PUT /v1/chats/{id}/topic` | `{topic}` | The `Chat`. Changes `Chat.topic`, the description that everyone in the group sees; at most 2048 characters, empty removes it. Needs `capabilities.set_topic`. |
 | `POST /v1/chats/{id}/rename` | `{name}` | The `Chat`. Needs `capabilities.rename`; the name is 1 to 100 characters. |
 | `PUT /v1/chats/{id}/avatar` | The image as the raw body (PNG, JPEG, GIF or WebP, up to 8 MB) | The `Chat`. Sets the group photo. Needs `capabilities.set_avatar`. |
 | `DELETE /v1/chats/{id}/avatar` | | The `Chat`. Removes the group photo. Needs `capabilities.set_avatar`. |
 | `POST /v1/chats/{id}/leave` | | `204`. Needs `capabilities.leave`. |
 | `POST /v1/chats/{id}/accept` | | The `Chat`. Accepts a message request (`request: true`). |
-| `POST /v1/chats/{id}/block` | `{block: bool, report: bool}` | The `Chat`. Needs `capabilities.block`, and `report` needs `capabilities.report`. |
+| `POST /v1/chats/{id}/block` | `{block: bool, report: bool}` | The `Chat`. Needs `capabilities.block`, and `report` needs `capabilities.report`. With `capabilities.no_unblock` a block can only be undone in the network's own app. |
 | `POST /v1/chats/{id}/disappearing` | `{seconds}` | The `Chat`. `0` turns it off, other values must be in `capabilities.disappearing`. |
-| `DELETE /v1/chats/{id}` | | `204`. Needs `capabilities.delete_chat`, otherwise archive the chat. |
+| `DELETE /v1/chats/{id}` | | `204`. Needs `capabilities.delete_chat`, otherwise archive the chat. With `?both=true` it also goes away for the other person of a direct chat, which needs `capabilities.delete_for_both`. |
 
 The `export` route writes headers first. If it fails halfway the connection is aborted, so a client never mistakes half a file for a whole one.
 
@@ -260,6 +273,8 @@ The `export` route writes headers first. If it fails halfway the connection is a
 - `Message.agent` is `true` when an AI agent wrote it as itself. On the network the text starts with a line `🤖 Agent`; `text` leaves it out. Send with `agent: true` to add it.
 - `Message.forwarded` is `{from?}` for a forwarded message; `from` is the original sender or chat when the network tells it. `text` holds the forwarded text only.
 - `Message.contacts` is a list of shared contact cards `{name, org?, phones: [{number, label?, digits}], emails?}` and the message has `kind: "contact"`. To start a chat with a number use `POST /v1/accounts/{id}/people/find` with the number, then `POST /v1/accounts/{id}/chats`.
+- `Message.buttons` are the buttons of a bot (Telegram): `[{id, label, row, kind, style?, url?, text?}]`. `kind` is `press` (send it with `POST /v1/messages/{id}/press`), `link` (open `url`), `copy` (copy `text`) or `other`, for what only the network's own app can do.
+- `Message.invite` is an `Invite` to a group (WhatsApp), with the words of the sender in `topic` and the time it ends in `until`.
 - `kind: "view_once"` is a photo, video or voice message that opens once. Networks do not send its content to linked devices, and Atrium does not keep it: the message only says that it is there.
 - `kind: "call"` is a call that is over, in `Message.call`: `{video?, group?, result?, seconds?}`. `result` is `answered`, `missed`, `declined`, `busy`, `elsewhere` or `failed`, and left out when the network does not tell. `sender` is who called. Only a missed call, or one without a result, counts as unread. See [Calls](#calls).
 - `GroupSpec.avatar_used` says whether the network takes a photo when a group is created; set it afterwards with `PUT /v1/chats/{id}/avatar`.
@@ -291,17 +306,19 @@ A message does not fail because the account happens to have no connection: it st
 | Route | Body | Answer |
 | --- | --- | --- |
 | `GET /v1/messages/{id}` | | The `Message`. |
-| `PATCH /v1/messages/{id}` | `{text}` | The edited `Message`. Only your own, needs `capabilities.edit`. |
-| `DELETE /v1/messages/{id}` | | `204`. Only your own, needs `capabilities.delete`. Deleting twice is fine. |
+| `PATCH /v1/messages/{id}` | `{text}` | The edited `Message`. Only your own, needs `capabilities.edit`. `400` when it is older than `capabilities.edit_seconds`. |
+| `DELETE /v1/messages/{id}` | | `204`. Only your own, needs `capabilities.delete`. `400` when it is older than `capabilities.delete_seconds`. With `capabilities.delete_for_me` it only goes away on the devices of this account. Deleting twice is fine. |
 | `GET /v1/messages/{id}/edits` | | List of `{text, replaced_at}`, the earlier versions. |
 | `GET /v1/messages/{id}/deleted` | | The deleted or view-once `Message` with what it said, and `deleted_at`: when it was kept. `404` when nothing is kept. |
 | `DELETE /v1/messages/{id}/deleted` | | `204`. Removes what is kept of it, with its earlier versions. |
 | `GET /v1/messages/{id}/reads` | | List of `{person_id, name, avatar_url?, read_at?}`: who has read the message, latest first. `read_at` is left out when it is known that they read it but not when. |
 | `GET /v1/messages/{id}/deliveries` | | `{complete, people: [{person_id, name, avatar_url?, delivered_at}]}`: who in a group got your message, latest first. WhatsApp only. With `complete` whoever is missing did not get it yet; without it nothing is known about them, as with messages from before Atrium kept this. Someone can have read a message without being in this list. |
 | `GET /v1/messages/{id}/thread` | | The messages of the thread. |
-| `POST /v1/messages/{id}/reactions` | `{key}` | The `Message`. `key` is an emoji, at most 64 bytes. Needs `capabilities.react`. |
+| `POST /v1/messages/{id}/reactions` | `{key}` | The `Message`. `key` is an emoji, at most 64 bytes, or the key of a reaction that is there already. An emoji that a network has as a picture is `emoji:<media ID>:<name>`: show `/v1/media/<media ID>`. Needs `capabilities.react`, and with `capabilities.reactions` one of those. |
 | `DELETE /v1/messages/{id}/reactions/{key}` | | The `Message`. URL-encode the emoji. |
 | `POST /v1/messages/{id}/vote` | `{answers: [option_id]}` | The `Message`. At most `max_choices` answers. An empty list takes the vote back. |
+| `POST /v1/messages/{id}/press` | `{button}` | `204`. Presses a button under the message of a bot: an `id` of `Message.buttons` with `kind: "press"`. What the bot answers comes as a message, or as a change of its message. |
+| `POST /v1/messages/{id}/join` | | `204`. Joins the group of `Message.invite`. The chat follows as an event. |
 | `POST /v1/messages/{id}/refresh` | | The `Message`, with fresh poll results. |
 | `PUT /v1/messages/{id}/bookmark` | | The `Message`, with `bookmarked_at`. |
 | `DELETE /v1/messages/{id}/bookmark` | | The `Message`, without it. |

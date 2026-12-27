@@ -68,7 +68,7 @@ func (m *Manager) formatText(chat *model.Chat, text string, mentions []model.Men
 			content.Mentions.Add(mxid)
 		}
 	}
-	plain, html = richtext.Format(text, links)
+	plain, html = richtext.Format(text, links, chat.Capabilities.Spoilers)
 	content.Body = plain
 	if html != "" {
 		content.Format, content.FormattedBody = event.FormatHTML, html
@@ -145,6 +145,9 @@ func (m *Manager) SendMedia(ctx context.Context, chat *model.Chat, up model.Uplo
 	plain, html := m.formatText(chat, out.Text, out.Mentions, content)
 	if content.Body == "" {
 		content.Body = att.Name
+	}
+	if evtType == event.EventSticker {
+		m.asPackSticker(chat.Network, att.ID, content)
 	}
 	n := store.NewMessage{
 		Kind: "media", Text: plain, HTML: html, Attachments: []model.Attachment{*att},
@@ -319,7 +322,7 @@ func (m *Manager) React(ctx context.Context, chat *model.Chat, msg *model.Messag
 	if _, err := m.store.AddReaction(ctx, string(evtID), msg.ID, "", "You", true, key, 0); err != nil {
 		return err
 	}
-	content := &event.ReactionEventContent{RelatesTo: event.RelatesTo{Type: event.RelAnnotation, EventID: EventIDFromMessage(msg.ID), Key: key}}
+	content := &event.ReactionEventContent{RelatesTo: event.RelatesTo{Type: event.RelAnnotation, EventID: EventIDFromMessage(msg.ID), Key: networkReaction(key)}}
 	return m.queue(chat, &event.Event{ID: evtID, Type: event.EventReaction, Content: event.Content{Parsed: content}})
 }
 

@@ -246,9 +246,16 @@ export function confirmDelete(c: Conversation): void {
     text: 'The chat and its messages are removed from Atrium and from the network where it allows.',
     action: 'Delete chat',
     danger: true,
-    run: async () => {
+    also: eachChat(c, 'delete_chat').some((x) => x.capabilities.delete_for_both)
+      ? `Also delete it for ${c.title}, where the network can`
+      : undefined,
+    run: async (both) => {
       for (const chat of eachChat(c, 'delete_chat'))
-        await removeChat(getClient().deleteChat(chat.id), chat.id, `Deleted ${c.title}`)
+        await removeChat(
+          getClient().deleteChat(chat.id, !!both && !!chat.capabilities.delete_for_both),
+          chat.id,
+          `Deleted ${c.title}`,
+        )
     },
   })
 }
@@ -261,7 +268,9 @@ export function confirmBlock(c: Conversation, report: boolean): void {
     title: report ? `Report and block ${c.title}?` : `Block ${c.title}?`,
     text: report
       ? 'They cannot message you any more, and the network is told you reported them.'
-      : 'They cannot message you any more. You can unblock them later.',
+      : chats.some((x) => x.capabilities.no_unblock)
+        ? 'They cannot message you any more. You can only undo that in the network’s own app.'
+        : 'They cannot message you any more. You can unblock them later.',
     action: report ? 'Report and block' : 'Block',
     danger: true,
     run: async () => {
@@ -273,7 +282,7 @@ export function confirmBlock(c: Conversation, report: boolean): void {
 
 export function unblock(c: Conversation): void {
   const { changeChat } = useStore.getState()
-  for (const chat of c.chats.filter((x) => x.blocked))
+  for (const chat of c.chats.filter((x) => x.blocked && !x.capabilities.no_unblock))
     void changeChat(getClient().block(chat.id, false), `Unblocked ${c.title}`)
 }
 

@@ -272,6 +272,14 @@ type Sim struct {
 	ctx   context.Context
 	// groups holds the members of groups that were changed, per chat ID.
 	groups sync.Map
+	// admins has who was made admin or not, by "chat/person"; links has the invite links.
+	admins, links sync.Map
+	// statuses has what colleagues see, by account ID.
+	statuses sync.Map
+	// answered has the groups whose request to join was answered.
+	answered sync.Map
+	// packs says which sticker packs were added, by link.
+	packs sync.Map
 	// history counts per chat ID how often older messages were asked for.
 	history sync.Map
 	spaces  *demoSpaces
@@ -417,7 +425,7 @@ func (s *Sim) seedChat(ctx context.Context, i int, c chat, names map[string]stri
 			n.Text = l.was
 		}
 		if l.rich {
-			n.Text, n.HTML = richtext.Format(l.text, nil)
+			n.Text, n.HTML = richtext.Format(l.text, nil, false)
 		}
 		if l.failed {
 			n.Status = model.StatusFailed
@@ -637,7 +645,7 @@ func (s *Sim) Networks() []model.Network {
 	return out
 }
 
-func (s *Sim) StartLogin(context.Context, string, string) (*model.LoginStep, error) {
+func (s *Sim) StartLogin(context.Context, string, string, string) (*model.LoginStep, error) {
 	return nil, errNoLogin
 }
 
@@ -735,12 +743,12 @@ func (s *Sim) SendText(ctx context.Context, ch *model.Chat, out model.Outgoing) 
 	for _, m := range richtext.Mentions(out.Text, out.Mentions) {
 		links = append(links, richtext.Mention{Name: m.Name, Link: "https://matrix.to/#/@" + m.PersonID + ":demo"})
 	}
-	plain, html := richtext.Format(out.Text, links)
+	plain, html := richtext.Format(out.Text, links, ch.Capabilities.Spoilers)
 	return s.send(ctx, ch, out, store.NewMessage{Text: plain, HTML: html})
 }
 
-func (s *Sim) Edit(ctx context.Context, _ *model.Chat, msg *model.Message, text string) error {
-	plain, html := richtext.Format(text, nil)
+func (s *Sim) Edit(ctx context.Context, ch *model.Chat, msg *model.Message, text string) error {
+	plain, html := richtext.Format(text, nil, ch.Capabilities.Spoilers)
 	_, err := s.store.EditMessage(ctx, msg.ID, plain, html, 0)
 	return err
 }
@@ -827,10 +835,17 @@ func (s *Sim) StartChat(ctx context.Context, accountID, personID string) (*model
 	return nil, store.ErrNotFound
 }
 
+func (s *Sim) isAdmin(ch *model.Chat, personID string, first bool) bool {
+	if v, ok := s.admins.Load(ch.ID + "/" + personID); ok {
+		return v.(bool)
+	}
+	return first
+}
+
 func (s *Sim) Members(_ context.Context, ch *model.Chat) ([]model.Person, error) {
-	out := []model.Person{{ID: "me", Name: "You", IsMe: true, AvatarURL: model.MediaURL(s.faces["Alex Morgan"])}}
+	out := []model.Person{{ID: "me", Name: "You", IsMe: true, Admin: ch.Capabilities.SetAdmins, AvatarURL: model.MediaURL(s.faces["Alex Morgan"])}}
 	for i, p := range s.members(ch) {
-		out = append(out, model.Person{ID: p.id, Name: p.name, Handle: p.handle, Admin: i == 0, AvatarURL: model.MediaURL(s.faces[p.name])})
+		out = append(out, model.Person{ID: p.id, Name: p.name, Handle: p.handle, Admin: s.isAdmin(ch, p.id, i == 0), AvatarURL: model.MediaURL(s.faces[p.name])})
 	}
 	model.SortMembers(out)
 	return out, nil

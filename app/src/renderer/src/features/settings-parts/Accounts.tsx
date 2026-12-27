@@ -12,8 +12,10 @@ import { isWebVersion } from '@/lib/web'
 import { useStore } from '@/store'
 import { errorMessage } from '../dialogs/kit'
 import { hasSpaces } from '../dialogs/SpacesDialog'
+import { hasWorkStatus } from '../dialogs/WorkStatusDialog'
 import { MailSettings } from '../mail/MailSettings'
 import { showPlace, useOtherComputer } from '../sync/elsewhere'
+import { OLD_MESSAGES_FLOW } from './connect/Steps'
 import { Group, Problem, Switch } from './kit'
 
 export function AccountsSettings() {
@@ -120,6 +122,12 @@ function AccountRow({ account }: { account: Account }) {
     setBusy(false)
   }
 
+  const oldMessages = (): void => {
+    const state = useStore.getState()
+    state.setView('add-account')
+    void state.startLogin(account.network, OLD_MESSAGES_FLOW, account.id)
+  }
+
   return (
     <div className="srow account">
       <Avatar
@@ -195,6 +203,22 @@ function AccountRow({ account }: { account: Account }) {
             }
           >
             Servers
+          </button>
+        )}
+        {hasWorkStatus(account.network) && level === 'ok' && (
+          <button
+            type="button"
+            className="btn"
+            onClick={() =>
+              useStore.getState().openDialog({ type: 'work-status', accountId: account.id })
+            }
+          >
+            Status
+          </button>
+        )}
+        {account.network === 'messenger' && level === 'ok' && !elsewhere && (
+          <button type="button" className="btn" onClick={oldMessages}>
+            Old encrypted messages
           </button>
         )}
         {place && (

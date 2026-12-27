@@ -60,6 +60,15 @@ func (s *Sim) Vote(ctx context.Context, _ *model.Chat, msg *model.Message, answe
 	return err
 }
 
+func (s *Sim) PressButton(ctx context.Context, ch *model.Chat, _ *model.Message, _ string) error {
+	return s.notice(ctx, ch, "Button response: Done")
+}
+
+func (s *Sim) AcceptInvite(ctx context.Context, ch *model.Chat, msg *model.Message) error {
+	_, err := s.CreateGroup(ctx, ch.AccountID, "group", msg.Invite.Name, nil)
+	return err
+}
+
 func (s *Sim) RefreshPoll(context.Context, *model.Chat, *model.Message) error { return nil }
 
 func (s *Sim) GroupSpecs(_ context.Context, accountID string) ([]model.GroupSpec, error) {
@@ -103,7 +112,7 @@ func (s *Sim) resolve(ctx context.Context, room string, m store.ChatMeta) (*mode
 func (s *Sim) change(ctx context.Context, ch *model.Chat, fn func(*store.ChatMeta)) error {
 	m := store.ChatMeta{
 		AccountID: ch.AccountID, Network: ch.Network, Kind: ch.Kind, OtherRemoteID: ch.OtherRemoteID,
-		Request: ch.Request, Blocked: ch.Blocked, ReadOnly: ch.ReadOnly, Disappearing: ch.Disappearing,
+		Topic: ch.Topic, Request: ch.Request, Blocked: ch.Blocked, ReadOnly: ch.ReadOnly, Disappearing: ch.Disappearing,
 	}
 	if in := ch.InCommunity; in != nil {
 		m.Community, m.CommunityID = in.Name, in.ID
@@ -118,6 +127,64 @@ func (s *Sim) RenameChat(ctx context.Context, ch *model.Chat, name string) error
 		return err
 	}
 	return s.notice(ctx, ch, "You changed the name to "+name)
+}
+
+func (s *Sim) SetTopic(ctx context.Context, ch *model.Chat, topic string) error {
+	return s.store.SetChatTopic(ctx, ch.RoomID, topic)
+}
+
+func (s *Sim) SetAdmin(_ context.Context, ch *model.Chat, personID string, admin bool) error {
+	s.admins.Store(ch.ID+"/"+personID, admin)
+	return nil
+}
+
+func (s *Sim) InviteLink(_ context.Context, ch *model.Chat, reset bool) (string, error) {
+	if _, ok := s.links.Load(ch.ID); reset || !ok {
+		s.links.Store(ch.ID, "https://chat.whatsapp.com/DemoInvite"+s.nextID())
+	}
+	link, _ := s.links.Load(ch.ID)
+	return link.(string), nil
+}
+
+func (s *Sim) LookAtInvite(context.Context, string, string) (*model.Invite, error) {
+	return &model.Invite{Name: "Weekend hikes", Topic: "Every other Saturday, rain or shine.", Members: 48}, nil
+}
+
+func (s *Sim) Join(ctx context.Context, accountID, _ string) error {
+	_, err := s.CreateGroup(ctx, accountID, "group", "Weekend hikes", nil)
+	return err
+}
+
+func (s *Sim) WorkStatus(_ context.Context, accountID string) (*model.WorkStatus, error) {
+	if !strings.Contains(accountID, "teams") {
+		return nil, errors.New("this network has no status for colleagues")
+	}
+	if got, ok := s.statuses.Load(accountID); ok {
+		status := got.(model.WorkStatus)
+		return &status, nil
+	}
+	return &model.WorkStatus{Availability: model.StatusAvailable, Note: "In the office until four", Away: &model.AwayReply{}}, nil
+}
+
+func (s *Sim) SetWorkStatus(ctx context.Context, accountID string, p model.WorkStatusPatch) error {
+	status, err := s.WorkStatus(ctx, accountID)
+	if err != nil {
+		return err
+	}
+	if p.Availability != nil {
+		status.Availability = *p.Availability
+		if status.Availability == model.StatusAuto {
+			status.Availability = model.StatusAvailable
+		}
+	}
+	if p.Note != nil {
+		status.Note = *p.Note
+	}
+	if p.Away != nil {
+		status.Away = p.Away
+	}
+	s.statuses.Store(accountID, *status)
+	return nil
 }
 
 // SetChatAvatar sets or removes the group photo.
@@ -140,8 +207,28 @@ func (s *Sim) SetDisappearing(ctx context.Context, ch *model.Chat, seconds int64
 	return s.change(ctx, ch, func(m *store.ChatMeta) { m.Disappearing = seconds })
 }
 
-func (s *Sim) DeleteChat(ctx context.Context, ch *model.Chat) error {
+func (s *Sim) DeleteChat(ctx context.Context, ch *model.Chat, _ bool) error {
 	return s.store.DeleteChatByRoom(ctx, ch.RoomID)
+}
+
+// JoinRequests has one person who waits, until somebody answers.
+func (s *Sim) JoinRequests(_ context.Context, ch *model.Chat) ([]model.Person, error) {
+	if _, done := s.answered.Load(ch.ID); done {
+		return []model.Person{}, nil
+	}
+	return []model.Person{{ID: "wa-robin", Name: "Robin Vos", Handle: "+31 6 5550 0199"}}, nil
+}
+
+func (s *Sim) AnswerJoinRequest(ctx context.Context, ch *model.Chat, _ string, accept bool) error {
+	s.answered.Store(ch.ID, true)
+	if !accept {
+		return nil
+	}
+	return s.notice(ctx, ch, "You added Robin Vos")
+}
+
+func (s *Sim) MakeMeeting(context.Context, string, string) (string, error) {
+	return "https://teams.example.com/meet/" + s.nextID(), nil
 }
 
 func (s *Sim) Leave(ctx context.Context, ch *model.Chat) error {

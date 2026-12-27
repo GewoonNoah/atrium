@@ -32,7 +32,7 @@ func TestOwnPhotoLearnedByOtherAccount(t *testing.T) {
 	}
 	const second = "second"
 	mx.saveGhost(ctx, second, "Second", uri, firstID, "")
-	step, err := m.StartLogin(ctx, "signal", "name")
+	step, err := m.StartLogin(ctx, "signal", "name", "")
 	if err != nil {
 		t.Fatal(err)
 	}

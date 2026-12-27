@@ -13,7 +13,7 @@ import type { Conversation } from '@/lib/merge'
 import { mailOfRow } from '@/lib/mixed'
 import { markKeyboardNav } from '@/lib/navIntent'
 import { networkInfo } from '@/lib/networks'
-import { favourites, privateByDefault } from '@/lib/prefs'
+import { favouritesIn, privateByDefault } from '@/lib/prefs'
 import { isTouch } from '@/lib/screen'
 import { resolveTheme } from '@/lib/theme'
 import { snoozePresets } from '@/lib/time'
@@ -183,9 +183,9 @@ export const hotkeyActions: Record<HotkeyId, (s: AppState) => void> = {
     // In old messages the last one is not on the screen, and a reaction reaches people.
     if (s.past && s.past.key === s.activeKey) return
     const last = openMessages(s).findLast((m) => !m.sender.is_me && !m.deleted && isSettled(m))
-    const emoji = favourites(s.prefs.quickReactions)[0]
-    if (last && emoji && s.chats[last.chat_id]?.capabilities.react)
-      void s.toggleReaction(last, emoji)
+    const caps = last && s.chats[last.chat_id]?.capabilities
+    const emoji = favouritesIn(s.prefs.quickReactions, caps?.reactions)[0]
+    if (last && emoji && caps?.react) void s.toggleReaction(last, emoji)
   },
   copyLast: (s) => {
     const last = openMessages(s).findLast((m) => allows(m, 'copy', undefined))

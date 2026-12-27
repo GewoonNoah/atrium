@@ -20,6 +20,12 @@ func (s *Store) EndHistory(ctx context.Context, chatID string) error {
 	return err
 }
 
+// ReopenHistory forgets that for all chats of an account, when the network has more than before.
+func (s *Store) ReopenHistory(ctx context.Context, accountID string) error {
+	_, err := s.w.ExecContext(ctx, `DELETE FROM history_ends WHERE chat_id IN (SELECT id FROM chats WHERE account_id = ?)`, accountID)
+	return err
+}
+
 // HistoryChat is a chat that may have older messages than the ones here.
 type HistoryChat struct {
 	ID, RoomID string

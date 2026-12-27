@@ -176,6 +176,9 @@ type Manager struct {
 	// ownCalls has the message IDs of WhatsApp calls that rang here, see keepCall.
 	ownCalls sync.Map
 	callers  sync.Map
+	// packs has the sticker packs that were opened by account and link, and packStickers which sticker
+	// of a pack a file is by network and file, see stickers.go.
+	packs, packStickers sync.Map
 	// reconnects has a lock per account, so that one reconnect is done before the next, see Reconnect.
 	reconnects sync.Map
 }

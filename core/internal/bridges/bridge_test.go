@@ -115,6 +115,12 @@ func (c *fakeClient) Connect(context.Context) {
 	c.connects.Add(1)
 	c.login.BridgeState.Send(status.BridgeState{StateEvent: status.StateConnected})
 }
+func (c *fakeClient) HandleMatrixCommandInvocation(_ context.Context, msg *bridgev2.MatrixMessage) (*bridgev2.MatrixMessageResponse, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.did = append(c.did, msg.Content.MSC4391BotCommand.Command+" "+msg.Content.MSC4604ButtonPress.ButtonID+" on "+string(msg.ButtonPress.ID))
+	return &bridgev2.MatrixMessageResponse{}, nil
+}
 func (c *fakeClient) Disconnect()                  { c.open.Add(-1) }
 func (c *fakeClient) IsLoggedIn() bool             { return true }
 func (c *fakeClient) LogoutRemote(context.Context) {}
@@ -265,7 +271,7 @@ func startConnector(t *testing.T, c Connector, net *fakeNetwork) (*Manager, *sto
 	if _, err = m.net("signal"); err != nil {
 		t.Fatal(err)
 	}
-	step, err := m.StartLogin(ctx, "signal", "name")
+	step, err := m.StartLogin(ctx, "signal", "name", "")
 	if err != nil {
 		t.Fatal(err)
 	}

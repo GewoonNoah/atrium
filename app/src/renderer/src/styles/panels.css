@@ -607,17 +607,58 @@ mark {
   color: var(--link);
 }
 
-.member-remove {
+.member-tools {
   position: absolute;
   right: 0;
+  display: flex;
   background: var(--rail);
-  color: var(--danger);
   opacity: 0;
 }
 
-.members li:hover .member-remove,
-.member-remove:focus-visible {
+.member-remove {
+  color: var(--danger);
+}
+
+.members li:hover .member-tools,
+.member-tools:focus-within {
   opacity: 1;
+}
+
+.group-topic {
+  color: var(--soft);
+  font-size: var(--fs-base);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.group-topic.folded {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 5;
+}
+
+.group-link {
+  flex-wrap: wrap;
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.invite-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px;
+  border-radius: var(--r-md);
+  background: var(--field);
+  overflow-wrap: anywhere;
+}
+
+.invite-card > span,
+.invite-card > p {
+  color: var(--soft);
+  font-size: var(--fs-sm);
 }
 
 .member-search {
@@ -1124,4 +1165,8 @@ mark {
   /* Not the muted small line it follows. */
   color: color-mix(in oklab, var(--account) 50%, var(--text));
   font-size: calc(10.5px * var(--text-scale));
+}
+
+.group-link .link-btn {
+  white-space: nowrap;
 }

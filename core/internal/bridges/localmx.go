@@ -401,6 +401,9 @@ func (mx *localMX) SendMessageStatus(ctx context.Context, st *bridgev2.MessageSt
 	if reason == "" {
 		reason = "The network did not accept this."
 	}
+	if strings.Contains(reason, "submit-challenge") {
+		reason = model.RobotCheck
+	}
 	switch st.Status {
 	case event.MessageStatusPending:
 	case event.MessageStatusSuccess:
@@ -817,6 +820,9 @@ func (mx *localMX) resolve(roomID id.RoomID) bool {
 		if meta.Caps != nil && !canSend(power, userMXID, event.EventReaction) {
 			meta.Caps.React = false
 		}
+		if meta.Caps != nil && !mayChange(power, userMXID, event.StateTopic) {
+			meta.Caps.SetTopic = false
+		}
 	}
 	if portal.Disappear.Type != event.DisappearingTypeNone {
 		meta.Disappearing = int64(portal.Disappear.Timer.Seconds())
@@ -845,7 +851,7 @@ func (mx *localMX) resolve(roomID id.RoomID) bool {
 			mx.queueChildren(ctx, portal)
 		}
 	default:
-		meta.Kind = "group"
+		meta.Kind, meta.Topic = "group", portal.Topic
 		// A server can have dozens of channels: they start out under low priority, and the
 		// user brings the interesting ones to the inbox.
 		meta.StartLow = hasSpaces(mx.network) && portal.ParentKey.ID != ""

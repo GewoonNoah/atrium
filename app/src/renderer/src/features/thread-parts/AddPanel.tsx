@@ -7,6 +7,7 @@ import {
   Images,
   MapPin,
   type LucideIcon,
+  Video,
 } from 'lucide-react'
 import type { ChatCapabilities } from '@/api/types'
 import { KeyboardPanel } from './KeyboardPanel'
@@ -19,6 +20,7 @@ export interface AddActions {
   onLocation: () => void
   onContact: () => void
   onSchedule: () => void
+  onMeeting: () => void
 }
 
 export function AddPanel(
@@ -59,6 +61,9 @@ export function AddPanel(
           hint={caps.polls ? undefined : 'As text'}
           onClick={props.onPoll}
         />
+        {caps.meeting && (
+          <Tile icon={Video} tone="plain" label="Meeting" onClick={props.onMeeting} />
+        )}
         <Tile
           icon={CalendarClock}
           tone="red"

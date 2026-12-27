@@ -1,3 +1,5 @@
+import { ReactionEmoji } from '@/components/ReactionEmoji'
+import { reactionName } from '@/lib/customEmoji'
 import { haptic } from '@/lib/haptics'
 import { t3Installed, useT3 } from '@/lib/t3'
 import { MessagesSquare, MoreHorizontal } from 'lucide-react'
@@ -27,7 +29,7 @@ import { keysOf, showCombo } from '@/lib/hotkeys'
 import { tcore, twho } from '@/lib/i18n'
 import { fileGist } from '@/lib/moments'
 import { firstNames } from '@/lib/people'
-import { favourites } from '@/lib/prefs'
+import { favouritesIn } from '@/lib/prefs'
 import { createSwipe, known, MESSAGE_ACTIONS, SWIPE_AT, type MessageGesture } from '@/lib/quick'
 import { plainText, richText } from '@/lib/richtext'
 import { isTouch } from '@/lib/screen'
@@ -52,6 +54,7 @@ import { DeletedMessage } from './thread-parts/Deleted'
 import { CodeButton, factsOf } from './thread-parts/Facts'
 import { MessageMenu, type MenuMode, type MenuState } from './thread-parts/MessageMenu'
 import { QuotePicture } from './thread-parts/QuotePicture'
+import { BotButtons, InviteCard } from './thread-parts/BotButtons'
 import { PollView } from './thread-parts/PollView'
 import { ReactionList } from './thread-parts/ReactionList'
 import { AgentLabel } from './thread-parts/Agents'
@@ -134,6 +137,7 @@ export const MessageRow = memo(function MessageRow(props: MessageRowProps) {
     isViewOnce(m) ||
     !!m.call ||
     !!m.contacts?.length ||
+    !!m.invite ||
     (!!m.location && (m.text === '' || m.text === m.location.name || /^https?:\/\//.test(m.text)))
   const showBubble = m.deleted || (m.text !== '' && !hideText)
   const big =
@@ -210,7 +214,9 @@ export const MessageRow = memo(function MessageRow(props: MessageRowProps) {
     setMenu(null)
     const s = useStore.getState()
     if (action === 'like') {
-      const key = favourites(s.prefs.quickReactions)[emoji]
+      const key = favouritesIn(s.prefs.quickReactions, s.chats[m.chat_id]?.capabilities.reactions)[
+        emoji
+      ]
       if (key) {
         haptic()
         setReacted()
@@ -413,6 +419,7 @@ export const MessageRow = memo(function MessageRow(props: MessageRowProps) {
                 <AttachmentList message={m} open={highlighted} />
               ))}
             <ContactCards message={m} />
+            <InviteCard message={m} />
             <ViewOnceCard message={m} />
             <CallCard message={m} />
             {!m.deleted && m.location && <LocationCard location={m.location} />}
@@ -453,6 +460,7 @@ export const MessageRow = memo(function MessageRow(props: MessageRowProps) {
             {!m.deleted &&
               linkPreviews &&
               m.previews?.slice(0, 2).map((p) => <LinkCard key={p.url} preview={p} />)}
+            <BotButtons message={m} />
           </div>
           {!m.deleted && (settled || m.status === 'failed') && (
             <Toolbar
@@ -603,7 +611,9 @@ function Toolbar(props: {
   const quick = useStore((s) => s.prefs.quickReactions)
   const hotkeys = useStore((s) => s.prefs.hotkeys)
   const t3 = useT3()
-  const emoji = allows(message, 'react', caps) ? favourites(quick).slice(0, count) : []
+  const emoji = allows(message, 'react', caps)
+    ? favouritesIn(quick, caps?.reactions).slice(0, count)
+    : []
   const buttons = known(chosen, MESSAGE_ACTIONS).filter((action) =>
     allows(message, action, caps, { panel: context === 'panel', t3 }),
   )
@@ -689,7 +699,7 @@ function Reactions({ message }: { message: Message }) {
             aria-haspopup={toggles ? undefined : 'dialog'}
             onPointerEnter={(event) => enter(event, r.key)}
             onPointerLeave={leave}
-            aria-label={`${r.key}, ${r.count}${who ? `: ${who}` : ''}`}
+            aria-label={`${reactionName(r.key)}, ${r.count}${who ? `: ${who}` : ''}`}
             onClick={(event) => {
               close()
               if (toggles) void useStore.getState().toggleReaction(message, r.key)
@@ -703,7 +713,7 @@ function Reactions({ message }: { message: Message }) {
               setOpen({ el: event.currentTarget, key: r.key })
             }}
           >
-            {r.key}
+            <ReactionEmoji value={r.key} />
             {r.count > 1 && <span>{r.count}</span>}
             {toggles && <Tick />}
           </button>
@@ -714,7 +724,9 @@ function Reactions({ message }: { message: Message }) {
           place={card.place}
           head={
             <>
-              <span className="hover-emoji">{hovered.key}</span>
+              <span className="hover-emoji">
+                <ReactionEmoji value={hovered.key} />
+              </span>
               {hovered.count === 1 ? '1 reaction' : `${hovered.count} reactions`}
             </>
           }

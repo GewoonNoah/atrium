@@ -91,8 +91,15 @@ export interface ChatCapabilities {
   /** A direct chat can quote what the person wrote in a group. */
   reply_privately?: boolean
   edit: boolean
+  /** How long after sending the network still takes a change, in seconds. Nothing is no limit. */
+  edit_seconds?: number
   delete: boolean
+  delete_seconds?: number
+  /** A message only goes away on the devices of this account. */
+  delete_for_me?: boolean
   react: boolean
+  /** The only emoji that can be used here; nothing is all of them. */
+  reactions?: string[]
   typing: boolean
   read_receipts: boolean
   attachments: boolean
@@ -120,8 +127,24 @@ export interface ChatCapabilities {
   block: boolean
   report: boolean
   delete_chat: boolean
+  /** Deleting a direct chat can also remove it for the other person. */
+  delete_for_both?: boolean
+  /** Admins can let people in who asked to join. */
+  join_requests?: boolean
+  /** A link to a new online meeting can be made here. */
+  meeting?: boolean
+  /** ||text|| goes as hidden text. */
+  spoilers?: boolean
   /** The group photo can be set and removed. */
   set_avatar?: boolean
+  /** The description of the group can be changed. */
+  set_topic?: boolean
+  /** Admins can make others admin, and take that back. */
+  set_admins?: boolean
+  /** There is a link to join the group with. */
+  invite_link?: boolean
+  /** A block can only be undone in the network's own app. */
+  no_unblock?: boolean
   /** Timers the network accepts, in seconds. */
   disappearing?: number[]
   /** Atrium can call here. An older core does not say. */
@@ -192,6 +215,8 @@ export interface Chat {
   network: NetworkID
   kind: ChatKind
   title: string
+  /** The description of a group or channel. */
+  topic?: string
   avatar_url?: string
   contact_id?: string
   unread_count: number
@@ -225,6 +250,79 @@ export interface Chat {
   /** How long messages stay, in seconds; 0 is forever. */
   disappearing: number
   labels: string[]
+}
+
+/** A set of stickers of a network. */
+export interface StickerPack {
+  /** The link to the pack, and what it is known by. */
+  url: string
+  name: string
+  /** You added it with its link, so it can be taken away again. */
+  added?: boolean
+  /** Only there after opening the pack. */
+  stickers?: PackedSticker[]
+  /** How many more there are that Atrium cannot show. */
+  moving?: number
+}
+
+/** A sticker in a pack, sent with its media_id. */
+export interface PackedSticker {
+  id: string
+  media_id: string
+  url: string
+  mime: string
+  label?: string
+}
+
+export type Availability =
+  'auto' | 'available' | 'busy' | 'do_not_disturb' | 'be_right_back' | 'away' | 'offline'
+
+/** The answer that people get by themselves while you are away. */
+export interface AwayReply {
+  on: boolean
+  text: string
+  /** For people from other organisations; left out it is the same text. */
+  outside?: string
+  /** Left out when it stays on until you turn it off. */
+  from?: number
+  until?: number
+}
+
+/** What colleagues see of an account. */
+export interface WorkStatus {
+  /** Empty when the network does not say. */
+  availability: Availability | ''
+  note: string
+  /** Left out when Atrium may not see it. */
+  away?: AwayReply
+}
+
+/** What a link to a group or channel leads to. */
+export interface Invite {
+  name: string
+  topic?: string
+  /** Left out when the network does not say. */
+  members?: number
+  channel?: boolean
+  /** This account is in it already. */
+  joined?: boolean
+  /** An admin has to let you in. */
+  approval?: boolean
+  /** When an invitation in a message ends. */
+  until?: number
+}
+
+/** A button that a bot put under its message. */
+export interface BotButton {
+  id: string
+  label: string
+  /** Buttons of the same row stand next to each other. */
+  row: number
+  /** `other` is something only the network's own app can do. */
+  kind: 'press' | 'link' | 'copy' | 'other'
+  style?: string
+  url?: string
+  text?: string
 }
 
 export interface Attachment {
@@ -506,6 +604,9 @@ export interface Message {
   /** An AI agent wrote it as itself. The line that says so on other apps is not in the text. */
   agent?: boolean
   contacts?: ContactCard[]
+  buttons?: BotButton[]
+  /** The message is an invitation to this group. */
+  invite?: Invite
   /** The line that a call leaves in its chat. Who called is the sender. */
   call?: CallRecord
   thread_root?: string

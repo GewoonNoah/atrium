@@ -2,16 +2,20 @@ package api_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/IAMichan/atrium/core/internal/api"
 	"github.com/IAMichan/atrium/core/internal/model"
+	"github.com/IAMichan/atrium/core/internal/store"
 )
 
 func chatNamed(t *testing.T, ts *httptest.Server, title string) model.Chat {
@@ -285,6 +289,24 @@ func TestGroupsAndRequests(t *testing.T) {
 	if call(t, ts, "POST", "/v1/chats/"+g.ID+"/rename", map[string]any{"name": "Dinner"}, &g); g.Title != "Dinner" {
 		t.Errorf("the group is still called %q", g.Title)
 	}
+	if call(t, ts, "PUT", "/v1/chats/"+g.ID+"/topic", map[string]any{"topic": " Every Friday "}, &g); g.Topic != "Every Friday" {
+		t.Errorf("the description is %q", g.Topic)
+	}
+	if code := call(t, ts, "PUT", "/v1/chats/"+g.ID+"/topic", map[string]any{"topic": strings.Repeat("a", 2049)}, nil); code != 400 {
+		t.Errorf("a description that is too long returned %d", code)
+	}
+	call(t, ts, "PUT", "/v1/chats/"+g.ID+"/members/wa-nina/admin", map[string]any{"admin": true}, nil)
+	call(t, ts, "GET", "/v1/chats/"+g.ID+"/members", nil, &people)
+	if len(people) != 2 || !people[1].Admin {
+		t.Errorf("no new admin: %+v", people)
+	}
+	var first, same, other struct{ Link string }
+	call(t, ts, "POST", "/v1/chats/"+g.ID+"/invite-link", map[string]any{}, &first)
+	call(t, ts, "POST", "/v1/chats/"+g.ID+"/invite-link", map[string]any{}, &same)
+	call(t, ts, "POST", "/v1/chats/"+g.ID+"/invite-link", map[string]any{"reset": true}, &other)
+	if first.Link == "" || first != same || first == other {
+		t.Errorf("unexpected links: %q %q %q", first.Link, same.Link, other.Link)
+	}
 	if code := call(t, ts, "POST", "/v1/chats/"+g.ID+"/block", map[string]any{"block": true}, nil); code != 400 {
 		t.Errorf("blocking a group returned %d", code)
 	}
@@ -419,5 +441,87 @@ func TestViewing(t *testing.T) {
 	}
 	if code := call(t, ts, "POST", "/v1/chats/nope/viewing", map[string]any{"viewing": true}, nil); code != 404 {
 		t.Errorf("a chat that does not exist: got %d, want 404", code)
+	}
+}
+
+func TestWorkStatus(t *testing.T) {
+	t.Parallel()
+	var st *store.Store
+	ts := httptest.NewServer(newDemo(t, nil, func(o *api.Options) { st = o.Store }).Handler())
+	t.Cleanup(ts.Close)
+	const path = "/v1/accounts/a-demo-teams/status"
+	if _, err := st.UpsertAccount(context.Background(), "a-demo-teams", store.AccountPatch{Network: "teams"}); err != nil {
+		t.Fatal(err)
+	}
+	var got model.WorkStatus
+	if code := call(t, ts, "GET", path, nil, &got); code != 200 || got.Availability != model.StatusAvailable || got.Away == nil {
+		t.Fatalf("status: %d %+v", code, got)
+	}
+	now := time.Now().UnixMilli()
+	for _, bad := range []map[string]any{
+		{"availability": "asleep"}, {"note": strings.Repeat("x", 281)}, {"away": map[string]any{"on": true}},
+		{"away": map[string]any{"on": true, "text": "x", "from": now, "until": now - 1}},
+	} {
+		if code := call(t, ts, "PUT", path, bad, nil); code != 400 {
+			t.Errorf("%v returned %d", bad, code)
+		}
+	}
+	in := map[string]any{"availability": "busy", "away": map[string]any{"on": true, "text": "Back on Monday"}}
+	if code := call(t, ts, "PUT", path, in, nil); code != 204 {
+		t.Errorf("changing returned %d", code)
+	}
+	if call(t, ts, "GET", path, nil, &got); got.Availability != "busy" || got.Note == "" || got.Away == nil || got.Away.Text != "Back on Monday" {
+		t.Errorf("after the change: %+v", got)
+	}
+}
+
+func TestJoinRequestsAndMeetings(t *testing.T) {
+	t.Parallel()
+	ts := serve(t)
+	var g model.Chat
+	call(t, ts, "POST", "/v1/accounts/a-demo-whatsapp/groups", map[string]any{"type": "group", "name": "Club", "people": []string{"wa-tom"}}, &g)
+	path := "/v1/chats/" + g.ID + "/join-requests"
+	var waiting []model.Person
+	if code := call(t, ts, "GET", path, nil, &waiting); code != 200 || len(waiting) != 1 {
+		t.Fatalf("waiting: %d %+v", code, waiting)
+	}
+	if code := call(t, ts, "PUT", path+"/"+waiting[0].ID, map[string]any{"accept": true}, nil); code != 200 {
+		t.Errorf("letting in returned %d", code)
+	}
+	if call(t, ts, "GET", path, nil, &waiting); len(waiting) != 0 {
+		t.Errorf("still waiting: %+v", waiting)
+	}
+	if code := call(t, ts, "DELETE", "/v1/chats/"+g.ID+"?both=true", nil, nil); code != 400 {
+		t.Errorf("deleting a group for everyone returned %d", code)
+	}
+	var made struct{ Link string }
+	if call(t, ts, "POST", "/v1/accounts/a-demo-slack/meetings", map[string]any{"subject": "Plan"}, &made); made.Link == "" {
+		t.Error("no link")
+	}
+	if code := call(t, ts, "POST", "/v1/accounts/a-demo-slack/meetings", map[string]any{"subject": " "}, nil); code != 400 {
+		t.Errorf("a meeting without a name returned %d", code)
+	}
+}
+
+func TestStickerPacks(t *testing.T) {
+	t.Parallel()
+	ts := serve(t)
+	const path, link = "/v1/accounts/a-demo-telegram/sticker-packs", "https://t.me/addstickers/More"
+	var pack model.StickerPack
+	if code := call(t, ts, "POST", path, map[string]any{"url": link, "add": true}, &pack); code != 200 || len(pack.Stickers) == 0 {
+		t.Fatalf("opening: %d %+v", code, pack)
+	}
+	if code := call(t, ts, "POST", path, map[string]any{"url": " "}, nil); code != 400 {
+		t.Errorf("without a link: %d", code)
+	}
+	var list []model.StickerPack
+	if call(t, ts, "GET", path, nil, &list); len(list) != 2 {
+		t.Errorf("the packs are %+v", list)
+	}
+	if code := call(t, ts, "DELETE", path+"?url="+url.QueryEscape(link), nil, nil); code != 204 {
+		t.Errorf("removing returned %d", code)
+	}
+	if call(t, ts, "GET", path, nil, &list); len(list) != 1 {
+		t.Errorf("after removing: %+v", list)
 	}
 }

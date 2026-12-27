@@ -12,6 +12,7 @@ import { keepPicture } from '@/lib/keptPictures'
 import { isWebVersion } from '@/lib/web'
 import { useSecretAnswer } from './hooks'
 import { srcOf } from './save'
+import { StickerPacks } from './StickerPacks'
 import { STICKER_PACK, stickerSrc, type PackSticker } from './stickerPack'
 
 type Tab = 'emoji' | 'gif' | 'sticker'
@@ -50,7 +51,9 @@ export function PickerPanel({ chat, onEmoji, onGif, onSticker, onPackSticker }: 
       )}
       {tab === 'emoji' && <EmojiGrid onPick={onEmoji} />}
       {tab === 'gif' && <GifTab video={!!chat.capabilities.gif_video} onPick={onGif} />}
-      {tab === 'sticker' && <StickerTab onPick={onSticker} onPack={onPackSticker} />}
+      {tab === 'sticker' && (
+        <StickerTab accountId={chat.account_id} onPick={onSticker} onPack={onPackSticker} />
+      )}
     </div>
   )
 }
@@ -231,10 +234,13 @@ export function receivedStickers(messages: Record<string, Message[]>): Attachmen
 }
 
 export function StickerTab({
+  accountId,
   query = '',
   onPick,
   onPack,
 }: {
+  /** Whose sticker packs come with it. */
+  accountId: string
   /** Only stickers with this in their name. */
   query?: string
   onPick: (sticker: Attachment) => void
@@ -250,7 +256,7 @@ export function StickerTab({
   )
   const pack = STICKER_PACK.filter((s) => s.label.toLowerCase().includes(query.toLowerCase()))
 
-  if (received.length + pack.length === 0)
+  if (query && received.length + pack.length === 0)
     return <p className="gif-wall-note">No stickers found.</p>
 
   return (
@@ -279,6 +285,7 @@ export function StickerTab({
           </div>
         </section>
       )}
+      {!query && <StickerPacks accountId={accountId} onPick={onPick} />}
       {pack.length > 0 && (
         <section aria-label="Atrium stickers">
           <h3 className="sticker-head">Atrium</h3>

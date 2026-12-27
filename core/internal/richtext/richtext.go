@@ -33,16 +33,21 @@ type Mention struct {
 	Link string
 }
 
+// hidden is text that people have to press before they can read it: ||like this||.
+var hidden = regexp.MustCompile(`(^|[\s(\x02])\|\|(\S|\S[^|\n]*?\S)\|\|($|[\s).,!?:;\x02])`)
+
 // Format returns the text without its markers and the matching HTML. The
-// HTML is empty when there is nothing to format.
-func Format(text string, mentions []Mention) (plain, formatted string) {
+// HTML is empty when there is nothing to format. With spoilers, text between
+// two bars is hidden; it keeps the bars in the plain text, so that an edit
+// does not show it to everyone.
+func Format(text string, mentions []Mention, spoilers bool) (plain, formatted string) {
 	var kept, keptPlain []string
 	keep := func(asHTML, asPlain string) string {
 		kept, keptPlain = append(kept, asHTML), append(keptPlain, asPlain)
 		return "\x01" + string(rune(0xE000+len(kept)-1)) + "\x01"
 	}
 	src := strings.Map(func(r rune) rune {
-		if r == 1 || r == 2 {
+		if r >= 1 && r <= 4 {
 			return -1
 		}
 		return r
@@ -59,6 +64,12 @@ func Format(text string, mentions []Mention) (plain, formatted string) {
 			src = strings.ReplaceAll(src, "@"+m.Name, keep(`<a href="`+html.EscapeString(m.Link)+`">`+html.EscapeString(m.Name)+`</a>`, "@"+m.Name))
 		}
 	}
+	if spoilers {
+		// 3 and 4 stand for the bars, so that other markers can touch them.
+		for range 2 {
+			src = hidden.ReplaceAllString(src, "$1\x02\x03\x02$2\x02\x04\x02$3")
+		}
+	}
 	rich, bare := html.EscapeString(src), src
 	for _, st := range styles {
 		// Twice, because neighbours share the space between them.
@@ -72,6 +83,8 @@ func Format(text string, mentions []Mention) (plain, formatted string) {
 	}
 	rich, bare = strings.ReplaceAll(rich, "\x02", ""), strings.ReplaceAll(bare, "\x02", "")
 	rich = strings.ReplaceAll(rich, "\n", "<br>")
+	rich = strings.NewReplacer("\x03", "<span data-mx-spoiler>", "\x04", "</span>").Replace(rich)
+	bare = strings.NewReplacer("\x03", "||", "\x04", "||").Replace(bare)
 	for i := len(kept) - 1; i >= 0; i-- {
 		key := "\x01" + string(rune(0xE000+i)) + "\x01"
 		rich, bare = strings.ReplaceAll(rich, key, kept[i]), strings.ReplaceAll(bare, key, keptPlain[i])

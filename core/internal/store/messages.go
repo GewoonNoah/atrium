@@ -98,6 +98,7 @@ func setExtra(m *model.Message, raw string) {
 	}
 	m.Poll, m.Location, m.Previews = x.Poll, x.Location, x.Previews
 	m.Forwarded, m.Contacts, m.Call = x.Forwarded, x.Contacts, x.Call
+	m.Buttons, m.Invite = x.Buttons, x.Invite
 	if m.Sender.AvatarURL == "" {
 		m.Sender.AvatarURL = model.MediaURL(x.Avatar)
 	}
@@ -112,6 +113,8 @@ type messageExtra struct {
 	Contacts  []model.ContactCard `json:"contacts,omitempty"`
 	Avatar    string              `json:"sender_avatar,omitempty"`
 	Call      *model.CallRecord   `json:"call,omitempty"`
+	Buttons   []model.Button      `json:"buttons,omitempty"`
+	Invite    *model.Invite       `json:"invite,omitempty"`
 }
 
 func truncate(s string, n int) string {
@@ -385,6 +388,8 @@ type NewMessage struct {
 	// SenderAvatar is the photo of a sender who is no contact.
 	SenderAvatar string
 	Call         *model.CallRecord
+	Buttons      []model.Button
+	Invite       *model.Invite
 }
 
 // SetCall turns the message into the line that a call leaves. IsMe has to be right already. Only a
@@ -407,10 +412,10 @@ func (n *NewMessage) SetContacts(cards []model.ContactCard) {
 
 // extraJSON is the content of the extra column: the parts few messages have.
 func (n NewMessage) extraJSON() string {
-	if n.Poll == nil && n.Location == nil && len(n.Previews) == 0 && n.Forwarded == nil && len(n.Contacts) == 0 && n.SenderAvatar == "" && n.Call == nil {
+	if n.Poll == nil && n.Location == nil && len(n.Previews) == 0 && n.Forwarded == nil && len(n.Contacts) == 0 && n.SenderAvatar == "" && n.Call == nil && len(n.Buttons) == 0 && n.Invite == nil {
 		return ""
 	}
-	raw, _ := json.Marshal(messageExtra{n.Poll, n.Location, n.Previews, n.Forwarded, n.Contacts, n.SenderAvatar, n.Call})
+	raw, _ := json.Marshal(messageExtra{n.Poll, n.Location, n.Previews, n.Forwarded, n.Contacts, n.SenderAvatar, n.Call, n.Buttons, n.Invite})
 	return string(raw)
 }
 

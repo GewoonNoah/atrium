@@ -37,6 +37,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- Your status on Microsoft Teams: available, busy, away and the others, a status message, and automatic replies while you are away. It is behind **Status** next to the account in Settings, Accounts. The plus in a Teams chat puts the link to a new meeting in your message.
+- Old messages of encrypted Messenger chats: **Old encrypted messages** next to the account asks for your PIN or recovery code of Messenger and then gets them.
+- Sticker packs of WhatsApp, Signal and Telegram: paste the link of a pack in the stickers, and send from it. Moving stickers that Atrium cannot send are left out, and it says how many.
+- The buttons below a message of a Telegram bot, and invitations to a WhatsApp group that you can accept in the chat.
+- Read and change the description of a group, make members admin, copy or replace the invite link of a WhatsApp group, let in people who asked to join, and join a WhatsApp or Telegram group or channel with a link. Each only where the network has it.
+- Hidden text on Telegram, Signal and Discord is covered until you press it, also in the list, in notifications and in quotes. Write it yourself as `||text||`, or select text and press **Hidden text**.
+- Deleting a direct chat on Telegram can also delete it for the other person.
+- When Signal wants to see that you are not a robot before it sends your message, you can do that check from the message, in the desktop app.
+- More ways to sign in: Messenger with your username and password, and X with Google or Apple.
 - See who voted in a poll: the faces are next to each option, and **View votes** lists everybody with the time of their vote. Some networks only tell how many votes there are.
 - Atrium in the browser can move to a new address with one click. You stay signed in, and your settings and drafts go along ([docs/web.md](docs/web.md#moving-to-another-address)).
 - With `ATRIUM_SYNC_PUBLIC` search engines may list the page about Atrium on one address of a sync server, and a link to it shows a picture. Without it they are still asked to leave out everything ([docs/web.md](docs/web.md#search-engines)).
@@ -327,6 +336,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- An emoji that a Slack workspace, Discord server or Telegram made itself shows as its picture in a reaction, instead of as an address, and you can join in with it.
+- Removing somebody from a small Telegram group works, and Atrium no longer offers to unblock somebody on LinkedIn, which only LinkedIn itself can do.
+- Atrium only offers to edit or delete a message, or to react with an emoji, while the network still takes that.
 - A PDF opens on a phone or tablet with all its pages, in a chat and in mail in the browser. On an iPhone it stayed white. You can pinch to zoom and tap links ([docs/web.md](docs/web.md)).
 - On Windows a photo or video that opens once no longer stays on the computer when something was still reading it at the moment it had to go.
 - Folders of Outlook on the web with a number in their name, such as "2022 Q1", no longer show that number as unread mail, and a folder such as "Clients (1)" keeps its whole name.

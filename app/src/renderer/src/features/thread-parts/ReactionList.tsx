@@ -1,3 +1,5 @@
+import { ReactionEmoji } from '@/components/ReactionEmoji'
+import { reactionName } from '@/lib/customEmoji'
 import { useState } from 'react'
 import type { Message } from '@/api/types'
 import { useStore } from '@/store'
@@ -55,7 +57,10 @@ export function ReactionList({ message, anchor, start, canReact, onClose }: Prop
             aria-selected={shown === r.key}
             onClick={() => setTab(r.key)}
           >
-            <span>{r.key}</span> {r.count}
+            <span>
+              <ReactionEmoji value={r.key} />
+            </span>{' '}
+            {r.count}
           </button>
         ))}
       </div>
@@ -77,12 +82,16 @@ export function ReactionList({ message, anchor, start, canReact, onClose }: Prop
               {canReact && <small>Click to remove</small>}
             </button>
           ) : undefined,
-          end: <span className="who-emoji">{p.emoji}</span>,
+          end: (
+            <span className="who-emoji">
+              <ReactionEmoji value={p.emoji} />
+            </span>
+          ),
         }))}
       />
       {canReact && shown && !mine && (
         <button type="button" className="menu-item who-add" onClick={() => toggle(shown)}>
-          React with {shown} too
+          React with {reactionName(shown)} too
         </button>
       )}
     </Floating>

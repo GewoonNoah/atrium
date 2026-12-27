@@ -10,6 +10,7 @@ import {
   NewChatDialog,
   RenameDialog,
 } from './dialogs/ChatDialogs'
+import { JoinRequestsDialog, TopicDialog } from './dialogs/GroupDialogs'
 import { ConfirmDialog, LocationDialog, PollDialog, SummaryDialog } from './dialogs/ContentDialogs'
 import { DeletedDialog } from './dialogs/DeletedDialog'
 import { LabelDialog, LabelsDialog } from './dialogs/LabelDialogs'
@@ -20,6 +21,7 @@ import { PollVotesDialog } from './dialogs/PollVotes'
 import { ShortcutsDialog } from './dialogs/ShortcutsDialog'
 import { SendContactsDialog } from './dialogs/SendContacts'
 import { SpacesDialog } from './dialogs/SpacesDialog'
+import { WorkStatusDialog } from './dialogs/WorkStatusDialog'
 import { StyleDialog } from './dialogs/StyleDialog'
 import { T3Dialog } from './dialogs/T3Dialog'
 import {
@@ -57,6 +59,10 @@ export function Dialogs() {
       return <CoderDialog chatId={dialog.chatId} />
     case 'add-member':
       return <AddMemberDialog chatId={dialog.chatId} />
+    case 'topic':
+      return <TopicDialog chatId={dialog.chatId} />
+    case 'join-requests':
+      return <JoinRequestsDialog chatId={dialog.chatId} />
     case 'rename':
       return <RenameDialog chatKey={dialog.key} />
     case 'broadcast':
@@ -104,6 +110,8 @@ export function Dialogs() {
       return <LabelDialog label={dialog.label} />
     case 'spaces':
       return <SpacesDialog accountId={dialog.accountId} />
+    case 'work-status':
+      return <WorkStatusDialog accountId={dialog.accountId} />
     case 'summary':
       return <SummaryDialog chatKey={dialog.key} />
     case 'confirm':
@@ -113,6 +121,7 @@ export function Dialogs() {
           text={dialog.text}
           action={dialog.action}
           danger={dialog.danger}
+          also={dialog.also}
           run={dialog.run}
         />
       )

@@ -158,7 +158,8 @@ address stays in the browser: it is behind the `#`, which is not sent to the ser
 
 These only work in the app on the computer, and the computer refuses them when a browser asks:
 
-- connecting, signing in to or removing networks, and importing accounts
+- connecting, signing in to or removing networks, and importing accounts. The PIN for old encrypted
+  Messenger messages and the robot check of Signal are such a sign-in too
 - adding, removing and signing in to mailboxes, and the page of a web mailbox
 - the keys of the AI service and GIF search, unless your chats are in the cloud, and the speech model
 - AI agents, hands-free, backups and cleaning up files

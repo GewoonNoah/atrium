@@ -29,7 +29,7 @@ import { T3Icon } from '@/components/T3Icon'
 import { keysOf, showCombo, type HotkeyId } from '@/lib/hotkeys'
 import { removePast } from '@/store/reducers'
 import { useStore } from '@/store'
-import { favourites } from '@/lib/prefs'
+import { favouritesIn } from '@/lib/prefs'
 import { canReplyPrivately, replyPrivately } from '../chatActions'
 import { allows, copyText, isSettled, runAction } from '../messageActions'
 import { Floating, type Anchor } from './Floating'
@@ -99,6 +99,7 @@ export function MessageMenu({
       >
         <EmojiGrid
           quick
+          only={caps?.reactions}
           onPick={(emoji) => {
             onClose()
             onReact()
@@ -287,7 +288,7 @@ export function MessageMenu({
       {live && <MenuPreview message={message} attachmentId={state.attachmentId} />}
       {canReact && (
         <div className="menu-react">
-          {favourites(quick).map((e) => {
+          {favouritesIn(quick, caps?.reactions).map((e) => {
             const mine = message.reactions.some((r) => r.key === e && r.me)
             return (
               <button

@@ -19,10 +19,18 @@ export function createLoginActions(set: Set, get: Get): LoginActions {
     set((s) => ({ login: { ...s.login, step, busy: false, error: null } }))
 
   return {
-    async startLogin(network, flowId) {
-      set({ login: { step: null, network, busy: true, error: null } })
+    async startLogin(network, flowId, accountId) {
+      set({
+        login: {
+          step: null,
+          network,
+          extra: accountId ? { accountId, flowId } : undefined,
+          busy: true,
+          error: null,
+        },
+      })
       try {
-        setStep(await getClient().startLogin(network, flowId))
+        setStep(await getClient().startLogin(network, flowId, accountId))
       } catch (error) {
         set((s) => ({ login: { ...s.login, busy: false, error: message(error) } }))
       }

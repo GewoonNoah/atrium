@@ -25,7 +25,7 @@ import (
 // quiet marks an edit that no person made, such as the HD version of a photo that comes after the
 // small one.
 func (mx *localMX) applyEdit(ctx context.Context, msgID string, evtType event.Type, nc *event.MessageEventContent, ts int64, quiet bool) error {
-	text, html := capText(nc.Body), safeHTML(nc)
+	text, html := mx.editedText(ctx, msgID, capText(nc.Body), nc.FormattedBody), safeHTML(nc)
 	kind := ""
 	switch {
 	case evtType == event.EventSticker:
@@ -118,6 +118,7 @@ var clearNotices = []struct {
 	{regexp.MustCompile(`^(Failed to transfer media\. Check Telegram app\.|Failed to transfer attachment$|Attachment no longer available[^\n]*|Failed to handle (attachment|sticker)[^\n]*)`), missingText},
 	{regexp.MustCompile(`^(Decrypting message (from WhatsApp )?failed, waiting for sender to re-send\.\.\.( \(\[learn more\]\([^)\n]*\)\))?|Message couldn't be decrypted\.[^\n]*)`), unreadableText},
 	{regexp.MustCompile(`^(Unknown message type|Unsupported |Unrecognized |This message is not supported on |The bridge does not support |[A-Z][a-z ]+ are not yet supported)[\s\S]*`), unsupportedText},
+	{regexp.MustCompile(`^Button response: `), ""},
 	{regexp.MustCompile(`^You received a one-time passcode\.[\s\S]*`), codeText},
 }
 

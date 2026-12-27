@@ -12,7 +12,7 @@ import (
 func addLogin(t *testing.T, m *Manager, name string) (*fakeClient, string) {
 	t.Helper()
 	ctx := context.Background()
-	step, err := m.StartLogin(ctx, "signal", "name")
+	step, err := m.StartLogin(ctx, "signal", "name", "")
 	if err != nil {
 		t.Fatal(err)
 	}

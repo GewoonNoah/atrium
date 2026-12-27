@@ -5,12 +5,22 @@ import { Logo } from '@/components/Logo'
 import { NetworkBadge } from '@/components/NetworkBadge'
 import { friendlyError } from '@/lib/loginError'
 import { networkInfo } from '@/lib/networks'
+import { ROBOT_FLOW } from '@/lib/robotCheck'
 import { isWebVersion } from '@/lib/web'
 import { useStore } from '@/store'
 import { LookAround } from './Sample'
 import { ConnectHere } from './coder/ConnectHere'
 import { SyncWelcome } from './sync'
-import { CookieLogin, Display, Done, Fields, Problem, tidy } from './settings-parts/connect/Steps'
+import {
+  CookieLogin,
+  Display,
+  Done,
+  Fields,
+  OLD_MESSAGES_FLOW,
+  Problem,
+  Restored,
+  tidy,
+} from './settings-parts/connect/Steps'
 
 const STAGES = ['Choose a network', 'Sign in', 'Done']
 
@@ -24,7 +34,7 @@ export function AddAccount() {
   const signInTo = useStore((s) => s.signInTo)
   const start = asked?.network ?? signInTo
   const [choosing, setChoosing] = useState<Network | null>(start ? (networks[start] ?? null) : null)
-  const flow = useRef<{ network: string; flowId: string } | null>(null)
+  const flow = useRef<{ network: string; flowId: string; accountId?: string } | null>(null)
   const { startLogin, cancelLogin } = useStore.getState()
 
   // Leaving the page half way must not leave a login running in the core.
@@ -64,9 +74,10 @@ export function AddAccount() {
   }, [asked, added, login.network])
 
   const restart = (): void => {
-    const f = flow.current
+    const { network, extra } = useStore.getState().login
+    const f = network && extra ? { network, ...extra } : flow.current
     if (!f) return
-    void cancelLogin().then(() => startLogin(f.network, f.flowId))
+    void cancelLogin().then(() => startLogin(f.network, f.flowId, f.accountId))
   }
   const pick = (network: Network): void => {
     const only = network.login_flows.length === 1 ? network.login_flows[0] : undefined
@@ -75,6 +86,8 @@ export function AddAccount() {
   }
   const back = (): void => {
     flow.current = null
+    if (login.extra?.flowId === OLD_MESSAGES_FLOW) useStore.getState().openSettings('accounts')
+    if (login.extra?.flowId === ROBOT_FLOW) useStore.getState().setView('inbox')
     void cancelLogin()
   }
 
@@ -85,7 +98,15 @@ export function AddAccount() {
       <Page stage={done ? 2 : 1} onBack={done ? undefined : back}>
         <div className="connect-card">
           <Pair network={info.id} done={done} />
-          <h1>{done ? `${info.name} is connected` : `Connect ${info.name}`}</h1>
+          <h1>
+            {login.extra?.flowId === ROBOT_FLOW
+              ? 'You are not a robot'
+              : login.extra
+                ? 'Old encrypted messages'
+                : done
+                  ? `${info.name} is connected`
+                  : `Connect ${info.name}`}
+          </h1>
           <Step name={info.name} network={info.id} onBack={back} onRestart={restart} />
         </div>
       </Page>
@@ -253,7 +274,7 @@ export function Step({
   /** Shows a button of its own under the step, for a page without a Back button. */
   backLabel?: string
 }) {
-  const { step, busy, error } = useStore((s) => s.login)
+  const { step, busy, error, extra } = useStore((s) => s.login)
   const { followLogin } = useStore.getState()
   const loginId = step?.login_id
   const stepError = step?.error
@@ -318,7 +339,12 @@ export function Step({
       {step.type === 'webauthn' && (
         <Problem text="This sign-in needs a passkey, which Atrium does not support yet. Go back and choose another way to sign in." />
       )}
-      {step.type === 'complete' && <Done accountId={step.complete?.account_id} name={name} />}
+      {step.type === 'complete' &&
+        (extra ? (
+          <Restored text={step.instructions} />
+        ) : (
+          <Done accountId={step.complete?.account_id} name={name} />
+        ))}
       {backLabel && step.type !== 'complete' && (
         <button className="link-btn fine" onClick={onBack}>
           {backLabel}

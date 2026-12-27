@@ -333,7 +333,7 @@ func startT3(t *testing.T, flow string, prepare func(*fakeT3)) (*Manager, *store
 	if _, err = m.net(t3code.NetworkID); err != nil {
 		t.Fatal(err)
 	}
-	step, err := m.StartLogin(ctx, t3code.NetworkID, flow)
+	step, err := m.StartLogin(ctx, t3code.NetworkID, flow, "")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -162,7 +162,7 @@ func startSnapchat(t *testing.T) (*Manager, *store.Store, *snapPage, string) {
 	if _, err = m.net(snapchat.NetworkID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = m.StartLogin(ctx, snapchat.NetworkID, snapchat.FlowIDBrowser); err != nil {
+	if _, err = m.StartLogin(ctx, snapchat.NetworkID, snapchat.FlowIDBrowser, ""); err != nil {
 		t.Fatal(err)
 	}
 	account := eventually(t, "the account", func() (string, bool) {

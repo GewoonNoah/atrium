@@ -32,7 +32,7 @@ var full = model.ChatCapabilities{
 }
 
 // cards is for the messengers of a phone, where a contact file opens in the address book.
-var cards = with(full, func(c *model.ChatCapabilities) { c.Contacts = true })
+var cards = with(full, func(c *model.ChatCapabilities) { c.Contacts, c.SetTopic = true, true })
 
 // once is what can be sent so that it opens once.
 var once = []string{"image", "video"}
@@ -41,27 +41,31 @@ var once = []string{"image", "video"}
 var Catalogue = []Info{
 	{ID: "whatsapp", Name: "WhatsApp", Letter: "W", Color: "#1FA855", Caps: with(withMax(cards, 65536), func(c *model.ChatCapabilities) {
 		c.ReplyPrivately, c.ViewOnce, c.GIFVideo = true, once, true
+		c.SetAdmins, c.InviteLink, c.JoinRequests = true, true, true
 	})},
-	{ID: "signal", Name: "Signal", Letter: "S", Color: "#3A76F0", Caps: with(cards, func(c *model.ChatCapabilities) { c.ViewOnce, c.ViewOncePlain = once, true })},
-	{ID: "telegram", Name: "Telegram", Letter: "T", Color: "#2AA3DF", Caps: with(withMax(cards, 4096), func(c *model.ChatCapabilities) { c.ViewOnce, c.GIFVideo = once, true })},
+	{ID: "signal", Name: "Signal", Letter: "S", Color: "#3A76F0", Caps: with(cards, func(c *model.ChatCapabilities) { c.ViewOnce, c.ViewOncePlain, c.Spoilers = once, true, true })},
+	{ID: "telegram", Name: "Telegram", Letter: "T", Color: "#2AA3DF", Caps: with(withMax(cards, 4096), func(c *model.ChatCapabilities) {
+		c.ViewOnce, c.GIFVideo, c.Spoilers, c.DeleteForBoth = once, true, true, true
+	})},
 	{ID: "instagram", Name: "Instagram", Letter: "I", Color: "#D6336C", Caps: with(full, func(c *model.ChatCapabilities) {
 		c.Edit, c.Location, c.Polls, c.PollMaxOptions, c.Disappearing, c.Report = false, false, false, 0, nil, true
 	})},
 	{ID: "messenger", Name: "Messenger", Letter: "M", Color: "#0084FF", Caps: full},
-	{ID: "linkedin", Name: "LinkedIn", Letter: "L", Color: "#0A66C2", Caps: model.ChatCapabilities{Reply: false, Edit: true, Delete: true, React: true, Typing: true, ReadReceipts: true, Attachments: true}},
+	{ID: "linkedin", Name: "LinkedIn", Letter: "L", Color: "#0A66C2", Caps: model.ChatCapabilities{Reply: false, Edit: true, Delete: true, React: true, Typing: true, ReadReceipts: true, Attachments: true, NoUnblock: true}},
 	{ID: "slack", Name: "Slack", Letter: "K", Color: "#7C3AED", Caps: with(full, func(c *model.ChatCapabilities) {
 		c.Threads, c.Voice, c.Stickers, c.Location, c.Polls, c.PollMaxOptions, c.Block, c.DeleteChat, c.Disappearing = true, false, false, false, false, 0, false, false, nil
 	})},
 	{ID: "teams", Name: "Microsoft Teams", Letter: "E", Color: "#6264A7", Caps: with(withMax(full, 28*1024), func(c *model.ChatCapabilities) {
 		c.Stickers, c.Location, c.Polls, c.PollMaxOptions = false, false, false, 0
 		c.SetAvatar, c.Leave, c.Block, c.DeleteChat, c.Disappearing = false, false, false, false, nil
+		c.Meeting = true
 	})},
-	{ID: "discord", Name: "Discord", Letter: "D", Color: "#5865F2", Caps: withMax(full, 2000)},
+	{ID: "discord", Name: "Discord", Letter: "D", Color: "#5865F2", Caps: with(withMax(full, 2000), func(c *model.ChatCapabilities) { c.Spoilers = true })},
 	{ID: "snapchat", Name: "Snapchat", Letter: "C", Color: "#FFFC00", Caps: model.ChatCapabilities{Reply: true, Delete: true, Typing: true, ReadReceipts: true, MaxTextLength: 31000}},
 	{ID: "gmessages", Name: "Google Messages", Letter: "G", Color: "#1A73E8", Caps: model.ChatCapabilities{Reply: true, React: true, ReadReceipts: true, Attachments: true}},
 	{ID: "twitter", Name: "X", Letter: "X", Color: "#111111", Caps: model.ChatCapabilities{Reply: true, React: true, Typing: true, ReadReceipts: true, Attachments: true}},
 	{ID: "t3code", Name: "T3 Code", Letter: "3", Color: "#18181B", Caps: model.ChatCapabilities{ReadReceipts: true, Attachments: true, Rename: true, MaxTextLength: 120000}},
-	{ID: "bluesky", Name: "Bluesky", Letter: "B", Color: "#1185FE", Caps: model.ChatCapabilities{React: true}},
+	{ID: "bluesky", Name: "Bluesky", Letter: "B", Color: "#1185FE", Caps: model.ChatCapabilities{}},
 }
 
 func with(c model.ChatCapabilities, fn func(*model.ChatCapabilities)) model.ChatCapabilities {
@@ -91,9 +95,10 @@ func Caps(id, kind string) model.ChatCapabilities {
 	}
 	c := n.Caps
 	if kind == "dm" {
+		c.SetTopic, c.SetAdmins, c.InviteLink, c.JoinRequests = false, false, false, false
 		c.Rename, c.SetAvatar, c.Invite, c.RemoveMembers, c.Leave = false, false, false, false, false
 	} else {
-		c.Block, c.Report = false, false
+		c.Block, c.Report, c.DeleteForBoth = false, false, false
 		if id == "telegram" { // only in direct chats
 			c.ViewOnce = nil
 		}

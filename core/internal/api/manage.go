@@ -182,6 +182,136 @@ func (s *Server) renameGroup(w http.ResponseWriter, r *http.Request) (any, error
 		func(c *model.Chat) error { return s.Backend.RenameChat(r.Context(), c, in.Name) })
 }
 
+// setTopic changes the description of a group; an empty one removes it.
+func (s *Server) setTopic(w http.ResponseWriter, r *http.Request) (any, error) {
+	var in struct {
+		Topic string `json:"topic"`
+	}
+	if err := decode(w, r, &in); err != nil {
+		return nil, err
+	}
+	in.Topic = strings.TrimSpace(in.Topic)
+	if utf8.RuneCountInString(in.Topic) > 2048 {
+		return nil, badRequest("A description can be at most 2048 characters")
+	}
+	return s.chatAction(r, func(c *model.Chat) bool { return c.Capabilities.SetTopic },
+		func(c *model.Chat) error { return s.Backend.SetTopic(r.Context(), c, in.Topic) })
+}
+
+func (s *Server) setAdmin(w http.ResponseWriter, r *http.Request) (any, error) {
+	var in struct {
+		Admin bool `json:"admin"`
+	}
+	if err := decode(w, r, &in); err != nil {
+		return nil, err
+	}
+	return s.chatAction(r, func(c *model.Chat) bool { return c.Capabilities.SetAdmins },
+		func(c *model.Chat) error { return s.Backend.SetAdmin(r.Context(), c, r.PathValue("person"), in.Admin) })
+}
+
+// inviteLink gives the link to join a group. It is a POST because the network may make one now.
+func (s *Server) inviteLink(w http.ResponseWriter, r *http.Request) (any, error) {
+	var in struct {
+		Reset bool `json:"reset"`
+	}
+	if err := decode(w, r, &in); err != nil {
+		return nil, err
+	}
+	chat, err := s.chat(r)
+	if err != nil {
+		return nil, err
+	}
+	if !chat.Capabilities.InviteLink {
+		return nil, badRequest("This is not possible on this network")
+	}
+	link, err := s.Backend.InviteLink(r.Context(), chat, in.Reset)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]string{"link": link}, nil
+}
+
+func (s *Server) joinRequests(_ http.ResponseWriter, r *http.Request) (any, error) {
+	chat, err := s.chat(r)
+	if err != nil {
+		return nil, err
+	}
+	if !chat.Capabilities.JoinRequests {
+		return nil, badRequest("This is not possible on this network")
+	}
+	return s.Backend.JoinRequests(r.Context(), chat)
+}
+
+func (s *Server) answerJoinRequest(w http.ResponseWriter, r *http.Request) (any, error) {
+	var in struct {
+		Accept bool `json:"accept"`
+	}
+	if err := decode(w, r, &in); err != nil {
+		return nil, err
+	}
+	return s.chatAction(r, func(c *model.Chat) bool { return c.Capabilities.JoinRequests },
+		func(c *model.Chat) error {
+			return s.Backend.AnswerJoinRequest(r.Context(), c, r.PathValue("person"), in.Accept)
+		})
+}
+
+func (s *Server) makeMeeting(w http.ResponseWriter, r *http.Request) (any, error) {
+	var in struct {
+		Subject string `json:"subject"`
+	}
+	if err := decode(w, r, &in); err != nil {
+		return nil, err
+	}
+	in.Subject = strings.TrimSpace(in.Subject)
+	if in.Subject == "" || len(in.Subject) > 200 {
+		return nil, badRequest("Give the meeting a name of at most 200 characters")
+	}
+	acc, err := s.Store.GetAccount(r.Context(), r.PathValue("id"))
+	if err != nil {
+		return nil, err
+	}
+	link, err := s.Backend.MakeMeeting(r.Context(), acc.ID, in.Subject)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]string{"link": link}, nil
+}
+
+// inviteOf reads the account and the link of a request about an invitation.
+func (s *Server) inviteOf(w http.ResponseWriter, r *http.Request) (account, link string, err error) {
+	var in struct {
+		Link string `json:"link"`
+	}
+	if err = decode(w, r, &in); err != nil {
+		return "", "", err
+	}
+	in.Link = strings.TrimSpace(in.Link)
+	if in.Link == "" || len(in.Link) > 500 {
+		return "", "", badRequest("Paste the invite link of a group or channel")
+	}
+	acc, err := s.Store.GetAccount(r.Context(), r.PathValue("id"))
+	if err != nil {
+		return "", "", err
+	}
+	return acc.ID, in.Link, nil
+}
+
+func (s *Server) lookAtInvite(w http.ResponseWriter, r *http.Request) (any, error) {
+	account, link, err := s.inviteOf(w, r)
+	if err != nil {
+		return nil, err
+	}
+	return s.Backend.LookAtInvite(r.Context(), account, link)
+}
+
+func (s *Server) join(w http.ResponseWriter, r *http.Request) (any, error) {
+	account, link, err := s.inviteOf(w, r)
+	if err != nil {
+		return nil, err
+	}
+	return nil, s.Backend.Join(r.Context(), account, link)
+}
+
 // maxAvatar is the largest group photo that is accepted.
 const maxAvatar = 8 << 20
 
@@ -267,7 +397,12 @@ func (s *Server) block(w http.ResponseWriter, r *http.Request) (any, error) {
 		return nil, err
 	}
 	return s.chatAction(r, func(c *model.Chat) bool { return c.Capabilities.Block && (!in.Report || c.Capabilities.Report) },
-		func(c *model.Chat) error { return s.Backend.BlockUser(r.Context(), c, in.Block, in.Report) })
+		func(c *model.Chat) error {
+			if !in.Block && c.Capabilities.NoUnblock {
+				return badRequest("This network only lets you unblock people in its own app")
+			}
+			return s.Backend.BlockUser(r.Context(), c, in.Block, in.Report)
+		})
 }
 
 func (s *Server) disappearing(w http.ResponseWriter, r *http.Request) (any, error) {
@@ -296,7 +431,11 @@ func (s *Server) deleteChat(_ http.ResponseWriter, r *http.Request) (any, error)
 	if !chat.Capabilities.DeleteChat {
 		return nil, badRequest("This network cannot delete chats; archive it instead")
 	}
-	return nil, s.Backend.DeleteChat(r.Context(), chat)
+	both := r.URL.Query().Get("both") == "true"
+	if both && !chat.Capabilities.DeleteForBoth {
+		return nil, badRequest("This network can only delete the chat for you")
+	}
+	return nil, s.Backend.DeleteChat(r.Context(), chat, both)
 }
 
 func (s *Server) renameContact(w http.ResponseWriter, r *http.Request) (any, error) {

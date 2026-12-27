@@ -1485,7 +1485,7 @@
 /* ===== Without a mouse nothing can wait for one to come near ===== */
 @media (hover: none) {
   .identities .link-btn,
-  .members .member-remove {
+  .members .member-tools {
     opacity: 1;
   }
 

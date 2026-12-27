@@ -86,6 +86,11 @@ func (m *Manager) RenameChat(ctx context.Context, chat *model.Chat, name string)
 	return m.actState(ctx, chat, stateEvent(event.StateRoomName, "", &event.RoomNameEventContent{Name: name}))
 }
 
+// SetTopic changes the description of a group for everyone; an empty one removes it.
+func (m *Manager) SetTopic(ctx context.Context, chat *model.Chat, topic string) error {
+	return m.actState(ctx, chat, stateEvent(event.StateTopic, "", &event.TopicEventContent{Topic: topic}))
+}
+
 // SetChatAvatar sets the group photo to a stored image, or removes it when mediaID is empty.
 func (m *Manager) SetChatAvatar(ctx context.Context, chat *model.Chat, mediaID string) error {
 	content := &event.RoomAvatarEventContent{}
@@ -136,11 +141,11 @@ func (m *Manager) BlockUser(ctx context.Context, chat *model.Chat, block, report
 	})
 }
 
-// DeleteChat removes a chat on the network and here.
-func (m *Manager) DeleteChat(ctx context.Context, chat *model.Chat) error {
+// DeleteChat removes a chat on the network and here. With both it also goes away for the other person.
+func (m *Manager) DeleteChat(ctx context.Context, chat *model.Chat, both bool) error {
 	return m.act(ctx, chat, &event.Event{
 		Type:    event.BeeperDeleteChat,
-		Content: event.Content{Parsed: &event.BeeperChatDeleteEventContent{FromMessageRequest: chat.Request}},
+		Content: event.Content{Parsed: &event.BeeperChatDeleteEventContent{FromMessageRequest: chat.Request, DeleteForEveryone: both}},
 	})
 }
 

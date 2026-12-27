@@ -587,7 +587,29 @@ label:has(> input:disabled) > .tick {
   margin: auto;
 }
 
-.sticker-grid img {
+.sticker-packs,
+.sticker-add {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-bottom: 8px;
+}
+
+.sticker-packs .btn {
+  max-width: 100%;
+}
+
+.sticker-packs .btn[aria-pressed='true'] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.sticker-add .input {
+  flex: 1;
+  min-width: 0;
+}
+
+.sticker-grid :is(img, video) {
   display: block;
   width: 100%;
   aspect-ratio: 1;

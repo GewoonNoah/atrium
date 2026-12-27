@@ -96,10 +96,17 @@ type ChatCapabilities struct {
 	Edit           bool `json:"edit"`
 	Delete         bool `json:"delete"`
 	React          bool `json:"react"`
-	Typing         bool `json:"typing"`
-	ReadReceipts   bool `json:"read_receipts"`
-	Attachments    bool `json:"attachments"`
-	MaxTextLength  int  `json:"max_text_length,omitempty"`
+	// EditSeconds and DeleteSeconds are how long after sending the network still takes that; 0 is no limit.
+	EditSeconds   int64 `json:"edit_seconds,omitempty"`
+	DeleteSeconds int64 `json:"delete_seconds,omitempty"`
+	// DeleteForMe says that a message can only be removed for the user, on all devices of the account.
+	DeleteForMe bool `json:"delete_for_me,omitempty"`
+	// Reactions lists the only emoji that can be used here; empty is all of them.
+	Reactions     []string `json:"reactions,omitempty"`
+	Typing        bool     `json:"typing"`
+	ReadReceipts  bool     `json:"read_receipts"`
+	Attachments   bool     `json:"attachments"`
+	MaxTextLength int      `json:"max_text_length,omitempty"`
 	// MaxFileSize is the largest file the network takes, in bytes; 0 when it does not say.
 	MaxFileSize int64 `json:"max_file_size,omitempty"`
 
@@ -115,6 +122,8 @@ type ChatCapabilities struct {
 	ViewOncePlain bool `json:"view_once_plain,omitempty"`
 	// GIFVideo says that a GIF should go as an MP4 that loops (Upload.GIF), not as a GIF picture.
 	GIFVideo bool `json:"gif_video,omitempty"`
+	// Spoilers says that ||text|| goes as hidden text.
+	Spoilers bool `json:"spoilers,omitempty"`
 	Threads  bool `json:"threads"`
 	Polls    bool `json:"polls"`
 	// PollMaxOptions is 0 when the network sets no limit.
@@ -123,20 +132,38 @@ type ChatCapabilities struct {
 	PollMultipleOnly bool `json:"poll_multiple_only,omitempty"`
 
 	Rename bool `json:"rename"`
+	// SetTopic is true when the description of the group can be changed.
+	SetTopic bool `json:"set_topic,omitempty"`
+	// SetAdmins is true when admins can make others admin, and take that back.
+	SetAdmins bool `json:"set_admins,omitempty"`
+	// InviteLink is true when a link to join the group can be asked for.
+	InviteLink bool `json:"invite_link,omitempty"`
 	// SetAvatar is true when the group photo can be set and removed.
 	SetAvatar     bool `json:"set_avatar"`
 	Invite        bool `json:"invite"`
 	RemoveMembers bool `json:"remove_members"`
 	Leave         bool `json:"leave"`
 	Block         bool `json:"block"`
-	Report        bool `json:"report"`
-	DeleteChat    bool `json:"delete_chat"`
+	// NoUnblock says that a block can only be undone in the network's own app.
+	NoUnblock  bool `json:"no_unblock,omitempty"`
+	Report     bool `json:"report"`
+	DeleteChat bool `json:"delete_chat"`
+	// DeleteForBoth says that deleting a direct chat can also remove it for the other person.
+	DeleteForBoth bool `json:"delete_for_both,omitempty"`
+	// JoinRequests is true when admins can let people in who asked to join.
+	JoinRequests bool `json:"join_requests,omitempty"`
+	// Meeting is true when a link to a new online meeting can be made here.
+	Meeting bool `json:"meeting,omitempty"`
 	// Call and VideoCall say that Atrium itself can call the other person.
 	Call      bool `json:"call,omitempty"`
 	VideoCall bool `json:"video_call,omitempty"`
 	// Disappearing lists the timers the network accepts, in seconds.
 	Disappearing []int64 `json:"disappearing,omitempty"`
 }
+
+// RobotCheck is why a message was not sent when the network first wants to see that the user is not a
+// robot. The app then offers to do that, with the login flow "challenge".
+const RobotCheck = "Signal first wants to see that you are not a robot"
 
 type MessagePreview struct {
 	SenderName string `json:"sender_name"`
@@ -175,11 +202,13 @@ type Community struct {
 }
 
 type Chat struct {
-	ID             string           `json:"id"`
-	AccountID      string           `json:"account_id"`
-	Network        string           `json:"network"`
-	Kind           string           `json:"kind"`
-	Title          string           `json:"title"`
+	ID        string `json:"id"`
+	AccountID string `json:"account_id"`
+	Network   string `json:"network"`
+	Kind      string `json:"kind"`
+	Title     string `json:"title"`
+	// Topic is the description of a group or channel.
+	Topic          string           `json:"topic,omitempty"`
 	AvatarURL      string           `json:"avatar_url,omitempty"`
 	ContactID      string           `json:"contact_id,omitempty"`
 	UnreadCount    int              `json:"unread_count"`
@@ -221,6 +250,102 @@ type Chat struct {
 	// Internal fields, not part of the API.
 	RoomID        string `json:"-"`
 	OtherRemoteID string `json:"-"`
+}
+
+// The statuses that colleagues can see of an account at work.
+const (
+	StatusAuto      = "auto" // the network looks at what the user does
+	StatusAvailable = "available"
+	StatusBusy      = "busy"
+	StatusQuiet     = "do_not_disturb"
+	StatusBack      = "be_right_back"
+	StatusAway      = "away"
+	StatusOffline   = "offline"
+)
+
+// WorkStatus is what colleagues see of an account.
+type WorkStatus struct {
+	// Availability is one of the statuses above, or empty when the network does not say.
+	Availability string `json:"availability"`
+	Note         string `json:"note"`
+	// Away is left out when the account has no automatic replies, or Atrium may not see them.
+	Away *AwayReply `json:"away,omitempty"`
+}
+
+// AwayReply is the answer that people get by themselves while the user is away.
+type AwayReply struct {
+	On   bool   `json:"on"`
+	Text string `json:"text"`
+	// Outside is for people from other organisations. Empty means the same text.
+	Outside string `json:"outside,omitempty"`
+	// From and Until are 0 when it stays on until the user turns it off.
+	From  int64 `json:"from,omitempty"`
+	Until int64 `json:"until,omitempty"`
+}
+
+// WorkStatusPatch changes only what is set.
+type WorkStatusPatch struct {
+	Availability *string    `json:"availability"`
+	Note         *string    `json:"note"`
+	Away         *AwayReply `json:"away"`
+}
+
+// StickerPack is a set of stickers of a network.
+type StickerPack struct {
+	// URL is the link to the pack, and what it is known by.
+	URL  string `json:"url"`
+	Name string `json:"name"`
+	// Added is set when the user added it with its link, so it can be taken away again.
+	Added bool `json:"added,omitempty"`
+	// Stickers is only there after opening the pack.
+	Stickers []PackSticker `json:"stickers,omitempty"`
+	// Moving counts the stickers that Atrium cannot show.
+	Moving int `json:"moving,omitempty"`
+}
+
+// PackSticker is a sticker in a pack. It is sent with its MediaID, like any stored file.
+type PackSticker struct {
+	ID      string `json:"id"`
+	MediaID string `json:"media_id"`
+	URL     string `json:"url"`
+	Mime    string `json:"mime"`
+	Label   string `json:"label,omitempty"`
+}
+
+// Invite is what a link to a group or channel leads to.
+type Invite struct {
+	Name  string `json:"name"`
+	Topic string `json:"topic,omitempty"`
+	// Members is 0 when the network does not say.
+	Members int  `json:"members,omitempty"`
+	Channel bool `json:"channel,omitempty"`
+	// Joined is set when the account is in it already.
+	Joined bool `json:"joined,omitempty"`
+	// Approval says that an admin has to let the user in.
+	Approval bool `json:"approval,omitempty"`
+	// Until is when an invitation in a message ends, 0 when it does not.
+	Until int64 `json:"until,omitempty"`
+}
+
+// What a button under a message does.
+const (
+	ButtonPress = "press" // tells the bot
+	ButtonLink  = "link"
+	ButtonCopy  = "copy"
+	ButtonOther = "other" // only the network's own app can do it
+)
+
+// Button is a button that a bot put under its message.
+type Button struct {
+	ID    string `json:"id"`
+	Label string `json:"label"`
+	// Row starts at 1; buttons of the same row stand next to each other.
+	Row   int    `json:"row"`
+	Kind  string `json:"kind"`
+	Style string `json:"style,omitempty"`
+	URL   string `json:"url,omitempty"`
+	// Text is what ButtonCopy copies.
+	Text string `json:"text,omitempty"`
 }
 
 // Scheduled is a text message that is sent later.
@@ -511,6 +636,28 @@ type Reaction struct {
 	People []Reactor `json:"people"`
 }
 
+// emojiPrefix starts the key of a reaction with an emoji of the network itself, which is a picture.
+const emojiPrefix = "emoji:"
+
+// CustomEmoji is the key of such a reaction: the picture and a name for it.
+func CustomEmoji(mediaID, name string) string {
+	name = strings.Trim(name, ":")
+	if name == "" {
+		name = "emoji"
+	}
+	return emojiPrefix + mediaID + ":" + name
+}
+
+// CustomEmojiMedia is the picture in such a key.
+func CustomEmojiMedia(key string) (mediaID string, ok bool) {
+	rest, ok := strings.CutPrefix(key, emojiPrefix)
+	if !ok {
+		return "", false
+	}
+	mediaID, _, ok = strings.Cut(rest, ":")
+	return mediaID, ok && mediaID != ""
+}
+
 // NewReaction says that somebody just reacted to a message of the user.
 type NewReaction struct {
 	Message   *Message `json:"message"`
@@ -577,6 +724,10 @@ type Message struct {
 	Agent bool `json:"agent,omitempty"`
 	// Contacts are the cards of a shared contact message.
 	Contacts []ContactCard `json:"contacts,omitempty"`
+	// Buttons are what a bot put under its message.
+	Buttons []Button `json:"buttons,omitempty"`
+	// Invite is the invitation to a group that the message is.
+	Invite *Invite `json:"invite,omitempty"`
 	// Call is set on the line that a call leaves in its chat.
 	Call *CallRecord `json:"call,omitempty"`
 	// ThreadRoot is the first message of the thread this one belongs to.

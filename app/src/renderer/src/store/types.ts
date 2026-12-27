@@ -73,6 +73,8 @@ export interface TimelineMeta {
 export interface LoginState {
   step: LoginStep | null
   network: NetworkID | null
+  /** Set when this does something more for an account that is here already. */
+  extra?: { accountId: string; flowId: string }
   busy: boolean
   error: string | null
 }
@@ -129,11 +131,14 @@ export type DialogState =
   | { type: 'labels'; key: string }
   | { type: 'label'; label?: Label }
   | { type: 'rename'; key: string }
+  | { type: 'topic'; chatId: string }
+  | { type: 'join-requests'; chatId: string }
   | { type: 'add-member'; chatId: string }
   | { type: 'bookmarks' }
   | { type: 'reminders' }
   | { type: 'shortcuts' }
   | { type: 'spaces'; accountId: string }
+  | { type: 'work-status'; accountId: string }
   | { type: 'summary'; key: string }
   /** With `ask` it is an AI agent that wants this mailbox. `instead` is a web mailbox to replace. */
   | { type: 'mail-add'; ask?: AgentRequest; instead?: string }
@@ -162,7 +167,9 @@ export type DialogState =
       text: string
       action: string
       danger?: boolean
-      run: () => Promise<void> | void
+      /** An extra choice; `run` hears whether it was ticked. */
+      also?: string
+      run: (also?: boolean) => Promise<void> | void
     }
 
 /** What the side panel shows instead of the details of the chat. */
@@ -442,7 +449,8 @@ export interface Actions {
   reconnectAccount(id: string): Promise<void>
   removeAccount(id: string): Promise<void>
 
-  startLogin(network: NetworkID, flowId: string): Promise<void>
+  /** With an account it does something more for that one, instead of adding one. */
+  startLogin(network: NetworkID, flowId: string, accountId?: string): Promise<void>
   submitLogin(body: {
     fields?: Record<string, string>
     cookies?: Record<string, string>

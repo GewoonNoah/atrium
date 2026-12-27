@@ -1,4 +1,5 @@
 import { createElement, Fragment, type ReactNode } from 'react'
+import { Spoiler } from '@/components/Spoiler'
 import { misleadingHost } from './linkHost'
 import { linkify } from './links'
 
@@ -45,6 +46,8 @@ function convert(node: Node, key: number, words: Words): ReactNode {
       )
     }
   }
+  if (tag === 'span' && node.hasAttribute('data-mx-spoiler'))
+    return <Spoiler key={key}>{children}</Spoiler>
   if (TAGS.has(tag)) return createElement(tag, { key }, ...children)
   return <Fragment key={key}>{children}</Fragment>
 }

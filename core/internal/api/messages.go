@@ -2,8 +2,10 @@ package api
 
 import (
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/IAMichan/atrium/core/internal/model"
@@ -152,6 +154,39 @@ func (s *Server) vote(w http.ResponseWriter, r *http.Request) (any, error) {
 		return nil, err
 	}
 	return s.Store.GetMessage(r.Context(), msg.ID)
+}
+
+// press presses a button under the message of a bot.
+func (s *Server) press(w http.ResponseWriter, r *http.Request) (any, error) {
+	var in struct {
+		Button string `json:"button"`
+	}
+	if err := decode(w, r, &in); err != nil {
+		return nil, err
+	}
+	msg, chat, err := s.messageAndChat(r)
+	if err != nil {
+		return nil, err
+	}
+	if !slices.ContainsFunc(msg.Buttons, func(b model.Button) bool { return b.ID == in.Button && b.Kind == model.ButtonPress }) {
+		return nil, badRequest("This button is not there any more")
+	}
+	return nil, s.Backend.PressButton(r.Context(), chat, msg, in.Button)
+}
+
+// acceptInvite joins the group that the message is an invitation to.
+func (s *Server) acceptInvite(_ http.ResponseWriter, r *http.Request) (any, error) {
+	msg, chat, err := s.messageAndChat(r)
+	if err != nil {
+		return nil, err
+	}
+	if msg.Invite == nil || msg.Sender.IsMe {
+		return nil, badRequest("This is not an invitation for you")
+	}
+	if msg.Invite.Until > 0 && time.Now().UnixMilli() > msg.Invite.Until {
+		return nil, badRequest("This invitation has ended")
+	}
+	return nil, s.Backend.AcceptInvite(r.Context(), chat, msg)
 }
 
 func (s *Server) refreshPoll(_ http.ResponseWriter, r *http.Request) (any, error) {

@@ -6,6 +6,10 @@ import { mailClient } from './mail'
 import { openReconnectingStream, type StreamSocket } from './stream'
 import type {
   Account,
+  Availability,
+  StickerPack,
+  AwayReply,
+  WorkStatus,
   AgentAccess,
   AgentLevel,
   AgentRequest,
@@ -34,6 +38,7 @@ import type {
   HistoryAnswer,
   Keeping,
   ImportedAccount,
+  Invite,
   Label,
   LoginStep,
   MailLevel,
@@ -244,6 +249,24 @@ export function createHttpClient(
     groupSpecs: (id: string) => get<GroupSpec[]>(account(id, '/groups')),
     createGroup: (id: string, body: { type: string; name: string; people: string[] }) =>
       post<Chat>(account(id, '/groups'), body),
+    /** What an invite link leads to. Nobody notices. */
+    lookAtInvite: (id: string, link: string) => post<Invite>(account(id, '/invites'), { link }),
+    makeMeeting: (id: string, subject: string) =>
+      post<{ link: string }>(account(id, '/meetings'), { subject }),
+    joinGroup: (id: string, link: string) => post<void>(account(id, '/join'), { link }),
+
+    stickerPacks: (id: string) => get<StickerPack[]>(account(id, '/sticker-packs')),
+    /** Gets the stickers of a pack; with `add` it stays in the list. */
+    openStickerPack: (id: string, url: string, add = false) =>
+      post<StickerPack>(account(id, '/sticker-packs'), { url, add }),
+    forgetStickerPack: (id: string, url: string) =>
+      del(account(id, `/sticker-packs?url=${enc(url)}`)),
+    /** What colleagues see of an account at work. */
+    workStatus: (id: string) => get<WorkStatus>(account(id, '/status')),
+    setWorkStatus: (
+      id: string,
+      body: { availability?: Availability; note?: string; away?: AwayReply },
+    ) => put<void>(account(id, '/status'), body),
 
     coder: (chatId: string) => get<Coder>(chat(chatId, '/coder')),
     actCoder: (chatId: string, action: CoderAction) => post<Coder>(chat(chatId, '/coder'), action),
@@ -255,8 +278,8 @@ export function createHttpClient(
     pairT3: (read: boolean, away: boolean) =>
       post<{ address: string; code: string }>('/v1/t3code/pair', { read, away }),
 
-    startLogin: (network: string, flowId: string) =>
-      post<LoginStep>('/v1/logins', { network, flow_id: flowId }),
+    startLogin: (network: string, flowId: string, accountId?: string) =>
+      post<LoginStep>('/v1/logins', { network, flow_id: flowId, account_id: accountId }),
     submitLogin: (
       id: string,
       body: {
@@ -340,12 +363,22 @@ export function createHttpClient(
       post<Chat>(chat(id, '/members'), { person_id: personId }),
     removeMember: (id: string, personId: string) =>
       del<Chat>(chat(id, `/members/${enc(personId)}`)),
+    setAdmin: (id: string, personId: string, admin: boolean) =>
+      put<Chat>(chat(id, `/members/${enc(personId)}/admin`), { admin }),
+    /** With `reset` the network makes a new link, and the old one stops working. */
+    inviteLink: (id: string, reset = false) =>
+      post<{ link: string }>(chat(id, '/invite-link'), { reset }),
+    setTopic: (id: string, topic: string) => put<Chat>(chat(id, '/topic'), { topic }),
     renameGroup: (id: string, name: string) => post<Chat>(chat(id, '/rename'), { name }),
     setChatAvatar: (id: string, image: Blob) =>
       request<Chat>('PUT', chat(id, '/avatar'), { bytes: image }),
     removeChatAvatar: (id: string) => del<Chat>(chat(id, '/avatar')),
     leaveChat: (id: string) => post<void>(chat(id, '/leave')),
-    deleteChat: (id: string) => del(chat(id)),
+    /** With `both` it also goes away for the other person. */
+    deleteChat: (id: string, both = false) => del(`${chat(id)}${both ? '?both=true' : ''}`),
+    joinRequests: (id: string) => get<Person[]>(chat(id, '/join-requests')),
+    answerJoinRequest: (id: string, personId: string, accept: boolean) =>
+      put<Chat>(chat(id, `/join-requests/${enc(personId)}`), { accept }),
     acceptRequest: (id: string) => post<Chat>(chat(id, '/accept')),
     block: (id: string, block: boolean, report = false) =>
       post<Chat>(chat(id, '/block'), { block, report }),
@@ -407,6 +440,10 @@ export function createHttpClient(
     sendContacts: (chatId: string, contacts: ContactCard[], txnId: string) =>
       post<Message>(chat(chatId, '/contacts'), { contacts, client_txn_id: txnId }),
     vote: (id: string, answers: string[]) => post<Message>(message(id, '/vote'), { answers }),
+    /** Presses a button under the message of a bot. Its answer comes as a message. */
+    pressButton: (id: string, button: string) => post<void>(message(id, '/press'), { button }),
+    /** Joins the group that a message is an invitation to. */
+    acceptInvite: (id: string) => post<void>(message(id, '/join')),
     /** Sends your own message again that failed. */
     retry: (id: string) => post<Message>(message(id, '/retry')),
     retryMedia: (id: string, ref: string) => post<Message>(message(id, '/retry-media'), { ref }),

@@ -484,6 +484,24 @@ button.msg-sender:hover {
   background: none;
 }
 
+.spoiler {
+  padding: 0 3px;
+  border-radius: 4px;
+  background: color-mix(in srgb, currentColor 18%, transparent);
+  cursor: pointer;
+}
+
+.spoiler:not([data-open]) {
+  background: currentColor;
+  user-select: none;
+}
+
+/* Nothing in it may shine through, such as the colour of a link or a coloured emoji. */
+.spoiler:not([data-open]) > span {
+  opacity: 0;
+  pointer-events: none;
+}
+
 .msg-text blockquote {
   margin: 2px 0;
   padding-left: 10px;
@@ -756,6 +774,15 @@ button.msg-sender:hover {
 .reactions button[aria-pressed='true'] {
   border-color: var(--link);
   background: var(--accent-soft);
+}
+
+/* An emoji that the network made itself */
+.reaction-picture {
+  display: inline-block;
+  width: 1.3em;
+  height: 1.3em;
+  object-fit: contain;
+  vertical-align: middle;
 }
 
 .thread-link {
@@ -1788,6 +1815,42 @@ button.msg-sender:hover {
 }
 
 /* Polls */
+.bot-buttons {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  max-width: 420px;
+}
+
+.bot-buttons > div {
+  display: flex;
+  gap: 4px;
+}
+
+.bot-buttons .btn {
+  flex: 1;
+  gap: 6px;
+  justify-content: center;
+  min-width: 0;
+}
+
+.bot-buttons .btn > svg {
+  flex-shrink: 0;
+}
+
+.invite-card.in-thread {
+  align-items: flex-start;
+  gap: 6px;
+  max-width: 320px;
+}
+
+.invite-card.in-thread > b {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .poll {
   display: flex;
   flex-direction: column;

@@ -17,3 +17,13 @@ func canSend(p *event.PowerLevelsEventContent, user id.UserID, typ event.Type) b
 	}
 	return p.GetUserLevel(user) >= need
 }
+
+// mayChange says whether the user may change something of a room, such as its description. Without a
+// level of its own nobody said that it is closed, and the network has the last word.
+func mayChange(p *event.PowerLevelsEventContent, user id.UserID, typ event.Type) bool {
+	if p == nil {
+		return true
+	}
+	need, ok := p.Events[typ.Type]
+	return !ok || p.GetUserLevel(user) >= need
+}

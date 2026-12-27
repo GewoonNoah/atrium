@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/IAMichan/atrium/core/internal/media"
@@ -487,6 +488,9 @@ func (s *Server) editMessage(w http.ResponseWriter, r *http.Request) (any, error
 	if !msg.Sender.IsMe || msg.Deleted || !chat.Capabilities.Edit {
 		return nil, badRequest("This message cannot be edited")
 	}
+	if tooLate(msg, chat.Capabilities.EditSeconds) {
+		return nil, badRequest("This message is too old to edit on this network")
+	}
 	if strings.TrimSpace(in.Text) == "" {
 		return nil, badRequest("The message is empty")
 	}
@@ -513,7 +517,22 @@ func (s *Server) deleteMessage(_ http.ResponseWriter, r *http.Request) (any, err
 	if msg.Deleted {
 		return nil, nil
 	}
+	if msg.Status != model.StatusFailed && tooLate(msg, chat.Capabilities.DeleteSeconds) {
+		return nil, badRequest("This message is too old to delete on this network")
+	}
 	return nil, s.Backend.Delete(r.Context(), chat, msg)
+}
+
+// tooLate says whether the network no longer takes a change to a message. 0 seconds is no limit.
+func tooLate(msg *model.Message, seconds int64) bool {
+	return seconds > 0 && time.Since(time.UnixMilli(msg.Timestamp)) > time.Duration(seconds)*time.Second
+}
+
+// canUse says whether an emoji is one of those the chat allows. Some write ❤️ without its last,
+// invisible character.
+func canUse(allowed []string, key string) bool {
+	plain := func(s string) string { return strings.ReplaceAll(s, "\ufe0f", "") }
+	return len(allowed) == 0 || slices.ContainsFunc(allowed, func(a string) bool { return plain(a) == plain(key) })
 }
 
 func (s *Server) react(w http.ResponseWriter, r *http.Request) (any, error) {
@@ -527,8 +546,11 @@ func (s *Server) react(w http.ResponseWriter, r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if in.Key == "" || len(in.Key) > 64 || msg.Deleted || !chat.Capabilities.React {
+	if in.Key == "" || len(in.Key) > 250 || msg.Deleted || !chat.Capabilities.React {
 		return nil, badRequest("You cannot react to this message")
+	}
+	if !canUse(chat.Capabilities.Reactions, in.Key) {
+		return nil, badRequest("This chat does not allow that reaction")
 	}
 	if err = s.Backend.React(r.Context(), chat, msg, in.Key); err != nil {
 		return nil, err

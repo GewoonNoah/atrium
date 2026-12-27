@@ -45,7 +45,7 @@ const maxJSONBody = 1 << 20
 type Backend interface {
 	Networks() []model.Network
 
-	StartLogin(ctx context.Context, network, flowID string) (*model.LoginStep, error)
+	StartLogin(ctx context.Context, network, flowID, accountID string) (*model.LoginStep, error)
 	SubmitLogin(ctx context.Context, loginID string, sub model.LoginSubmit) (*model.LoginStep, error)
 	WaitLogin(ctx context.Context, loginID, stepID string) (*model.LoginStep, error)
 	CancelLogin(loginID string)
@@ -69,6 +69,10 @@ type Backend interface {
 	SendLocation(ctx context.Context, chat *model.Chat, loc model.Location, out model.Outgoing) (*model.Message, error)
 	SendPoll(ctx context.Context, chat *model.Chat, poll model.Poll, out model.Outgoing) (*model.Message, error)
 	Vote(ctx context.Context, chat *model.Chat, msg *model.Message, answers []string) error
+	// PressButton tells a bot which of the buttons under its message was pressed.
+	PressButton(ctx context.Context, chat *model.Chat, msg *model.Message, buttonID string) error
+	// AcceptInvite joins the group that a message is an invitation to.
+	AcceptInvite(ctx context.Context, chat *model.Chat, msg *model.Message) error
 	RefreshPoll(ctx context.Context, chat *model.Chat, msg *model.Message) error
 	Edit(ctx context.Context, chat *model.Chat, msg *model.Message, text string) error
 	Delete(ctx context.Context, chat *model.Chat, msg *model.Message) error
@@ -88,6 +92,29 @@ type Backend interface {
 	GroupSpecs(ctx context.Context, accountID string) ([]model.GroupSpec, error)
 	CreateGroup(ctx context.Context, accountID, groupType, name string, people []string) (*model.Chat, error)
 	RenameChat(ctx context.Context, chat *model.Chat, name string) error
+	// SetTopic changes the description of a group; an empty one removes it.
+	SetTopic(ctx context.Context, chat *model.Chat, topic string) error
+	// SetAdmin makes a member admin, or an ordinary member again.
+	SetAdmin(ctx context.Context, chat *model.Chat, personID string, admin bool) error
+	// InviteLink is the link to join a group. A reset makes a new one, and the old one stops working.
+	InviteLink(ctx context.Context, chat *model.Chat, reset bool) (string, error)
+	// JoinRequests lists who waits to be let into a group.
+	JoinRequests(ctx context.Context, chat *model.Chat) ([]model.Person, error)
+	AnswerJoinRequest(ctx context.Context, chat *model.Chat, personID string, accept bool) error
+	// MakeMeeting makes an online meeting and gives the link to join it.
+	MakeMeeting(ctx context.Context, accountID, subject string) (string, error)
+	// LookAtInvite tells what a link leads to, without joining.
+	LookAtInvite(ctx context.Context, accountID, link string) (*model.Invite, error)
+	// Join joins the group or channel of a link.
+	Join(ctx context.Context, accountID, link string) error
+	// StickerPacks lists the packs of an account, without their stickers.
+	StickerPacks(ctx context.Context, accountID string) ([]model.StickerPack, error)
+	// OpenStickerPack gets the stickers of a pack. With add it also stays in the list.
+	OpenStickerPack(ctx context.Context, accountID, url string, add bool) (*model.StickerPack, error)
+	ForgetStickerPack(ctx context.Context, accountID, url string) error
+	// WorkStatus is what colleagues see of an account.
+	WorkStatus(ctx context.Context, accountID string) (*model.WorkStatus, error)
+	SetWorkStatus(ctx context.Context, accountID string, p model.WorkStatusPatch) error
 	// SetChatAvatar sets the group photo to a stored image, or removes it when mediaID is empty.
 	SetChatAvatar(ctx context.Context, chat *model.Chat, mediaID string) error
 	Invite(ctx context.Context, chat *model.Chat, personID string) error
@@ -96,7 +123,8 @@ type Backend interface {
 	AcceptRequest(ctx context.Context, chat *model.Chat) error
 	BlockUser(ctx context.Context, chat *model.Chat, block, report bool) error
 	SetDisappearing(ctx context.Context, chat *model.Chat, seconds int64) error
-	DeleteChat(ctx context.Context, chat *model.Chat) error
+	// DeleteChat deletes a chat, with both also for the other person.
+	DeleteChat(ctx context.Context, chat *model.Chat, both bool) error
 
 	// Calls has the calls that ring or are going on.
 	Calls() *calls.Book
@@ -235,6 +263,19 @@ func (s *Server) routes() *http.ServeMux {
 	route("DELETE /v1/chats/{id}/members/{person}", s.removeMember)
 	route("DELETE /v1/chats/{id}", s.deleteChat)
 	route("POST /v1/chats/{id}/rename", s.renameGroup)
+	route("PUT /v1/chats/{id}/topic", s.setTopic)
+	route("PUT /v1/chats/{id}/members/{person}/admin", s.setAdmin)
+	route("POST /v1/chats/{id}/invite-link", s.inviteLink)
+	route("GET /v1/chats/{id}/join-requests", s.joinRequests)
+	route("PUT /v1/chats/{id}/join-requests/{person}", s.answerJoinRequest)
+	route("POST /v1/accounts/{id}/meetings", s.makeMeeting)
+	route("POST /v1/accounts/{id}/invites", s.lookAtInvite)
+	route("POST /v1/accounts/{id}/join", s.join)
+	route("GET /v1/accounts/{id}/sticker-packs", s.stickerPacks)
+	route("POST /v1/accounts/{id}/sticker-packs", s.openStickerPack)
+	route("DELETE /v1/accounts/{id}/sticker-packs", s.forgetStickerPack)
+	route("GET /v1/accounts/{id}/status", s.workStatus)
+	route("PUT /v1/accounts/{id}/status", s.setWorkStatus)
 	route("PUT /v1/chats/{id}/avatar", s.setAvatar)
 	route("DELETE /v1/chats/{id}/avatar", s.removeAvatar)
 	route("POST /v1/chats/{id}/leave", s.leave)
@@ -267,6 +308,8 @@ func (s *Server) routes() *http.ServeMux {
 	route("GET /v1/messages/{id}/reads", s.reads)
 	route("GET /v1/messages/{id}/deliveries", s.deliveries)
 	route("POST /v1/messages/{id}/vote", s.vote)
+	route("POST /v1/messages/{id}/press", s.press)
+	route("POST /v1/messages/{id}/join", s.acceptInvite)
 	route("POST /v1/messages/{id}/refresh", s.refreshPoll)
 	route("POST /v1/messages/{id}/retry", s.retry)
 	route("POST /v1/messages/{id}/retry-media", s.retryMedia)

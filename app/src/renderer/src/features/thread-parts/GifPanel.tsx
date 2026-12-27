@@ -70,6 +70,7 @@ let lastTab: 'gif' | 'sticker' = 'gif'
 
 /** GIFs and stickers on a phone, in the place of the keyboard. Searching takes the whole screen. */
 export function GifPanel(props: {
+  accountId: string
   /** The network shows a video that loops as a GIF. */
   video: boolean
   onGif: SendGif
@@ -188,7 +189,12 @@ export function GifPanel(props: {
           onPick={props.onGif}
         />
       ) : (
-        <StickerTab query={text} onPick={props.onSticker} onPack={props.onPackSticker} />
+        <StickerTab
+          accountId={props.accountId}
+          query={text}
+          onPick={props.onSticker}
+          onPack={props.onPackSticker}
+        />
       )}
       {gifs && !searching && (
         <div className="gif-groups" role="group" aria-label="GIFs">

@@ -3,6 +3,7 @@ package bridges
 import (
 	"context"
 
+	"go.mau.fi/util/jsontime"
 	"maunium.net/go/mautrix/bridgev2"
 	"maunium.net/go/mautrix/bridgev2/database"
 	"maunium.net/go/mautrix/event"
@@ -43,6 +44,7 @@ func (mx *localMX) chatCaps(ctx context.Context, portal *bridgev2.Portal) *model
 	_, blocks := ul.Client.(bridgev2.UserBlockingNetworkAPI)
 	_, deletes := ul.Client.(bridgev2.DeleteChatHandlingNetworkAPI)
 	_, renames := ul.Client.(bridgev2.RoomNameHandlingNetworkAPI)
+	_, topics := ul.Client.(bridgev2.RoomTopicHandlingNetworkAPI)
 	_, avatars := ul.Client.(bridgev2.RoomAvatarHandlingNetworkAPI)
 	_, members := ul.Client.(bridgev2.MembershipHandlingNetworkAPI)
 	_, timers := ul.Client.(bridgev2.DisappearTimerChangingNetworkAPI)
@@ -63,6 +65,7 @@ func (mx *localMX) chatCaps(ctx context.Context, portal *bridgev2.Portal) *model
 
 	c := &model.ChatCapabilities{
 		Reply: f.Reply.Partial(), Edit: f.Edit.Partial(), Delete: f.Delete.Partial(), React: f.Reaction.Partial(),
+		EditSeconds: maxAge(f.EditMaxAge), DeleteSeconds: maxAge(f.DeleteMaxAge), Reactions: f.AllowedReactions,
 		Typing: f.TypingNotifications, ReadReceipts: f.ReadReceipts, MaxTextLength: f.MaxTextLength, MaxFileSize: fileLimit(f),
 		Attachments: accepts(event.MsgImage) || accepts(event.MsgFile),
 		Voice:       accepts(event.CapMsgVoice), Stickers: accepts(event.CapMsgSticker),
@@ -74,13 +77,24 @@ func (mx *localMX) chatCaps(ctx context.Context, portal *bridgev2.Portal) *model
 		Location: f.LocationMessage.Partial(), Threads: f.Thread.Partial(),
 		Polls: polls && f.Poll.Partial(), PollMaxOptions: f.PollMaxOptions, PollMultipleOnly: f.PollMultipleChoiceOnly,
 		Rename:        group && renames && state(event.StateRoomName),
+		SetTopic:      group && topics && state(event.StateTopic),
 		SetAvatar:     group && avatars && state(event.StateRoomAvatar),
 		Invite:        group && members && f.MemberActions[event.MemberActionInvite].Partial(),
-		RemoveMembers: group && members && f.MemberActions[event.MemberActionKick].Partial(),
+		RemoveMembers: group && members && (f.MemberActions[event.MemberActionKick].Partial() || removesByBan(mx.network, f)),
 		Leave:         group && members && f.MemberActions[event.MemberActionLeave].Partial(),
-		Block:         !group && blocks && f.BlockUser, Report: !group && blocks && f.ReportSpam,
+		Block:         !group && blocks && f.BlockUser, NoUnblock: !group && f.NoUnblock, Report: !group && blocks && f.ReportSpam,
 		DeleteChat: deletes && f.DeleteChat,
+		// In a group the connector says yes to everyone, and then only makes the user leave.
+		DeleteForBoth: deletes && !group && f.DeleteChat && f.DeleteChatForEveryone,
+		Spoilers:      f.Formatting[event.FmtSpoiler].Partial(),
 	}
+	_, c.Meeting = ul.Client.(meetingMaker)
+	// The connector of Google Messages removes a message from the phone, not from that of the others.
+	if _, ok := ul.Client.(bridgev2.RedactionHandlingNetworkAPI); ok && !c.Delete && f.DeleteForMe {
+		c.Delete, c.DeleteForMe = true, true
+	}
+	c.SetAdmins, c.InviteLink = mx.groupTools(ul, portal, f)
+	c.JoinRequests = c.InviteLink
 	if !group && mx.m.canCall(ul, portal) {
 		c.Call, c.VideoCall = true, true
 	}
@@ -93,6 +107,19 @@ func (mx *localMX) chatCaps(ctx context.Context, portal *bridgev2.Portal) *model
 		}
 	}
 	return c
+}
+
+func maxAge(d *jsontime.Seconds) int64 {
+	if d == nil {
+		return 0
+	}
+	return int64(d.Seconds())
+}
+
+// removesByBan is for the small groups of Telegram. Their connector only says "ban", because nothing
+// keeps somebody from coming back, but taking them out is what it does.
+func removesByBan(network string, f *event.RoomFeatures) bool {
+	return network == "telegram" && f.MemberActions[event.MemberActionBan].Partial()
 }
 
 // GroupSpecs lists the kinds of groups that can be made on an account.

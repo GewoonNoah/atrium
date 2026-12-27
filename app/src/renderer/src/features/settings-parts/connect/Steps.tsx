@@ -12,6 +12,7 @@ import QRCode from 'qrcode'
 import { useEffect, useMemo, useState } from 'react'
 import type { LoginField, LoginStep } from '@/api/types'
 import { td } from '@/lib/i18n'
+import { ROBOT_FLOW } from '@/lib/robotCheck'
 import { isPhone, isTouch } from '@/lib/screen'
 import { isWebVersion } from '@/lib/web'
 import { useStore } from '@/store'
@@ -339,6 +340,7 @@ export function CookieLogin({
   const [open, setOpen] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const spec = step.cookies
+  const robot = useStore((s) => s.login.extra?.flowId === ROBOT_FLOW)
 
   const signIn = async (): Promise<void> => {
     if (!spec || !window.atrium) return
@@ -364,9 +366,11 @@ export function CookieLogin({
     return (
       <Problem
         text={
-          isWebVersion
-            ? 'This network signs in through a window that only the desktop app can open. In the app on your computer, go to Settings, Cloud and browser, choose your always-on Atrium and connect the network there. It then shows up here as well.'
-            : 'This way of signing in only works in the desktop app. Go back and pick another way, or open Atrium on your computer.'
+          isWebVersion && robot
+            ? 'This check opens in a window that only the desktop app has. Open Atrium on your computer and press Do the check there.'
+            : isWebVersion
+              ? 'This network signs in through a window that only the desktop app can open. In the app on your computer, go to Settings, Cloud and browser, choose your always-on Atrium and connect the network there. It then shows up here as well.'
+              : 'This way of signing in only works in the desktop app. Go back and pick another way, or open Atrium on your computer.'
         }
       />
     )
@@ -386,9 +390,11 @@ export function CookieLogin({
             ? 'Connecting…'
             : failed || error
               ? 'Try again'
-              : `Sign in to ${name}`}
+              : robot
+                ? 'Open the check'
+                : `Sign in to ${name}`}
       </button>
-      <ul className="assurances">
+      <ul className="assurances" hidden={robot}>
         <li>
           <Globe size={16} strokeWidth={1.5} aria-hidden="true" />
           <span>You sign in on the page of {name} itself.</span>
@@ -402,6 +408,27 @@ export function CookieLogin({
           <span>The window is wiped when it closes.</span>
         </li>
       </ul>
+    </>
+  )
+}
+
+/** How Messenger is asked for the old messages of its encrypted chats. */
+export const OLD_MESSAGES_FLOW = 'messenger-history-restore'
+
+/** What came of doing something more for an account, such as getting old messages. The network says it, because it can also be nothing. */
+export function Restored({ text }: { text?: string }) {
+  return (
+    <>
+      <p>{text ? tidy(text) : 'Your old messages come in now. That can take a while.'}</p>
+      <div className="connect-actions">
+        <button
+          className="btn primary"
+          autoFocus
+          onClick={() => void useStore.getState().finishLogin()}
+        >
+          Open inbox
+        </button>
+      </div>
     </>
   )
 }

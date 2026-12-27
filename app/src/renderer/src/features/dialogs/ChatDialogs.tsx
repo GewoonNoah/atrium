@@ -15,6 +15,7 @@ import { joinNames, networkInfo } from '@/lib/networks'
 import { useStore } from '@/store'
 import { conversationByKey } from '@/store/selectors'
 import { T3CODE } from '../coder/useCoder'
+import { JOINS, JoinForm } from './GroupDialogs'
 import { NewCoderDialog } from '../coder/CoderDialogs'
 import { matches } from '../commands'
 import {
@@ -250,7 +251,7 @@ export function NewChatDialog() {
     [accountMap],
   )
   const ready = useMemo(() => all.filter(usable), [all])
-  const [mode, setMode] = useState<'dm' | 'group'>('dm')
+  const [mode, setMode] = useState<'dm' | 'group' | 'join'>('dm')
   const [accountId, setAccountId] = useState<string | null>(
     () => (ready.find((a) => a.id === activeAccount) ?? ready[0])?.id ?? null,
   )
@@ -290,11 +291,12 @@ export function NewChatDialog() {
     () => (specs ? ready.filter((a) => (specs[a.id]?.length ?? 0) > 0) : []),
     [specs, ready],
   )
-  const choices = mode === 'group' ? groupAccounts : ready
+  const joining = useMemo(() => ready.filter((a) => JOINS.includes(a.network)), [ready])
+  const choices = { dm: ready, group: groupAccounts, join: joining }[mode]
   const account = choices.find((a) => a.id === accountId) ?? choices[0] ?? null
   const info = account ? networkInfo(networks, account.network) : null
 
-  const switchMode = (next: 'dm' | 'group'): void => {
+  const switchMode = (next: typeof mode): void => {
     setMode(next)
     setError(null)
   }
@@ -302,17 +304,19 @@ export function NewChatDialog() {
   const header = (
     <>
       <div className="dlg-tabs" role="tablist" aria-label="Kind of chat">
-        {(['dm', 'group'] as const).map((m) => (
-          <button
-            key={m}
-            type="button"
-            role="tab"
-            aria-selected={mode === m}
-            onClick={() => switchMode(m)}
-          >
-            {m === 'dm' ? 'One person' : 'Group'}
-          </button>
-        ))}
+        {(joining.length > 0 ? (['dm', 'group', 'join'] as const) : (['dm', 'group'] as const)).map(
+          (m) => (
+            <button
+              key={m}
+              type="button"
+              role="tab"
+              aria-selected={mode === m}
+              onClick={() => switchMode(m)}
+            >
+              {{ dm: 'One person', group: 'Group', join: 'With a link' }[m]}
+            </button>
+          ),
+        )}
         {hasCoder && (
           <button
             type="button"
@@ -368,9 +372,11 @@ export function NewChatDialog() {
       title={title}
       sub={
         info &&
-        (mode === 'dm'
-          ? lookupHint(info.id, info.name)
-          : 'Choose who is in it. People see each other in the group.')
+        {
+          dm: lookupHint(info.id, info.name),
+          group: 'Choose who is in it. People see each other in the group.',
+          join: 'Join a group or channel that somebody sent you a link of.',
+        }[mode]
       }
       width={480}
       fill
@@ -410,6 +416,8 @@ export function NewChatDialog() {
           <AccountChips accounts={choices} value={account.id} onChange={setAccountId} />
           {mode === 'dm' ? (
             <DirectPicker key={account.id} account={account} busy={busy} onPick={start} />
+          ) : mode === 'join' ? (
+            <JoinForm key={account.id} account={account} />
           ) : (
             <GroupForm
               key={account.id}

@@ -89,8 +89,8 @@ thread_backfill: {batch_count: 100, batch_delay: 3s, max_concurrent: 1}
 	})
 	Register(Connector{
 		Network: "messenger", Pace: strictPace, TypingNeedsViewer: true, StandIn: messengerStandIn, ReadsOnSend: true, HistoryPause: 30 * time.Second,
-		Flows: []string{messenger.FlowIDFacebookCookies, messenger.FlowIDMessengerCookies},
-		New:   configured(func() bridgev2.NetworkConnector { return &messenger.MetaConnector{} }, "marketplace_space: false\ndisable_view_once: true\n"),
+		Flows: []string{messenger.FlowIDFacebookCookies, messenger.FlowIDMessengerCookies, messenger.FlowIDMessengerLiteIOS, messenger.FlowIDMessengerLiteAndroid},
+		New:   configured(func() bridgev2.NetworkConnector { return &messenger.MetaConnector{} }, "marketplace_space: false\ndisable_view_once: true\ne2ee_backfill: true\n"),
 	})
 	Register(Connector{
 		Network: "slack", Pace: workPace, HistoryPause: 3 * time.Second,
@@ -105,7 +105,7 @@ thread_backfill: {batch_count: 100, batch_delay: 3s, max_concurrent: 1}
 		// Messages to strangers stay off: Discord restricts accounts that send them.
 		New: configured(func() bridgev2.NetworkConnector { return &discord.DiscordConnector{} }, `
 channel_name_template: "{{if and .IsGuildChannel (not .IsCategory)}}#{{.Name}}{{with .GuildName}} · {{.}}{{end}}{{else}}{{.Name}}{{end}}"
-custom_emoji_reactions: false
+custom_emoji_reactions: true
 extev_polls: true
 log_when_dropping_messages: false
 `),
@@ -121,7 +121,7 @@ sync: {create_limit: 500}
 	})
 	Register(Connector{
 		Network: "twitter", Pace: strictPace, TypingNeedsViewer: true, HistoryPause: 30 * time.Second,
-		Flows: []string{twitter.LoginFlowIDCookies, twitter.LoginFlowIDPassword},
+		Flows: []string{twitter.LoginFlowIDCookies, twitter.LoginFlowIDPassword, twitter.LoginFlowIDGoogle, twitter.LoginFlowIDApple},
 		New: configured(func() bridgev2.NetworkConnector { return &twitter.TwitterConnector{} }, `
 displayname_template: "{{ .DisplayName }}"
 archive_tag: m.lowpriority

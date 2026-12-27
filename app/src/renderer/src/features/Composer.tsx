@@ -7,6 +7,7 @@ import {
   Check,
   ChevronDown,
   Code,
+  EyeOff,
   CalendarClock,
   Image as ImageIcon,
   ImagePlus,
@@ -21,6 +22,7 @@ import {
   Sticker,
   Strikethrough,
   User,
+  Video,
   Vote,
   X,
 } from 'lucide-react'
@@ -43,7 +45,8 @@ import { useFileDrop } from '@/hooks/useFileDrop'
 import { usePhone } from '@/hooks/useNarrow'
 import { loadEmoji, shortcodesFor, type EmojiData } from '@/lib/emoji'
 import { displayName, imageSize } from '@/lib/files'
-import { tcore } from '@/lib/i18n'
+import { bridgeError } from '@/lib/ai'
+import { t, tcore } from '@/lib/i18n'
 import { gist } from '@/lib/moments'
 import { comboOf, keysOf, showCombo } from '@/lib/hotkeys'
 import { completeSmiley } from '@/lib/quick'
@@ -106,6 +109,7 @@ const FORMATS = [
   { key: 'i', label: 'Italic', icon: Italic, combo: 'mod+i' },
   { key: 'x', label: 'Strikethrough', icon: Strikethrough, combo: 'mod+shift+x' },
   { key: 'e', label: 'Code', icon: Code, combo: 'mod+e' },
+  { key: 'hidden', label: 'Hidden text', icon: EyeOff, combo: '' },
 ]
 
 // Whether the last thing the user did was press a key: after archiving by keyboard the next
@@ -892,6 +896,16 @@ function Writer({ conversation, chat, messages, canSwitch, onSwitch, stage }: Pr
       else if (canAdd && caps.attachments) togglePanel('gif')
     }
   })
+  /** Puts the link to a new meeting in the text; nothing is sent yet. */
+  const addMeeting = async (): Promise<void> => {
+    try {
+      const { link } = await getClient().makeMeeting(chat.account_id, t('Meeting'))
+      if (input.current) insertText(input.current, link)
+    } catch (e) {
+      showToast(bridgeError(e, 'Could not make a meeting'), { tone: 'error' })
+    }
+  }
+
   const addActions = (close: () => void): AddActions => {
     const then = (run: () => void) => () => {
       close()
@@ -908,6 +922,7 @@ function Writer({ conversation, chat, messages, canSwitch, onSwitch, stage }: Pr
       onLocation: then(() => openDialog({ type: 'location', chatId: chat.id })),
       onContact: then(() => openDialog({ type: 'send-contacts', chatId: chat.id })),
       onSchedule: then(schedule),
+      onMeeting: then(() => void addMeeting()),
     }
   }
   const quoted = editing ?? replyTo
@@ -1024,22 +1039,24 @@ function Writer({ conversation, chat, messages, canSwitch, onSwitch, stage }: Pr
         )}
         {formatBar && marked && !voiceMode && (
           <div className="format-bar" role="toolbar" aria-label="Formatting">
-            {FORMATS.map(({ key: k, label, icon: Icon, combo }) => (
-              <button
-                key={k}
-                type="button"
-                className="mini-btn"
-                aria-label={label}
-                title={`${label} (${showCombo(combo)})`}
-                // The text stays selected: the button never takes the focus.
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => {
-                  if (input.current) toggleMarker(input.current, MARKERS[k] ?? '')
-                }}
-              >
-                <Icon size={15} />
-              </button>
-            ))}
+            {FORMATS.filter((f) => f.key !== 'hidden' || caps.spoilers).map(
+              ({ key: k, label, icon: Icon, combo }) => (
+                <button
+                  key={k}
+                  type="button"
+                  className="mini-btn"
+                  aria-label={label}
+                  title={combo ? `${label} (${showCombo(combo)})` : label}
+                  // The text stays selected: the button never takes the focus.
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => {
+                    if (input.current) toggleMarker(input.current, MARKERS[k] ?? '')
+                  }}
+                >
+                  <Icon size={15} />
+                </button>
+              ),
+            )}
           </div>
         )}
         {!voiceMode && help.replies}
@@ -1307,6 +1324,7 @@ function Writer({ conversation, chat, messages, canSwitch, onSwitch, stage }: Pr
       )}
       {panel.shown === 'gif' && (
         <GifPanel
+          accountId={chat.account_id}
           video={!!caps.gif_video}
           onGif={(file, size) => {
             panel.close()
@@ -1396,6 +1414,11 @@ function PlusMenu(props: AddActions & { chat: Chat; canSchedule: boolean }) {
         <User size={15} /> Contact
         {!chat.capabilities.contacts && <span className="hint">As text</span>}
       </button>
+      {chat.capabilities.meeting && (
+        <button type="button" className="menu-item" onClick={props.onMeeting}>
+          <Video size={15} /> Link to a new meeting
+        </button>
+      )}
       <button
         type="button"
         className="menu-item"

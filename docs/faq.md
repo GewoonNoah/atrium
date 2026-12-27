@@ -65,11 +65,11 @@ By itself a network only gives Atrium the newest messages of a chat, up to a few
 - **T3 Code** has them on the computer where it runs, so nobody else is asked.
 - **Bluesky and Snapchat** do not give older messages.
 
-It gets your direct and group chats, not the channels of Discord servers, Slack workspaces and teams, and not the answers in Slack threads. Files over 1 MB come when you look at them. End-to-end encrypted chats on Messenger stay without their old messages.
+It gets your direct and group chats, not the channels of Discord servers, Slack workspaces and teams, and not the answers in Slack threads. Files over 1 MB come when you look at them. End-to-end encrypted chats on Messenger stay without their old messages until you press **Old encrypted messages** next to the account in Settings, Accounts: that asks for the PIN or the recovery code that you chose in Messenger.
 
 ## What works with Microsoft Teams?
 
-Direct, group and meeting chats, and the channels of your teams, with files, reactions, edits, mentions and older messages. Channels start under Low priority, so they do not fill your inbox. Calls and meetings do not work. A sticker goes as a picture, a poll as a numbered list and a location as a map link. Atrium cannot see whether others read your message.
+Direct, group and meeting chats, and the channels of your teams, with files, reactions, edits, mentions and older messages. Channels start under Low priority, so they do not fill your inbox. You can set your status, a status message and your automatic replies with **Status** next to the account in Settings, Accounts, and put the link to a new meeting in a message. Calls and meetings themselves do not work. A sticker goes as a picture, a poll as a numbered list and a location as a map link. Atrium cannot see whether others read your message.
 
 Work, school and personal accounts can sign in. Personal accounts are the least tested. Atrium signs in as the Teams app itself, so nobody has to register an app at Microsoft, but your organisation can see the sign-in in its logs and can block it. For an account of your employer or a customer, ask first whether an unofficial client is allowed: the messages are kept in a plain database on your computer (see [privacy.md](privacy.md)).
 

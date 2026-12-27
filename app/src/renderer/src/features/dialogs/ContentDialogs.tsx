@@ -459,18 +459,21 @@ export function ConfirmDialog({
   text,
   action,
   danger,
+  also,
   run,
 }: {
   title: string
   text: string
   action: string
   danger?: boolean
-  run: () => Promise<void> | void
+  also?: string
+  run: (also?: boolean) => Promise<void> | void
 }) {
+  const [ticked, setTicked] = useState(false)
   const { busy, error, run: go } = useAction()
   const confirm = (): void =>
     void go(async () => {
-      await run()
+      await run(ticked)
       if (useStore.getState().dialog?.type === 'confirm') closeDialog()
     })
   return (
@@ -504,7 +507,12 @@ export function ConfirmDialog({
         </>
       }
     >
-      {null}
+      {also ? (
+        <label className="dlg-check">
+          <input type="checkbox" checked={ticked} onChange={(e) => setTicked(e.target.checked)} />
+          <span>{also}</span>
+        </label>
+      ) : null}
     </Modal>
   )
 }
