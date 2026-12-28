@@ -105,6 +105,11 @@ func TestMailOverTheAPI(t *testing.T) {
 	if csp = get("/v1/mail/messages/" + id + "/frame?images=1&" + media).Header.Get("Content-Security-Policy"); !strings.Contains(csp, "https:") {
 		t.Errorf("with pictures: %q", csp)
 	}
+	// The one script that tells how high the mail is, and no other.
+	csp = get("/v1/mail/messages/" + id + "/frame?fit=1&" + media).Header.Get("Content-Security-Policy")
+	if !strings.Contains(csp, "; script-src 'sha256-") || strings.Contains(csp, "allow-same-origin") || strings.Count(csp, "unsafe-") != 1 {
+		t.Errorf("with its height: %q", csp)
+	}
 	for dark, want := range map[string]string{"0f1115": "background:#0f1115", "ffffff": "background:#fff", "0f1115}": "background:#fff"} {
 		res, err := http.Get(ts.URL + "/v1/mail/messages/" + id + "/frame?dark=" + url.QueryEscape(dark) + "&" + media)
 		if err != nil {

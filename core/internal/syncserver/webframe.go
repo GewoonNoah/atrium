@@ -1,27 +1,27 @@
 package syncserver
 
 import (
-	"crypto/sha256"
-	"encoding/base64"
 	"net/http"
 	"strings"
+
+	"github.com/IAMichan/atrium/core/internal/fitframe"
 )
 
 // A mail or a document is somebody else's HTML. The app shows it in a frame with this empty page,
-// which has a policy of its own: nothing in it runs, and it cannot reach the page around it, this
-// server or the keys. The page around it hands over the HTML, because this server never sees it.
+// which has a policy of its own: nothing of that HTML runs, and it cannot reach the page around it, this
+// server or the keys. The page around it hands over the HTML, because this server never sees it, and
+// hears how high it is.
 
-const frameScript = `addEventListener('message',e=>{if(e.source===parent&&typeof e.data?.html==='string')document.documentElement.innerHTML=e.data.html})`
+const frameScript = fitframe.Watch + `addEventListener('message',e=>{if(e.source===parent&&typeof e.data?.html==='string'){document.documentElement.innerHTML=e.data.html;fit()}})`
 
 const framePage = `<!doctype html><html><head><meta charset="utf-8"><title>Atrium</title><script>` + frameScript + `</script></head><body></body></html>`
 
 func framePolicy(pictures bool) string {
-	sum := sha256.Sum256([]byte(frameScript))
 	from := "data:"
 	if pictures { // the person asked for the pictures that are on the internet
 		from += " https: http:"
 	}
-	return "default-src 'none'; script-src 'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "'; img-src " + from +
+	return "default-src 'none'; script-src " + fitframe.Source(frameScript) + "; img-src " + from +
 		"; style-src 'unsafe-inline'; font-src data:; form-action 'none'; base-uri 'none'; frame-ancestors 'self'" +
 		"; sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox"
 }

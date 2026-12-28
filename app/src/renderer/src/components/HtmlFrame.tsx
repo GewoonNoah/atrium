@@ -1,4 +1,5 @@
 import { useRef } from 'react'
+import { useFrameHeight } from '@/hooks/useFrameHeight'
 
 /**
  * HTML of somebody else in the browser version: a mail or a document. The sync server gives an empty
@@ -10,6 +11,8 @@ export function HtmlFrame({
   className,
   images = false,
   dark = false,
+  height,
+  onHeight,
 }: {
   html: string
   title: string
@@ -18,11 +21,17 @@ export function HtmlFrame({
   images?: boolean
   /** The HTML has a dark page. */
   dark?: boolean
+  height?: number
+  /** Hears how high the HTML is. */
+  onHeight?: (height: number) => void
 }) {
   const query = [images && 'images=1', dark && 'dark=1'].filter(Boolean).join('&')
   const given = useRef(false)
+  const frame = useFrameHeight(onHeight)
   return (
     <iframe
+      ref={frame}
+      style={{ height }}
       className={className}
       title={title}
       src={`/frame${query && `?${query}`}`}

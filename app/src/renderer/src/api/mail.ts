@@ -594,9 +594,10 @@ export function mailClient(http: Http) {
     get: (id: string) => get<MailBody>(message(id)),
     /** Loads a mail that is not on screen yet, so it does not count as opened. */
     peek: (id: string) => get<MailBody>(message(id), { peek: 1 }),
-    /** The cleaned HTML of a mail, for a frame. */
+    /** The cleaned HTML of a mail, for a frame that tells how high it is (hooks/useFrameHeight.ts). */
     frameUrl: (id: string, images: boolean, dark: string) =>
       http.mediaUrl(message(id, '/frame'), {
+        fit: 1,
         ...(images && { images: 1 }),
         ...(dark && { dark }),
       }),

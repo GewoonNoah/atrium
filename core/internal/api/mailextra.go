@@ -249,7 +249,7 @@ func (s *Server) signatureFrame(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "There is no signature with formatting", http.StatusNotFound)
 		return
 	}
-	s.writeFrame(w, signature.HTML, "data:", "")
+	s.writeFrame(w, signature.HTML, "data:", "", false)
 }
 
 func (s *Server) signatureNow(ctx context.Context, id string, forAgent bool) (any, error) {

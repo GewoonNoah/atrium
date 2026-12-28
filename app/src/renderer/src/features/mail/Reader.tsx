@@ -25,7 +25,7 @@ import {
   SunMoon,
   type LucideIcon,
 } from 'lucide-react'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { getClient } from '@/api/session'
 import type { MailAddress, MailAttachment, MailBody, MailMessage } from '@/api/mail'
 import { Popover } from '@/components/Popover'
@@ -71,6 +71,8 @@ export function Reader({ id }: { id: string }) {
   const box = useStore((s) => s.mail.boxes.find((b) => b.id === row?.mailbox_id))
   const [asked, setAsked] = useState(false)
   const [original, setOriginal] = useState(false)
+  // Kept when the frame is made again, so that the page stays where it is.
+  const [height, setHeight] = useState<number>()
   const byItself = useStore((s) => s.prefs.mailImages)
   const images = asked || (byItself && !body?.junk)
   const about = useStore((s) => s.mail.about)
@@ -128,107 +130,112 @@ export function Reader({ id }: { id: string }) {
           onOriginal={() => setOriginal(!original)}
           onAbout={() => setAbout(!about)}
         />
-        <header className="mail-head">
-          <h2 dir="auto">{m.subject || 'No subject'}</h2>
-          <div className="mail-who">
-            <button
-              className="mail-face"
-              aria-label={`About ${personName(who)}`}
-              title="About this person (I)"
-              aria-expanded={about}
-              onClick={() => setAbout(!about)}
-            >
-              <MailFace who={m.from} size={36} mail={m} />
-            </button>
-            <div>
-              <div className="mail-from">
-                <b className="truncate" dir="auto">
-                  {personName(m.from)}
-                </b>
-                {m.from.name && <span className="truncate">{m.from.email}</span>}
+        <div className="mail-scroll scroll" tabIndex={0}>
+          <StuckTitle title={m.subject || 'No subject'} />
+          <header className="mail-head">
+            <h2 dir="auto">{m.subject || 'No subject'}</h2>
+            <div className="mail-who">
+              <button
+                className="mail-face"
+                aria-label={`About ${personName(who)}`}
+                title="About this person (I)"
+                aria-expanded={about}
+                onClick={() => setAbout(!about)}
+              >
+                <MailFace who={m.from} size={36} mail={m} />
+              </button>
+              <div>
+                <div className="mail-from">
+                  <b className="truncate" dir="auto">
+                    {personName(m.from)}
+                  </b>
+                  {m.from.name && <span className="truncate">{m.from.email}</span>}
+                </div>
+                <People to={m.to ?? []} cc={m.cc ?? []} own={box?.email ?? ''} />
               </div>
-              <People to={m.to ?? []} cc={m.cc ?? []} own={box?.email ?? ''} />
+              <time dateTime={new Date(m.date).toISOString()}>{mailWhen(m.date)}</time>
             </div>
-            <time dateTime={new Date(m.date).toISOString()}>{mailWhen(m.date)}</time>
-          </div>
-          {files.length > 0 &&
-            (web && !pageDoesMore(box) ? (
-              <PageFiles files={files} label={pageLabel(box)} onOpen={() => openInPage(id)} />
-            ) : (
-              <Files id={id} files={files} web={web} />
-            ))}
-        </header>
-        <InsightLines m={m} insight={insight} images={images} />
-        <InviteCard state={invite} />
-        {body?.has_html && !invite.invite && <MailMoments m={m} body={body} />}
-        <AiNote help={help} />
-        <ReadyNote id={id} />
-        <Conversation key={id} id={id} parts={parts} />
-        {body?.remote_images && !images && (
-          <div className="mail-notice">
-            <span>
-              {body.junk
-                ? 'Pictures from the internet are off in junk. They tell the sender that you opened this.'
-                : 'Pictures from the internet are off. They tell the sender that you opened this.'}
-            </span>
-            <button className="btn" onClick={() => setAsked(true)}>
-              Load images
-            </button>
-          </div>
-        )}
-        {body?.hidden_pictures && pictures.busy && (
-          <p className="mail-quiet" role="status">
-            <span className="spinner" aria-hidden="true" />
-            <span>Getting the pictures…</span>
-          </p>
-        )}
-        {body?.hidden_pictures && !pictures.busy && (
-          <div className="mail-notice">
-            <span>Some pictures in this mail only show in its own page.</span>
-            <button className="btn" onClick={() => openInPage(id)}>
-              {pageLabel(box)}
-            </button>
-          </div>
-        )}
-        {body ? (
-          body.has_html ? (
-            // A new frame for every address: changing it would add to the history of the window.
-            <MailFrame
-              key={`${images} ${pictures.version}`}
-              id={id}
-              title={m.subject || 'Mail'}
-              images={images}
-              original={original}
-            />
-          ) : (
-            <div className="mail-text scroll" tabIndex={0} dir="auto">
-              {plainText(
-                body.text ?? '',
-                factsOf(m.subject, m.date, formatAddress(m.from), { type: 'mail', id }),
-              )}
+            {files.length > 0 &&
+              (web && !pageDoesMore(box) ? (
+                <PageFiles files={files} label={pageLabel(box)} onOpen={() => openInPage(id)} />
+              ) : (
+                <Files id={id} files={files} web={web} />
+              ))}
+          </header>
+          <InsightLines m={m} insight={insight} images={images} />
+          <InviteCard state={invite} />
+          {body?.has_html && !invite.invite && <MailMoments m={m} body={body} />}
+          <AiNote help={help} />
+          <ReadyNote id={id} />
+          <Conversation key={id} id={id} parts={parts} />
+          {body?.remote_images && !images && (
+            <div className="mail-notice">
+              <span>
+                {body.junk
+                  ? 'Pictures from the internet are off in junk. They tell the sender that you opened this.'
+                  : 'Pictures from the internet are off. They tell the sender that you opened this.'}
+              </span>
+              <button className="btn" onClick={() => setAsked(true)}>
+                Load images
+              </button>
             </div>
-          )
-        ) : problem ? (
-          <div className="empty">
-            <h2>This mail could not be opened</h2>
-            <p>{problem}</p>
-            <button
-              className="btn"
-              onClick={() => (web ? openMessageMail(id) : void loadMailBody(id))}
-            >
-              Try again
-            </button>
-            {web && (
+          )}
+          {body?.hidden_pictures && pictures.busy && (
+            <p className="mail-quiet" role="status">
+              <span className="spinner" aria-hidden="true" />
+              <span>Getting the pictures…</span>
+            </p>
+          )}
+          {body?.hidden_pictures && !pictures.busy && (
+            <div className="mail-notice">
+              <span>Some pictures in this mail only show in its own page.</span>
               <button className="btn" onClick={() => openInPage(id)}>
                 {pageLabel(box)}
               </button>
-            )}
-          </div>
-        ) : (
-          <div className="empty">
-            <span className="spinner" role="status" aria-label="Opening" />
-          </div>
-        )}
+            </div>
+          )}
+          {body ? (
+            body.has_html ? (
+              // A new frame for every address: changing it would add to the history of the window.
+              <MailFrame
+                key={`${images} ${pictures.version}`}
+                id={id}
+                title={m.subject || 'Mail'}
+                images={images}
+                original={original}
+                height={height}
+                onHeight={setHeight}
+              />
+            ) : (
+              <div className="mail-text" dir="auto">
+                {plainText(
+                  body.text ?? '',
+                  factsOf(m.subject, m.date, formatAddress(m.from), { type: 'mail', id }),
+                )}
+              </div>
+            )
+          ) : problem ? (
+            <div className="empty">
+              <h2>This mail could not be opened</h2>
+              <p>{problem}</p>
+              <button
+                className="btn"
+                onClick={() => (web ? openMessageMail(id) : void loadMailBody(id))}
+              >
+                Try again
+              </button>
+              {web && (
+                <button className="btn" onClick={() => openInPage(id)}>
+                  {pageLabel(box)}
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="empty">
+              <span className="spinner" role="status" aria-label="Opening" />
+            </div>
+          )}
+        </div>
       </section>
       {about && (
         <Sender
@@ -240,6 +247,29 @@ export function Reader({ id }: { id: string }) {
         />
       )}
     </>
+  )
+}
+
+/** The title on one line, above the mail once the title itself is scrolled away. */
+function StuckTitle({ title }: { title: string }) {
+  const [stuck, setStuck] = useState(false)
+  const line = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const heading = line.current?.parentElement?.querySelector('.mail-head h2')
+    if (!heading) return
+    const watch = new IntersectionObserver(
+      ([entry]) => setStuck(!!entry && !entry.isIntersecting),
+      { root: line.current!.parentElement },
+    )
+    watch.observe(heading)
+    return () => watch.disconnect()
+  }, [])
+  return (
+    <div ref={line} className={`mail-stuck${stuck ? ' on' : ''}`} aria-hidden="true">
+      <div className="truncate" dir="auto">
+        {title}
+      </div>
+    </div>
   )
 }
 

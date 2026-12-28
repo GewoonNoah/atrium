@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/IAMichan/atrium/core/internal/fitframe"
 	"github.com/IAMichan/atrium/core/internal/mail"
 )
 
@@ -430,7 +431,8 @@ func (s *Server) finishMailJob(w http.ResponseWriter, r *http.Request) (any, err
 
 // mailFrame is the page of one HTML mail, for a frame in the app. It is written by a stranger, so
 // the policy allows nothing: no scripts, no forms, no connections. Pictures from the internet tell
-// the sender that and where the mail was opened; they need images=1.
+// the sender that and where the mail was opened; they need images=1. With fit=1 the page has one script,
+// of Atrium itself, that tells the app how high the mail is; the policy names it, so no other one runs.
 func (s *Server) mailFrame(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	own := "http://" + r.Host
@@ -447,7 +449,7 @@ func (s *Server) mailFrame(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Query().Get("images") == "1" {
 		pictures += " https: http:"
 	}
-	s.writeFrame(w, body, pictures, dark)
+	s.writeFrame(w, body, pictures, dark, r.URL.Query().Get("fit") == "1")
 }
 
 // frameLayout keeps long words and wide pictures inside the frame. Mail is laid out with tables, and a
@@ -455,18 +457,25 @@ func (s *Server) mailFrame(w http.ResponseWriter, r *http.Request) {
 // only max-width:100% a picture in it can shrink to nothing. SignatureFrame.tsx measures with the same.
 const frameLayout = `font:14px/1.5 system-ui,sans-serif;overflow-wrap:break-word}img{max-width:100%}td img,th img{max-width:max(100%,min(150px,25vw))}`
 
+const fitScript = fitframe.Watch + "fit()"
+
 // writeFrame gives HTML that can do nothing, with pictures from the given places only. dark is the color
-// of the page in the dark theme, or nothing.
-func (s *Server) writeFrame(w http.ResponseWriter, body, pictures, dark string) {
+// of the page in the dark theme, or nothing. fit lets the page tell how high it is.
+func (s *Server) writeFrame(w http.ResponseWriter, body, pictures, dark string, fit bool) {
 	scheme, page := "light", "background:#fff;color:#1a1a1a"
 	if dark != "" {
 		scheme, page = "dark", "background:#"+dark+";color:#e8eaee}hr{border-color:#3a3f4b"
 	}
+	script, sandbox := "", "sandbox allow-popups allow-popups-to-escape-sandbox"
+	if fit {
+		script, sandbox = "script-src "+fitframe.Source(fitScript)+"; ", sandbox+" allow-scripts"
+		body += "<script>" + fitScript + "</script>"
+	}
 	h := w.Header()
 	h.Set("Content-Type", "text/html; charset=utf-8")
 	h.Set("Cache-Control", "no-store")
-	h.Set("Content-Security-Policy", "default-src 'none'; img-src "+pictures+"; style-src 'unsafe-inline'; font-src data:; form-action 'none'; base-uri 'none'; frame-ancestors "+
-		strings.Join(s.AllowedOrigins, " ")+"; sandbox allow-popups allow-popups-to-escape-sandbox")
+	h.Set("Content-Security-Policy", "default-src 'none'; "+script+"img-src "+pictures+"; style-src 'unsafe-inline'; font-src data:; form-action 'none'; base-uri 'none'; frame-ancestors "+
+		strings.Join(s.AllowedOrigins, " ")+"; "+sandbox)
 	_, _ = fmt.Fprint(w, `<!doctype html><meta charset="utf-8"><meta name="color-scheme" content="`+scheme+`"><style>html{`+page+`}body{margin:16px 20px;`+frameLayout+`pre{white-space:pre-wrap}</style>`, body)
 }
 

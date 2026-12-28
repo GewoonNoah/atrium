@@ -736,6 +736,42 @@ img.box-mark {
   padding: 6px 10px;
 }
 
+/* Everything under the buttons scrolls together, so a long mail gets the whole height. */
+.mail-scroll {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.mail-scroll:focus-visible {
+  outline-offset: -2px;
+}
+
+.mail-scroll > * {
+  flex-shrink: 0;
+}
+
+/* It takes no room, so nothing moves when it comes. */
+.mail-stuck {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  height: 0;
+}
+
+.mail-stuck > div {
+  visibility: hidden;
+  padding: 8px 24px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg);
+  font-weight: var(--fw-semibold);
+}
+
+.mail-stuck.on > div {
+  visibility: visible;
+}
+
 .mail-head {
   display: flex;
   flex-shrink: 0;
@@ -881,6 +917,15 @@ button.mail-to:hover {
 
 .mail-text a {
   color: var(--link);
+}
+
+.mail-scroll > :is(.mail-frame, .mail-text) {
+  flex: 1 0 auto;
+}
+
+/* Its height is that of the mail, without the line above it. */
+.mail-scroll > .mail-frame {
+  box-sizing: content-box;
 }
 
 /* ---- Files ---- */
@@ -2291,9 +2336,8 @@ button.mail-file:hover:not(:disabled) {
 /* ---- The conversation above the mail ---- */
 .mail-talk {
   flex-shrink: 0;
-  max-height: 45vh;
   margin: 0 24px 12px;
-  overflow-y: auto;
+  overflow: hidden;
   border: 1px solid var(--border);
   border-radius: var(--r-md);
 }
@@ -2362,7 +2406,7 @@ button.mail-file:hover:not(:disabled) {
   user-select: text;
 }
 
-/* The frame cannot tell how high its mail is, so it has a fixed height and scrolls. */
+/* An earlier mail stays small above the open one, and scrolls by itself. */
 .mail-talk-text.formatted {
   padding: 2px 10px 10px;
 }
@@ -2811,6 +2855,7 @@ button.mail-file:hover:not(:disabled) {
   }
 
   .mail-head,
+  .mail-stuck > div,
   .mail-fields,
   .mail-compose-foot {
     padding-right: 16px;
