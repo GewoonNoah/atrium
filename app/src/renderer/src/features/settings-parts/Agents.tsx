@@ -1,7 +1,7 @@
 import { Check, Copy } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { getClient } from '@/api/session'
-import type { AgentAccess, AgentLevel, MailLevel } from '@/api/types'
+import type { AgentAccess, AgentLevel, CalendarLevel, MailLevel } from '@/api/types'
 import { agentSetup, type AgentApp } from '@/lib/agents'
 import { errorMessage } from '../dialogs/kit'
 import { Group, Problem, Row, Segmented, Switch } from './kit'
@@ -24,7 +24,14 @@ const MAIL_HINTS: Record<MailLevel, string> = {
   off: 'Agents see which mailboxes you have, but no mail.',
   read: 'Agents can list, search and read your mail. They change nothing.',
   ask: 'Agents can also archive, delete and make drafts. Before a mail goes out, Atrium shows it to you and asks.',
-  full: 'Agents can do all of that and send mail in your name without asking, at most 30 an hour. A mail that was sent cannot be taken back.',
+  full: 'Agents can do all of that and send mail in your name without asking, at most 30 an hour. Atrium still asks before a mail with files goes out. A mail that was sent cannot be taken back.',
+}
+
+const CALENDAR_HINTS: Record<CalendarLevel, string> = {
+  off: 'Agents see nothing of your calendars.',
+  read: 'Agents can see your events and find free time. They change nothing.',
+  ask: 'Agents can also make, change and delete events. Atrium shows you each change first and asks.',
+  full: 'Agents can do all of that without asking. The other people in an event can get a message about a change.',
 }
 
 const LEVELS: { value: AgentLevel; label: string }[] = [
@@ -61,6 +68,7 @@ export function AgentSettings() {
     enabled?: boolean
     level?: AgentLevel
     mail?: MailLevel
+    calendar?: CalendarLevel
   }): Promise<void> => {
     setBusy(true)
     setError(null)
@@ -133,6 +141,33 @@ export function AgentSettings() {
             options={MAIL_LEVELS}
             onChange={(mail) => {
               if (!busy) void change({ mail })
+            }}
+          />
+        </Row>
+      )}
+      {access?.enabled && access.calendar && (
+        <Row
+          id="agents-calendar"
+          title="What agents may do with your calendar"
+          hint={
+            <>
+              {CALENDAR_HINTS[access.calendar]}
+              {access.calendar !== 'off' && (
+                <span className="agent-warning">
+                  What an agent reads goes to the company behind its model. An event can also hold
+                  text from others that tries to mislead an agent, so only allow what you need.
+                </span>
+              )}
+            </>
+          }
+          stacked
+        >
+          <Segmented
+            label="What agents may do with your calendar"
+            value={access.calendar}
+            options={MAIL_LEVELS}
+            onChange={(calendar) => {
+              if (!busy) void change({ calendar })
             }}
           />
         </Row>

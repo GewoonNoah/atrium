@@ -53,6 +53,9 @@ func (s *Server) calendarRoutes(route func(string, handlerFunc)) {
 		}
 		return c.Events(r.Context(), from, to)
 	})
+	add("GET /v1/calendar/events/{id}", func(_ http.ResponseWriter, r *http.Request) (any, error) {
+		return c.Event(r.Context(), r.PathValue("id"))
+	})
 	add("POST /v1/calendar/refresh", func(http.ResponseWriter, *http.Request) (any, error) { c.Refresh(); return nil, nil })
 	add("PATCH /v1/calendar/calendars/{id}", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		var in calendar.CalendarPatch

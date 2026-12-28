@@ -343,6 +343,15 @@ func (s *Server) mailChanging(prefix string, route func(string, handlerFunc)) {
 	route("PATCH "+prefix+"/followups/{id}", s.mailFollow)
 	route("DELETE "+prefix+"/followups/{id}", s.mailUnfollow)
 	route("POST "+prefix+"/rules/undo", s.mailUndoRules)
+	route("PUT "+prefix+"/rules/order", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		var in struct {
+			IDs []string `json:"ids"`
+		}
+		if err := decode(w, r, &in); err != nil {
+			return nil, err
+		}
+		return ok(s.Mail.OrderRules(r.Context(), in.IDs))
+	})
 	route("POST "+prefix+"/templates", s.mailSaveTemplate)
 	route("PUT "+prefix+"/templates/{id}", s.mailSaveTemplate)
 	route("DELETE "+prefix+"/templates/{id}", func(_ http.ResponseWriter, r *http.Request) (any, error) {
@@ -398,15 +407,6 @@ func (s *Server) mailExtraRoutes(route func(string, handlerFunc)) {
 	route("PUT /v1/mail/rules/{id}", saveRule)
 	route("DELETE /v1/mail/rules/{id}", func(_ http.ResponseWriter, r *http.Request) (any, error) {
 		return ok(s.Mail.RemoveRule(r.Context(), r.PathValue("id")))
-	})
-	route("PUT /v1/mail/rules/order", func(w http.ResponseWriter, r *http.Request) (any, error) {
-		var in struct {
-			IDs []string `json:"ids"`
-		}
-		if err := decode(w, r, &in); err != nil {
-			return nil, err
-		}
-		return ok(s.Mail.OrderRules(r.Context(), in.IDs))
 	})
 
 	route("GET /v1/mail/messages/{id}/unsubscribe", func(_ http.ResponseWriter, r *http.Request) (any, error) {
@@ -530,7 +530,7 @@ func (s *Server) agentPlan(w http.ResponseWriter, r *http.Request) (any, error) 
 		mail.Outgoing
 		SendAt int64 `json:"send_at"`
 	}
-	if err := decode(w, r, &in); err != nil {
+	if err := decodeLarge(w, r, &in); err != nil {
 		return nil, err
 	}
 	if in.SendAt <= time.Now().UnixMilli() {
@@ -540,10 +540,10 @@ func (s *Server) agentPlan(w http.ResponseWriter, r *http.Request) (any, error) 
 	if err != nil {
 		return nil, err
 	}
-	if out, err = s.signed(r.Context(), out, box); err != nil {
+	if out, err = s.finished(r.Context(), out, box, false); err != nil {
 		return nil, err
 	}
-	if s.Agent.MailLevel() != agent.MailFull {
+	if !s.sendsAlone(out) {
 		ask, err := s.askToSend(r.Context(), out, box)
 		if err != nil {
 			return nil, err
@@ -578,13 +578,9 @@ func (s *Server) agentReplan(w http.ResponseWriter, r *http.Request) (any, error
 	if in.SendAt != 0 && in.SendAt <= time.Now().UnixMilli() {
 		return nil, badRequest("Give a send_at in the future, or leave it out to send now")
 	}
-	// The person sees the names of the files too.
 	shown := p.Mail
 	shown.HTML = ""
-	for _, f := range p.Files {
-		shown.Files = append(shown.Files, mail.OutputFile{Name: f.Name, Type: f.Type})
-	}
-	ask := agent.Request{Action: agent.ActionMailSend, MailboxID: p.MailboxID, Mail: &shown, SendAt: in.SendAt, OutboxID: p.ID, OutboxRev: p.Rev}
+	ask := agent.Request{Action: agent.ActionMailSend, MailboxID: p.MailboxID, Mail: &shown, MailFiles: p.Files, SendAt: in.SendAt, OutboxID: p.ID, OutboxRev: p.Rev}
 	// Sending again what was maybe sent is never up to an agent.
 	if s.Agent.MailLevel() != agent.MailFull || p.State == mail.OutUnsure {
 		return s.askPerson(ask)
@@ -607,10 +603,10 @@ func (s *Server) sendAgreed(ctx context.Context, ask agent.Request, box mail.Mai
 		_, err := s.Mail.ChangePlanned(ctx, ask.OutboxID, mail.PlannedPatch{SendAt: &ask.SendAt, Rev: ask.OutboxRev})
 		return err
 	case ask.SendAt != 0:
-		_, err := s.Mail.Schedule(ctx, *ask.Mail, ask.SendAt)
+		_, err := s.Mail.Schedule(ctx, *ask.Send, ask.SendAt)
 		return err
 	}
-	_, err := s.sendMail(ctx, *ask.Mail, box)
+	_, err := s.sendMail(ctx, *ask.Send, box)
 	return err
 }
 

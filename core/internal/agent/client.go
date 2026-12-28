@@ -20,6 +20,8 @@ type client struct {
 	dir string
 	// patient keeps waiting for the person instead of handing back a request to check later.
 	patient bool
+	// inCore is set when the core runs a tool itself. It then leaves the files on this computer alone.
+	inCore bool
 }
 
 var errNotRunning = errors.New("Atrium is not running, or access for AI agents is off. Ask the user to open Atrium and turn on \"Let AI agents use Atrium\" in Settings, AI and speech") //nolint:revive // a sentence for people

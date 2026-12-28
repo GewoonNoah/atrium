@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"io"
 	"net/http"
 	"slices"
 	"strings"
@@ -29,6 +30,10 @@ func (s *Server) agentHandler(api *http.ServeMux) http.Handler {
 	route("GET /v1/agent/requests/{id}", s.agentCheck)
 	s.agentMailRoutes(mux, route)
 	route("POST /v1/agent/files", s.agentFile)
+	route("GET /v1/agent/tools", func(http.ResponseWriter, *http.Request) (any, error) {
+		return map[string]any{"tools": s.Agent.Tools()}, nil
+	})
+	route("POST /v1/agent/tools/{name}", s.agentTool)
 	mux.HandleFunc("POST /v1/agent/app", s.agentApp)
 	for _, call := range agentCalls {
 		mux.HandleFunc(strings.Replace(call.pattern, "/v1/", "/v1/agent/", 1), func(w http.ResponseWriter, r *http.Request) {
@@ -68,30 +73,35 @@ func (s *Server) agentStatus(w http.ResponseWriter, r *http.Request) (any, error
 		there, err := fromThere[map[string]any](r.Context(), s, "/v1/health")
 		out["accounts"], out["always_on"], out["chats_offline"] = there["accounts"], there["always_on"], err != nil
 	}
-	out["level"] = s.Agent.Level()
+	out["level"], out["mail"], out["calendar"] = s.Agent.Level(), s.Agent.MailLevel(), s.Agent.CalendarLevel()
 	return out, nil
 }
 
 func (s *Server) agentAccess(http.ResponseWriter, *http.Request) (any, error) {
 	return map[string]any{
-		"enabled": s.Agent.Enabled(), "level": s.Agent.Level(), "mail": s.Agent.ChosenMailLevel(), "command": s.Agent.Command(), "args": []string{"mcp"},
+		"enabled": s.Agent.Enabled(), "level": s.Agent.Level(), "mail": s.Agent.ChosenMailLevel(),
+		"calendar": s.Agent.ChosenCalendarLevel(), "command": s.Agent.Command(), "args": []string{"mcp"},
 	}, nil
 }
 
 func (s *Server) setAgentAccess(w http.ResponseWriter, r *http.Request) (any, error) {
 	var in struct {
-		Enabled *bool       `json:"enabled"`
-		Level   agent.Level `json:"level"`
-		Mail    *string     `json:"mail"`
+		Enabled  *bool       `json:"enabled"`
+		Level    agent.Level `json:"level"`
+		Mail     *string     `json:"mail"`
+		Calendar *string     `json:"calendar"`
 	}
 	if err := decode(w, r, &in); err != nil {
 		return nil, err
 	}
-	if in.Enabled == nil && in.Mail == nil {
+	if in.Enabled == nil && in.Mail == nil && in.Calendar == nil {
 		return nil, badRequest("Say whether access is enabled")
 	}
 	if in.Level != "" && !in.Level.Valid() {
 		return nil, badRequest("The level is accounts, read, ask or full")
+	}
+	if in.Calendar != nil && !slices.Contains(agent.MailLevels, *in.Calendar) {
+		return nil, badRequest("The level for the calendars is off, read, ask or full")
 	}
 	if in.Mail != nil {
 		if !slices.Contains(agent.MailLevels, *in.Mail) {
@@ -102,6 +112,14 @@ func (s *Server) setAgentAccess(w http.ResponseWriter, r *http.Request) (any, er
 		}
 		if *in.Mail == agent.MailOff || *in.Mail == agent.MailRead {
 			s.agentRequests.DeclineMail() // agents may not do those any more
+		}
+	}
+	if in.Calendar != nil {
+		if err := s.Agent.SetCalendarLevel(*in.Calendar); err != nil {
+			return nil, err
+		}
+		if *in.Calendar == agent.MailOff || *in.Calendar == agent.MailRead {
+			s.agentRequests.DeclineCalendar()
 		}
 	}
 	if in.Enabled == nil {
@@ -207,6 +225,23 @@ func (s *Server) answerAgent(w http.ResponseWriter, r *http.Request) (any, error
 		return agentResult(s.doAct(r)) // the core does these itself
 	}
 	return agentResult(s.agentRequests.Set(id, in.Status, in.AccountID))
+}
+
+// agentTool runs a tool as MCP does. The tool makes its own calls with the key of the agent, which
+// check the level and ask the person.
+func (s *Server) agentTool(w http.ResponseWriter, r *http.Request) (any, error) {
+	in, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxJSONBody))
+	if err != nil {
+		return nil, badRequest("The request is too large")
+	}
+	out, err := s.Agent.Call(r.Context(), r.PathValue("name"), in)
+	switch {
+	case errors.Is(err, agent.ErrNoTool):
+		return nil, &apiError{http.StatusNotFound, "not_found", "There is no such tool. See GET /v1/agent/tools"}
+	case err != nil:
+		return nil, badRequest(sentence(err.Error()))
+	}
+	return out, nil
 }
 
 func agentResult(out agent.Request, err error) (any, error) {

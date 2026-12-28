@@ -186,6 +186,37 @@ async function work(): Promise<void> {
   }
 }
 
+/**
+ * What is said in a message, for an AI agent. Only with the model on this computer: the voice of
+ * someone else never goes to a service without a click.
+ */
+export async function textForAgent(
+  messageId: string,
+): Promise<{ message_id: string; transcripts: { media_id: string; text: string }[] }> {
+  if (!messageId) throw new Error('message_id is missing')
+  const message = await getClient().message(messageId)
+  const voices = message.attachments.filter((a) => a.voice)
+  if (voices.length === 0) throw new Error('There is no voice message in this message')
+  const transcripts = []
+  for (const a of voices) {
+    let text = a.transcript
+    if (text === undefined) {
+      if (a.state)
+        throw new Error('This voice message is not here yet. Get it with fetch_file first')
+      if (!hereReady())
+        throw new Error(
+          'The speech model is not on this computer. The user can add it in Atrium: Settings, AI and speech. With an AI service the user can click the voice message instead',
+        )
+      await makeText(message, a)
+      const job = useVoiceText.getState().jobs[jobKey(message, a)]
+      if (job?.state === 'error') throw new Error(job.error)
+      text = job?.state === 'done' ? job.text : ''
+    }
+    transcripts.push({ media_id: a.id, text })
+  }
+  return { message_id: messageId, transcripts }
+}
+
 /** Tried by itself once: a recording that cannot be read must not be tried again on every event. */
 const tried = new Set<string>()
 

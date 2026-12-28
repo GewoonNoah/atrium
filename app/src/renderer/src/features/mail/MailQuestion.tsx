@@ -5,6 +5,7 @@ import { td } from '@/lib/i18n'
 import { ANSWERS, answerLabel, repeatText, whenText } from '@/lib/invite'
 import { formatAddress, senderLine } from '@/lib/mail'
 import { thenLines, whenLines } from '@/lib/mailRules'
+import { formatFileSize } from '@/lib/time'
 import { useStore } from '@/store'
 import { Modal, useAction } from '../dialogs/kit'
 import { mailWhen } from './compose'
@@ -114,6 +115,7 @@ export function MailQuestion({ request }: { request: AgentRequest }) {
 
   const title = mailQuestionTitle(request)
   const mail = request.mail
+  const files = (request.mail_files ?? []).map((f) => `${f.name} (${formatFileSize(f.size)})`)
   const careful = !add
   // Never a yes to something that is not on the screen.
   if (!isComplete(request)) {
@@ -210,9 +212,7 @@ export function MailQuestion({ request }: { request: AgentRequest }) {
           {mail.forward_id && (
             <p className="dlg-note">The files of the mail it forwards go along.</p>
           )}
-          {request.outbox_id && !!mail.files?.length && (
-            <p className="dlg-note">{`With ${mail.files.map((f) => f.name).join(', ')}.`}</p>
-          )}
+          {files.length > 0 && <p className="dlg-note">{`With ${files.join(', ')}.`}</p>}
           {!!mail.remind_days && (
             <p className="dlg-note">{`You get a reminder when nobody answers in ${mail.remind_days} days.`}</p>
           )}

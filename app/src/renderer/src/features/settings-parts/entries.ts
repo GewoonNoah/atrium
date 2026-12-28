@@ -17,6 +17,7 @@ const ONLY_IN_APP = new Set([
   'mail-index',
   'agents',
   'agents-mail',
+  'agents-calendar',
   'web-access',
   'web-mail',
   'global-hotkey',
@@ -97,6 +98,12 @@ const ENTRIES: SettingEntry[] = [
     section: 'extras',
     title: 'What agents may do with your mail',
     words: 'mcp ai claude codex read send email permission',
+  },
+  {
+    id: 'agents-calendar',
+    section: 'extras',
+    title: 'What agents may do with your calendar',
+    words: 'mcp ai claude codex read events agenda permission',
   },
   {
     id: 'agents',

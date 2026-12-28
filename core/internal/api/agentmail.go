@@ -93,6 +93,23 @@ func (s *Server) agentMailRoutes(mux *http.ServeMux, route func(string, handlerF
 		}
 		return s.Mail.Folders(r.Context(), id)
 	}))
+	route("POST /v1/agent/mail/mailboxes/{id}/folders", needs(changing, func(w http.ResponseWriter, r *http.Request) (any, error) {
+		var in struct {
+			Name   string `json:"name"`
+			Parent string `json:"parent_id"` // or its name
+		}
+		if err := decode(w, r, &in); err != nil {
+			return nil, err
+		}
+		if in.Parent != "" {
+			var err error
+			if in.Parent, err = s.folderNamed(r.Context(), r.PathValue("id"), in.Parent); err != nil {
+				return nil, err
+			}
+		}
+		return s.Mail.NewFolder(r.Context(), r.PathValue("id"), in.Parent, in.Name)
+	}))
+	route("POST /v1/agent/mail/tidy", needs(changing, s.agentTidyMail))
 	route("GET /v1/agent/mail/messages", needs(reading, s.agentListMail))
 	route("GET /v1/agent/mail/messages/{id}", needs(reading, s.agentReadMail))
 	file := needs(reading, func(w http.ResponseWriter, r *http.Request) (any, error) {
@@ -397,32 +414,34 @@ func (s *Server) agentChangeMail(w http.ResponseWriter, r *http.Request) (any, e
 		}
 	}
 	if len(own) > 0 || len(web) == 0 {
-		yes, no := true, false
-		var err error
-		switch in.Change {
-		case "read":
-			err = s.Mail.Mark(r.Context(), own, &no, nil)
-		case "unread":
-			err = s.Mail.Mark(r.Context(), own, &yes, nil)
-		case "star":
-			err = s.Mail.Mark(r.Context(), own, nil, &yes)
-		case "unstar":
-			err = s.Mail.Mark(r.Context(), own, nil, &no)
-		case "archive", "trash", "junk", "inbox":
-			err = s.Mail.Move(r.Context(), own, in.Change, "")
-		case "move":
-			if in.FolderID == "" {
-				return nil, badRequest("Give the folder_id to move to")
-			}
-			err = s.Mail.Move(r.Context(), own, "", in.FolderID)
-		default:
-			err = badRequest("The change is read, unread, star, unstar, archive, trash, junk, inbox or move")
-		}
-		if err != nil {
+		if err := s.changeOwn(r.Context(), own, in.Change, in.FolderID); err != nil {
 			return nil, err
 		}
 	}
 	return map[string]any{"ok": true}, nil
+}
+
+// changeOwn changes mail of mailboxes that are not a web page.
+func (s *Server) changeOwn(ctx context.Context, ids []string, change, folderID string) error {
+	yes, no := true, false
+	switch change {
+	case "read":
+		return s.Mail.Mark(ctx, ids, &no, nil)
+	case "unread":
+		return s.Mail.Mark(ctx, ids, &yes, nil)
+	case "star":
+		return s.Mail.Mark(ctx, ids, nil, &yes)
+	case "unstar":
+		return s.Mail.Mark(ctx, ids, nil, &no)
+	case "archive", "trash", "junk", "inbox":
+		return s.Mail.Move(ctx, ids, change, "")
+	case "move":
+		if folderID == "" {
+			return badRequest("Give the folder_id to move to")
+		}
+		return s.Mail.Move(ctx, ids, "", folderID)
+	}
+	return badRequest("The change is read, unread, star, unstar, archive, trash, junk, inbox or move")
 }
 
 func (s *Server) agentDraft(w http.ResponseWriter, r *http.Request) (any, error) {
@@ -432,7 +451,7 @@ func (s *Server) agentDraft(w http.ResponseWriter, r *http.Request) (any, error)
 		DraftID  string `json:"draft_id"`
 		Quote    *bool  `json:"quote"`
 	}
-	if err := decode(w, r, &in); err != nil {
+	if err := decodeLarge(w, r, &in); err != nil {
 		return nil, err
 	}
 	ctx, out := r.Context(), in.Outgoing
@@ -441,6 +460,9 @@ func (s *Server) agentDraft(w http.ResponseWriter, r *http.Request) (any, error)
 	}
 	if box, key, ok := mail.SplitWebID(out.ReplyTo); ok {
 		return s.draftWebAnswer(ctx, out, box, key, in.ReplyAll)
+	}
+	if box, _, ok := mail.SplitWebID(out.Forward); ok {
+		return s.draftWebForward(ctx, out, box)
 	}
 	if out.ReplyTo != "" && len(out.To)+len(out.Cc)+len(out.Bcc) == 0 {
 		if err := s.addressAnswer(ctx, &out, in.ReplyAll); err != nil {
@@ -451,6 +473,10 @@ func (s *Server) agentDraft(w http.ResponseWriter, r *http.Request) (any, error)
 	if err != nil {
 		return nil, err
 	}
+	// A draft has to be ready to send, so it gets what a person sees when they write one here.
+	if out, err = s.finished(ctx, out, box, in.Quote == nil || *in.Quote); err != nil {
+		return nil, err
+	}
 	if box.Kind == mail.KindWeb {
 		// The page adds the signature that the person has there, and the app that of Atrium otherwise.
 		done, err := s.signedJob(ctx, mail.Job{MailboxID: box.ID, Action: mail.JobDraft, Mail: &out})
@@ -458,10 +484,6 @@ func (s *Server) agentDraft(w http.ResponseWriter, r *http.Request) (any, error)
 			return nil, err
 		}
 		return withSignature(draftSaved(out, ""), done["signature"]), nil
-	}
-	// A draft has to be ready to send, so it gets what a person sees when they write one here.
-	if out.Text, err = s.Mail.Finish(ctx, out, in.Quote == nil || *in.Quote); err != nil {
-		return nil, err
 	}
 	id, err := s.Mail.SaveDraft(ctx, out)
 	if err != nil {
@@ -550,8 +572,8 @@ func (s *Server) changeDraft(ctx context.Context, out mail.Outgoing, id string) 
 	if out.ReplyTo != "" {
 		return nil, badRequest("Leave out reply_to_id: the draft keeps the mail that it answers")
 	}
-	if len(out.Files) > 0 || out.Forward != "" {
-		return nil, badRequest("An agent cannot attach files. The draft keeps the ones that it has")
+	if out.Forward != "" {
+		return nil, badRequest("Leave out forward_id: make a new draft to forward a mail")
 	}
 	out.HTML = ""
 	if strings.TrimSpace(out.Text) != "" {
@@ -571,6 +593,21 @@ func (s *Server) changeDraft(ctx context.Context, out mail.Outgoing, id string) 
 		return nil, err
 	}
 	return draftSaved(saved, newID), nil
+}
+
+// draftWebForward forwards a mail in the page of its mailbox, which adds the old mail and its files.
+func (s *Server) draftWebForward(ctx context.Context, out mail.Outgoing, boxID string) (any, error) {
+	if out.ReplyTo != "" {
+		return nil, badRequest("Answer a mail or forward it, not both")
+	}
+	if out.MailboxID != "" && out.MailboxID != boxID {
+		return nil, badRequest("That message is in another mailbox. A web mailbox can only forward its own mail")
+	}
+	out.HTML = ""
+	if _, err := s.writeWeb(ctx, out, false, mail.JobDraft); err != nil {
+		return nil, err
+	}
+	return withSignature(draftSaved(out, ""), nil), nil
 }
 
 // draftWebAnswer answers a mail in the page of its mailbox, which fills in the people and the subject.
@@ -633,11 +670,10 @@ func (s *Server) addressAnswer(ctx context.Context, out *mail.Outgoing, all bool
 	return nil
 }
 
-// agentMail reads and checks a mail of an agent. Files are left out: an agent could be talked into
-// sending any file on the computer.
+// agentMail reads and checks a mail of an agent.
 func (s *Server) agentMail(w http.ResponseWriter, r *http.Request) (mail.Outgoing, mail.Mailbox, error) {
 	var out mail.Outgoing
-	if err := decode(w, r, &out); err != nil {
+	if err := decodeLarge(w, r, &out); err != nil {
 		return out, mail.Mailbox{}, err
 	}
 	return s.checkAgentMail(r.Context(), out, false)
@@ -646,17 +682,22 @@ func (s *Server) agentMail(w http.ResponseWriter, r *http.Request) (mail.Outgoin
 func (s *Server) checkAgentMail(ctx context.Context, out mail.Outgoing, draft bool) (mail.Outgoing, mail.Mailbox, error) {
 	// The person is asked about the text, so nothing else may go out.
 	out.HTML = ""
-	if len(out.Files) > 0 {
-		return out, mail.Mailbox{}, badRequest("An agent cannot attach files. Make a draft and ask the user to add them")
-	}
-	if out.Forward != "" {
-		return out, mail.Mailbox{}, badRequest("An agent cannot forward the files of a mail. Make a draft with the text, or ask the user to forward it")
+	if _, _, ok := mail.SplitWebID(out.Forward); ok {
+		return out, mail.Mailbox{}, badRequest("Mail of a web mailbox can only be forwarded as a draft. Use draft_mail with forward_id, and ask the user to send it")
 	}
 	if _, _, ok := mail.SplitWebID(out.ReplyTo); ok {
 		return out, mail.Mailbox{}, badRequest("In a web mailbox an answer can only be a draft. Use draft_mail with reply_to_id, and ask the user to send it")
 	}
-	out, err := s.Mail.Validate(ctx, out, draft)
-	if err != nil {
+	var err error
+	if out.Forward != "" {
+		if out.ReplyTo != "" {
+			return out, mail.Mailbox{}, badRequest("Answer a mail or forward it, not both")
+		}
+		if out, err = s.Mail.TakeForward(ctx, out); err != nil {
+			return out, mail.Mailbox{}, err
+		}
+	}
+	if out, err = s.Mail.Validate(ctx, out, draft); err != nil {
 		return out, mail.Mailbox{}, err
 	}
 	box, err := s.Mail.Mailbox(ctx, out.MailboxID)
@@ -668,10 +709,10 @@ func (s *Server) agentSend(w http.ResponseWriter, r *http.Request) (any, error) 
 	if err != nil {
 		return nil, err
 	}
-	if out, err = s.signed(r.Context(), out, box); err != nil {
+	if out, err = s.finished(r.Context(), out, box, false); err != nil {
 		return nil, err
 	}
-	if s.Agent.MailLevel() == agent.MailFull {
+	if s.sendsAlone(out) {
 		if !s.mailSent.take(time.Now()) {
 			return nil, tooMuchMail()
 		}
@@ -688,10 +729,21 @@ func (s *Server) agentSend(w http.ResponseWriter, r *http.Request) (any, error) 
 	return s.askPerson(ask)
 }
 
+// sendsAlone says whether a mail goes out without a question. One with files never does: an agent
+// could be talked into sending any file on the computer.
+func (s *Server) sendsAlone(out mail.Outgoing) bool {
+	return s.Agent.MailLevel() == agent.MailFull && len(out.Files) == 0
+}
+
 // askToSend is the question about a mail. The page of a web mailbox adds a signature later, so the
 // person sees that one beside the text.
 func (s *Server) askToSend(ctx context.Context, out mail.Outgoing, box mail.Mailbox) (agent.Request, error) {
-	ask := agent.Request{Action: agent.ActionMailSend, MailboxID: box.ID, Mail: &out}
+	shown := out
+	shown.Files = nil
+	ask := agent.Request{Action: agent.ActionMailSend, MailboxID: box.ID, Mail: &shown, Send: &out}
+	for _, f := range out.Files {
+		ask.MailFiles = append(ask.MailFiles, mail.PlannedFile{Name: f.Name, Type: f.Type, Size: int64(len(f.Data))})
+	}
 	if box.Kind != mail.KindWeb {
 		return ask, nil
 	}
@@ -700,14 +752,18 @@ func (s *Server) askToSend(ctx context.Context, out mail.Outgoing, box mail.Mail
 	return ask, err
 }
 
-// signed puts the signature under a mail of an agent, before the person is asked about it. The page of
-// a web mailbox does that by itself.
-func (s *Server) signed(ctx context.Context, out mail.Outgoing, box mail.Mailbox) (mail.Outgoing, error) {
-	if box.Kind == mail.KindWeb {
-		return out, nil
+// finished gives a mail of an agent the text that goes out, before the person is asked about it: with
+// the signature, and the mail that it answers (with quote) or forwards. The page of a web mailbox adds
+// the signature by itself.
+func (s *Server) finished(ctx context.Context, out mail.Outgoing, box mail.Mailbox, quote bool) (mail.Outgoing, error) {
+	var err error
+	switch {
+	case box.Kind != mail.KindWeb:
+		out.Text, err = s.Mail.Finish(ctx, out, quote)
+	case out.Forward != "":
+		out.Text, err = s.Mail.Forwarded(ctx, out.Forward, out.Text)
 	}
-	text, err := s.Mail.Finish(ctx, out, false)
-	out.Text = text
+	out.Forward = "" // its text and files are in the mail now
 	return out, err
 }
 

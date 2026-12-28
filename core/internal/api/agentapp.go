@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"net/http"
 	gosync "sync"
 	"time"
@@ -17,6 +18,10 @@ import (
 
 // appWait is how long the window may take. Changing a setting can open a question of the system.
 const appWait = 20 * time.Second
+
+// transcribeAsk is how long an agent waits for the text of a voice message, below the minute that a
+// client of MCP gives a call.
+const transcribeAsk = 50 * time.Second
 
 // appCalls is what agents can ask of the window.
 var appCalls = map[string]struct {
@@ -32,6 +37,9 @@ var appCalls = map[string]struct {
 	"update.get":     {agent.LevelRead, ""},
 	"update.check":   {agent.LevelAsk, ""},
 	"update.install": {agent.LevelAsk, "install_update"},
+	// The window only does this with the speech model on this computer: a voice never goes to a service
+	// without a click of the person.
+	"transcribe": {agent.LevelRead, ""},
 }
 
 type appAnswer struct {
@@ -126,7 +134,18 @@ func (s *Server) agentApp(w http.ResponseWriter, r *http.Request) {
 		fail(err)
 		return
 	}
-	run := func(ctx context.Context) (json.RawMessage, error) { return s.askApp(ctx, in.Type, in.Data) }
+	run := func(ctx context.Context) (json.RawMessage, error) {
+		if in.Type != "transcribe" {
+			return s.askApp(ctx, in.Type, in.Data)
+		}
+		out, err := s.askAppFor(ctx, transcribeAsk, in.Type, in.Data)
+		var ae *apiError
+		if errors.As(err, &ae) && ae.code == "no_window" {
+			err = &apiError{http.StatusGatewayTimeout, "no_window",
+				"There is no text yet. When the Atrium window is open it goes on with it: read the message again in a minute"}
+		}
+		return out, err
+	}
 	if call.notice != "" && level == agent.LevelAsk {
 		s.askFirst(w, r, agent.Act{Kind: call.notice}, run)
 		return

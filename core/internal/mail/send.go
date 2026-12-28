@@ -15,6 +15,8 @@ import (
 	"github.com/emersion/go-imap/v2"
 	"github.com/emersion/go-imap/v2/imapclient"
 	"github.com/emersion/go-smtp"
+
+	"github.com/IAMichan/atrium/core/internal/model"
 )
 
 var imapNoUpdates imapclient.Options
@@ -452,13 +454,16 @@ func (s *Service) ReplaceDraft(ctx context.Context, id string, out Outgoing) (sa
 }
 
 // Finish gives the text of a mail as a person would send it from here: with the signature of the
-// mailbox, and below that the mail that it answers. What is there already is not added again.
+// mailbox, and below that the mail that it answers or forwards. What is there already is not added again.
 func (s *Service) Finish(ctx context.Context, out Outgoing, quote bool) (string, error) {
 	signature, err := s.Signature(ctx, out.MailboxID)
 	if err != nil {
 		return "", err
 	}
 	text := signature.Under(out.Text)
+	if out.Forward != "" && out.ReplyTo == "" {
+		return s.Forwarded(ctx, out.Forward, text)
+	}
 	if out.ReplyTo == "" || !quote {
 		return text, nil
 	}
@@ -483,6 +488,44 @@ func (s *Service) Finish(ctx context.Context, out Outgoing, quote bool) (string,
 		}
 	}
 	return b.String(), nil
+}
+
+// Forwarded puts the text of a mail that is passed on below what somebody wrote.
+func (s *Service) Forwarded(ctx context.Context, id, text string) (string, error) {
+	m, err := s.Get(ctx, id)
+	if err != nil {
+		return "", err
+	}
+	list := func(people []Address) string {
+		out := make([]string, len(people))
+		for i, a := range people {
+			if out[i] = a.Email; a.Name != "" {
+				out[i] = a.Name + " <" + a.Email + ">"
+			}
+		}
+		return strings.Join(out, ", ")
+	}
+	var b strings.Builder
+	if text = strings.TrimSpace(text); text != "" {
+		b.WriteString(text + "\n\n")
+	}
+	fmt.Fprintf(&b, "---------- Forwarded message ----------\nFrom: %s\nDate: %s\nSubject: %s\nTo: %s\n\n%s\n",
+		list([]Address{m.From}), time.UnixMilli(m.Date).Format("2 January 2006 15:04"), oneLine(m.Subject), list(m.To), strings.TrimSpace(clip(m.Text, maxQuote)))
+	return b.String(), nil
+}
+
+// TakeForward gets the files of the mail that is passed on, and its subject when there is none. The
+// text is up to Finish.
+func (s *Service) TakeForward(ctx context.Context, out Outgoing) (Outgoing, error) {
+	m, err := s.Get(ctx, out.Forward)
+	if err != nil {
+		return out, err
+	}
+	if out.Subject == "" {
+		out.Subject = model.ForwardSubject(m.Subject)
+	}
+	out.Files, err = s.forwarded(ctx, out)
+	return out, err
 }
 
 const maxQuote = 50_000

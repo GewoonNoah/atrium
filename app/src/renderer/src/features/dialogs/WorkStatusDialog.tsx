@@ -13,7 +13,7 @@ export const hasWorkStatus = (network: string): boolean => network === 'teams'
 const MAX_NOTE = 280
 const DAY = 86_400_000
 
-const CHOICES: { value: Availability; label: string }[] = [
+export const WORK_STATUSES: { value: Availability; label: string }[] = [
   { value: 'auto', label: 'Automatic' },
   { value: 'available', label: 'Available' },
   { value: 'busy', label: 'Busy' },
@@ -103,7 +103,7 @@ export function WorkStatusDialog({ accountId }: { accountId: string }) {
       {before && (
         <div className="work-status">
           <div className="work-choices" role="group" aria-label="Status">
-            {CHOICES.map((c) => (
+            {WORK_STATUSES.map((c) => (
               <button
                 type="button"
                 className="btn"

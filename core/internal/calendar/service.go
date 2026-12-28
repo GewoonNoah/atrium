@@ -360,6 +360,31 @@ func (s *Service) Events(ctx context.Context, from, to int64) ([]json.RawMessage
 }
 
 // CalendarPatch is what the person chooses about a calendar.
+// Event gives one event, or one time of an event that repeats.
+func (s *Service) Event(ctx context.Context, id string) (*Event, error) {
+	e, err := s.db.event(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	return &e, nil
+}
+
+// Calendar gives one calendar.
+func (s *Service) Calendar(ctx context.Context, id string) (*Calendar, error) {
+	c, err := s.db.calendar(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	return &c, nil
+}
+
+// Checked gives an event as it would be kept, or says what is wrong with it. was is the event that it
+// changes, nil for a new one.
+func (d Draft) Checked(was *Event) (Draft, error) {
+	d.unnamed = was != nil && was.Title == ""
+	return d, d.check()
+}
+
 type CalendarPatch struct {
 	Visible *bool `json:"visible"`
 }

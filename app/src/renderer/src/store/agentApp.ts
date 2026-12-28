@@ -50,6 +50,11 @@ export async function doForAgent(call: AgentAppCall, get: Get, set: Set): Promis
       }
     }
 
+    case 'transcribe': {
+      const { textForAgent } = await import('@/lib/voiceText')
+      return textForAgent(String(data.message_id ?? ''))
+    }
+
     case 'settings.get':
       return describeSettings(get().prefs, (await bridge?.getDesktopSettings?.()) ?? null)
 

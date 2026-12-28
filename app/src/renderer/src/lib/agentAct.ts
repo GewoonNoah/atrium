@@ -20,6 +20,8 @@ export interface ActCopy {
 /** Everyone is named: "and 3 others" would hide who is meant. */
 export const nameList = (names: string[]): string => names.join(', ')
 
+const eventName = (act: AgentAct): string => (act.event_was ?? act.event)?.title || 'Untitled'
+
 /** The question for something an AI agent wants to do. */
 export function actCopy(act: AgentAct): ActCopy {
   const chat = act.chat || 'this chat'
@@ -119,6 +121,60 @@ export function actCopy(act: AgentAct): ActCopy {
         button: 'Delete chat',
         danger: true,
       }
+    case 'add_event':
+      return { title: `Put ${eventName(act)} in your calendar?`, button: 'Add' }
+    case 'change_event':
+      return { title: `Change ${eventName(act)} in your calendar?`, button: 'Change' }
+    case 'delete_event':
+      return {
+        title: `Delete ${eventName(act)} from your calendar?`,
+        button: 'Delete',
+        danger: true,
+      }
+    case 'delete_series':
+      return {
+        title: `Delete ${eventName(act)} from your calendar, every time it repeats?`,
+        button: 'Delete',
+        danger: true,
+      }
+    case 'save_rule':
+      return act.rule?.id
+        ? { title: `Change the rule ${act.rule.name}?`, button: 'Change' }
+        : { title: `Make the rule ${act.rule?.name ?? ''}?`, button: 'Add' }
+    case 'work_status':
+      return { title: 'Change what your colleagues see?', button: 'Change' }
+    case 'topic':
+      return act.text
+        ? { title: `Change the description of ${chat} for everyone?`, button: 'Change' }
+        : {
+            title: `Remove the description of ${chat} for everyone?`,
+            button: 'Remove',
+            danger: true,
+          }
+    case 'admin':
+      return { title: `Make ${people} admin of ${chat}?`, button: 'Make admin', danger: true }
+    case 'remove_admin':
+      return { title: `Make ${people} no longer admin of ${chat}?`, button: 'Remove', danger: true }
+    case 'invite_link':
+      return { title: `Give your AI agent the invite link of ${chat}?`, button: 'Allow' }
+    case 'reset_invite_link':
+      return {
+        title: `Make a new invite link for ${chat}? The old one stops working.`,
+        button: 'New link',
+        danger: true,
+      }
+    case 'join_request':
+      return { title: `Let ${people} in ${chat}?`, button: 'Let in' }
+    case 'refuse_join':
+      return { title: `Refuse ${people} in ${chat}?`, button: 'Refuse', danger: true }
+    case 'join':
+      return { title: 'Join the group behind this link?', button: 'Join' }
+    case 'join_invite':
+      return { title: `Join the group ${act.name ?? ''}?`, button: 'Join' }
+    case 'press':
+      return { title: `Press “${act.name ?? ''}” in ${chat}?`, button: 'Continue' }
+    case 'contacts':
+      return { title: `Share this contact in ${chat}?`, button: 'Send' }
     case 'import_history':
       return { title: 'Get all your older messages?', button: 'Get them' }
     case 'install_update':

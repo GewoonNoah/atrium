@@ -77,6 +77,9 @@ func isSecret(file, dir string) bool {
 }
 
 func (c *client) openFile(path string) (*os.File, int64, error) {
+	if c.inCore {
+		return nil, 0, errNoDisk
+	}
 	full, err := filepath.Abs(path)
 	if err == nil {
 		full, err = filepath.EvalSymlinks(full)
@@ -172,7 +175,7 @@ func downloadFile(ctx context.Context, c *client, a args) (any, error) {
 	if name == "" {
 		name = id[:min(len(id), 12)] + extension(res)
 	}
-	return save(res.Body, a.str("folder"), name)
+	return c.save(res.Body, a.str("folder"), name)
 }
 
 func downloadMailFile(ctx context.Context, c *client, id, name, folder string) (any, error) {
@@ -182,7 +185,7 @@ func downloadMailFile(ctx context.Context, c *client, id, name, folder string) (
 	}
 	defer func() { _ = res.Body.Close() }()
 	_, params, _ := mime.ParseMediaType(res.Header.Get("Content-Disposition"))
-	return save(res.Body, folder, cmp.Or(params["filename"], name, "file"))
+	return c.save(res.Body, folder, cmp.Or(params["filename"], name, "file"))
 }
 
 func extension(res *http.Response) string {
@@ -212,7 +215,7 @@ func exportChat(ctx context.Context, c *client, a args) (any, error) {
 		return nil, err
 	}
 	defer func() { _ = res.Body.Close() }()
-	return save(res.Body, a.str("folder"), title+"."+format)
+	return c.save(res.Body, a.str("folder"), title+"."+format)
 }
 
 // safeName makes a name from a stranger fit to be a file name on every system.
@@ -238,6 +241,13 @@ func safeName(name string) string {
 		name = "_" + name
 	}
 	return cmp.Or(name, "file")
+}
+
+func (c *client) save(from io.Reader, folder, name string) (any, error) {
+	if c.inCore {
+		return nil, errNoDisk
+	}
+	return save(from, folder, name)
 }
 
 // save writes a new file. It never replaces one, and leaves nothing behind when it fails.

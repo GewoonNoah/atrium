@@ -28,6 +28,7 @@ Settings, AI and speech. What you may do with mail is set there too.
   atriumd mail file <id> [name]               saves a file of it here; --to <folder> for another place
   atriumd mail send <mailbox> --to a@b.nl --subject "..." [--cc --bcc --reply <id>] [text, or - for stdin]
         --at "tomorrow 9:00" sends it later, --remind 5 warns when nobody answers in 5 days
+        --file plan.pdf attaches a file, --forward <id> passes a mail on with its files; both wait for your yes
   atriumd mail draft <mailbox> ...            the same, but keeps it with the drafts
         --reply <id> [text] answers a mail in every mailbox; add --reply-all to answer everybody
         --change <id> [text] puts another version in the place of a draft
@@ -476,6 +477,9 @@ func (c *mailCLI) write(ctx context.Context, cmd string, args []string) error {
 	fs.Var(&bcc, "bcc", "")
 	subject, reply := fs.String("subject", "", ""), fs.String("reply", "", "")
 	replyAll, change := fs.Bool("reply-all", false, ""), fs.String("change", "", "")
+	var files []string // not many: a name can have a comma
+	fs.Func("file", "", func(v string) error { files = append(files, v); return nil })
+	forward := fs.String("forward", "", "")
 	at, remind := fs.String("at", "", ""), fs.Int("remind", 0, "")
 	// "-" is the text from stdin, not a flag.
 	words, err := parse(fs, args)
@@ -497,7 +501,10 @@ func (c *mailCLI) write(ctx context.Context, cmd string, args []string) error {
 		}
 		text = string(raw)
 	}
-	in := map[string]any{"mailbox_id": b.ID, "to": to, "cc": cc, "bcc": bcc, "subject": *subject, "text": text, "reply_to_id": *reply}
+	in := map[string]any{"mailbox_id": b.ID, "to": to, "cc": cc, "bcc": bcc, "subject": *subject, "text": text, "reply_to_id": *reply, "forward_id": *forward}
+	if len(files) > 0 {
+		in["files"] = files
+	}
 	if cmd == "draft" {
 		in["reply_all"], in["draft_id"] = *replyAll, *change
 		return c.done(c.call(ctx, "draft_mail", in, nil))

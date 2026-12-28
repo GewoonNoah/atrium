@@ -42,6 +42,16 @@ func ReplySubject(subject string) string {
 	return strings.TrimSpace("Re: " + subject)
 }
 
+var isForward = regexp.MustCompile(`(?i)^\s*(fwd?|wg|doorst)\s*:`)
+
+// ForwardSubject is the subject of a mail that is passed on, as forwardSubject of the app has it.
+func ForwardSubject(subject string) string {
+	if isForward.MatchString(subject) {
+		return subject
+	}
+	return strings.TrimSpace("Fwd: " + subject)
+}
+
 // CleanFileName makes a name from outside safe to store and show: no direction
 // controls, no other control characters, no line breaks.
 func CleanFileName(s string) string {

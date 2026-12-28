@@ -67,6 +67,6 @@ open the calendar or come back to Atrium.
 - Your calendars stay on the computer where you connected them. They do not sync to your other computers, and
   an [always-on Atrium](always-on.md) or the [cloud](cloud.md) does not have them. In the
   [browser](web.md#calendar) you see them through that computer.
-- AI agents cannot read your calendar.
+- AI agents see nothing of your calendar, unless you choose otherwise in Settings, AI and speech ([docs](ai-agents.md#calendar)).
 
 What is stored where is in [Privacy](privacy.md).

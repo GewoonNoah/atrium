@@ -43,6 +43,7 @@ import type {
   Label,
   LoginStep,
   MailLevel,
+  CalendarLevel,
   MergeSuggestion,
   Message,
   MessageRead,
@@ -327,8 +328,12 @@ export function createHttpClient(
     removeAgentTrigger: (chatId: string) => del(`/v1/chats/${enc(chatId)}/trigger`),
 
     agentAccess: () => get<AgentAccess>('/v1/agent-access'),
-    setAgentAccess: (change: { enabled?: boolean; level?: AgentLevel; mail?: MailLevel }) =>
-      put<AgentAccess>('/v1/agent-access', change),
+    setAgentAccess: (change: {
+      enabled?: boolean
+      level?: AgentLevel
+      mail?: MailLevel
+      calendar?: CalendarLevel
+    }) => put<AgentAccess>('/v1/agent-access', change),
     agentRequests: () => get<AgentRequest[]>('/v1/agent-requests'),
     answerAgent: (
       id: string,

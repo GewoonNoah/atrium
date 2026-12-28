@@ -91,4 +91,17 @@ describe('the question before an AI agent does something', () => {
     expect(actCopy({ kind: 'vote', chat: 'Team' }).button).toBe('Take back')
     expect(actCopy({ kind: 'something_new', chat: 'Team' })).toMatchObject({ danger: true })
   })
+
+  it('names the event as it is now, and says when all of a series goes', () => {
+    const event = { calendar: 'Work', title: 'Lunch' }
+    expect(actCopy({ kind: 'add_event', event }).title).toBe('Put Lunch in your calendar?')
+    expect(
+      actCopy({ kind: 'change_event', event: { ...event, title: 'Other' }, event_was: event })
+        .title,
+    ).toBe('Change Lunch in your calendar?')
+    expect(actCopy({ kind: 'delete_series', event_was: event })).toMatchObject({
+      title: 'Delete Lunch from your calendar, every time it repeats?',
+      danger: true,
+    })
+  })
 })

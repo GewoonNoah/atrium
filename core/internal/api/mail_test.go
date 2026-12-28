@@ -640,19 +640,18 @@ func TestAnAgentDoesNotRepeatADoubtfulSend(t *testing.T) {
 	if len(presses) != 1 {
 		t.Errorf("Send was pressed %d times without a question", len(presses))
 	}
-	var problem struct{ Error struct{ Code string } }
 	if code := call(t, ts, "POST", "/v1/mail/send", map[string]any{"mailbox_id": "mdemo-work", "to": []map[string]string{{"email": "x@example.com"}}, "text": "a", "forward_id": "edemo-mdemo-work-inbox-1"}, nil); code != 204 {
 		t.Errorf("a person forwards: %d", code)
 	}
-	req, _ := http.NewRequest("POST", ts.URL+"/v1/agent/mail/send", strings.NewReader(`{"mailbox_id":"mdemo-work","to":[{"email":"x@example.com"}],"text":"a","forward_id":"edemo-mdemo-work-inbox-1"}`))
+	req, _ := http.NewRequest("POST", ts.URL+"/v1/agent/mail/send", strings.NewReader(`{"mailbox_id":"mdemo-work","to":[{"email":"x@example.com"}],"text":"a","files":[{"name":"a.txt","data":"aGk="}]}`))
 	req.Header.Set("Authorization", "Bearer "+agentKey(t, dir))
 	res, err := http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _ = res.Body.Close() }()
-	if _ = json.NewDecoder(res.Body).Decode(&problem); res.StatusCode != 400 {
-		t.Errorf("an agent forwards files: %d", res.StatusCode)
+	if _ = json.NewDecoder(res.Body).Decode(&ask); ask.Status != "waiting" || len(ask.MailFiles) != 1 {
+		t.Errorf("an agent sends files without a question: %d %+v", res.StatusCode, ask)
 	}
 }
 

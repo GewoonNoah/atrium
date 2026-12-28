@@ -25,11 +25,14 @@ import (
 )
 
 const (
-	accessFile = "access.json"
-	levelFile  = "mail-level"
+	accessFile        = "access.json"
+	mailLevelFile     = "mail-level"
+	calendarLevelFile = "calendar-level"
 )
 
-// How far agents may go with mail. Managing mailboxes is part of access itself.
+// How far agents may go with mail, and with the calendars. These are choices of their own beside Level.
+// Managing mailboxes is part of access itself. For calendars, read is looking, ask waits for a yes
+// before anything changes, and full changes without asking.
 const (
 	MailOff  = "off"  // no mail at all
 	MailRead = "read" // list, search and read
@@ -37,7 +40,7 @@ const (
 	MailFull = "full" // also send without asking
 )
 
-// MailLevels are all of them, from little to much.
+// MailLevels are all of them, from little to much. The calendars have the same ones.
 var MailLevels = []string{MailOff, MailRead, MailAsk, MailFull}
 
 // Access is the switch for agents. It is on while its file exists. The key in the file is not the
@@ -53,7 +56,8 @@ type Access struct {
 	url   string
 	token string
 	level Level
-	mail  string
+
+	mail, calendar string
 }
 
 type accessData struct {
@@ -69,9 +73,9 @@ func NewAccess(dir, core string) *Access {
 	if _, err := os.Stat(small); err == nil {
 		core = small
 	}
-	// The choice is read once: a program that writes in this folder, such as an agent, does not get
+	// The choices are read once: a program that writes in this folder, such as an agent, does not get
 	// more while Atrium runs.
-	return &Access{dir: dir, exe: core, mail: mailLevelIn(dir)}
+	return &Access{dir: dir, exe: core, mail: levelIn(dir, mailLevelFile), calendar: levelIn(dir, calendarLevelFile)}
 }
 
 // WarmUp starts the program once. The first start of a new program can take longer than an agent
@@ -131,14 +135,14 @@ func (a *Access) Set(on bool, level Level) error {
 	return nil
 }
 
-// mailIncludes says whether the level have allows what needs the other one.
-func mailIncludes(have, need string) bool {
+// levelIncludes says whether the level have allows what needs the other one.
+func levelIncludes(have, need string) bool {
 	return slices.Index(MailLevels, have) >= slices.Index(MailLevels, need)
 }
 
-// mailLevelIn reads the choice from the folder with the access file.
-func mailLevelIn(dir string) string {
-	raw, err := os.ReadFile(filepath.Join(dir, levelFile))
+// levelIn reads a choice from the folder with the access file.
+func levelIn(dir, file string) string {
+	raw, err := os.ReadFile(filepath.Join(dir, file)) // #nosec G304 -- one of the two names above
 	if level := strings.TrimSpace(string(raw)); err == nil && slices.Contains(MailLevels, level) {
 		return level
 	}
@@ -146,22 +150,41 @@ func mailLevelIn(dir string) string {
 }
 
 // MailLevel is what the person allows. Without a choice, and without access, it is nothing.
-func (a *Access) MailLevel() string {
-	if !a.Enabled() {
+func (a *Access) MailLevel() string { return a.whileOn(&a.mail) }
+
+// CalendarLevel is the same for the calendars.
+func (a *Access) CalendarLevel() string { return a.whileOn(&a.calendar) }
+
+func (a *Access) whileOn(choice *string) string {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.token == "" {
 		return MailOff
 	}
-	return a.ChosenMailLevel()
+	return *choice
 }
 
 // ChosenMailLevel is the choice, also while access is off.
-func (a *Access) ChosenMailLevel() string {
+func (a *Access) ChosenMailLevel() string { return a.chosen(&a.mail) }
+
+// ChosenCalendarLevel is the same for the calendars.
+func (a *Access) ChosenCalendarLevel() string { return a.chosen(&a.calendar) }
+
+func (a *Access) chosen(choice *string) string {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	return a.mail
+	return *choice
 }
 
 // SetMailLevel stores the choice.
-func (a *Access) SetMailLevel(level string) error {
+func (a *Access) SetMailLevel(level string) error { return a.choose(&a.mail, mailLevelFile, level) }
+
+// SetCalendarLevel stores the choice for the calendars.
+func (a *Access) SetCalendarLevel(level string) error {
+	return a.choose(&a.calendar, calendarLevelFile, level)
+}
+
+func (a *Access) choose(choice *string, file, level string) error {
 	if !slices.Contains(MailLevels, level) {
 		return errors.New("unknown level")
 	}
@@ -170,13 +193,13 @@ func (a *Access) SetMailLevel(level string) error {
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if mailIncludes(a.mail, level) {
-		a.mail = level // less counts right away, also when it cannot be written
+	if levelIncludes(*choice, level) {
+		*choice = level // less counts right away, also when it cannot be written
 	}
-	if err := writeFile(filepath.Join(a.dir, levelFile), []byte(level)); err != nil {
+	if err := writeFile(filepath.Join(a.dir, file), []byte(level)); err != nil {
 		return err
 	}
-	a.mail = level
+	*choice = level
 	return nil
 }
 

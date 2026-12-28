@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/IAMichan/atrium/core/internal/mail"
+	"github.com/IAMichan/atrium/core/internal/model"
 )
 
 // What an agent can ask for. The person answers in the app.
@@ -69,9 +70,12 @@ type Request struct {
 	// Act is what will happen after a yes, for ActionAct.
 	Act *Act `json:"act,omitempty"`
 	// Mail is what the agent wants to send, Mailboxes what it wants to add, MailboxID which one it is about.
-	Mail      *mail.Outgoing `json:"mail,omitempty"`
-	Mailboxes []mail.New     `json:"mailboxes,omitempty"`
-	MailboxID string         `json:"mailbox_id,omitempty"`
+	Mail *mail.Outgoing `json:"mail,omitempty"`
+	// MailFiles are the files that go along, and Send is Mail with what is in them.
+	MailFiles []mail.PlannedFile `json:"mail_files,omitempty"`
+	Send      *mail.Outgoing     `json:"-"`
+	Mailboxes []mail.New         `json:"mailboxes,omitempty"`
+	MailboxID string             `json:"mailbox_id,omitempty"`
 	// SendAt is when Mail goes out; 0 is right after the yes. OutboxID is the planned mail that gets
 	// this time, and OutboxRev the version of it that the person sees.
 	SendAt    int64  `json:"send_at,omitempty"`
@@ -141,6 +145,31 @@ type Act struct {
 	AsAgent bool `json:"as_agent,omitempty"`
 	// AskPhone says that an import of older messages asks the phone of the person too.
 	AskPhone bool `json:"ask_phone,omitempty"`
+	// Event is an event as it will be, EventWas as it is now.
+	Event    *ActEvent `json:"event,omitempty"`
+	EventWas *ActEvent `json:"event_was,omitempty"`
+	// Rule is a rule for chats as it will be.
+	Rule *model.ChatRule `json:"rule,omitempty"`
+	// WorkStatus is what changes of what colleagues see.
+	WorkStatus *model.WorkStatusPatch `json:"work_status,omitempty"`
+}
+
+func (a *Act) inCalendar() bool { return a != nil && (a.Event != nil || a.EventWas != nil) }
+
+// ActEvent is an event of a calendar, with everything that the calendar gets.
+type ActEvent struct {
+	Calendar string `json:"calendar"`
+	Title    string `json:"title"`
+	Start    int64  `json:"start,omitempty"`
+	End      int64  `json:"end,omitempty"`
+	Day      string `json:"day,omitempty"`
+	LastDay  string `json:"last_day,omitempty"`
+	Place    string `json:"place,omitempty"`
+	Notes    string `json:"notes,omitempty"`
+	Link     string `json:"link,omitempty"`
+	Repeat   string `json:"repeat,omitempty"`
+	// Guests are other people in it, whom the provider can tell.
+	Guests int `json:"guests,omitempty"`
 }
 
 // MoveAccount is one account to connect. Label says whose it is, for the person.
@@ -340,7 +369,7 @@ func (q *Requests) set(e *entry, status, accountID string) {
 	e.changed = make(chan struct{})
 	if !e.open() {
 		e.timer.Stop()
-		e.run = nil
+		e.run, e.Send = nil, nil // these can hold files
 		time.AfterFunc(keepFor, func() { q.forget(id) })
 	}
 	q.publish(e.Request)
@@ -350,8 +379,14 @@ func (q *Requests) set(e *entry, status, accountID string) {
 func (q *Requests) DeclineAll() { q.decline(func(Request) bool { return true }) }
 
 // DeclineActs closes the actions that are open, for when agents may not do those any more.
+// Those with a calendar have a level of their own.
 func (q *Requests) DeclineActs() {
-	q.decline(func(r Request) bool { return r.Action == ActionAct })
+	q.decline(func(r Request) bool { return r.Action == ActionAct && !r.Act.inCalendar() })
+}
+
+// DeclineCalendar does the same for changes of a calendar.
+func (q *Requests) DeclineCalendar() {
+	q.decline(func(r Request) bool { return r.Action == ActionAct && r.Act.inCalendar() })
 }
 
 // DeclineMail does the same for what an agent wants to do with mail. Adding and removing a mailbox

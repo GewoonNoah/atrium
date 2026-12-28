@@ -26,6 +26,7 @@ type extraInput struct {
 	After      string          `json:"after"`
 	UntilDate  string          `json:"before_date"`
 	RuleID     string          `json:"rule_id"`
+	RuleIDs    []string        `json:"rule_ids"`
 	Rule       json.RawMessage `json:"rule"` // checked by the core
 	Log        []lineNumber    `json:"log"`
 	TemplateID string          `json:"template_id"`
@@ -210,10 +211,14 @@ var mailToolsExtra = []tool{
 			if err != nil {
 				return nil, err
 			}
+			out, err := in.attached(c)
+			if err != nil {
+				return nil, err
+			}
 			return c.call(ctx, "POST", "/mail/outbox", struct {
 				mail.Outgoing
 				SendAt int64 `json:"send_at"`
-			}{in.outgoing(), at.UnixMilli()})
+			}{out, at.UnixMilli()})
 		}),
 	extraTool("list_planned_mail", "List planned mail",
 		"What has a time: mail in the outbox (state waiting, failed, or unsure when it may have been sent), snoozed mail, and sent mail that waits for an answer (state due when the time passed).",
@@ -300,6 +305,12 @@ var mailToolsExtra = []tool{
 		object([]string{"rule"}, props{"rule": ruleSchema}), hints(false, true),
 		func(ctx context.Context, c *client, in extraInput) (any, error) {
 			return ruleCall(ctx, c, in, "/mail/rules")
+		}),
+	extraTool("order_mail_rules", "Order the mail rules",
+		"Puts the rules for mail in another order. They work from top to bottom, and a rule with stop leaves out the ones after it.",
+		object([]string{"rule_ids"}, props{"rule_ids": listOf("string", "The ids from list_mail_rules in the new order. Rules that you leave out come after these.")}), hints(false, false),
+		func(ctx context.Context, c *client, in extraInput) (any, error) {
+			return c.call(ctx, "PUT", "/mail/rules/order", map[string]any{"ids": in.RuleIDs})
 		}),
 	extraTool("remove_mail_rule", "Remove a mail rule",
 		"Asks the user, in the Atrium window, to remove a rule. Returns a request: follow it with check_request.",
