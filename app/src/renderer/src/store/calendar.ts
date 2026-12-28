@@ -1,21 +1,28 @@
 import { create } from 'zustand'
-import type { CalendarDraft, CalendarItem, CalendarOverview } from '@/api/calendar'
+import {
+  ownZone,
+  type CalendarDraft,
+  type CalendarItem,
+  type CalendarOverview,
+  type CalendarProvider,
+} from '@/api/calendar'
 import { ApiError } from '@/api/client'
 import { getClient } from '@/api/session'
 import { CALENDAR_VIEWS, monthKey, monthsOf, monthSpan, type CalendarView } from '@/lib/agenda'
 import { td } from '@/lib/i18n'
 import { copiesOf, draftForCopy } from '@/lib/mergeEvents'
 import { addDays, startOfDay } from '@/lib/time'
+import { isWebVersion } from '@/lib/web'
 import { useStore } from '.'
 
 /**
- * The calendars. The core has everything on the computer, so a month is read in a few milliseconds;
+ * The calendars. The core keeps a copy of everything, so a month is read in a few milliseconds;
  * the months around it are read before somebody goes there. A change shows at once, also while the
  * server of the calendar still has to say yes.
  */
 interface CalendarState {
   overview: CalendarOverview | null
-  /** This Atrium has no calendars: it is on a server, or from before they were there. */
+  /** This Atrium has no calendars: it is from before they were there. */
   missing: boolean
   error: string | null
   /** The events per month, "2026-12". */
@@ -60,6 +67,8 @@ const asked = new Map<string, number>()
 let asks = 0
 let timer: ReturnType<typeof setTimeout> | undefined
 let last: [from: number, to: number] | null = null
+/** Once is enough: two devices in other time zones would otherwise go on correcting each other. */
+let toldZone = false
 /** The last change per event. The next one waits for it, because it goes on with what that one left. */
 const queue = new Map<string, Promise<boolean>>()
 
@@ -100,6 +109,12 @@ export const useCalendar = create<CalendarState>((set, get) => {
   const again = async (): Promise<void> => {
     const overview = await getClient().calendar.overview()
     set({ overview, missing: false, error: null })
+    if (overview.server && overview.zone !== ownZone() && !toldZone) {
+      toldZone = true
+      void getClient()
+        .calendar.refresh()
+        .catch(() => (toldZone = false))
+    }
     // The months around the page, and today with what comes next.
     const now = Date.now()
     const near = [
@@ -255,6 +270,17 @@ export const useCalendar = create<CalendarState>((set, get) => {
     },
   }
 })
+
+/**
+ * Whether calendars can be connected and removed from here. A browser can do that in the Cloud; a computer
+ * keeps that to its own app.
+ */
+export const useCanConnect = (): boolean =>
+  useCalendar((s) => !isWebVersion || !!s.overview?.server)
+
+/** The page of Infaris and Microsoft comes back to the computer that asked, which a web page cannot catch. */
+export const canSignInHere = (provider: CalendarProvider): boolean =>
+  !isWebVersion || (provider !== 'infaris' && provider !== 'microsoft')
 
 /** Whether there is a calendar that an event can go in. */
 export const canWrite = (): boolean =>

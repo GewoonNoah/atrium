@@ -25,12 +25,15 @@ interface Home {
   ask: MailAsk | null
   /** The computer whose window can do things for this page. */
   window: string | null
+  /** The calendars come from the Cloud and not from a computer. */
+  cloudCalendars: boolean
 }
 
 export const useHome = create<Home>(() => ({
   mail: isWebVersion ? 'looking' : 'here',
   ask: null,
   window: null,
+  cloudCalendars: false,
 }))
 
 export const mailHere = (): boolean => useHome.getState().mail === 'here'

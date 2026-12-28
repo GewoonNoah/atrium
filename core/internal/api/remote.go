@@ -11,7 +11,7 @@ import (
 // connects through the sync server (internal/webaccess): reading, writing and organising
 // chats. A route that is not here is closed, so a new one has to be added on purpose.
 //
-// Left out: connecting and removing networks and calendars, AI agents, importing, backups, cleaning up
+// Left out: connecting and removing networks and calendars (except on an always-on Atrium), AI agents, importing, backups, cleaning up
 // files, and everything about the account itself. Somebody who gets into a browser that was
 // left open must not be able to take the account or the computer over.
 var remoteRoutes = map[string]bool{
@@ -198,9 +198,9 @@ var webRoutes = map[string]bool{
 	"POST /v1/web/mail/ask":      true, // only asks: the yes is in PUT /v1/sync/options, which stays closed
 }
 
-// calendarRoutes are open to a browser too, but the app never asks them elsewhere: like the mail, the
-// calendars are those of this computer, wherever the chats come from. Closed stay connecting, removing
-// and signing in, and the list of mailboxes.
+// calendarRoutes are open to a browser too. The app asks them elsewhere only when the calendars are on
+// the always-on Atrium that it follows (calendarthere.go), and never at another computer. Closed stay
+// connecting, removing and signing in, and the list of mailboxes.
 var calendarRoutes = map[string]bool{
 	"GET /v1/calendar":                          true,
 	"GET /v1/calendar/events":                   true,
@@ -212,6 +212,17 @@ var calendarRoutes = map[string]bool{
 	"PUT /v1/calendar/events/{id}":              true,
 	"DELETE /v1/calendar/events/{id}":           true,
 	"POST /v1/calendar/accounts/{id}/reconnect": true,
+}
+
+// calendarAccountRoutes are open as well on an always-on Atrium, as connectRoutes are: connecting
+// needs a password or a sign-in of that calendar. No answer has a password in it. Signing in at Infaris
+// and Microsoft stays closed, because their page comes back to a port on the computer of the person.
+var calendarAccountRoutes = map[string]bool{
+	"POST /v1/calendar/accounts":               true,
+	"PUT /v1/calendar/accounts/{id}":           true, // a computer gives one away
+	"PATCH /v1/calendar/accounts/{id}":         true,
+	"DELETE /v1/calendar/accounts/{id}":        true,
+	"GET /v1/calendar/accounts/{id}/mailboxes": true,
 }
 
 // mailRoutes are open as well once the person allowed mail in the browser on this computer. Closed
@@ -302,8 +313,8 @@ func (s *Server) webMail() bool { return s.Mail != nil && s.Sync != nil && s.Syn
 func (s *Server) canAskForMail() bool { return s.Mail != nil && s.Sync != nil && !s.AlwaysOn }
 
 func (s *Server) webRoutes(route func(string, handlerFunc)) {
-	route("GET /v1/web", func(http.ResponseWriter, *http.Request) (any, error) {
-		out := map[string]any{"window": !s.AlwaysOn, "has_mail": s.Mail != nil, "has_calendar": s.Calendar != nil, "mail": s.webMail()}
+	route("GET /v1/web", func(_ http.ResponseWriter, r *http.Request) (any, error) {
+		out := map[string]any{"window": !s.AlwaysOn, "has_mail": s.Mail != nil, "has_calendar": s.Calendar != nil, "calendars": s.calendarsHere(r.Context()), "mail": s.webMail()}
 		if s.canAskForMail() {
 			out["mail_ask"] = s.Sync.WebMailAsk()
 		}
@@ -334,7 +345,7 @@ func (s *Server) webRoutes(route func(string, handlerFunc)) {
 
 func (s *Server) openToBrowser(pattern string) bool {
 	return remoteRoutes[pattern] || webRoutes[pattern] || calendarRoutes[pattern] || mailRoutes[pattern] && s.webMail() ||
-		s.AlwaysOn && (connectRoutes[pattern] || moveInRoutes[pattern] || keyRoutes[pattern])
+		s.AlwaysOn && (connectRoutes[pattern] || calendarAccountRoutes[pattern] || moveInRoutes[pattern] || keyRoutes[pattern])
 }
 
 // Remote is the API for a browser elsewhere. It has no check of its own: only the browser

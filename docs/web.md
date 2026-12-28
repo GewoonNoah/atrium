@@ -122,10 +122,20 @@ switch keeps working as well, and a computer with an older Atrium only has the s
 ## Calendar
 
 Your [calendars](calendar.md) are there too, without a switch of their own: you see them, make, change and
-delete events, and choose what to show. They stay on the computer, which has to be on. When your chats are in
-the cloud or on an always-on Atrium, the browser connects to that computer as well, as it does for mail.
-Connecting, signing in to and removing a calendar only works in the app. The requests come from your mail, so
-the browser has them once you allow mail there.
+delete events, and choose what to show.
+
+- **On a computer**, that computer has to be on. When your chats are in the cloud or on an always-on Atrium, the
+  browser connects to the computer as well, as it does for mail. Connecting, signing in to and removing a
+  calendar only works in the app.
+- **[In the cloud](calendar.md#in-the-cloud)** or on an always-on Atrium they work while your computers are
+  off, and you connect and remove calendars in the browser too. Only signing in to Calendar by Infaris and
+  Microsoft needs the app: their page comes back to an address on the computer that asked, which a web page
+  cannot receive. The calendar shows in the browser right after.
+
+The browser shows the calendars of the cloud when there are any, or when no computer with calendars can be
+reached.
+
+The requests come from your mail, so the browser has them once you allow mail there.
 
 ## What your computer does for the browser
 
@@ -183,8 +193,9 @@ These only work in the app on the computer, and the computer refuses them when a
 - connecting, signing in to or removing networks, and importing accounts. The PIN for old encrypted
   Messenger messages and the robot check of Signal are such a sign-in too
 - adding, removing and signing in to mailboxes, and the page of a web mailbox
-- connecting, removing and signing in to calendars, and the list of mailboxes in Calendar by Infaris. The
-  passwords and keys of those accounts stay on the computer
+- connecting, removing and signing in to calendars on a computer, and the list of mailboxes in Calendar by
+  Infaris. The passwords and keys of those accounts stay on the computer. For calendars in the cloud only
+  signing in to Calendar by Infaris and Microsoft needs the app
 - the keys of the AI service and GIF search, unless your chats are in the cloud, and the speech model
 - AI agents, hands-free, backups and cleaning up files
 - keeping view-once and disappearing messages, and showing who typed but sent nothing, unless your chats

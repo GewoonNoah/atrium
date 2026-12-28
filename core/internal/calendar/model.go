@@ -1,4 +1,4 @@
-// Package calendar keeps the calendars of a person on this computer: those of Calendar by Infaris,
+// Package calendar keeps the calendars of a person on this computer, or on their always-on Atrium: those of Calendar by Infaris,
 // Google, iCloud, Microsoft, any CalDAV server and iCal addresses. Everything that is shown comes
 // from a database here, so it is there at once and also offline; the servers are asked in the
 // background.
@@ -45,6 +45,8 @@ var (
 	ErrSignIn = errors.New("this calendar wants you to sign in again")
 	// ErrChanged means that somebody changed the event in the meantime.
 	ErrChanged = errors.New("this event was changed somewhere else. Look at it again")
+	// ErrThere means that the same account is connected already.
+	ErrThere error = &Invalid{"This account is in Atrium already"}
 )
 
 // Invalid is something that the person can put right.
@@ -293,10 +295,10 @@ func colorOr(c string, n int) string {
 	return palette[n%len(palette)]
 }
 
-// localDay gives a day as the moments when it starts and ends here.
-func localDays(first, last string) (start, end int64) {
-	a, err := time.ParseInLocation(dayShape, first, time.Local)
-	b, berr := time.ParseInLocation(dayShape, last, time.Local)
+// localDays gives days as the moments when they start and end where the person is.
+func localDays(first, last string, here *time.Location) (start, end int64) {
+	a, err := time.ParseInLocation(dayShape, first, here)
+	b, berr := time.ParseInLocation(dayShape, last, here)
 	if err != nil || berr != nil {
 		return 0, 0
 	}
@@ -304,11 +306,11 @@ func localDays(first, last string) (start, end int64) {
 }
 
 // setDays makes it an event of whole days. next is the first day after it.
-func (e *Event) setDays(first, next time.Time) {
+func (e *Event) setDays(first, next time.Time, here *time.Location) {
 	last := next.AddDate(0, 0, -1)
 	if last.Before(first) {
 		last = first
 	}
 	e.Day, e.LastDay = first.Format(dayShape), last.Format(dayShape)
-	e.Start, e.End = localDays(e.Day, e.LastDay)
+	e.Start, e.End = localDays(e.Day, e.LastDay, here)
 }

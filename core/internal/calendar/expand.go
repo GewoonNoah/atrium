@@ -21,8 +21,9 @@ const (
 
 // expand gives the events of a calendar file between two moments, with every time of those that
 // repeat. The rules are followed on the clock of their own time zone, so an event at nine stays at
-// nine after the clock changes.
-func expand(cal *ical.Part, from, to time.Time) []Event {
+// nine after the clock changes. here is where the person is, for days and for times without a zone.
+func expand(cal *ical.Part, from, to time.Time, here *time.Location) []Event {
+	cal.Here = here
 	type series struct {
 		main    []*ical.Part
 		changed map[string]*ical.Part
@@ -60,7 +61,7 @@ func expand(cal *ical.Part, from, to time.Time) []Event {
 		}
 		e := Event{remote: uid, one: one, Repeats: repeats, Rule: rule}
 		if day {
-			e.setDays(start, end)
+			e.setDays(start, end, here)
 		} else {
 			e.Start, e.End = start.UnixMilli(), end.UnixMilli()
 		}

@@ -11,8 +11,9 @@ import type { WebSession } from './session'
 import { Tunnel } from './tunnel'
 
 /**
- * Mail, calendars and the window of the app (with the keys for AI and GIFs) are only on a computer. When the
- * chats come from an always-on Atrium, this page keeps a second connection to a computer for those.
+ * Mail and the window of the app (with the keys for AI and GIFs) are only on a computer. When the chats
+ * come from an always-on Atrium, this page keeps a second connection to a computer for those. Calendars
+ * are in one of the two.
  */
 
 /** What GET /v1/web says. */
@@ -22,6 +23,9 @@ interface Info {
   mail: boolean
   /** Not there in an older Atrium. */
   mail_ask?: MailAsk
+  has_calendar?: boolean
+  /** Calendars are connected there. An older Atrium does not say it. */
+  calendars?: boolean
 }
 
 interface Candidate {
@@ -29,6 +33,8 @@ interface Candidate {
   mail: MailState
   window: boolean
   ask?: MailAsk
+  hasCalendar?: boolean
+  calendars?: boolean
 }
 
 const LOOK_MS = 20_000
@@ -45,7 +51,25 @@ export const best = <T extends { mail: MailState }>(list: readonly T[]): T | nul
   list.reduce<T | null>((a, b) => (a && RANK[a.mail] >= RANK[b.mail] ? a : b), null)
 
 /** These paths go to the computer; everything else to where the chats are. */
-export const isForHome = (path: string): boolean => /^\/v1\/(mail|calendar|web)(\/|\?|$)/.test(path)
+export const isForHome = (path: string): boolean => /^\/v1\/(mail|web)(\/|\?|$)/.test(path)
+
+const isCalendar = (path: string): boolean => /^\/v1\/calendar(\/|\?|$)/.test(path)
+
+type Calendars = Pick<Candidate, 'hasCalendar' | 'calendars'>
+
+/**
+ * Whether the calendars come from the always-on Atrium: when there are any, or when no computer has them.
+ * Then the first one is connected there.
+ */
+export const calendarsInCloud = (
+  cloud: Calendars | null,
+  computer: (Calendars & { mail: MailState }) | null,
+): boolean => {
+  if (!cloud?.hasCalendar) return false
+  // An old one is from before calendars.
+  const none = !computer || computer.mail === 'away' || computer.mail === 'old'
+  return !!cloud.calendars || none || computer.calendars === false
+}
 
 export class Home {
   private at: Tunnel | null = null
@@ -55,6 +79,8 @@ export class Home {
   private busy = false
   /** The chats come from an always-on Atrium. Not known until the first look. */
   private alwaysOn: boolean | undefined
+  /** What that one last said about itself. */
+  private cloud: Candidate | null = null
 
   constructor(
     private session: WebSession,
@@ -68,7 +94,10 @@ export class Home {
     })
   }
 
-  tunnelFor = (path: string): Tunnel => (isForHome(path) && this.at) || this.main
+  tunnelFor = (path: string): Tunnel => {
+    const home = isForHome(path) || (isCalendar(path) && !useHome.getState().cloudCalendars)
+    return (home && this.at) || this.main
+  }
 
   transport: Transport = {
     fetch: (path, init) => this.tunnelFor(path).fetch(path, init),
@@ -101,6 +130,13 @@ export class Home {
       this.alwaysOn = ((await res.json()) as Health).always_on ?? false
     }
     if (!this.alwaysOn) return this.ask(this.main)
+    const [computer, cloud] = await Promise.all([this.findComputer(), this.ask(this.main)])
+    // Without an answer the calendars stay where they were.
+    if (cloud.mail !== 'away') this.cloud = cloud
+    return computer
+  }
+
+  private async findComputer(): Promise<Candidate | null> {
     // The one in use stays as long as it is good, so nothing jumps to another computer.
     const now = this.at && (await this.ask(this.at))
     if (now?.mail === 'here' || now?.ask === 'waiting') return now
@@ -134,6 +170,8 @@ export class Home {
         mail: info.mail ? 'here' : 'off',
         window: info.window,
         ask: info.mail_ask,
+        hasCalendar: info.has_calendar,
+        calendars: info.calendars,
       }
     } catch {
       return { tunnel, mail: 'away', window: false }
@@ -145,6 +183,7 @@ export class Home {
     const mail = found?.mail ?? 'away'
     const next = found && mail !== 'away' ? found.tunnel : null
     const moved = next !== this.at
+    const cloudCalendars = calendarsInCloud(this.cloud, found)
     this.at = next
     if (moved) {
       this.stream?.close()
@@ -165,18 +204,23 @@ export class Home {
       mail,
       ask: (next && found?.ask) ?? null,
       window: next && found?.window ? next.host : null,
+      cloudCalendars,
     })
     if (mail === 'here' && (moved || before.mail !== 'here')) void useStore.getState().loadMail()
     // Calendars do not wait for the switch of mail.
-    if (moved && next && next !== this.main) void useCalendar.getState().load()
+    const newPlace = cloudCalendars !== before.cloudCalendars
+    if (newPlace || (!cloudCalendars && moved && next && next !== this.main))
+      void useCalendar.getState().load()
   }
 
   private follow(tunnel: Tunnel): StreamHandle {
     const store = useStore.getState
     return openReconnectingStream((since) => tunnel.listen(since), {
       onEvent: (event) => {
-        if (event.type === 'calendar.changed') useCalendar.getState().changed()
-        else if (event.type.startsWith('mail.')) {
+        if (event.type === 'calendar.changed') {
+          if (!useHome.getState().cloudCalendars) useCalendar.getState().changed()
+          void this.look() // they may have moved
+        } else if (event.type.startsWith('mail.')) {
           if (mailHere()) store().mailEvent(event)
         } else if (event.type === 'hello' && (event.data as { resync?: boolean }).resync) {
           useCalendar.getState().changed()

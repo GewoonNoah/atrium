@@ -2,6 +2,7 @@ package api_test
 
 import (
 	"encoding/json"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -11,8 +12,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rs/zerolog"
+
 	"github.com/IAMichan/atrium/core/internal/agent"
+	"github.com/IAMichan/atrium/core/internal/api"
 	"github.com/IAMichan/atrium/core/internal/calendar"
+	"github.com/IAMichan/atrium/core/internal/events"
 	"github.com/IAMichan/atrium/core/internal/mail"
 )
 
@@ -167,7 +172,55 @@ func TestAnAgentReachesOnlyTheMailboxesThatAreShared(t *testing.T) {
 
 func TestAnAgentReachesOnlyTheCalendarsThatAreShared(t *testing.T) {
 	t.Parallel()
-	ts, dir := serveAgentCalendar(t)
+	t.Run("on this computer", func(t *testing.T) {
+		t.Parallel()
+		ts, dir := serveAgentCalendar(t)
+		onlySharedCalendars(t, ts, dir)
+	})
+	t.Run("on the followed Atrium", func(t *testing.T) {
+		t.Parallel()
+		ts, dir := serveAgentCalendarThere(t)
+		onlySharedCalendars(t, ts, dir)
+	})
+}
+
+// serveAgentCalendarThere gives a computer without calendars, that shows those of an always-on Atrium.
+func serveAgentCalendarThere(t *testing.T) (ts *httptest.Server, dir string) {
+	t.Helper()
+	hub := events.NewHub()
+	c, err := calendar.Open(t.Context(), calendar.Options{Log: zerolog.Nop(), Hub: hub, Dir: t.TempDir(), Demo: true, Server: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = c.Close() })
+	if err = c.Start(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	remote := httptest.NewServer(newDemo(t, nil, func(o *api.Options) { o.Hub, o.Calendar, o.AlwaysOn = hub, c, true }).Remote())
+	t.Cleanup(remote.Close)
+	l := &line{url: remote.URL}
+	l.on.Store(true)
+	dir = filepath.Join(t.TempDir(), "agent")
+	exe := filepath.Join(t.TempDir(), "core")
+	if err = os.WriteFile(exe, []byte("x"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	access := agent.NewAccess(dir, exe)
+	_, none := calendarsOf(t, false)
+	ts = httptest.NewServer(newDemo(t, nil, func(o *api.Options) { none(o); o.Agent, o.Source = access, l }).Handler())
+	t.Cleanup(ts.Close)
+	if err = access.Start(ts.URL); err != nil {
+		t.Fatal(err)
+	}
+	var all calendar.Overview
+	if call(t, ts, "GET", "/v1/calendar", nil, &all); !all.Server || len(all.Calendars) == 0 {
+		t.Fatalf("not the calendars of the followed Atrium: %+v", all)
+	}
+	return ts, dir
+}
+
+func onlySharedCalendars(t *testing.T, ts *httptest.Server, dir string) {
+	t.Helper()
 	allowCalendar(t, ts, "full")
 	var all calendar.Overview
 	call(t, ts, "GET", "/v1/calendar", nil, &all)

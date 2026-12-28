@@ -105,7 +105,7 @@ Ten mailboxes with ten different sign-ins are fine: only the pages you use stay 
 
 ### Calendar
 
-Your appointments next to your chats and mail: Calendar by Infaris, Google, iCloud, Microsoft, any CalDAV server and iCal addresses. They are on your computer, so the page opens at once. More in [docs/calendar.md](docs/calendar.md).
+Your appointments next to your chats and mail: Calendar by Infaris, Google, iCloud, Microsoft, any CalDAV server and iCal addresses. They are on your computer, so the page opens at once, or in the cloud, so they work with your computers off. More in [docs/calendar.md](docs/calendar.md).
 
 ## Install
 

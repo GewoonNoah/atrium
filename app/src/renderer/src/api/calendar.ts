@@ -32,9 +32,28 @@ export interface Calendar {
 export interface CalendarOverview {
   accounts: CalendarAccount[]
   calendars: Calendar[]
-  /** The time of which the events are on this computer. */
+  /** The time of which the events are kept. */
   from: number
   to: number
+  /** They are in the Cloud, or on another always-on Atrium. */
+  server?: boolean
+  /** The time zone in which a server counts days. */
+  zone?: string
+}
+
+/** Where the calendars of the app come from. */
+export interface CalendarPlace {
+  /** Those of the followed Atrium show. */
+  there: boolean
+  /** The always-on Atrium that can take the calendars of this computer. */
+  name?: string
+  /** What is connected on this computer. */
+  here: CalendarAccount[]
+}
+
+export interface CalendarMove {
+  moved: number
+  left: { id: string; name: string; error: string }[]
 }
 
 export type CalendarAnswer = 'yes' | 'maybe' | 'no'
@@ -135,6 +154,9 @@ export interface CalendarMailbox {
 
 const enc = encodeURIComponent
 
+/** A server does not know where the person is, and needs that for events that last whole days. */
+export const ownZone = (): string => Intl.DateTimeFormat().resolvedOptions().timeZone
+
 export function calendarClient({
   get,
   post,
@@ -146,7 +168,7 @@ export function calendarClient({
   const event = (id: string): string => `/v1/calendar/events/${enc(id)}`
   return {
     overview: () => get<CalendarOverview>('/v1/calendar'),
-    /** From this computer, so at once. */
+    /** From what Atrium keeps, so at once. */
     events: (from: number, to: number) => get<CalendarItem[]>('/v1/calendar/events', { from, to }),
     /** Every event with these words, what comes next first. Also from this computer. */
     search: (
@@ -154,7 +176,10 @@ export function calendarClient({
       signal?: AbortSignal,
     ) => get<CalendarItem[]>('/v1/calendar/search', query, signal),
     /** Looks at the servers now; `calendar.changed` tells when something is different. */
-    refresh: () => post<void>('/v1/calendar/refresh'),
+    refresh: () => post<void>('/v1/calendar/refresh', { zone: ownZone() }),
+    place: () => get<CalendarPlace>('/v1/calendar/place'),
+    /** Gives the calendars of this computer to the always-on Atrium that the app shows. */
+    move: () => post<CalendarMove>('/v1/calendar/move', { zone: ownZone() }),
     show: (id: string, visible: boolean) =>
       patch<Calendar>(`/v1/calendar/calendars/${enc(id)}`, { visible }),
     /** The same key makes the event once, also when it is sent again. */

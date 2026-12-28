@@ -226,14 +226,16 @@ func touch(event []string, now time.Time) []string {
 	return set(set(event, "DTSTAMP", "DTSTAMP:"+at), "LAST-MODIFIED", "LAST-MODIFIED:"+at)
 }
 
-// split gives the series and, when it was changed before, the one time that is meant.
-func (f file) split(one string) (main, single int, at [][2]int) {
+// split gives the series and, when it was changed before, the one time that is meant. here is where
+// the person is.
+func (f file) split(one string, here *time.Location) (main, single int, at [][2]int) {
 	main, single = -1, -1
 	at = f.events()
 	cal := ical.ReadUpTo(f.bytes(), ical.Feed)
 	if cal == nil {
 		return main, single, at
 	}
+	cal.Here = here
 	n := 0
 	for _, p := range cal.Parts {
 		if p.Name != "VEVENT" {
@@ -286,7 +288,7 @@ func (f file) moment(main []string, name, one string) (string, bool) {
 // edited is a calendar file after a change of an event, or of one time of a series.
 func edited(raw []byte, e *Event, d *Draft, now time.Time) ([]byte, bool) {
 	f := readFile(raw)
-	main, single, at := f.split(e.one)
+	main, single, at := f.split(e.one, now.Location())
 	switch {
 	case e.one != "" && single >= 0:
 		return f.replace(at[single], fill(slices.Clone(f[at[single][0]:at[single][1]]), e, d, now)).bytes(), true
@@ -310,7 +312,7 @@ func edited(raw []byte, e *Event, d *Draft, now time.Time) ([]byte, bool) {
 // without is a calendar file after one time of a series was taken out.
 func without(raw []byte, e *Event, now time.Time) ([]byte, bool) {
 	f := readFile(raw)
-	main, single, at := f.split(e.one)
+	main, single, at := f.split(e.one, now.Location())
 	if main < 0 {
 		return nil, false
 	}

@@ -114,7 +114,7 @@ func (f *feed) sync(ctx context.Context, a *Account, from, to time.Time) (bool, 
 	if err != nil {
 		return false, err
 	}
-	period := from.Format(dayShape) + " "
+	period := periodOf(from)
 	mark := ""
 	if len(list) == 1 {
 		mark, _ = strings.CutPrefix(list[0].mark, period)
@@ -135,7 +135,7 @@ func (f *feed) sync(ctx context.Context, a *Account, from, to time.Time) (bool, 
 	if err != nil {
 		return false, err
 	}
-	events := expand(cal, from, to)
+	events := expand(cal, from, to, from.Location())
 	for i := range events { // those of whoever shares the calendar: nothing goes off for others
 		events[i].Alerts = nil
 	}

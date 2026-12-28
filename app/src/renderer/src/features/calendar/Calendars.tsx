@@ -2,9 +2,8 @@ import { ChevronLeft, ChevronRight, Palette, Plus, RotateCcw } from 'lucide-reac
 import { useEffect, useId, useMemo, useState } from 'react'
 import type { Calendar, CalendarAccount, CalendarOverview } from '@/api/calendar'
 import { dayKey, daysOf, isOn, monthKey, movedBy } from '@/lib/agenda'
-import { isWebVersion } from '@/lib/web'
 import { useStore } from '@/store'
-import { useCalendar } from '@/store/calendar'
+import { canSignInHere, useCalendar, useCanConnect } from '@/store/calendar'
 import { usePanels } from '@/store/calendarPanels'
 import { updatePrefs } from '../customize/actions'
 import { CALENDAR_COLORS, colorStyle, useCalendarColor } from './colors'
@@ -188,6 +187,7 @@ export function Calendars(props: {
     return out
   }, [overview])
   const { openDialog, openSettings } = useStore.getState()
+  const canConnect = useCanConnect()
   const connect = (account?: CalendarAccount): void => {
     close?.()
     openDialog({ type: 'calendar-add', account })
@@ -198,7 +198,7 @@ export function Calendars(props: {
       {signIn.map((account) => (
         <div key={account.id} className="cal-problem" role="alert">
           <span>{`${account.name} wants you to sign in again.`}</span>
-          {!isWebVersion && (
+          {canConnect && canSignInHere(account.provider) && (
             <button className="link-btn" onClick={() => connect(account)}>
               Sign in
             </button>
@@ -208,7 +208,7 @@ export function Calendars(props: {
       {groups.map((g) => (
         <CalendarGroup key={g.key} name={g.name} calendars={g.calendars} />
       ))}
-      {!isWebVersion && (
+      {canConnect && (
         <div className="cal-list-foot">
           <button className="link-btn" onClick={() => connect()}>
             <Plus size={14} aria-hidden="true" /> Connect a calendar

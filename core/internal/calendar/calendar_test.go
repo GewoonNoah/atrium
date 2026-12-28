@@ -141,7 +141,7 @@ func TestExpand(t *testing.T) {
 		{"every second is nothing", "DTSTART:20260601T100000Z\nRRULE:FREQ=SECONDLY", "2026-05-01", "2026-07-01", ""},
 	} {
 		text := ics(append([]string{"BEGIN:VEVENT", "UID:a", "SUMMARY:A"}, append(strings.Split(c.event, "\n"), "END:VEVENT")...)...)
-		if got := starts(expand(read(t, text), day(c.from), day(c.to))); got != c.want {
+		if got := starts(expand(read(t, text), day(c.from), day(c.to), time.Local)); got != c.want {
 			t.Errorf("%s: %q, not %q", c.name, got, c.want)
 		}
 	}
@@ -158,7 +158,7 @@ func TestWhatElseAnEventSays(t *testing.T) {
 		"ATTENDEE;CN=sam@example.com;ROLE=OPT-PARTICIPANT;PARTSTAT=DECLINED;EMAIL=sam@example.com:mailto:2_abc@imip.me.com",
 		"ATTENDEE;CN=Room 2;CUTYPE=RESOURCE;PARTSTAT=NEEDS-ACTION:urn:uuid:1",
 		"BEGIN:VALARM", "ACTION:DISPLAY", "TRIGGER:-P1D", "END:VALARM", "BEGIN:VALARM", "ACTION:DISPLAY", "TRIGGER;RELATED=START:PT0S", "END:VALARM",
-		"BEGIN:VALARM", "ACTION:NONE", "TRIGGER;VALUE=DATE-TIME:19760401T005545Z", "END:VALARM", "END:VEVENT")), day("2026-06-01"), day("2026-06-09"))
+		"BEGIN:VALARM", "ACTION:NONE", "TRIGGER;VALUE=DATE-TIME:19760401T005545Z", "END:VALARM", "END:VEVENT")), day("2026-06-01"), day("2026-06-09"), time.Local)
 	if len(list) != 2 {
 		t.Fatalf("%+v", list)
 	}
@@ -186,7 +186,7 @@ func TestPeopleOfInfaris(t *testing.T) {
 		"inviteResponses":[{"email":"sam@example.com","status":"accepted"}],"sharedFrom":{"eventId":"0","userId":"v","userName":"Mila"},"workTask":{"taskKey":12,"title":"Send it"}}`), &g); err != nil {
 		t.Fatal(err)
 	}
-	e := g.event(&Calendar{})
+	e := g.event(&Calendar{}, time.Local)
 	want := []Person{{Name: "Mila", Organizer: true}, {Name: "Noor", Email: "noor@example.com"}, {Email: "sam@example.com", Answer: AnswerYes}}
 	if !slices.Equal(e.People, want) || !slices.Equal(e.Alerts, []int{15}) || e.Rule == nil || e.Rule.Count != 3 || e.Task != "#12 Send it" || !e.Tentative || e.CanEdit {
 		t.Errorf("%+v", e)
@@ -197,7 +197,7 @@ func TestReadsAgainAfterAnUpdate(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "calendar.db")
 	var mark string
 	for _, was := range []string{"0", "1"} {
-		d, err := openDB(t.Context(), path)
+		d, err := openDB(t.Context(), path, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -207,7 +207,7 @@ func TestReadsAgainAfterAnUpdate(t *testing.T) {
 		if err = errors.Join(err, d.close()); err != nil {
 			t.Fatal(err)
 		}
-		if d, err = openDB(t.Context(), path); err != nil {
+		if d, err = openDB(t.Context(), path, nil); err != nil {
 			t.Fatal(err)
 		}
 		err = d.r.QueryRowContext(t.Context(), `SELECT mark FROM calendars`).Scan(&mark)
@@ -222,7 +222,7 @@ func TestChangingAFile(t *testing.T) {
 	now := day("2026-05-01")
 	from, to := day("2026-05-01"), day("2026-07-01")
 	raw := []byte(ics(series))
-	list := expand(read(t, string(raw)), from, to)
+	list := expand(read(t, string(raw)), from, to, time.Local)
 	if len(list) != 4 || list[1].one == "" || list[1].Guests != 1 {
 		t.Fatalf("%+v", list)
 	}
@@ -235,7 +235,7 @@ func TestChangingAFile(t *testing.T) {
 	if text := string(out); strings.Count(text, "X-KEEP:this") != 2 || strings.Count(text, "RRULE") != 1 || strings.Count(text, "DESCRIPTION:Alarm") != 2 {
 		t.Errorf("something is lost:\n%s", text)
 	}
-	list = expand(read(t, string(out)), from, to)
+	list = expand(read(t, string(out)), from, to, time.Local)
 	if got := starts(list); got != "0601T0700 0602T0800 0603T0700 0604T0700" || list[1].Title != d.Title || list[1].Notes != "Two\nlines" || list[1].one != second.one {
 		t.Errorf("%s %+v", got, list[1])
 	}
@@ -244,14 +244,14 @@ func TestChangingAFile(t *testing.T) {
 	if out, ok = edited(out, &list[1], &d, now); !ok || strings.Count(string(out), "BEGIN:VEVENT") != 2 {
 		t.Fatalf("%s", out)
 	}
-	list = expand(read(t, string(out)), from, to)
+	list = expand(read(t, string(out)), from, to, time.Local)
 	if list[1].Title != "Again" {
 		t.Error(list[1].Title)
 	}
 	if out, ok = without(out, &list[1], now); !ok {
 		t.Fatal("it could not be taken out")
 	}
-	if got := starts(expand(read(t, string(out)), from, to)); got != "0601T0700 0603T0700 0604T0700" || strings.Count(string(out), "BEGIN:VEVENT") != 1 {
+	if got := starts(expand(read(t, string(out)), from, to, time.Local)); got != "0601T0700 0603T0700 0604T0700" || strings.Count(string(out), "BEGIN:VEVENT") != 1 {
 		t.Errorf("%s\n%s", got, out)
 	}
 }
@@ -265,7 +265,7 @@ func TestANewFile(t *testing.T) {
 	at := time.Date(2026, 3, 23, 9, 0, 0, 0, loc)
 	d := Draft{Title: "Plan", Start: at.UnixMilli(), End: at.Add(time.Hour).UnixMilli(), Repeat: "week", Zone: "Europe/Amsterdam", Link: "https://meet.example.com/a", Place: "Room 1, upstairs"}
 	text := string(newFile(&d, "x@atrium", at))
-	list := expand(read(t, text), day("2026-03-01"), day("2026-04-04"))
+	list := expand(read(t, text), day("2026-03-01"), day("2026-04-04"), time.Local)
 	if got := starts(list); got != "0323T0800 0330T0700" || list[0].Place != d.Place {
 		t.Errorf("%s %+v", got, list)
 	}
@@ -275,7 +275,7 @@ func TestANewFile(t *testing.T) {
 		}
 	}
 	d = Draft{Title: "Away", Day: "2026-12-30", LastDay: "2027-01-01"}
-	list = expand(read(t, string(newFile(&d, "y", at))), day("2026-12-01"), day("2027-02-01"))
+	list = expand(read(t, string(newFile(&d, "y", at))), day("2026-12-01"), day("2027-02-01"), time.Local)
 	if len(list) != 1 || list[0].Day != d.Day || list[0].LastDay != d.LastDay {
 		t.Errorf("%+v", list)
 	}
@@ -314,6 +314,8 @@ type fakeInfaris struct {
 	body      map[string]any // of the last PUT
 	refuse    func() bool    // whether a new event is refused; the app may be gone by then
 	restored  int
+	give      Give // where a sign-in goes; nil is the service that asks for it
+	revoked   int
 }
 
 func token(email string) string {
@@ -334,6 +336,8 @@ func (f *fakeInfaris) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	answer := func(v any) { _ = json.NewEncoder(w).Encode(v) }
 	if strings.HasPrefix(r.URL.Path, "/api/oauth/") {
 		switch r.URL.Path {
+		case "/api/oauth/revoke":
+			f.revoked++
 		case "/api/oauth/cli-login-context":
 			answer(map[string]string{"login_context": "from-here"})
 		case "/api/oauth/token":
@@ -428,7 +432,7 @@ func (f *fakeInfaris) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // signIn does what the browser does.
 func (f *fakeInfaris) signIn(t *testing.T, s *Service, ask SignInAsk) *SignIn {
 	t.Helper()
-	in, err := s.StartSignIn(t.Context(), ask)
+	in, err := s.StartSignIn(t.Context(), ask, f.give)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -862,7 +866,7 @@ func TestMicrosoft(t *testing.T) {
 	s := open(t, Options{MicrosoftClient: func(context.Context) (string, error) { return "client", nil }})
 	s.microsoft.login, s.microsoft.graph = srv.URL, srv.URL
 	start(t, s)
-	in, err := s.StartSignIn(t.Context(), SignInAsk{Provider: ProviderMicrosoft})
+	in, err := s.StartSignIn(t.Context(), SignInAsk{Provider: ProviderMicrosoft}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

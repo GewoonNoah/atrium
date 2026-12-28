@@ -318,7 +318,7 @@ func writeForm(form *multipart.Writer, fields map[string]string, meta store.Medi
 // screen.
 func (s *Server) agentTarget(api http.Handler, call agentCall, body []byte) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !s.following() || !opensThere(call.pattern) {
+		if !s.following() || !opensThere(call.pattern) && !s.calendarOpensThere(r.Context(), call.pattern, r.URL.Path) {
 			api.ServeHTTP(w, r)
 			return
 		}
@@ -328,6 +328,10 @@ func (s *Server) agentTarget(api http.Handler, call agentCall, body []byte) http
 			return
 		}
 		defer stop()
+		if calendarRoutes[call.pattern] {
+			s.passCalendarOn(w, r, call.pattern, body)
+			return
+		}
 		s.passOn(w, r)
 	})
 }

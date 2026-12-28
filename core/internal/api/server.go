@@ -197,6 +197,7 @@ type Server struct {
 	mailSent      sendLimit
 	webPlaces     webPlaces
 	outside       outside
+	calendarPlace calendarPlace
 	sourceGone    atomic.Bool // the followed Atrium did not answer since KeepCloud looked
 }
 

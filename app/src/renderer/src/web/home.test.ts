@@ -1,10 +1,34 @@
 import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('@/store', () => ({ useStore: { getState: () => ({}) } }))
+const load = vi.fn()
+vi.mock('@/store/calendar', () => ({ useCalendar: { getState: () => ({ load, changed: load }) } }))
 vi.mock('./account', () => ({ computers: vi.fn() }))
+vi.mock('@/api/stream', () => ({
+  openReconnectingStream: () => ({ close: () => undefined }),
+}))
 vi.mock('./runtime', () => ({ sessionEnded: vi.fn() }))
-vi.mock('./tunnel', () => ({ Tunnel: class {} }))
-const { best, isForHome, Home } = await import('./home')
+/** What each computer says about itself; without an answer it is off. */
+const says: Record<string, Record<string, unknown> | undefined> = {}
+vi.mock('./tunnel', () => ({
+  Tunnel: class {
+    constructor(
+      _session: unknown,
+      public host: string,
+    ) {}
+    async fetch(): Promise<Response> {
+      if (!says[this.host]) throw new Error('off')
+      return new Response(JSON.stringify(says[this.host]))
+    }
+    listen(): Promise<never> {
+      return new Promise(() => undefined)
+    }
+    close(): void {}
+  },
+}))
+const { best, calendarsInCloud, isForHome, Home } = await import('./home')
+const { computers } = await import('./account')
+const { Tunnel } = await import('./tunnel')
 const { useHome } = await import('@/lib/home')
 
 describe('where mail comes from', () => {
@@ -24,6 +48,54 @@ describe('where mail comes from', () => {
     expect(best([at('a', 'away'), at('b', 'off'), at('c', 'here'), at('d', 'here')])?.id).toBe('c')
     expect(best([at('a', 'away'), at('b', 'old'), at('c', 'off')])?.id).toBe('c')
     expect(best([])).toBeNull()
+  })
+})
+
+describe('where calendars come from', () => {
+  const cloud = { hasCalendar: true, calendars: false }
+  it('takes the cloud when it has some, or when no computer has them', () => {
+    expect(calendarsInCloud({ ...cloud, calendars: true }, { mail: 'here', calendars: true })).toBe(
+      true,
+    )
+    expect(calendarsInCloud(cloud, { mail: 'off', calendars: true })).toBe(false)
+    expect(calendarsInCloud(cloud, { mail: 'off', calendars: false })).toBe(true)
+    expect(calendarsInCloud(cloud, { mail: 'away' })).toBe(true)
+    expect(calendarsInCloud(cloud, null)).toBe(true)
+    // It does not say it yet, so it may have some.
+    expect(calendarsInCloud(cloud, { mail: 'off' })).toBe(false)
+    // A cloud from before calendars.
+    expect(calendarsInCloud({}, null)).toBe(false)
+    expect(calendarsInCloud(null, null)).toBe(false)
+  })
+
+  it('goes along when they move to the cloud', async () => {
+    vi.useFakeTimers()
+    vi.stubGlobal('document', { visibilityState: 'visible', addEventListener: () => undefined })
+    vi.mocked(computers).mockResolvedValue([{ id: 'desk', alwaysOn: false }] as never)
+    says.cloud = { always_on: true, window: false, mail: false, has_calendar: true }
+    says.cloud.calendars = false
+    says.desk = { window: true, mail: false, has_calendar: true, calendars: true }
+    const home = new Home({} as never, new Tunnel({} as never, 'cloud'))
+    const at = (path: string): string => home.tunnelFor(path).host
+    await home.look()
+    expect(at('/v1/calendar/events?from=1')).toBe('desk')
+    expect(at('/v1/chats')).toBe('cloud')
+
+    load.mockClear()
+    says.cloud.calendars = true
+    says.desk.calendars = false
+    await home.look()
+    expect(at('/v1/calendar')).toBe('cloud')
+    expect(at('/v1/mail/mailboxes')).toBe('desk')
+    expect(load).toHaveBeenCalledTimes(1)
+
+    // The computer goes off: nothing changes for the calendars.
+    says.desk = undefined
+    await home.look()
+    expect(at('/v1/calendar')).toBe('cloud')
+    expect(load).toHaveBeenCalledTimes(1)
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
   })
 })
 

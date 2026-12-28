@@ -21,39 +21,52 @@ func Within(ctx context.Context, calendarIDs []string) context.Context {
 	return context.WithValue(ctx, withinKey{}, slices.Clone(calendarIDs))
 }
 
-// limited says whether a context reaches only some of the calendars.
-func limited(ctx context.Context) bool {
+// Limited says whether a context reaches only some of the calendars.
+func Limited(ctx context.Context) bool {
 	_, some := ctx.Value(withinKey{}).([]string)
 	return some
 }
 
-// reaches says whether a context may see this calendar.
-func reaches(ctx context.Context, calendarID string) bool {
+// Reaches says whether a context may see this calendar.
+func Reaches(ctx context.Context, calendarID string) bool {
 	list, some := ctx.Value(withinKey{}).([]string)
 	return !some || slices.Contains(list, calendarID)
 }
 
-// hideOthers leaves out the calendars outside the limit that show this event too.
-func (e *Event) hideOthers(ctx context.Context) {
-	e.AlsoIn = slices.DeleteFunc(e.AlsoIn, func(id string) bool { return !reaches(ctx, id) })
+// HideOthers leaves out the calendars outside the limit that show this event too.
+func (e *Event) HideOthers(ctx context.Context) {
+	e.AlsoIn = slices.DeleteFunc(e.AlsoIn, func(id string) bool { return !Reaches(ctx, id) })
 }
 
-// shown gives a stored event as a context may see it, or nil when it may not.
-func shown(ctx context.Context, raw json.RawMessage) json.RawMessage {
-	if !limited(ctx) {
+// Shown gives a stored event as a context may see it, or nil when it may not.
+func Shown(ctx context.Context, raw json.RawMessage) json.RawMessage {
+	if !Limited(ctx) {
 		return raw
 	}
 	var e Event
-	if json.Unmarshal(raw, &e) != nil || !reaches(ctx, e.CalendarID) {
+	if json.Unmarshal(raw, &e) != nil || !Reaches(ctx, e.CalendarID) {
 		return nil
 	}
 	if len(e.AlsoIn) == 0 {
 		return raw
 	}
-	e.hideOthers(ctx)
+	e.HideOthers(ctx)
 	out, err := json.Marshal(&e)
 	if err != nil {
 		return nil
 	}
 	return out
+}
+
+// Limit leaves out the calendars outside the limit, and says how many those are.
+func (o *Overview) Limit(ctx context.Context) {
+	if !Limited(ctx) {
+		return
+	}
+	all := len(o.Calendars)
+	o.Calendars = slices.DeleteFunc(o.Calendars, func(c Calendar) bool { return !Reaches(ctx, c.ID) })
+	o.NotShared = all - len(o.Calendars)
+	o.Accounts = slices.DeleteFunc(o.Accounts, func(a Account) bool {
+		return !slices.ContainsFunc(o.Calendars, func(c Calendar) bool { return c.AccountID == a.ID })
+	})
 }

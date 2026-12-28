@@ -431,6 +431,9 @@ func publicClient() *http.Client {
 // PublicClient is for other requests to an address that a person typed: it reaches the internet only.
 func PublicClient() *http.Client { return publicClient() }
 
+// IsPrivate says that a request of PublicClient was stopped because the address is inside a network.
+func IsPrivate(err error) bool { return errors.Is(err, errPrivate) }
+
 // PublicAddress says why such an address cannot be used. Check it before every request.
 func PublicAddress(u *url.URL) error { return publicAddress(u) }
 

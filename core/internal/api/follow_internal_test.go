@@ -77,7 +77,7 @@ func TestFollowedRoutes(t *testing.T) {
 		t.Error("the events of the wrong Atrium")
 	}
 
-	// So are the calendars, also those routes that a browser may use.
+	// So are the calendars, unless they are on the followed Atrium: calendarthere_test.go.
 	for pattern := range calendarRoutes {
 		if opensThere(pattern) {
 			t.Errorf("%s goes elsewhere", pattern)

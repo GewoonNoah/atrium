@@ -12,6 +12,8 @@ import (
 func calendarError(err error) error {
 	var wrong *calendar.Invalid
 	switch {
+	case errors.Is(err, calendar.ErrThere):
+		return &apiError{http.StatusConflict, calendarThere, calendar.Sentence(err)}
 	case errors.As(err, &wrong):
 		return badRequest(calendar.Sentence(err))
 	case errors.Is(err, calendar.ErrNotFound):
@@ -68,7 +70,18 @@ func (s *Server) calendarRoutes(route func(string, handlerFunc)) {
 	add("GET /v1/calendar/events/{id}", func(_ http.ResponseWriter, r *http.Request) (any, error) {
 		return c.Event(r.Context(), r.PathValue("id"))
 	})
-	add("POST /v1/calendar/refresh", func(http.ResponseWriter, *http.Request) (any, error) { c.Refresh(); return nil, nil })
+	add("POST /v1/calendar/refresh", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		var in struct {
+			Zone string `json:"zone"`
+		}
+		if r.ContentLength != 0 { // older apps send nothing
+			if err := decode(w, r, &in); err != nil {
+				return nil, err
+			}
+		}
+		c.Refresh(r.Context(), in.Zone)
+		return nil, nil
+	})
 	add("PATCH /v1/calendar/calendars/{id}", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		var in calendar.CalendarPatch
 		if err := decode(w, r, &in); err != nil {
@@ -104,6 +117,15 @@ func (s *Server) calendarRoutes(route func(string, handlerFunc)) {
 		}
 		return c.Add(r.Context(), in)
 	})
+	add("PUT /v1/calendar/accounts/{id}", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		var in calendar.Moved
+		if err := decode(w, r, &in); err != nil {
+			return nil, err
+		}
+		return c.Take(r.Context(), r.PathValue("id"), in)
+	})
+	add("GET /v1/calendar/place", s.calendarPlaces)
+	add("POST /v1/calendar/move", s.moveCalendars)
 	add("PATCH /v1/calendar/accounts/{id}", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		var in calendar.AccountPatch
 		if err := decode(w, r, &in); err != nil {
@@ -125,7 +147,7 @@ func (s *Server) calendarRoutes(route func(string, handlerFunc)) {
 		if err := decode(w, r, &in); err != nil {
 			return nil, err
 		}
-		return c.StartSignIn(r.Context(), in)
+		return s.signInCalendar(r.Context(), in)
 	})
 	add("GET /v1/calendar/sign-ins/{id}", func(_ http.ResponseWriter, r *http.Request) (any, error) {
 		return c.SignInState(r.PathValue("id"))

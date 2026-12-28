@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { CalendarDraft, CalendarItem } from '@/api/calendar'
+import { ownZone, type CalendarDraft, type CalendarItem } from '@/api/calendar'
 import type { AtriumClient } from '@/api/http'
 import { setClient } from '@/api/session'
 import { timesOn } from '@/features/calendar/text'
@@ -109,6 +109,22 @@ it('tells going to a day from scrolling past it', () => {
   expect(useCalendar.getState()).toMatchObject({ at: at(1, 0), jump })
   go(at(1, 5))
   expect(useCalendar.getState().jump).toBe(jump + 1)
+})
+
+it('tells a server once in which time zone the person is', async () => {
+  const refresh = vi.fn(async () => undefined)
+  let zone = 'Pacific/Apia'
+  const overview = async () => ({ accounts: [], calendars: [], from: 0, to: 0, server: true, zone })
+  setClient({ calendar: { events, refresh, overview } } as unknown as AtriumClient)
+  const { load } = useCalendar.getState()
+  zone = ownZone()
+  await load()
+  expect(refresh).not.toHaveBeenCalled()
+  // Another device says something else, and may be right.
+  zone = 'Pacific/Apia'
+  await load()
+  await load()
+  expect(refresh).toHaveBeenCalledTimes(1)
 })
 
 it('reads the month of the small calendar once', async () => {

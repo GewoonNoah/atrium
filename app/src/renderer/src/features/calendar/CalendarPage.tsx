@@ -30,7 +30,7 @@ import { useHome } from '@/lib/home'
 import { hasMod, isTypingTarget } from '@/lib/keys'
 import { isWebVersion } from '@/lib/web'
 import { useStore } from '@/store'
-import { useCalendar } from '@/store/calendar'
+import { useCalendar, useCanConnect } from '@/store/calendar'
 import { usePanels } from '@/store/calendarPanels'
 import { Segmented } from '../settings-parts/kit'
 import { CalendarOptions } from './CalendarOptions'
@@ -98,7 +98,7 @@ export function newEvent(day: number): void {
   })
 }
 
-/** All calendars together. Everything comes from this computer, so going on shows at once. */
+/** All calendars together. Atrium keeps a copy of everything, so going on shows at once. */
 export function CalendarPage() {
   const phone = usePhone()
   const compact = useCompactMail()
@@ -454,6 +454,9 @@ function useSlide(at: number, view: CalendarView) {
 function NoCalendar(props: { missing: boolean; error: string | null; loading: boolean }) {
   const { missing, error, loading } = props
   const away = useHome((s) => isWebVersion && s.mail === 'away')
+  const looking = useHome((s) => isWebVersion && s.mail === 'looking')
+  const inCloud = useHome((s) => s.cloudCalendars)
+  const canConnect = useCanConnect()
   if (error)
     return (
       <div className="empty">
@@ -463,7 +466,7 @@ function NoCalendar(props: { missing: boolean; error: string | null; loading: bo
         </button>
       </div>
     )
-  if (missing || (loading && away))
+  if (missing || (loading && away && !inCloud))
     return (
       <div className="empty">
         <CalendarDays size={28} aria-hidden="true" />
@@ -471,7 +474,7 @@ function NoCalendar(props: { missing: boolean; error: string | null; loading: bo
         <p>Turn it on with the newest Atrium open, and they show up here.</p>
       </div>
     )
-  if (loading) return <span className="spinner" role="status" aria-label="Loading" />
+  if (loading || looking) return <span className="spinner" role="status" aria-label="Loading" />
   return (
     <div className="empty cal-welcome">
       <div className="cal-sketch" aria-hidden="true">
@@ -488,11 +491,16 @@ function NoCalendar(props: { missing: boolean; error: string | null; loading: bo
       </div>
       <h2>All your calendars in one place</h2>
       <p>
-        {isWebVersion
+        {!canConnect
           ? 'Connect a calendar in Atrium on your computer: Settings, Accounts.'
-          : 'Sign in to Calendar by Infaris and everything you connected there comes along. Or connect Google, iCloud, Outlook or another calendar.'}
+          : isWebVersion
+            ? 'Connect Google, iCloud or another calendar, and it works while your computers are off. Calendar by Infaris and Outlook you connect in the app on your computer.'
+            : 'Sign in to Calendar by Infaris and everything you connected there comes along. Or connect Google, iCloud, Outlook or another calendar.'}
       </p>
-      {!isWebVersion && (
+      {canConnect && away && (
+        <p>Are your calendars on a computer? Turn it on with Atrium open, and they show up here.</p>
+      )}
+      {canConnect && (
         <button
           className="btn primary"
           onClick={() => useStore.getState().openDialog({ type: 'calendar-add' })}

@@ -49,6 +49,7 @@ type SignIn struct {
 	stop    context.CancelFunc
 	started time.Time
 	finish  func(ctx context.Context, in *SignIn, code string) (*Account, error)
+	give    Give
 }
 
 // SignInAsk says where. With AccountID it is a new sign-in for an account that is there.
@@ -74,19 +75,23 @@ func (in *SignIn) challenge() string {
 	return base64.RawURLEncoding.EncodeToString(sum[:])
 }
 
-// StartSignIn waits for the browser on a port of this computer and gives the address to open.
-func (s *Service) StartSignIn(ctx context.Context, ask SignInAsk) (*SignIn, error) {
+// StartSignIn waits for the browser on a port of this computer and gives the address to open. With give
+// the account goes to an always-on Atrium and not to this computer; ask then has to say of whom it is.
+func (s *Service) StartSignIn(ctx context.Context, ask SignInAsk, give Give) (*SignIn, error) {
+	if s.server {
+		return nil, invalid("This calendar wants you to sign in with the Atrium app on your computer")
+	}
 	if s.demo {
 		return nil, invalid("The demo does not sign in anywhere")
 	}
-	if ask.AccountID != "" {
+	if ask.AccountID != "" && give == nil {
 		a, err := s.db.account(ctx, ask.AccountID)
 		if err != nil {
 			return nil, err
 		}
 		ask.Provider, ask.Email = a.Provider, a.Email
 	}
-	in := &SignIn{ID: newID("s"), State: SignInWaiting, ask: ask, state: secretText(), proof: secretText(), started: time.Now()}
+	in := &SignIn{ID: newID("s"), State: SignInWaiting, ask: ask, state: secretText(), proof: secretText(), started: time.Now(), give: give}
 	var listeners []net.Listener
 	var err error
 	switch ask.Provider {
@@ -398,9 +403,15 @@ func (s *Service) signedIn(ctx context.Context, in *SignIn, a Account, t *tokenA
 	if err != nil {
 		return nil, err
 	}
+	if in.give != nil {
+		if in.ask.AccountID != "" {
+			a.ID = in.ask.AccountID
+		}
+		return in.give(ctx, a.ID, Moved{Provider: a.Provider, Name: a.Name, Email: a.Email, Host: a.Host, Secret: string(raw), Renew: in.ask.AccountID != ""})
+	}
 	if in.ask.AccountID == "" {
 		s.tokens.put(a.ID, t)
-		out, err := s.keep(ctx, a, string(raw))
+		out, err := s.keep(ctx, a, string(raw), nil)
 		if err != nil {
 			s.tokens.forget(a.ID)
 		}
@@ -411,7 +422,7 @@ func (s *Service) signedIn(ctx context.Context, in *SignIn, a Account, t *tokenA
 		return nil, err
 	}
 	if old.Email != "" && !strings.EqualFold(old.Email, a.Email) {
-		return nil, invalid("You signed in as %s, and this calendar is of %s", clip(a.Email, 80), clip(old.Email, 80))
+		return nil, otherPerson(a.Email, old.Email)
 	}
 	s.stopWorker(old.ID)
 	s.tokens.forget(old.ID)
@@ -421,6 +432,10 @@ func (s *Service) signedIn(ctx context.Context, in *SignIn, a Account, t *tokenA
 	s.tokens.put(old.ID, t)
 	s.startWorker(old.ID, old.Provider)
 	return s.Account(ctx, old.ID)
+}
+
+func otherPerson(now, before string) error {
+	return invalid("You signed in as %s, and this calendar is of %s", clip(now, 80), clip(before, 80))
 }
 
 // claims reads what a token says about its person. It came straight from the service over TLS, so

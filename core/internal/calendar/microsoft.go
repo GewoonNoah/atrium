@@ -270,7 +270,7 @@ func (p *microsoft) syncOne(ctx context.Context, a *Account, c *Calendar, from, 
 			return false, err
 		}
 		for _, g := range page.Value {
-			if e := g.event(c); !g.Off && e.Start != 0 {
+			if e := g.event(c, from.Location()); !g.Off && e.Start != 0 {
 				got = append(got, e)
 			}
 		}
@@ -281,7 +281,7 @@ func (p *microsoft) syncOne(ctx context.Context, a *Account, c *Calendar, from, 
 	return p.s.db.putEvents(ctx, c, got)
 }
 
-func (g *graphEvent) event(c *Calendar) Event {
+func (g *graphEvent) event(c *Calendar, here *time.Location) Event {
 	e := Event{
 		remote: cmp.Or(g.Series, g.ID), Title: oneLine(g.Subject, 300), Notes: plain(g.Body.Content), Place: oneLine(g.Location.Name, 500),
 		Repeats: g.Series != "", Guests: len(g.Attendees), CanEdit: !c.ReadOnly && g.Mine,
@@ -317,7 +317,7 @@ func (g *graphEvent) event(c *Calendar) Event {
 	if g.AllDay {
 		// Midnight somewhere, in UTC: the nearest day is the day itself.
 		day := func(t time.Time) time.Time { return t.Add(12 * time.Hour).Truncate(24 * time.Hour) }
-		e.setDays(day(start), day(end))
+		e.setDays(day(start), day(end), here)
 	} else {
 		e.Start, e.End = start.UnixMilli(), end.UnixMilli()
 	}

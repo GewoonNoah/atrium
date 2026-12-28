@@ -57,7 +57,8 @@ const ENTRIES: SettingEntry[] = [
     id: 'add-calendar',
     section: 'accounts',
     title: 'Calendars',
-    words: 'agenda appointments google icloud outlook caldav ical infaris nextcloud events connect',
+    words:
+      'agenda appointments google icloud outlook caldav ical infaris nextcloud events connect move cloud',
   },
   {
     id: 'mail-in-inbox',

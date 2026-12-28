@@ -25,6 +25,8 @@ set it up.
 - [T3 Code](t3code.md) works there through T3 Connect, while the computer with your projects is on. The
   cloud then keeps a key with which agents can work on that computer: read
   [what that means](t3code.md#before-you-connect-it-to-a-server) first.
+- Your [calendars](calendar.md#in-the-cloud) can be there too. Their events and sign-ins are then sealed like
+  your chats, and readable for the running server in the same way.
 - Snapchat is not available there. Signal is in the service of Infaris, but not in an image you
   [build yourself](#running-it). Mail stays on your computers. The browser can [show it
   from there](web.md#mail) while one of them is on.
@@ -50,7 +52,9 @@ app can open: connect those from the app, or move them there.
 **Locking it** makes the server forget the key. Your chats stay there, sealed, and nothing comes in
 or goes out until you press **Unlock** on one of your devices. No device unlocks it by itself then.
 
-**Turning it off** signs out of the networks there and removes everything from the server. When you
+**Turning it off** signs out of the networks and of Calendar by Infaris there and removes everything from the
+server. It also forgets the sign-ins of your other calendars. Take back an app password or the access at
+Microsoft yourself if you no longer need it. When you
 sign it out under **Your computers**, or replace the key of your account, it stops and keeps the
 chats for 30 days, so you can turn it on again. After that they are removed. Your computers follow by
 themselves: they show the cloud again when you turned it on again, and their own chats when you turned
@@ -92,6 +96,7 @@ chats, messages and planned messages go along, so you connect nothing again.
 - Your rules for chats and the words that always notify do not go along. Set them again there.
 - A network goes as a whole, and only when it is not connected there yet. Signal, Snapchat and mail
   stay on the computer. You can connect Signal there as well: it counts as one more linked device.
+- Calendars move apart from the networks, in Settings, Accounts: see [calendar.md](calendar.md#in-the-cloud).
 - There is no button to move them back. Turning the cloud off signs the networks out; connect them on
   the computer again after that.
 - Both sides need this version of Atrium or newer.

@@ -99,9 +99,28 @@ title and calendar, not the title itself.
 ## Fast, also without internet
 
 Atrium keeps your events from 3 months back to about a year ahead on your computer, and shows them from
-there. It never waits for a server to open a page. In the background it asks Calendar by Infaris every
+there. Calendars in the cloud are kept there instead, and need a connection to it. It never waits for a server to open a page. In the background it asks Calendar by Infaris every
 3 minutes what is new, iCal addresses every 15 minutes and the others every 5 minutes. It also looks when you
 open the calendar or come back to Atrium.
+
+## In the cloud
+
+With [Atrium in the cloud](cloud.md), or an [always-on Atrium](always-on.md) of your own, your calendars can
+be there. They then work in the browser and on all your computers, also when those are off.
+
+- **Move them**: let the app show the chats of the cloud, then Settings, Accounts, **Move the calendars of
+  this computer to the Cloud**. The sign-ins go along, so you type nothing again. It is a move and not a copy:
+  a sign-in of Infaris or Microsoft only works in one place.
+- **Connect them there**: while the app shows the chats of the cloud and this computer has no calendars of its
+  own, a new calendar goes to the cloud. In the browser you connect Google, iCloud, CalDAV and iCal addresses.
+  Calendar by Infaris and Microsoft need the app, because their page comes back to your computer.
+- **You see the calendars of one place.** Those of the cloud when there are any, otherwise those of the
+  computer. Calendars that are still on a computer are listed in Settings, Accounts, where you can move or
+  remove them.
+- The cloud only reaches calendars on the internet. A server in your own network, or an address that starts with
+  `http://` instead of `https://` for CalDAV, stays on the computer.
+- Whole days follow the time zone of the device on which you last opened the calendar.
+- There is no button to move them back. Remove them in the cloud and connect them on the computer.
 
 ## Limits
 
@@ -116,9 +135,8 @@ open the calendar or come back to Atrium.
 - Atrium shows who is invited, but does not invite people. You answer an invitation in **Requests** or in the mail, not in the event. It shows
   alerts, but you set them in the calendar itself.
 - Of an event of Microsoft that repeats, Atrium only knows that it does, and not how often.
-- Your calendars stay on the computer where you connected them. They do not sync to your other computers, and
-  an [always-on Atrium](always-on.md) or the [cloud](cloud.md) does not have them. In the
-  [browser](web.md#calendar) you see them through that computer.
+- Without the [cloud](#in-the-cloud) your calendars stay on the computer where you connected them. They do not
+  sync to your other computers. In the [browser](web.md#calendar) you see them through that computer.
 - AI agents can ask you to connect a calendar, but see nothing of it, unless you choose otherwise in Settings, AI and speech ([docs](ai-agents.md#calendar)). There you can also choose which calendars they get.
 
 What is stored where is in [Privacy](privacy.md).

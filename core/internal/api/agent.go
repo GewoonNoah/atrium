@@ -200,7 +200,7 @@ func (s *Server) chooseCalendars(ctx context.Context, raw json.RawMessage) error
 	if s.Calendar == nil {
 		return badRequest("This Atrium has no calendar")
 	}
-	all, err := s.Calendar.Overview(ctx)
+	all, err := s.shownOverview(ctx)
 	if err != nil {
 		return err
 	}
@@ -276,7 +276,7 @@ func (s *Server) agentAsk(w http.ResponseWriter, r *http.Request) (any, error) {
 		}
 		ask.Source, ask.Accounts = in.Source, in.Accounts
 	case agent.ActionCalendarAdd:
-		// The calendars are always those of this computer, also when the chats are not.
+		// It opens in the app, which connects it where the calendars are: here or on the followed Atrium.
 		if s.Calendar == nil {
 			return nil, badRequest("This Atrium has no calendar")
 		}

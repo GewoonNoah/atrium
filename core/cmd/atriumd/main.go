@@ -247,24 +247,22 @@ func run(o options) error {
 		syncedMail = mails // made-up mailboxes never go into an account
 	}
 
-	// Calendars are an extra as well, and stay on the computers of the person for the same reason.
-	var calendars *calendar.Service
-	if !o.alwaysOn {
-		client := func(ctx context.Context) (string, error) {
-			if mails == nil {
-				return mail.MicrosoftClientID, nil
-			}
-			app, err := mails.MicrosoftApp(ctx)
-			return app.ClientID, err
+	// Calendars are an extra as well. Those on a server are only the ones that the person put there.
+	client := func(ctx context.Context) (string, error) {
+		if mails == nil {
+			return mail.MicrosoftClientID, nil
 		}
-		if calendars, err = calendar.Open(ctx, calendar.Options{Log: log, Hub: hub, Dir: o.dataDir, Demo: o.demo, MicrosoftClient: client}); err != nil {
-			calendars = nil
-			log.Error().Err(err).Msg("The calendar is not available")
-		} else {
-			defer func() { _ = calendars.Close() }()
-			if err = calendars.Start(ctx); err != nil {
-				log.Error().Err(err).Msg("The calendar could not start")
-			}
+		app, err := mails.MicrosoftApp(ctx)
+		return app.ClientID, err
+	}
+	calendars, err := calendar.Open(ctx, calendar.Options{Log: log, Hub: hub, Dir: o.dataDir, Demo: o.demo, MicrosoftClient: client, Server: o.alwaysOn, Vault: o.vault})
+	if err != nil {
+		calendars = nil
+		log.Error().Err(err).Msg("The calendar is not available")
+	} else {
+		defer func() { _ = calendars.Close() }()
+		if err = calendars.Start(ctx); err != nil {
+			log.Error().Err(err).Msg("The calendar could not start")
 		}
 	}
 
@@ -358,7 +356,7 @@ func run(o options) error {
 		return err
 	}
 	if o.alwaysOn {
-		srv, err := api.New(api.Options{Log: log, Store: st, Media: md, Hub: hub, Backend: backend, Scheduler: sched, Sync: syncer, Push: pusher, Token: token, Demo: o.demo, AlwaysOn: true, MoveIn: moveIn})
+		srv, err := api.New(api.Options{Log: log, Store: st, Media: md, Hub: hub, Backend: backend, Scheduler: sched, Sync: syncer, Push: pusher, Calendar: calendars, Token: token, Demo: o.demo, AlwaysOn: true, MoveIn: moveIn})
 		if err != nil {
 			return err
 		}

@@ -444,7 +444,7 @@ Only for [Atrium in the browser](web.md).
 
 | Route | Body | Answer |
 | --- | --- | --- |
-| `GET /v1/web` | | `{window, has_mail, has_calendar, mail, mail_ask?}`: whether this Atrium has an app window that can help, has mail and calendars, and lets browsers use it. `mail_ask` is how it goes with asking for that: `none`, `waiting` or `denied`. |
+| `GET /v1/web` | | `{window, has_mail, has_calendar, calendars, mail, mail_ask?}`: whether this Atrium has an app window that can help, can have mail and calendars, has calendars connected, and lets browsers use its mail. `mail_ask` is how it goes with asking for that: `none`, `waiting` or `denied`. |
 | `POST /v1/web/mail/ask` | | `{mail_ask}`. Asks the person on this computer whether browsers may use its mail. It changes nothing by itself: the answer is `web_mail` or `web_mail_deny` in `PUT /v1/sync/options`, which a browser cannot use. `404` without mail and on an always-on Atrium. |
 | `POST /v1/web/window/{call}` | what the call needs | What the window answered. `call` is `can`, `ai`, `transcribe`, `gifs`, `gif-preview` or `gif`. `404` on an always-on Atrium, which has no window. |
 
@@ -476,21 +476,24 @@ Only an [always-on Atrium](always-on.md) has these; elsewhere they answer `404`.
 
 ### Calendar
 
-Calendars of the person: Calendar by Infaris, Google, iCloud, Microsoft, CalDAV and iCal addresses. They are read from a database on this computer, so these routes answer at once; the servers are asked in the background. Not on an always-on Atrium: there these routes give `404`. The shapes are in `core/internal/calendar/model.go`.
+Calendars of the person: Calendar by Infaris, Google, iCloud, Microsoft, CalDAV and iCal addresses. They are read from a database of Atrium, so these routes answer at once; the servers are asked in the background. While the app shows the chats of an always-on Atrium that has calendars, or when this computer has none, these routes are about the calendars there. An account that is still on this computer is always reached here by its id. The shapes are in `core/internal/calendar/model.go`.
 
 | Route | Body | Answer |
 | --- | --- | --- |
-| `GET /v1/calendar` | | `{accounts, calendars, from, to}`. `from` and `to` are the time of which events are kept here: 3 months back to about a year ahead. The `state` of an account is `connecting`, `connected`, `offline` or `needs_sign_in`. |
+| `GET /v1/calendar` | | `{accounts, calendars, from, to, server?, zone?}`. `server` is true for calendars on an always-on Atrium, which counts days in `zone`. `from` and `to` are the time of which events are kept here: 3 months back to about a year ahead. The `state` of an account is `connecting`, `connected`, `offline` or `needs_sign_in`. |
 | `GET /v1/calendar/events` | | Query `from` and `to`, at most 800 days. Every event in that time, also of calendars that are not `visible`. Each time of an event that repeats is an event of its own. Whole days have `day` and `last_day` ("2026-12-28", both included). What the calendar says is there too, and left out when it says nothing: `people` (`{name?, email?, answer?, organizer?, optional?, room?}`, at most 50, while `guests` is how many there are), `answer` of the person (`yes`, `maybe` or `no`), `alerts` in minutes before, `rule`, `tentative`, `free`, `private`, `tags`, `page`, `task`, `also_in`, `created` and `changed`. |
 | `GET /v1/calendar/events/{id}` | | One event, or one time of an event that repeats. |
 | `GET /v1/calendar/search` | | Query `q`, `limit` (default 30, at most 100), `from` and `to`. Events with every word of `q` in their title, place, notes, link or the name of their calendar, also of calendars that are not `visible`. Words in double quotes belong together. Those with the words in the title come first, then what comes next, then what is over. An event that repeats is there once, with its next time. |
-| `POST /v1/calendar/refresh` | | `204` at once. Looks at every account that was not looked at in the last 15 seconds. |
+| `POST /v1/calendar/refresh` | `{zone?}` | `204` at once. `zone`, such as `Europe/Amsterdam`, tells an always-on Atrium where the person is. Looks at every account that was not looked at in the last 15 seconds. |
 | `PATCH /v1/calendar/calendars/{id}` | `{visible}` | the calendar. Only for Atrium: nothing changes at the provider. |
 | `POST /v1/calendar/events` | `{calendar_id, title, start, end, day?, last_day?, place?, notes?, link?, repeat?, zone, key}` | `204`, when it is in the calendar at the provider and here. `repeat` is `day`, `week`, `month` or `year`. The same `key` makes it once. |
 | `PUT /v1/calendar/events/{id}` | the same, without `repeat` and `key` | `204`. Of an event that repeats only this time. It stays in its calendar. `409 conflict` when somebody changed it in the meantime. |
 | `DELETE /v1/calendar/events/{id}` | | `204`. Of an event that repeats only this time, or with `?series=1` all of them. |
 | `POST /v1/calendar/accounts` | `{provider, email?, username?, password?, url?, name?}` | the account, after signing in worked. `provider` is `google` or `icloud` (`email` and an app password), `caldav` (`url`, `username`, `password`) or `feed` (`url`). |
 | `PATCH /v1/calendar/accounts/{id}` | `{name?, password?}` | the account |
+| `PUT /v1/calendar/accounts/{id}` | an account with its sign-in and calendars, see `Moved` in `core/internal/calendar/server.go` | the account. Only on an always-on Atrium: a computer gives an account away with it. Sending it again is harmless. `409 there` when the same account is there already. |
+| `GET /v1/calendar/place` | | `{there, name?, here}`: whether the calendars of the followed Atrium show, the name of the one that can take calendars, and the accounts on this computer. |
+| `POST /v1/calendar/move` | `{zone?}` | `{moved, left: [{id, name, error}]}`. Gives every account of this computer to the always-on Atrium that the app shows. What could not move stays here, with the reason. |
 | `DELETE /v1/calendar/accounts/{id}` | | `204`. Forgets the sign-in and the copy here. |
 | `POST /v1/calendar/accounts/{id}/reconnect` | | the account. Tries again now. |
 | `GET /v1/calendar/accounts/{id}/mailboxes` | | `[{email, name?}]`: the mailboxes in Calendar by Infaris, without passwords. Empty for other accounts. |

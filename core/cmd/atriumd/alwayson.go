@@ -20,6 +20,7 @@ import (
 
 	"github.com/IAMichan/atrium/core/internal/atrest"
 	"github.com/IAMichan/atrium/core/internal/bridges"
+	"github.com/IAMichan/atrium/core/internal/calendar"
 	"github.com/IAMichan/atrium/core/internal/confine"
 	"github.com/IAMichan/atrium/core/internal/egress"
 	"github.com/IAMichan/atrium/core/internal/events"
@@ -404,6 +405,18 @@ func connectedAccounts(ctx context.Context, st *store.Store) ([]*model.Account, 
 	}
 }
 
+// signOutCalendars takes back the sign-ins of calendars. One that stays behind is no reason to keep the
+// data here.
+func signOutCalendars(ctx context.Context, dir string, v *atrest.Vault, hub *events.Hub, c console) {
+	s, err := calendar.Open(ctx, calendar.Options{Log: zerolog.Nop(), Hub: hub, Dir: dir, Server: true, Vault: v})
+	if err == nil {
+		err = errors.Join(s.SignOutAll(ctx), s.Close())
+	}
+	if err != nil {
+		c.say("Could not sign out of the calendars (%s).", err)
+	}
+}
+
 func signOutEverywhere(ctx context.Context, dir string, v *atrest.Vault, c console) error {
 	log := zerolog.Nop()
 	st, hub, err := openStore(ctx, dir, v)
@@ -437,6 +450,7 @@ func signOutEverywhere(ctx context.Context, dir string, v *atrest.Vault, c conso
 			c.say("Could not sign out of %s (%s). Remove this device in the app of the network itself.", a.Network, err)
 		}
 	}
+	signOutCalendars(ctx, dir, v, hub, c)
 	e, err := openSync(dir, "", log, st, hub, nil, v)
 	if err != nil {
 		return err

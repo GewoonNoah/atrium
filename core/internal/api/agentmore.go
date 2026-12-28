@@ -38,7 +38,7 @@ func (s *Server) describeEvent(r *http.Request, act *agent.Act, body []byte) err
 	}
 	place := in.CalendarID
 	if act.Kind != "add_event" {
-		e, err := s.Calendar.Event(ctx, r.PathValue("id"))
+		e, err := s.shownEvent(ctx, r.PathValue("id"))
 		if err != nil {
 			return err
 		}
@@ -47,7 +47,7 @@ func (s *Server) describeEvent(r *http.Request, act *agent.Act, body []byte) err
 		}
 		was, place = e, e.CalendarID // an event stays in its calendar
 	}
-	c, err := s.Calendar.Calendar(ctx, place)
+	c, err := s.shownCalendar(ctx, place)
 	if err != nil {
 		return err
 	}

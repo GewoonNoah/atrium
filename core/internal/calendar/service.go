@@ -10,15 +10,16 @@ import (
 	"net"
 	"net/http"
 	"path/filepath"
-	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode"
 	"unicode/utf8"
 
 	"github.com/rs/zerolog"
 
+	"github.com/IAMichan/atrium/core/internal/atrest"
 	"github.com/IAMichan/atrium/core/internal/events"
 	"github.com/IAMichan/atrium/core/internal/keychain"
 )
@@ -46,6 +47,10 @@ type Options struct {
 	Demo bool
 	// MicrosoftClient is the registration at Microsoft that people sign in with.
 	MicrosoftClient func(context.Context) (string, error)
+	// Server is for an always-on Atrium. The person is somewhere else then, so the app says in which
+	// time zone, and only what is on the internet can be reached.
+	Server bool
+	Vault  *atrest.Vault // seals what is stored; nil leaves it as it is
 }
 
 // provider talks to one kind of server.
@@ -65,6 +70,8 @@ type Service struct {
 	db        *db
 	secrets   *keychain.Store
 	demo      bool
+	server    bool
+	zone      atomic.Pointer[time.Location]
 	client    *http.Client
 	providers map[string]provider
 	tokens    tokens
@@ -73,6 +80,7 @@ type Service struct {
 	microsoft *microsoft
 
 	adding sync.Mutex
+	taking sync.Mutex // one account of a computer at a time, see Take
 
 	mu      sync.Mutex
 	ctx     context.Context
@@ -82,14 +90,20 @@ type Service struct {
 
 // Open opens the database. Nothing connects before Start.
 func Open(ctx context.Context, o Options) (*Service, error) {
-	d, err := openDB(ctx, filepath.Join(o.Dir, "calendar.db"))
+	d, err := openDB(ctx, filepath.Join(o.Dir, "calendar.db"), o.Vault)
 	if err != nil {
 		return nil, err
 	}
 	s := &Service{
-		log: o.Log.With().Str("part", "calendar").Logger(), hub: o.Hub, db: d, demo: o.Demo, workers: map[string]*worker{},
-		secrets: &keychain.Store{Service: "Atrium calendar", File: filepath.Join(o.Dir, "calendar-passwords.json")},
+		log: o.Log.With().Str("part", "calendar").Logger(), hub: o.Hub, db: d, demo: o.Demo, server: o.Server, workers: map[string]*worker{},
+		secrets: &keychain.Store{Service: "Atrium calendar", File: filepath.Join(o.Dir, "calendar-passwords.json"), FileOnly: o.Server, Vault: o.Vault},
 		client:  &http.Client{Timeout: time.Minute, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
+	}
+	if o.Server {
+		s.client = internetOnly()
+		if err = s.readZone(ctx); err != nil {
+			return nil, errors.Join(err, d.close())
+		}
 	}
 	s.infaris = &infaris{s: s, base: infarisCalendar, issuer: infarisIssuer, port: infarisPort}
 	s.microsoft = &microsoft{s: s, login: microsoftLogin, graph: microsoftGraph, clientID: o.MicrosoftClient}
@@ -224,8 +238,9 @@ func (s *Service) run(ctx context.Context, w *worker, pause time.Duration) {
 	}
 }
 
+// window is what is kept here, on the clock of now.
 func window(now time.Time) (from, to time.Time) {
-	first := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.Local)
+	first := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, now.Location())
 	return first.AddDate(0, -monthsBack, 0), first.AddDate(0, monthsAhead, 0)
 }
 
@@ -238,7 +253,7 @@ func (s *Service) syncNow(ctx context.Context, w *worker) error {
 	if err != nil {
 		return err
 	}
-	from, to := window(time.Now())
+	from, to := window(time.Now().In(s.here()))
 	changed, err := s.providers[a.Provider].sync(ctx, &a, from, to)
 	if ctx.Err() != nil && err != nil && errors.Is(ctx.Err(), context.Canceled) {
 		return err
@@ -287,15 +302,18 @@ func kindOf(err error) string {
 // changed tells the app to read the calendars again.
 func (s *Service) changed() { s.hub.PublishLatest("calendar.changed", "", map[string]string{}) }
 
-// Refresh looks at every account that was not looked at a moment ago.
-func (s *Service) Refresh() {
+// Refresh looks at every account that was not looked at a moment ago. zone is where the person is now;
+// only a server needs to be told. In another zone whole days start at another moment, so then
+// everything is read again.
+func (s *Service) Refresh(ctx context.Context, zone string) {
+	moved := s.server && s.setZone(ctx, zone)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, w := range s.workers {
 		w.mu.Lock()
 		old := time.Since(w.last) > freshFor
 		w.mu.Unlock()
-		if old {
+		if old || moved {
 			select {
 			case w.nudge <- struct{}{}:
 			default:
@@ -314,6 +332,9 @@ type Overview struct {
 	To        int64      `json:"to"`
 	// NotShared is how many calendars the person keeps from the agent that asks.
 	NotShared int `json:"not_shared,omitempty"`
+	// Server is set on an always-on Atrium, with the time zone that it counts days in.
+	Server bool   `json:"server,omitempty"`
+	Zone   string `json:"zone,omitempty"`
 }
 
 func (s *Service) Overview(ctx context.Context) (*Overview, error) {
@@ -328,21 +349,20 @@ func (s *Service) Overview(ctx context.Context) (*Overview, error) {
 	if err != nil {
 		return nil, err
 	}
-	from, to := window(time.Now())
-	out := &Overview{Accounts: accounts, From: from.UnixMilli(), To: to.UnixMilli()}
-	all := len(list)
-	out.Calendars = slices.DeleteFunc(list, func(c Calendar) bool { return !reaches(ctx, c.ID) })
-	if limited(ctx) {
-		out.NotShared = all - len(out.Calendars)
-		out.Accounts = slices.DeleteFunc(accounts, func(a Account) bool {
-			return !slices.ContainsFunc(out.Calendars, func(c Calendar) bool { return c.AccountID == a.ID })
-		})
+	from, to := window(time.Now().In(s.here()))
+	out := &Overview{Accounts: accounts, Calendars: list, From: from.UnixMilli(), To: to.UnixMilli(), Server: s.server}
+	if s.server {
+		out.Zone = s.here().String()
 	}
+	out.Limit(ctx)
 	return out, nil
 }
 
 func (s *Service) withState(a *Account) {
 	a.State = StateConnected
+	if s.server {
+		a.SecretIn = "" // about the keychain of a computer
+	}
 	if s.demo {
 		return
 	}
@@ -369,12 +389,12 @@ func (s *Service) Events(ctx context.Context, from, to int64) ([]json.RawMessage
 		return nil, invalid("Ask for at most two years of events")
 	}
 	list, err := s.db.events(ctx, from, to)
-	if err != nil || !limited(ctx) {
+	if err != nil || !Limited(ctx) {
 		return list, err
 	}
 	out := []json.RawMessage{}
 	for _, raw := range list {
-		if raw = shown(ctx, raw); raw != nil {
+		if raw = Shown(ctx, raw); raw != nil {
 			out = append(out, raw)
 		}
 	}
@@ -387,16 +407,16 @@ func (s *Service) Event(ctx context.Context, id string) (*Event, error) {
 	if err != nil {
 		return nil, err
 	}
-	if !reaches(ctx, e.CalendarID) {
+	if !Reaches(ctx, e.CalendarID) {
 		return nil, ErrNotFound
 	}
-	e.hideOthers(ctx)
+	e.HideOthers(ctx)
 	return &e, nil
 }
 
 // Calendar gives one calendar.
 func (s *Service) Calendar(ctx context.Context, id string) (*Calendar, error) {
-	if !reaches(ctx, id) {
+	if !Reaches(ctx, id) {
 		return nil, ErrNotFound
 	}
 	c, err := s.db.calendar(ctx, id)
@@ -419,7 +439,7 @@ type CalendarPatch struct {
 }
 
 func (s *Service) PatchCalendar(ctx context.Context, id string, p CalendarPatch) (*Calendar, error) {
-	if !reaches(ctx, id) {
+	if !Reaches(ctx, id) {
 		return nil, ErrNotFound
 	}
 	if p.Visible != nil {
@@ -474,23 +494,23 @@ func (s *Service) Add(ctx context.Context, n New) (*Account, error) {
 	default:
 		return nil, invalid("Atrium does not know that kind of calendar")
 	}
-	return s.keep(ctx, a, secret)
+	return s.keep(ctx, a, secret, nil)
 }
 
-// keep stores a new account and starts to read it.
-func (s *Service) keep(ctx context.Context, a Account, secret string) (*Account, error) {
+// keep stores a new account and starts to read it. list is what is known of its calendars already.
+func (s *Service) keep(ctx context.Context, a Account, secret string, list []Calendar) (*Account, error) {
 	s.adding.Lock()
 	defer s.adding.Unlock()
-	list, err := s.db.accounts(ctx)
+	all, err := s.db.accounts(ctx)
 	if err != nil {
 		return nil, err
 	}
-	if len(list) >= maxAccounts {
+	if len(all) >= maxAccounts {
 		return nil, invalid("Atrium has room for %d calendar accounts", maxAccounts)
 	}
-	for _, o := range list {
+	for _, o := range all {
 		if a.Provider == o.Provider && a.Provider != ProviderFeed && a.url == o.url && strings.EqualFold(a.Email, o.Email) {
-			return nil, invalid("This account is in Atrium already")
+			return nil, ErrThere
 		}
 	}
 	if a.SecretIn, err = s.secrets.Set(a.ID, secret); err != nil {
@@ -498,6 +518,11 @@ func (s *Service) keep(ctx context.Context, a Account, secret string) (*Account,
 	}
 	if err = s.db.addAccount(ctx, &a); err != nil {
 		return nil, errors.Join(err, s.secrets.Remove(a.ID, a.SecretIn))
+	}
+	if len(list) > 0 {
+		if _, err = s.db.putCalendars(ctx, a.ID, list); err != nil {
+			s.log.Warn().Msg("What was chosen about the calendars did not come along")
+		}
 	}
 	s.startWorker(a.ID, a.Provider)
 	s.changed()
@@ -598,7 +623,7 @@ func (s *Service) Remove(ctx context.Context, id string) error {
 // --- changing events ----------------------------------------------------------
 
 func (s *Service) place(ctx context.Context, calendarID string) (*Account, *Calendar, error) {
-	if !reaches(ctx, calendarID) {
+	if !Reaches(ctx, calendarID) {
 		return nil, nil, ErrNotFound
 	}
 	c, err := s.db.calendar(ctx, calendarID)
@@ -702,7 +727,9 @@ func sentence(err error) string {
 	var no *Invalid
 	var ne net.Error
 	switch {
-	case errors.As(err, &no), errors.Is(err, ErrSignIn), errors.Is(err, ErrChanged), errors.Is(err, ErrNotFound):
+	case errors.As(err, &no):
+		err = no // without the address that is around it
+	case errors.Is(err, ErrSignIn), errors.Is(err, ErrChanged), errors.Is(err, ErrNotFound):
 	case errors.Is(err, context.DeadlineExceeded), errors.As(err, &ne) && ne.Timeout():
 		return "The calendar server does not answer"
 	default:

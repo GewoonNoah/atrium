@@ -80,6 +80,10 @@ them right after. Snapchat cannot run on a server, because it needs the app itse
 To take the accounts of a computer along, with their chats, use **Move your accounts** in the same
 place: see [cloud.md](cloud.md#moving-the-accounts-of-a-computer).
 
+Your [calendars](calendar.md#in-the-cloud) can be there as well. They are stored in clear, like the messages, with
+their passwords in a file that only the user of Atrium can read. It only reaches calendars on the
+internet, not those in the network of the server.
+
 Networks that you do not move stay connected on the computer. Sign them out there if you
 do not need them twice: some networks limit the number of devices.
 
@@ -108,7 +112,7 @@ Make backups of the data folder only while it is stopped, and treat them like th
   end to end with keys that the sync server does not have.
 - Only a fixed list of routes is allowed (`core/internal/api/remote.go`). On top of what a browser
   may do with a computer that is connecting and removing networks, taking in accounts that move there,
-  saving and using the keys for GIFs and the AI service (they never come back out), and cleaning up files. Your
+  connecting, changing and removing calendars, taking in those that move there, saving and using the keys for GIFs and the AI service (they never come back out), and cleaning up files. Your
   account, its password and other devices cannot be changed through it.
 - An answer from it is not trusted by the app either: the local core sets its own content security
   policy and only shows safe media types.

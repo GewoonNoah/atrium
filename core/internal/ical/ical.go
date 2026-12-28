@@ -41,6 +41,16 @@ type Part struct {
 	Name  string
 	Props []Prop
 	Parts []*Part
+	// Here is the time zone of the person, for times without one. Nil is that of this computer; a
+	// server is somewhere else than the person.
+	Here *time.Location
+}
+
+func (p *Part) here() *time.Location {
+	if p.Here != nil {
+		return p.Here
+	}
+	return time.Local
 }
 
 func (p *Part) Get(name string) *Prop {
@@ -260,7 +270,7 @@ func (cal *Part) Moment(p *Prop) *Time {
 	if utc {
 		return &Time{Time: t}
 	}
-	here := time.Date(t.Year(), t.Month(), t.Day(), t.Hour(), t.Minute(), t.Second(), 0, time.Local)
+	here := time.Date(t.Year(), t.Month(), t.Day(), t.Hour(), t.Minute(), t.Second(), 0, cal.here())
 	zone := p.Params["TZID"]
 	if zone == "" {
 		return &Time{Time: here, Floating: true}
@@ -284,7 +294,7 @@ func (cal *Part) At(like *Prop, clock time.Time) time.Time {
 			}
 		}
 	}
-	return time.Date(clock.Year(), clock.Month(), clock.Day(), clock.Hour(), clock.Minute(), clock.Second(), 0, time.Local)
+	return time.Date(clock.Year(), clock.Month(), clock.Day(), clock.Hour(), clock.Minute(), clock.Second(), 0, cal.here())
 }
 
 var (

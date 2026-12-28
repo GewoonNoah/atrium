@@ -77,7 +77,7 @@ func (s *Service) seedDemo(ctx context.Context) error {
 		at := time.Date(now.Year(), now.Month(), now.Day()+d.day, 0, d.start, 0, 0, time.Local)
 		e := Event{remote: "demo" + string(rune('a'+i)), Title: d.title, Place: d.place, Link: d.link, Notes: d.notes, Repeats: d.repeats, CanEdit: true}
 		if d.days > 0 {
-			e.setDays(at, at.AddDate(0, 0, d.days))
+			e.setDays(at, at.AddDate(0, 0, d.days), time.Local)
 		} else {
 			e.Start, e.End = at.UnixMilli(), at.Add(time.Duration(d.long)*time.Minute).UnixMilli()
 		}
@@ -88,7 +88,7 @@ func (s *Service) seedDemo(ctx context.Context) error {
 	}
 	free := Event{remote: "newyear", Title: "New Year's Day"}
 	day := time.Date(now.Year()+1, 1, 1, 0, 0, 0, 0, time.Local)
-	free.setDays(day, day.AddDate(0, 0, 1))
+	free.setDays(day, day.AddDate(0, 0, 1), time.Local)
 	all[2] = []Event{free}
 	for i := range list {
 		if _, err := s.db.putEvents(ctx, &list[i], all[i]); err != nil {
@@ -129,7 +129,7 @@ func (s *Service) demoPut(ctx context.Context, c *Calendar, remote string, d *Dr
 	e := Event{remote: remote, Title: d.Title, Place: d.Place, Link: d.Link, Notes: d.Notes, Start: d.Start, End: d.End, Repeats: d.Repeat != "", CanEdit: true}
 	if d.Day != "" {
 		e.Day, e.LastDay = d.Day, d.LastDay
-		e.Start, e.End = localDays(d.Day, d.LastDay)
+		e.Start, e.End = localDays(d.Day, d.LastDay, time.Local)
 	}
 	return s.demoChange(ctx, c, func(list []Event) []Event { return append(list, e) })
 }

@@ -381,7 +381,7 @@ func (p *caldav) sync(ctx context.Context, a *Account, from, to time.Time) (bool
 	if err != nil {
 		return false, err
 	}
-	period := from.Format(dayShape) + " "
+	period := periodOf(from)
 	var failed error // of one calendar; the others go on
 	for i := range list {
 		c := &list[i]
@@ -471,7 +471,7 @@ func (p *caldav) syncOne(ctx context.Context, l login, a *Account, c *Calendar, 
 		if cal == nil {
 			continue
 		}
-		for _, e := range expand(cal, from, to) {
+		for _, e := range expand(cal, from, to, from.Location()) {
 			e.remote, e.etag, e.CanEdit = href, o.etag, !c.ReadOnly
 			out = append(out, e)
 		}
@@ -535,7 +535,7 @@ func (p *caldav) update(ctx context.Context, a *Account, c *Calendar, e *Event, 
 	if err != nil {
 		return err
 	}
-	out, ok := edited(raw, e, d, time.Now())
+	out, ok := edited(raw, e, d, time.Now().In(p.s.here()))
 	if !ok {
 		return invalid("Atrium cannot change this event. Change it in the calendar itself")
 	}
@@ -548,7 +548,7 @@ func (p *caldav) remove(ctx context.Context, a *Account, c *Calendar, e *Event, 
 		return err
 	}
 	if !series && e.one != "" {
-		out, ok := without(raw, e, time.Now())
+		out, ok := without(raw, e, time.Now().In(p.s.here()))
 		if !ok {
 			return invalid("Atrium cannot change this event. Change it in the calendar itself")
 		}
