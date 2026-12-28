@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { Notification, app, globalShortcut } from 'electron'
+import { Notification, app, globalShortcut, powerMonitor } from 'electron'
 import { IPC } from '../shared/ipc'
 import { CoreSupervisor } from './core'
 import { coreKey } from './coreKey'
@@ -20,7 +20,8 @@ import { Shared } from './shared'
 import { SnapchatHost } from './snapchat/host'
 import { TrayIcon } from './tray'
 import { Speech } from './speech'
-import { Updates, installerBusyNow } from './update'
+import { Updates, comesBack, installerBusyNow } from './update'
+import { watchAway } from './util/away'
 import { passwordStore } from './util/linux'
 import { clearStaleLock } from './util/staleLock'
 import { Windows } from './windows'
@@ -91,9 +92,16 @@ const windows = new Windows({
   },
 })
 
+/** Null until the app is ready, and on a desktop that does not tell. */
+let nobodyThere: () => boolean | null = () => null
+
 const updates = new Updates({
   core,
   changed: (state) => windows.broadcast(IPC.updateState, state),
+  // On a desktop that does not tell, only out of the tray and back into it.
+  unnoticed: () =>
+    !quitting && !windows.isBusy && (nobodyThere() ?? (desktop.tray && !windows.inSight)),
+  shows: () => ({ hidden: !windows.mainInSight, chats: windows.openChats }),
 })
 
 const speech = new Speech(join(app.getPath('userData'), 'speech'), (state) =>
@@ -173,7 +181,13 @@ if (installerBusyNow()) {
     // side; the rest of the settings can wait for them.
     await Promise.all([windows.loadState(), desktop.load()])
     core.start()
-    windows.showMain({ background: startedHidden && desktop.tray })
+    const back = comesBack()
+    windows.showMain({
+      background: (startedHidden || !!back?.hidden) && desktop.tray,
+      quiet: !!back,
+    })
+    for (const key of back?.chats ?? []) windows.openChat(key, true)
+    nobodyThere = watchAway(() => powerMonitor.getSystemIdleTime(), process.env)
     void snapchat.run()
     void keepHelpersUntilQuit()
     app.on('activate', () => windows.showMain())

@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { app, BrowserWindow, nativeTheme, screen } from 'electron'
+import { app, BrowserWindow, nativeTheme, screen, webContents } from 'electron'
 import { READER_ORIGIN } from '../shared/csp'
 import { IPC, type WindowColors } from '../shared/ipc'
 import { loadImage } from './assets'
@@ -38,6 +38,9 @@ export function windowColors(value: unknown): WindowColors | null {
   const ok = (v: unknown): v is string => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v)
   return ok(page) && ok(bar) && ok(symbols) ? { page, bar, symbols } : null
 }
+
+const inSight = (win: BrowserWindow): boolean =>
+  !win.isDestroyed() && win.isVisible() && !win.isMinimized()
 
 /** Null until the page is there: then the standard look counts. */
 let colors: WindowColors | null = null
@@ -112,6 +115,8 @@ export class Windows {
   private state: WindowState = {}
   private readonly devOrigin: string | null
   private hidden = false
+  /** The pages that are in the middle of something, such as a call. */
+  private readonly busy = new Set<number>()
 
   constructor(private readonly options: WindowsOptions) {
     this.devOrigin = options.devUrl ? new URL(options.devUrl).origin : null
@@ -148,6 +153,35 @@ export class Windows {
         // It asks again with getConnection when it has loaded.
       }
     }
+  }
+
+  /** What a page says about itself: a restart would break something off, or lose it. */
+  setBusy(page: number, on: boolean): void {
+    if (on) this.busy.add(page)
+    else this.busy.delete(page)
+  }
+
+  get isBusy(): boolean {
+    const own = this.all()
+    return (
+      own.some((win) => this.busy.has(win.webContents.id)) ||
+      webContents.getAllWebContents().some((page) => page.isCurrentlyAudible()) ||
+      // Such as a sign-in or a document.
+      BrowserWindow.getAllWindows().some((win) => win.isVisible() && !own.includes(win))
+    )
+  }
+
+  get inSight(): boolean {
+    return this.all().some(inSight)
+  }
+
+  get mainInSight(): boolean {
+    return !!this.mainWindow && inSight(this.mainWindow)
+  }
+
+  /** The conversations in a window of their own that are in sight. */
+  get openChats(): string[] {
+    return [...this.chats].filter(([, win]) => inSight(win)).map(([key]) => key)
   }
 
   /** Screenshots, recordings and shared screens leave Atrium out. Does nothing on Linux. */
@@ -272,8 +306,11 @@ export class Windows {
     return win
   }
 
-  /** Opens the main window, or brings it back from the tray or the dock. */
-  showMain(options: { background?: boolean } = {}): void {
+  /**
+   * Opens the main window, or brings it back from the tray or the dock. `quiet`: nobody asked for
+   * it, so what somebody types elsewhere must not end up in it.
+   */
+  showMain(options: { background?: boolean; quiet?: boolean } = {}): void {
     let win = this.mainWindow
     if (!win) {
       win = this.create('main')
@@ -292,7 +329,9 @@ export class Windows {
       })
       const shown = win
       win.once('ready-to-show', () => {
-        if (!options.background) shown.show()
+        if (options.background) return
+        if (options.quiet) shown.showInactive()
+        else shown.show()
       })
       return
     }
@@ -316,7 +355,7 @@ export class Windows {
   }
 
   /** One window per conversation; asking again brings the existing window forward. */
-  openChat(key: string): void {
+  openChat(key: string, quiet = false): void {
     const existing = this.chats.get(key)
     if (existing && !existing.isDestroyed()) {
       if (existing.isMinimized()) existing.restore()
@@ -326,7 +365,7 @@ export class Windows {
     }
     const win = this.create('chat', `chat=${encodeURIComponent(key)}`)
     this.chats.set(key, win)
-    win.once('ready-to-show', () => win.show())
+    win.once('ready-to-show', () => (quiet ? win.showInactive() : win.show()))
     win.on('closed', () => {
       if (this.chats.get(key) === win) this.chats.delete(key)
     })

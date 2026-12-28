@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { useStore } from '@/store'
 import type { View } from '@/store/types'
+import { AWAY_MS, busyNow } from './busy'
 import { isWebVersion } from './web'
 
 /**
@@ -29,6 +30,11 @@ const AFTER = 2 * 60_000
 /** Time for what was held back to leave. */
 const LEAVE_MS = 800
 const REOPEN = 'atrium.web.reopen'
+/** How often to look whether nobody is there, while a new version waits. */
+const AWAY_EVERY = 30_000
+/** The version this tab started again for by itself. */
+const TRIED = 'atrium.web.tried'
+const USED = ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart'] as const
 /** Where the service worker keeps the page (web-public/sw.js). */
 const KEPT = 'atrium-app'
 
@@ -76,6 +82,29 @@ export function checkWebUpdate(quiet = false): Promise<void> {
   return (busy ??= look(quiet).finally(() => (busy = null)))
 }
 
+/**
+ * Nobody has to press "Update now": once nobody touched the page for a while it starts again by
+ * itself. Once for each version: a server that still gives the old page must not keep it going.
+ */
+export function updateWhenAway(): () => void {
+  let used = Date.now()
+  const use = (): void => void (used = Date.now())
+  const timer = setInterval(() => {
+    const { next } = useWebUpdate.getState()
+    if (!next || Date.now() - used < AWAY_MS || busyNow()) return
+    if (!navigator.onLine || sessionStorage.getItem(TRIED) === next.id) return
+    sessionStorage.setItem(TRIED, next.id)
+    void reloadPage()
+  }, AWAY_EVERY)
+  for (const type of USED) window.addEventListener(type, use, { capture: true, passive: true })
+  document.addEventListener('visibilitychange', use)
+  return () => {
+    clearInterval(timer)
+    for (const type of USED) window.removeEventListener(type, use, { capture: true })
+    document.removeEventListener('visibilitychange', use)
+  }
+}
+
 /** Looks now and then, and when somebody comes back to the page. */
 export function watchWebUpdate(): () => void {
   const check = (): void => void checkWebUpdate()
@@ -87,7 +116,9 @@ export function watchWebUpdate(): () => void {
   document.addEventListener('visibilitychange', back)
   // A part of this page is not on the server any more, which is how an update often shows.
   window.addEventListener('vite:preloadError', check)
+  const stop = updateWhenAway()
   return () => {
+    stop()
     clearInterval(timer)
     document.removeEventListener('visibilitychange', back)
     window.removeEventListener('vite:preloadError', check)

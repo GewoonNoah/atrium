@@ -161,6 +161,7 @@ export function registerIpc(deps: IpcDeps): void {
         () => false,
       ),
   )
+  listen(IPC.setBusy, (event, on: unknown) => windows.setBusy(event.sender.id, on === true))
   handle(IPC.inFront, (event) => isInFront(senderWindow(event)))
   listen(IPC.setTheme, (_event, mode: unknown) => {
     if (mode === 'system' || mode === 'light' || mode === 'dark') nativeTheme.themeSource = mode

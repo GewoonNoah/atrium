@@ -77,7 +77,7 @@ export interface DesktopSettings {
   proxy: string
   /** The keyring cannot open the proxy, so Atrium stays offline. Only to read. */
   proxyLocked: boolean
-  /** Check for updates by itself and download them in the background. */
+  /** Check for updates by itself, download them and install them once nobody is there. */
   autoUpdate: boolean
   /** Also offer betas. Without it only stable versions, also to someone who runs a beta now. */
   betaUpdates: boolean
@@ -423,6 +423,8 @@ export interface AtriumBridge {
   onComputerLock?(listener: () => void): () => void
   /** Atrium is behind its passcode: documents in a window of their own go out of sight as well. */
   setLocked?(on: boolean): void
+  /** Something goes on that a restart would break off. Not in an older desktop shell. */
+  setBusy?(on: boolean): void
   /** Whether this Mac can ask for a finger. Not in an older desktop shell. */
   canTouchId?(): Promise<boolean>
   /** Asks for a finger. False when it is not the right one, or the person stops. */
@@ -571,6 +573,7 @@ export const IPC = {
   inFront: 'atrium:in-front',
   computerLock: 'atrium:computer-lock',
   setLocked: 'atrium:set-locked',
+  setBusy: 'atrium:set-busy',
   canTouchId: 'atrium:can-touch-id',
   askTouchId: 'atrium:ask-touch-id',
   setTheme: 'atrium:set-theme',

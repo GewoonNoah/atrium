@@ -201,7 +201,7 @@ function Updates() {
       <Switch
         id="auto-update"
         title="Update automatically"
-        hint="Looks for a new version now and then and downloads it. It installs when you restart or quit."
+        hint="Looks for a new version now and then and downloads it. It installs by itself when you are away for a few minutes, or when you restart or quit."
         checked={state.auto}
         onChange={(v) => void window.atrium!.setDesktopSettings({ autoUpdate: v })}
       />
@@ -237,7 +237,7 @@ function WebUpdates() {
         ? 'You have the newest version.'
         : status === 'error'
           ? 'Could not look for a new version. Check your connection and try again.'
-          : 'Atrium looks for new versions by itself.'
+          : 'Atrium looks for new versions by itself and starts again with them when you are away for a few minutes.'
   return (
     <Row id="update" title="Updates" hint={text}>
       <span className="sr-only" role="status" aria-live="polite">

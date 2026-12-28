@@ -20,6 +20,7 @@ import type { UpdateState } from '../shared/ipc'
 import type { CoreSupervisor } from './core'
 import { downloadTo, userAgent, type DownloadOptions } from './download'
 import { httpRequest } from './http'
+import { writeJsonSync } from './jsonFile'
 import { applyProxy, proxyLogin } from './proxy'
 import {
   NOTE_FILE,
@@ -54,6 +55,7 @@ import {
   testFeed,
   testKeys,
 } from './util/updateFiles'
+import { COME_BACK_FILE, isBack, readComeBack, type ComeBack } from './util/comeBack'
 import { UnclearAnswer, UpdateFlow } from './util/updateFlow'
 import { githubRepo } from './util/urls'
 import { DEV_FLAG } from './util/devFlags'
@@ -403,6 +405,31 @@ class MacInstaller implements Installer {
 export interface UpdatesDeps {
   core: CoreSupervisor
   changed(state: UpdateState): void
+  /** Whether nobody would notice a restart now. */
+  unnoticed(): boolean
+  /** What has to be there again after a restart that nobody asked for. */
+  shows(): Pick<ComeBack, 'hidden' | 'chats'>
+}
+
+function lastComeBack(): ComeBack | null {
+  try {
+    return readComeBack(readFileSync(join(app.getPath('userData'), COME_BACK_FILE), 'utf8'))
+  } catch {
+    return null
+  }
+}
+
+/** How Atrium was before it restarted for an update by itself just now; null at another start. */
+export function comesBack(): ComeBack | null {
+  const note = lastComeBack()
+  if (!isBack(note, Date.now())) return null
+  try {
+    // Only for this start. The version stays, so it is not tried again.
+    writeJsonSync(join(app.getPath('userData'), COME_BACK_FILE), { ...note, at: 0 })
+  } catch {
+    // Then the next start within a few minutes is a quiet one too.
+  }
+  return note
 }
 
 export class Updates {
@@ -433,7 +460,19 @@ export class Updates {
       timed: app.isPackaged && !(process.argv.includes(DEV_FLAG) && !feed),
       find: () => findRelease(this.betas ?? false),
       download: (release, progress) => installer!.download(release, progress),
-      apply: async (_release, restart) => {
+      // Once for each version: one that does not go in must not restart Atrium all night.
+      // Not from a test server: nobody touches that computer, and the test presses the button itself.
+      mayRestart: (release) =>
+        !feed && deps.unnoticed() && lastComeBack()?.version !== release.version,
+      apply: async (release, restart, byItself) => {
+        if (byItself) {
+          // Without the note it could go on forever, so then it waits for a person.
+          writeJsonSync(join(app.getPath('userData'), COME_BACK_FILE), {
+            version: release.version,
+            at: Date.now(),
+            ...deps.shows(),
+          } satisfies ComeBack)
+        }
         // The database must be closed and atriumd must not hold its own file.
         await deps.core.stop()
         try {

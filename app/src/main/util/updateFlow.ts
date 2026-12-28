@@ -9,6 +9,8 @@ export const CHECK_EVERY_MS = 4 * 60 * 60 * 1000
 export const READY_CHECK_MS = 30 * 60 * 1000
 /** After an automatic check or download that failed. */
 export const RETRY_MS = 10 * 60 * 1000
+/** While a download waits: how often to look whether nobody is there. */
+export const AWAY_CHECK_MS = 30 * 1000
 
 export interface FlowDeps {
   install: Install
@@ -19,7 +21,9 @@ export interface FlowDeps {
   /** Downloads and checks everything; after this only `apply` is left. */
   download(release: PickedRelease, progress: (percent: number) => void): Promise<void>
   /** Stops the core, installs and quits. Rejects when the app stays on this version. */
-  apply(release: PickedRelease, restart: boolean): Promise<void>
+  apply(release: PickedRelease, restart: boolean, byItself: boolean): Promise<void>
+  /** Whether Atrium may restart into this one now without asking: nobody would notice. */
+  mayRestart(release: PickedRelease): boolean
   /** Temporary files of an update that is done with. */
   cleanUp(): Promise<void>
   changed(state: UpdateState): void
@@ -43,6 +47,7 @@ export class UpdateFlow {
   private asked = false
   private failed = false
   private timer: NodeJS.Timeout | null = null
+  private away: NodeJS.Timeout | null = null
 
   constructor(private readonly deps: FlowDeps) {
     this.state = { status: 'idle', auto: false }
@@ -69,7 +74,12 @@ export class UpdateFlow {
     this.deps.changed(this.state)
     if (this.timer) clearTimeout(this.timer)
     this.timer = null
-    if (on && this.deps.timed) this.schedule(FIRST_CHECK_MS)
+    if (this.away) clearInterval(this.away)
+    this.away = null
+    if (!on || !this.deps.timed) return
+    this.schedule(FIRST_CHECK_MS)
+    this.away = setInterval(() => void this.installWhenAway(), AWAY_CHECK_MS)
+    this.away.unref?.()
   }
 
   private schedule(delay: number): void {
@@ -176,13 +186,23 @@ export class UpdateFlow {
     await this.install(true)
   }
 
+  /** Nobody has to press anything: once everybody is away, the download goes in by itself. */
+  private async installWhenAway(): Promise<void> {
+    const free = (): boolean =>
+      this.installsOnQuit() && !!this.ready && this.deps.mayRestart(this.ready)
+    if (!free()) return
+    await this.start()
+    // Looking for a newer one, and getting it, took a while.
+    if (free()) await this.install(true, true).catch(() => undefined)
+  }
+
   /** Only a finished download can be installed. `restart` brings the app back afterwards. */
-  async install(restart: boolean): Promise<void> {
+  async install(restart: boolean, byItself = false): Promise<void> {
     const release = this.ready
     if (!release || this.state.status !== 'ready') return
     this.set({ status: 'installing', version: release.version })
     try {
-      await this.deps.apply(release, restart)
+      await this.deps.apply(release, restart, byItself)
     } catch {
       this.ready = null
       this.set({ status: 'error', message: INSTALL_FAILED, version: release.version })

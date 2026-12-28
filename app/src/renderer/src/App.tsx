@@ -9,6 +9,7 @@ import { useReadNotifications } from '@/hooks/useReadNotifications'
 import { useShortcuts } from '@/hooks/useShortcuts'
 import { useViewing } from '@/hooks/useViewing'
 import { inUse } from '@/lib/appLock'
+import { tellBusy } from '@/lib/busy'
 import { unreadBadgeTotal } from '@/lib/chats'
 import { flushDrafts, watchPrefs, type TextSize } from '@/lib/prefs'
 import { applyTheme, watchSystemTheme } from '@/lib/theme'
@@ -168,6 +169,7 @@ function SystemHooks(): null {
     else document.documentElement.style.setProperty('--text-scale', String(zoom))
   }, [zoom])
   useEffect(() => watchPrefs((prefs) => useStore.setState({ prefs })), [])
+  useEffect(tellBusy, [])
 
   // A held message goes out when the app closes, not into the void.
   useEffect(() => {

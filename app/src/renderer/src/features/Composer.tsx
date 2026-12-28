@@ -47,6 +47,7 @@ import { loadEmoji, shortcodesFor, type EmojiData } from '@/lib/emoji'
 import { displayName, imageSize } from '@/lib/files'
 import { bridgeError } from '@/lib/ai'
 import { t, tcore } from '@/lib/i18n'
+import { useKeepOpen } from '@/lib/busy'
 import { gist } from '@/lib/moments'
 import { comboOf, keysOf, showCombo } from '@/lib/hotkeys'
 import { completeSmiley } from '@/lib/quick'
@@ -314,6 +315,8 @@ function Writer({ conversation, chat, messages, canSwitch, onSwitch, stage }: Pr
   const typing = useTypingSignal(chat, typingAllowed)
   usePrepared(chat.id)
   const recorder = useRecorder()
+  // Text stays as a draft; these do not.
+  useKeepOpen(files.length > 0 || recording !== null || recorder.active)
   const {
     sendText,
     sendFile,

@@ -254,6 +254,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- Updates now install by themselves: once nobody touched the computer for five minutes and nothing is going on, such as a call or a file that is not sent, Atrium restarts into the new version and comes back as it was, in the tray or with the same windows. Turn it off with **Update automatically**. Atrium in the browser does the same when nobody touched the page.
 - Refreshing Sent Items in Outlook can use an idle mailbox page. If the list stays blank, Atrium tries a fresh page sooner.
 - Forwarding a message takes two clicks: **Forward** is one of the buttons that show when you point at a message, and every chat in the list has a **Forward** button that sends at once. To forward to more chats, click their names first, as before. If you chose your own buttons in Settings, they stay as they are.
 - Fewer clicks in more places: a time such as **Tomorrow** sets a reminder or schedules a message at once, a click on a chat opens it with what you share from a mail or another program, and a label that you make from a chat is put on that chat. The menu of a chat has your labels, so one click puts one on or takes it off. Throwing away a mail you were writing no longer asks first, but has an **Undo**. A folder that you make while moving mail gets that mail, and an invite link that you paste shows the group right away.

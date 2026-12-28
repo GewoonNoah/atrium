@@ -313,8 +313,11 @@ has to be on at home, and networks can be connected from the browser.
 The browser keeps the page itself, so that Atrium opens without waiting for the network. While it is
 open it fetches the newest version from the sync server, and the next visit starts with that. A page
 that stays open, such as on a home screen, looks for one every half hour and when you come back to it.
-It then shows **Update now**. Settings, About says which version you have, has **Check for
-updates**, and shows what is new in every version and who made it, as in the app. The app on your computer updates by itself, apart from this page.
+It then shows **Update now**, and starts again with it by itself once nobody touched the page for
+five minutes, unless you are in the middle of something such as a call or a file that is not sent. In
+a browser only the page itself counts: unlike the app, it cannot see whether you use the computer.
+
+Settings, About says which version you have, has **Check for updates**, and shows what is new in every version and who made it, as in the app. The app on your computer updates by itself, apart from this page.
 
 ## How it works
 
