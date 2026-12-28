@@ -26,9 +26,9 @@ function Measure({ html, onHeight }: { html: string; onHeight: (height: number) 
     if (!el) return
     const root = el.shadowRoot ?? el.attachShadow({ mode: 'open' })
     const sheet = new CSSStyleSheet()
-    // What the core gives the page in the frame (writeFrame in api/mail.go).
+    // What the core gives the page in the frame (frameLayout in api/mail.go).
     sheet.replaceSync(
-      'div.page{padding:16px 20px;font:14px/1.5 system-ui,sans-serif;overflow-wrap:anywhere}img{max-width:100%}',
+      'div.page{padding:16px 20px;font:14px/1.5 system-ui,sans-serif;overflow-wrap:break-word}img{max-width:100%}td img,th img{max-width:max(100%,min(150px,25vw))}',
     )
     root.adoptedStyleSheets = [sheet]
     const doc = readHtml(html)

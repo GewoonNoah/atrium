@@ -1154,11 +1154,17 @@ button.mail-file:hover:not(:disabled) {
   font-family: Aptos, Calibri, Arial, sans-serif;
   font-size: 11pt;
   line-height: normal;
-  overflow-wrap: anywhere;
+  /* Not anywhere: that makes a column of a table one letter wide. */
+  overflow-wrap: break-word;
 }
 
 .mail-rich img {
   max-width: 100%;
+}
+
+/* In a column that is as narrow as it can be, 100% is nothing. */
+.mail-rich :is(td, th) img {
+  max-width: max(100%, min(150px, 25vw));
 }
 
 .mail-rich :is(ul, ol) {

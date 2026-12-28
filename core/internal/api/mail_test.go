@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"image"
 	"image/png"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -117,6 +118,30 @@ func TestMailOverTheAPI(t *testing.T) {
 	}
 	if code := call(t, ts, "GET", "/v1/mail/messages/nope", nil, nil); code != 404 {
 		t.Errorf("unknown: %d", code)
+	}
+}
+
+// A column of a table in a mail was one letter wide, and a picture in it shrank to nothing.
+func TestMailFrameKeepsTablesReadable(t *testing.T) {
+	t.Parallel()
+	ts, _, _ := serveMail(t)
+	var page mailPage
+	call(t, ts, "GET", "/v1/mail/messages?q=order", nil, &page)
+	if len(page.Messages) != 1 {
+		t.Fatalf("search: %+v", page)
+	}
+	res, err := http.Get(ts.URL + "/v1/mail/messages/" + page.Messages[0].ID + "/frame?token=" + api.MediaToken(token))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = res.Body.Close() }()
+	body, err := io.ReadAll(res.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	head, _, _ := strings.Cut(string(body), "</style>")
+	if strings.Contains(head, "overflow-wrap:anywhere") || !strings.Contains(head, "overflow-wrap:break-word") || !strings.Contains(head, "td img,th img{max-width:max(100%,") {
+		t.Errorf("%s", head)
 	}
 }
 

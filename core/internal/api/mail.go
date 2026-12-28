@@ -439,6 +439,11 @@ func (s *Server) mailFrame(w http.ResponseWriter, r *http.Request) {
 	s.writeFrame(w, body, pictures)
 }
 
+// frameLayout keeps long words and wide pictures inside the frame. Mail is laid out with tables, and a
+// column is as narrow as its content allows: with overflow-wrap:anywhere that is one letter, and with
+// only max-width:100% a picture in it can shrink to nothing. SignatureFrame.tsx measures with the same.
+const frameLayout = `font:14px/1.5 system-ui,sans-serif;overflow-wrap:break-word}img{max-width:100%}td img,th img{max-width:max(100%,min(150px,25vw))}`
+
 // writeFrame gives HTML that can do nothing, with pictures from the given places only.
 func (s *Server) writeFrame(w http.ResponseWriter, body, pictures string) {
 	h := w.Header()
@@ -446,7 +451,7 @@ func (s *Server) writeFrame(w http.ResponseWriter, body, pictures string) {
 	h.Set("Cache-Control", "no-store")
 	h.Set("Content-Security-Policy", "default-src 'none'; img-src "+pictures+"; style-src 'unsafe-inline'; font-src data:; form-action 'none'; base-uri 'none'; frame-ancestors "+
 		strings.Join(s.AllowedOrigins, " ")+"; sandbox allow-popups allow-popups-to-escape-sandbox")
-	_, _ = fmt.Fprint(w, `<!doctype html><meta charset="utf-8"><meta name="color-scheme" content="light"><style>html{background:#fff;color:#1a1a1a}body{margin:16px 20px;font:14px/1.5 system-ui,sans-serif;overflow-wrap:anywhere}img{max-width:100%}pre{white-space:pre-wrap}</style>`, body)
+	_, _ = fmt.Fprint(w, `<!doctype html><meta charset="utf-8"><meta name="color-scheme" content="light"><style>html{background:#fff;color:#1a1a1a}body{margin:16px 20px;`+frameLayout+`pre{white-space:pre-wrap}</style>`, body)
 }
 
 // shown are the kinds of file a browser may show by itself. SVG is not one of them: it can hold scripts.
