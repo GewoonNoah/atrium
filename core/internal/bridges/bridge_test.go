@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -267,6 +268,14 @@ func startConnector(t *testing.T, c Connector, net *fakeNetwork) (*Manager, *sto
 		cancel()
 		_ = st.Close()
 		registry = old
+		// Work in the background can still write for a moment, and then the folder is not empty when it
+		// is removed. Only on Windows does TempDir try that again by itself.
+		for range 100 {
+			if os.RemoveAll(dir) == nil {
+				break
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
 	})
 	if _, err = m.net("signal"); err != nil {
 		t.Fatal(err)
