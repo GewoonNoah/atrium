@@ -97,6 +97,7 @@ var agentCalls = []agentCall{
 	{"GET /v1/calendar", agent.LevelRead, ""},
 	{"GET /v1/calendar/events", agent.LevelRead, ""},
 	{"GET /v1/calendar/events/{id}", agent.LevelRead, ""},
+	{"GET /v1/calendar/search", agent.LevelRead, ""},
 	{"POST /v1/calendar/refresh", agent.LevelRead, ""},
 
 	// The questions name a chat the way the person sees it, so an agent may not choose that name.

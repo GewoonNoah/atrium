@@ -205,6 +205,7 @@ var calendarRoutes = map[string]bool{
 	"GET /v1/calendar":                          true,
 	"GET /v1/calendar/events":                   true,
 	"GET /v1/calendar/events/{id}":              true,
+	"GET /v1/calendar/search":                   true,
 	"POST /v1/calendar/refresh":                 true,
 	"PATCH /v1/calendar/calendars/{id}":         true,
 	"POST /v1/calendar/events":                  true,

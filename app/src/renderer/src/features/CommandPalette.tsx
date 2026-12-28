@@ -1,7 +1,18 @@
 import { usePhone } from '@/hooks/useNarrow'
 import { viaName } from '@/lib/accounts'
-import { Clock, CornerDownLeft, Search, SlidersHorizontal, UserPlus, X } from 'lucide-react'
+import {
+  CalendarDays,
+  Clock,
+  CornerDownLeft,
+  Mail,
+  Search,
+  SlidersHorizontal,
+  UserPlus,
+  X,
+} from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import type { CalendarItem } from '@/api/calendar'
+import type { MailMessage } from '@/api/mail'
 import { getClient } from '@/api/session'
 import type { Person, SearchResult } from '@/api/types'
 import { Avatar } from '@/components/Avatar'
@@ -11,13 +22,31 @@ import { useActiveConversation, useAllConversations } from '@/hooks/useConversat
 import { isComposing } from '@/lib/keys'
 import { laterSearch } from '@/lib/laterSearch'
 import type { Conversation } from '@/lib/merge'
+import { ALL_INBOXES, personName } from '@/lib/mail'
+import { copiesOf, mergeEvents } from '@/lib/mergeEvents'
 import { joinNames, networkInfo } from '@/lib/networks'
+import {
+  absorb,
+  buildQuery,
+  dateValue,
+  IN_CALENDAR,
+  IN_MAIL,
+  isoDay,
+  placesOf,
+  type Chip,
+  type FilterKey,
+} from '@/lib/searchScope'
+import { spanOf } from '@/lib/agenda'
 import { isStatusChat } from '@/lib/status'
 import { addDays, formatRelative, formatWake } from '@/lib/time'
 import { parseWhen } from '@/lib/when'
 import { wordsOf } from '@/lib/voiceText'
 import { useStore } from '@/store'
+import { useCalendar } from '@/store/calendar'
 import { inboxMail } from '@/store/selectors'
+import { useEventColor } from './calendar/colors'
+import { useCalendarNames } from './calendar/merge'
+import { eventWhen, titleOf } from './calendar/text'
 import { openPersonChat, useAiReady } from './chatActions'
 import {
   appCommands,
@@ -27,6 +56,7 @@ import {
   type Command,
   writeNext,
 } from './commands'
+import { MailFace } from './mail/MailFace'
 import { COMMAND_BAR_SETTINGS } from './settings-parts/entries'
 import { SECTION_ICONS, SECTION_TITLES, type SettingEntry } from './settings-parts/kit'
 import { searchSettings } from './settings-parts/search'
@@ -36,6 +66,10 @@ const SEARCH_DELAY_MS = 32
 const MAX_JUMPS = 8
 const MAX_PEOPLE = 5
 const MAX_MESSAGES = 20
+const MAX_MAIL = 8
+const MAX_EVENTS = 5
+/** Of one place, when the search is only about that. */
+const MAX_ONLY = 30
 const MAX_HINTS = 6
 const MAX_SETTINGS = 6
 
@@ -52,44 +86,18 @@ interface Group {
   rows: Row[]
 }
 
-type FilterKey = 'from' | 'in' | 'has' | 'before' | 'after'
-interface Chip {
-  key: FilterKey
-  value: string
-}
-
 const FILTERS: { key: FilterKey; hint: string }[] = [
-  { key: 'from', hint: 'messages from a person' },
-  { key: 'in', hint: 'in a chat or network' },
+  { key: 'from', hint: 'messages and mail from a person' },
+  { key: 'in', hint: 'in mail, calendar, a chat or a network' },
   { key: 'has', hint: 'photo, video, audio, file or link' },
-  { key: 'before', hint: 'sent before a date' },
-  { key: 'after', hint: 'sent after a date' },
+  { key: 'before', hint: 'before a date' },
+  { key: 'after', hint: 'after a date' },
 ]
 
 const HAS = ['photo', 'video', 'audio', 'file', 'link']
-const HAS_ALIASES: Record<string, string> = {
-  photo: 'photo',
-  photos: 'photo',
-  image: 'photo',
-  images: 'photo',
-  video: 'video',
-  videos: 'video',
-  audio: 'audio',
-  voice: 'audio',
-  file: 'file',
-  files: 'file',
-  link: 'link',
-  links: 'link',
-  url: 'link',
-}
-
 const EMPTY: SearchResult = { chats: [], contacts: [], messages: [] }
-
-const pad = (n: number): string => String(n).padStart(2, '0')
-const isoDay = (ts: number): string => {
-  const d = new Date(ts)
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
-}
+const NO_MAIL: MailMessage[] = []
+const NO_EVENTS: CalendarItem[] = []
 
 const fold = (v: string): string =>
   v
@@ -97,73 +105,26 @@ const fold = (v: string): string =>
     .replace(/\p{Diacritic}/gu, '')
     .toLowerCase()
 
-/** Turns "yesterday" or "2026-03-01" into a date the core understands, or null. */
-function dateValue(input: string): string | null {
-  if (/^\d{4}-\d{2}-\d{2}$/.test(input)) return input
-  const now = Date.now()
-  const words: Record<string, number> = {
-    today: 0,
-    yesterday: 1,
-    week: 7,
-    month: 30,
-    year: 365,
-  }
-  const at = words[input.toLowerCase()]
-  if (at !== undefined) return isoDay(addDays(now, -at))
-  const parsed = parseWhen(input, addDays(now, -400))
-  return parsed && parsed < now ? isoDay(parsed) : null
-}
-
-function validChip(key: FilterKey, raw: string): Chip | null {
-  const value = raw.replace(/^"|"$/g, '').trim()
-  if (!value) return null
-  if (key === 'has') {
-    const kind = HAS_ALIASES[value.toLowerCase()]
-    return kind ? { key, value: kind } : null
-  }
-  if (key === 'before' || key === 'after') {
-    const date = dateValue(value)
-    return date ? { key, value: date } : null
-  }
-  return { key, value }
-}
-
-/** Moves finished `from:sanne ` words out of the text and into chips. */
-function absorb(text: string, chips: Chip[]): { text: string; chips: Chip[] } {
-  let out = text
-  const next = [...chips]
-  for (;;) {
-    const m = /(^|\s)(from|in|has|before|after):("[^"]+"|[^\s"]+)\s/i.exec(out)
-    if (!m) break
-    const chip = validChip(m[2]?.toLowerCase() as FilterKey, m[3] ?? '')
-    if (!chip) break
-    next.push(chip)
-    out = out.slice(0, m.index) + m[1] + out.slice(m.index + m[0].length)
-  }
-  return { text: next.length === chips.length ? text : out.trimStart(), chips: next }
-}
-
-const quoted = (value: string): string => (/\s/.test(value) ? `"${value}"` : value)
-
-function buildQuery(chips: Chip[], text: string): string {
-  return [...chips.map((c) => `${c.key}:${quoted(c.value)}`), text.trim()].filter(Boolean).join(' ')
-}
-
-/** Debounced full-text search in the core. */
-function useSearch(query: string, enabled: boolean): SearchResult {
-  const [found, setFound] = useState<{ query: string; result: SearchResult }>({
-    query: '',
-    result: EMPTY,
+/**
+ * Asks one place after a pause in typing; without a key it is not asked. What was found before stays
+ * until the next answer, so the list does not flicker.
+ */
+function useFound<T>(key: string | null, run: (signal: AbortSignal) => Promise<T>, none: T): T {
+  const [found, setFound] = useState(none)
+  const ask = useRef(run)
+  useEffect(() => {
+    ask.current = run
   })
   useEffect(() => {
-    if (!enabled) return
+    if (key === null) return setFound(none)
     return laterSearch(
       SEARCH_DELAY_MS,
-      (signal) => getClient().search(query, { limit: MAX_MESSAGES, signal }),
-      (result) => setFound({ query, result }),
+      (signal) => ask.current(signal),
+      setFound,
+      () => setFound(none),
     )
-  }, [query, enabled])
-  return enabled ? found.result : EMPTY
+  }, [key, none])
+  return key === null ? none : found
 }
 
 const peopleCache = new Map<string, Person[]>()
@@ -236,6 +197,29 @@ function settingRow(entry: SettingEntry): Row {
   }
 }
 
+function openEvent(event: CalendarItem): void {
+  useCalendar.getState().go(spanOf(event)[0])
+  const s = useStore.getState()
+  s.setView('calendar')
+  s.openDialog({ type: 'calendar-event', event })
+}
+
+function openMailHit(mail: MailMessage): void {
+  const s = useStore.getState()
+  s.adoptMail([mail])
+  s.openMailLink(`mail:${mail.id}`)
+}
+
+/** The whole list in the mail page, with what the servers find too. */
+function searchAllMail(q: string): void {
+  const s = useStore.getState()
+  s.openMail(ALL_INBOXES)
+  s.closeMessageMail()
+  s.setMailFilter('all')
+  s.setMailSearch(q)
+  void s.searchMailServers()
+}
+
 function chipLabel(chip: Chip): string {
   return `${chip.key}: ${chip.value}`
 }
@@ -244,7 +228,8 @@ export function CommandPalette() {
   const phone = usePhone()
   const [text, setText] = useState('')
   const [chips, setChips] = useState<Chip[]>([])
-  const [selected, setSelected] = useState(0)
+  /** The marked row; null is the first. By its id, because the places answer one after another. */
+  const [selected, setSelected] = useState<string | null>(null)
   const list = useRef<HTMLDivElement>(null)
   const field = useRef<HTMLInputElement>(null)
   const active = useActiveConversation()
@@ -265,7 +250,39 @@ export function CommandPalette() {
   const filtered = chips.length > 0
   const query = buildQuery(chips, text)
   const searching = t.length >= 2 || filtered
-  const search = useSearch(query, searching)
+  // A window for one chat has no other pages to open them in.
+  const solo = useStore((s) => s.soloKey !== null)
+  const hasMail = useStore((s) => s.mail.boxes.length > 0) && !solo
+  const connected = useCalendar((s) => !!s.overview?.accounts.length)
+  const hasCalendar = connected && !solo
+  const asked = useMemo(() => placesOf(chips, text), [chips, text])
+  const search = useFound(
+    searching ? asked.chats : null,
+    (signal) => getClient().search(query, { limit: MAX_MESSAGES, signal }),
+    EMPTY,
+  )
+  const mailQuery = searching && hasMail ? asked.mail : null
+  const only = asked.chats === null
+  const mails = useFound(
+    mailQuery,
+    async (signal) =>
+      (
+        await getClient().mail.list(
+          { q: mailQuery || undefined, limit: only ? MAX_ONLY : MAX_MAIL },
+          signal,
+        )
+      ).messages,
+    NO_MAIL,
+  )
+  const events = useFound(
+    searching && hasCalendar && asked.events ? JSON.stringify(asked.events) : null,
+    (signal) => getClient().calendar.search({ ...asked.events, limit: MAX_ONLY }, signal),
+    NO_EVENTS,
+  )
+  const merged = useStore((s) => s.prefs.calendarMerged)
+  const boxes = useStore((s) => s.mail.boxes)
+  const calendarNames = useCalendarNames()
+  const colorOf = useEventColor()
   const people = useNetworkPeople(t.length >= 2 && !filtered)
   const close = (): void => useStore.getState().setPaletteOpen(false)
 
@@ -282,7 +299,7 @@ export function CommandPalette() {
   const addChip = (chip: Chip): void => {
     setChips((prev) => [...prev, chip])
     setText((prev) => prev.slice(0, prev.length - word.length).trimEnd())
-    setSelected(0)
+    setSelected(null)
     field.current?.focus()
   }
 
@@ -300,7 +317,7 @@ export function CommandPalette() {
           keepOpen: true,
           run: () => {
             setText((prev) => `${prev.slice(0, prev.length - word.length)}${f.key}:`)
-            setSelected(0)
+            setSelected(null)
             field.current?.focus()
           },
           content: (
@@ -363,6 +380,8 @@ export function CommandPalette() {
         add({ key, value: contact.display_name }, contact.display_name)
       }
     } else if (key === 'in') {
+      if (hasMail && starts('Mail')) add({ key, value: IN_MAIL }, 'Mail')
+      if (hasCalendar && starts('Calendar')) add({ key, value: IN_CALENDAR }, 'Calendar')
       for (const id of new Set(Object.values(accounts).map((a) => a.network))) {
         const name = networkInfo(networks, id).name
         if (starts(name)) add({ key, value: id }, name, 'Network')
@@ -402,7 +421,7 @@ export function CommandPalette() {
     return rows.slice(0, MAX_HINTS + 2)
     // addChip only reads state through setters and the current word.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [word, index, contacts, accounts, networks, now])
+  }, [word, index, contacts, accounts, networks, now, hasMail, hasCalendar])
 
   const groups = useMemo<Group[]>(() => {
     const s = useStore.getState()
@@ -474,7 +493,8 @@ export function CommandPalette() {
       jumps = recent.slice(0, 6).map(jumpRow)
     }
 
-    const startChat: Row[] = people
+    // A search with a filter is about what is there, not about new chats.
+    const startChat: Row[] = (filtered ? [] : people)
       .filter(({ person }) => matches(t, person.name || person.handle || ''))
       .slice(0, MAX_PEOPLE)
       .map(({ accountId, person }) => {
@@ -501,7 +521,7 @@ export function CommandPalette() {
         }
       })
 
-    const words = searchWords(query)
+    const words = searchWords(placesOf(chips, text).chats === null ? text : query)
     const messages = search.messages.map<Row>((m) => ({
       id: `msg:${m.id}`,
       run: () => {
@@ -531,6 +551,81 @@ export function CommandPalette() {
         </>
       ),
     }))
+
+    const own = new Set(boxes.map((b) => b.email.toLowerCase()))
+    const mailRows = mails.map<Row>((m) => ({
+      id: `mail:${m.id}`,
+      run: () => openMailHit(m),
+      content: (
+        <>
+          <MailFace who={m.from} size={22} />
+          <span className="palette-message palette-mail">
+            <span className="truncate">
+              <b>{own.has(m.from.email.toLowerCase()) ? 'You' : personName(m.from)}</b>{' '}
+              <Snippet text={m.subject || 'No subject'} words={words} />
+            </span>
+            {m.snippet && (
+              <span className="truncate">
+                <Snippet text={m.snippet} words={words} />
+              </span>
+            )}
+          </span>
+          <span className="palette-hint">{formatRelative(m.date, now)}</span>
+        </>
+      ),
+    }))
+    if (mailQuery)
+      mailRows.push({
+        id: 'mail-all',
+        run: () => searchAllMail(mailQuery),
+        content: (
+          <>
+            <Mail size={15} aria-hidden="true" />
+            <span className="palette-label truncate">
+              {`Search all mail for “${mailQuery}”, also on the server`}
+            </span>
+          </>
+        ),
+      })
+
+    // Merging sorts by time; what the core found best stays on top.
+    const place = new Map(events.map((e, i) => [e.id, i]))
+    const first = (e: CalendarItem): number =>
+      Math.min(...copiesOf(e).map((c) => place.get(c.id) ?? 0))
+    const eventRows = [...mergeEvents(events, merged)]
+      .sort((a, b) => first(a) - first(b))
+      .slice(0, only ? MAX_ONLY : MAX_EVENTS)
+      .map<Row>((e) => ({
+        id: `event:${e.id}`,
+        run: () => openEvent(e),
+        content: (
+          <>
+            <CalendarDays
+              size={18}
+              className="palette-event-icon"
+              style={colorOf(e)}
+              aria-hidden="true"
+            />
+            <span className="palette-message palette-event">
+              <span className="truncate">
+                <b>
+                  <Snippet text={titleOf(e)} words={words} />
+                </b>
+              </span>
+              <span className="truncate">
+                {eventWhen(e)}
+                {e.place && (
+                  <>
+                    {' · '}
+                    <Snippet text={e.place} words={words} />
+                  </>
+                )}
+              </span>
+            </span>
+            <span className="palette-hint">{calendarNames(e)}</span>
+          </>
+        ),
+      }))
 
     // "snooze tomorrow 9" and friends: a time typed in plain words.
     const later: Row[] = []
@@ -575,6 +670,8 @@ export function CommandPalette() {
             { label: 'Atrium', rows: app },
             { label: 'Settings', rows: settings },
             { label: 'Start a chat', rows: startChat },
+            { label: 'Calendar', rows: eventRows },
+            { label: 'Mail', rows: mailRows },
             { label: 'Messages', rows: messages },
           ]
         : [
@@ -596,6 +693,13 @@ export function CommandPalette() {
     known,
     active,
     search,
+    mails,
+    mailQuery,
+    boxes,
+    events,
+    merged,
+    only,
+    colorOf,
     hints,
     people,
     networks,
@@ -610,7 +714,10 @@ export function CommandPalette() {
   ])
 
   const rows = groups.flatMap((g) => g.rows)
-  const at = Math.min(selected, Math.max(0, rows.length - 1))
+  const at = Math.max(
+    0,
+    rows.findIndex((r) => r.id === selected),
+  )
 
   useEffect(() => {
     list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' })
@@ -626,7 +733,7 @@ export function CommandPalette() {
     const next = absorb(value, chips)
     setText(next.text)
     setChips(next.chips)
-    setSelected(0)
+    setSelected(null)
   }
 
   const onKeyDown = (event: KeyboardEvent): void => {
@@ -634,7 +741,7 @@ export function CommandPalette() {
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault()
       const step = event.key === 'ArrowDown' ? 1 : -1
-      if (rows.length > 0) setSelected((at + step + rows.length) % rows.length)
+      if (rows.length > 0) setSelected(rows[(at + step + rows.length) % rows.length]!.id)
     } else if (event.key === 'Enter') {
       event.preventDefault()
       run(rows[at])
@@ -672,7 +779,7 @@ export function CommandPalette() {
             data-autofocus
             value={text}
             placeholder={
-              chips.length ? 'Add words or another filter' : 'Type a name, a command or a message…'
+              chips.length ? 'Add words or another filter' : 'Search everything or type a command…'
             }
             role="combobox"
             aria-label="Search or run a command"
@@ -705,7 +812,7 @@ export function CommandPalette() {
                   role="option"
                   aria-selected={here === at}
                   className="palette-row"
-                  onPointerMove={() => here !== at && setSelected(here)}
+                  onPointerMove={() => here !== at && setSelected(row.id)}
                   onPointerDown={(e) => row.keepOpen && e.preventDefault()}
                   onClick={() => run(row)}
                 >

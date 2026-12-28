@@ -312,6 +312,12 @@ button.palette-row:hover,
   color: var(--soft);
 }
 
+.palette-event-icon {
+  flex-shrink: 0;
+  margin: 0 2px;
+  color: var(--event, var(--muted));
+}
+
 .palette-message b {
   font-weight: 500;
 }

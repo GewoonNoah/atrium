@@ -50,6 +50,9 @@ passwords to other programs.
   there. **Always merge** counts for everything that is the same in those calendars. **Keep apart** leaves them.
   A merged event has a mark, and names all its calendars when you open it. **Unmerge** is there too. Every
   calendar keeps its own event: a change or deletion goes to each one that you can change.
+- **Search.** Press <kbd>Ctrl</kbd> <kbd>K</kbd> (<kbd>⌘</kbd> <kbd>K</kbd> on a Mac) and type words from the title,
+  place, notes or calendar. What comes next is on top, and an event that repeats is there once. Calendars that
+  you hid count too. `in:calendar` finds only events, and `before:` and `after:` work here as well.
 - **What comes next** is at the side, with a button to join the meeting.
 - **Change or delete.** Click an event. The change goes to the calendar where the event belongs, so you see it
   on your phone too.

@@ -53,6 +53,18 @@ func (s *Server) calendarRoutes(route func(string, handlerFunc)) {
 		}
 		return c.Events(r.Context(), from, to)
 	})
+	add("GET /v1/calendar/search", func(_ http.ResponseWriter, r *http.Request) (any, error) {
+		q := calendar.Search{Text: r.URL.Query().Get("q"), Limit: queryInt(r, "limit")}
+		for name, at := range map[string]*int64{"from": &q.From, "to": &q.To} {
+			if v := r.URL.Query().Get(name); v != "" {
+				var err error
+				if *at, err = strconv.ParseInt(v, 10, 64); err != nil {
+					return nil, badRequest("from and to are moments in Unix milliseconds")
+				}
+			}
+		}
+		return c.Find(r.Context(), q)
+	})
 	add("GET /v1/calendar/events/{id}", func(_ http.ResponseWriter, r *http.Request) (any, error) {
 		return c.Event(r.Context(), r.PathValue("id"))
 	})

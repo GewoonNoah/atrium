@@ -173,7 +173,8 @@ export function createHttpClient(
     return (response.status === 204 ? undefined : await response.json()) as T
   }
 
-  const get = <T>(path: string, query?: Query) => request<T>('GET', path, { query })
+  const get = <T>(path: string, query?: Query, signal?: AbortSignal) =>
+    request<T>('GET', path, { query, signal })
   const post = <T>(path: string, body?: unknown, signal?: AbortSignal) =>
     request<T>('POST', path, { body, signal })
   const put = <T>(path: string, body?: unknown) => request<T>('PUT', path, { body })

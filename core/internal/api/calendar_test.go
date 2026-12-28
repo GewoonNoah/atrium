@@ -66,6 +66,10 @@ func TestCalendarRoutes(t *testing.T) {
 	if code := call(t, ts, http.MethodPut, "/v1/calendar/events/"+id, draft, nil); code != http.StatusNoContent {
 		t.Error(code)
 	}
+	var found []calendar.Event
+	if code := call(t, ts, http.MethodGet, "/v1/calendar/search?q=tea&limit=1", nil, &found); code != http.StatusOK || len(found) != 1 || found[0].Title != "Tea" {
+		t.Error(code, found)
+	}
 	if code := call(t, ts, http.MethodDelete, "/v1/calendar/events/"+id, nil, nil); code != http.StatusNoContent || len(list()) != before {
 		t.Error(code, len(list()), before)
 	}
@@ -78,6 +82,7 @@ func TestCalendarRoutes(t *testing.T) {
 		{http.MethodPost, "/v1/calendar/events", draft, http.StatusBadRequest},
 		{http.MethodDelete, "/v1/calendar/events/none", nil, http.StatusNotFound},
 		{http.MethodGet, "/v1/calendar/events", nil, http.StatusBadRequest},
+		{http.MethodGet, "/v1/calendar/search?q=tea&from=monday", nil, http.StatusBadRequest},
 		{http.MethodPatch, "/v1/calendar/calendars/none", map[string]any{"visible": true}, http.StatusNotFound},
 		{http.MethodPost, "/v1/calendar/refresh", nil, http.StatusNoContent},
 		{http.MethodPost, "/v1/calendar/sign-ins", map[string]string{"provider": "infaris"}, http.StatusBadRequest},

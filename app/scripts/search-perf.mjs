@@ -30,7 +30,7 @@ try {
         await frame()
         const words = query.replace('from:', '').split(' ')
         const ready = () => {
-          const hits = [...document.querySelectorAll('.palette-message')]
+          const hits = [...document.querySelectorAll('.palette-message:not(.palette-mail, .palette-event)')]
           return hits.length > 0 && hits.every(h => words.every(w => h.innerText.toLowerCase().includes(w)))
         }
         const start = performance.now()

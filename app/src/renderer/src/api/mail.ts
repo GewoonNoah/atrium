@@ -534,7 +534,7 @@ export interface MailTemplate {
 type Query = Record<string, string | number | undefined>
 
 export interface Http {
-  get<T>(path: string, query?: Query): Promise<T>
+  get<T>(path: string, query?: Query, signal?: AbortSignal): Promise<T>
   post<T>(path: string, body?: unknown): Promise<T>
   put<T>(path: string, body?: unknown): Promise<T>
   patch<T>(path: string, body: unknown): Promise<T>
@@ -581,7 +581,8 @@ export function mailClient(http: Http) {
     guess: (email: string) => get<MailGuess>('/v1/mail/guess', { email }),
 
     /** From this computer; never waits for a server. */
-    list: (query: MailQuery) => get<MailPage>('/v1/mail/messages', { ...query }),
+    list: (query: MailQuery, signal?: AbortSignal) =>
+      get<MailPage>('/v1/mail/messages', { ...query }, signal),
     /** Gets what is new from the servers; changes arrive as events. */
     refresh: (query: MailQuery & { check?: 1 }) =>
       postQuery<void>('/v1/mail/refresh', { ...query }),
