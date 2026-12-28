@@ -1,6 +1,7 @@
 import { getClient } from '@/api/session'
 import { uiLanguage } from '@/lib/i18n'
 import { keepLogos } from '@/lib/noticeIcon'
+import { openNotifiedChat, whenThere } from '@/lib/openNotified'
 import { useStore } from '@/store'
 import { isAppleTouch } from './installed'
 import { loadSession, staysSignedIn } from './session'
@@ -125,7 +126,7 @@ export function followNotifications(): () => void {
   followChanges().catch(() => undefined) // the next start tries again
   keepLogos().catch(() => undefined)
   const open = (chat: unknown): void => {
-    if (typeof chat === 'string' && chat) useStore.getState().openChat(chat)
+    if (typeof chat === 'string' && chat) openNotifiedChat(chat)
   }
   const openMail = (link: unknown): void => {
     if (typeof link === 'string' && /^mail(box)?:./.test(link))
@@ -135,13 +136,9 @@ export function followNotifications(): () => void {
   if (wanted) {
     history.replaceState(history.state, '', location.pathname)
     const id = decodeURIComponent(wanted)
-    if (kind === 'chat')
-      whenLoaded(
-        (s) => !!s.chats[id],
-        () => open(id),
-      )
+    if (kind === 'chat') open(id)
     else
-      whenLoaded(
+      whenThere(
         (s) => s.mail.loaded && s.mail.boxes.length > 0,
         () => openMail(id),
       )
@@ -153,18 +150,4 @@ export function followNotifications(): () => void {
   }
   workers?.addEventListener('message', onMessage)
   return () => workers?.removeEventListener('message', onMessage)
-}
-
-type State = ReturnType<typeof useStore.getState>
-
-/** The chats and mailboxes come in after the page: this waits until what is wanted is there. */
-function whenLoaded(there: (s: State) => boolean, open: () => void): void {
-  if (there(useStore.getState())) return open()
-  const stop = useStore.subscribe((s) => {
-    if (!there(s)) return
-    stop()
-    clearTimeout(timer)
-    open()
-  })
-  const timer = setTimeout(stop, 60_000)
 }

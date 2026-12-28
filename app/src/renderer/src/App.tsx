@@ -12,6 +12,7 @@ import { inUse } from '@/lib/appLock'
 import { tellBusy } from '@/lib/busy'
 import { unreadBadgeTotal } from '@/lib/chats'
 import { flushDrafts, watchPrefs, type TextSize } from '@/lib/prefs'
+import { openNotifiedChat } from '@/lib/openNotified'
 import { applyTheme, watchSystemTheme } from '@/lib/theme'
 import { useStore } from '@/store'
 import { useCalls } from '@/calls'
@@ -199,7 +200,7 @@ function SystemHooks(): null {
         const s = useStore.getState()
         if (/^mail(box)?:/.test(id)) s.openMailLink(id)
         // Work of an agent does not always belong to a chat.
-        else if (id) s.openChat(id)
+        else if (id) openNotifiedChat(id)
       }),
     [],
   )

@@ -12,6 +12,11 @@ const PNG = 'data:image/png;base64,'
 const JPEG = 'data:image/jpeg;base64,'
 /** How many stay clickable. Without a reference here a click does nothing once memory is cleaned. */
 const KEPT = 100
+/**
+ * The notifications of Omarchy stay on the screen for their few seconds after they were closed, but
+ * a click on them then no longer reaches Atrium. So there they are left to go by themselves.
+ */
+const leavesByItself = (): boolean => process.platform === 'linux' && !!process.env.OMARCHY_PATH
 
 const isText = (value: unknown, max: number): value is string =>
   typeof value === 'string' && value.length <= max
@@ -62,6 +67,8 @@ export function toast(p: NotifyPayload, photo: string, icon: string | undefined)
 /** The notifications of the computer: at most one for each chat. */
 export class Notifications {
   private readonly shown = new Map<string, Notification>()
+  /** Those that a newer one came for, or whose chat was read, and that can still be on the screen. */
+  private readonly leaving = new Set<Notification>()
   private count = 0
   private files = 0
 
@@ -74,7 +81,7 @@ export class Notifications {
     const tag = p.tag || `other:${(this.count += 1)}`
     // Windows and macOS put it in the place of the one with this id. Windows takes 64 characters.
     const id = this.idOf(tag)
-    if (process.platform === 'linux') this.shown.get(tag)?.close()
+    if (process.platform === 'linux') this.close(tag)
     const pictures = process.platform === 'win32' ? this.save(id, p) : undefined
     // A Mac shows one picture, which grows when the notification is opened.
     const picture = (process.platform === 'darwin' && p.photo) || p.icon
@@ -107,7 +114,7 @@ export class Notifications {
   }
 
   clear(tag: string): void {
-    this.shown.get(tag)?.close()
+    this.close(tag)
     this.shown.delete(tag)
     this.remove(this.idOf(tag))
   }
@@ -115,6 +122,15 @@ export class Notifications {
   /** Takes away the photos of the last time, or of now when Atrium stops. */
   empty(): void {
     drop(this.folder)
+  }
+
+  private close(tag: string): void {
+    const notification = this.shown.get(tag)
+    if (!notification) return
+    if (!leavesByItself()) return notification.close()
+    this.leaving.add(notification)
+    const [oldest] = this.leaving
+    if (this.leaving.size > KEPT && oldest) this.leaving.delete(oldest)
   }
 
   private idOf(tag: string): string {

@@ -357,6 +357,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- A click on the notification of a chat always opens that chat. On Omarchy a notification that a newer message had replaced only brought Atrium to the front, and a chat that was not loaded yet, such as an archived one or a new one on a phone that was asleep, did not open.
 - **Read privately** also holds with your chats in the cloud or on another computer, and in the browser. Opening a chat there still told the network that you had read it. Marking a chat as unread on the network works there now too. The cloud or that other computer needs this version.
 - GIFs in the picker on a computer show whole again, each in its own shape, in a list that scrolls. They were squeezed into thin strips.
 - Atrium connects again within half a minute when the network changes while it is open, such as when you turn a VPN off. It kept using the old connection, and said for many minutes that your always-on Atrium could not be reached.

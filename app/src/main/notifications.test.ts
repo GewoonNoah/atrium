@@ -49,12 +49,35 @@ describe('Notifications', () => {
   })
 
   it('takes away the newest one of a chat that was read', () => {
+    vi.stubEnv('OMARCHY_PATH', '')
     const all = new Notifications(folder)
     all.show(note('c'), () => undefined)
     all.show(note('c', 'More'), () => undefined)
     all.clear('c')
     all.clear('unknown')
     expect(made[1]?.close).toHaveBeenCalledTimes(1)
+    vi.unstubAllEnvs()
+  })
+
+  it('leaves those of Omarchy clickable, which stay on the screen after they were closed', () => {
+    const real = process.platform
+    Object.defineProperty(process, 'platform', { value: 'linux' })
+    vi.stubEnv('OMARCHY_PATH', '/usr/share/omarchy')
+    try {
+      const open = vi.fn()
+      const all = new Notifications(folder)
+      all.show(note('c'), open)
+      all.show(note('c', 'More'), open)
+      all.clear('c')
+      expect(made.map((n) => n.close)).toSatisfy((closes: ReturnType<typeof vi.fn>[]) =>
+        closes.every((close) => close.mock.calls.length === 0),
+      )
+      made[0]?.on_.click?.()
+      expect(open).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.unstubAllEnvs()
+      Object.defineProperty(process, 'platform', { value: real })
+    }
   })
 
   it('opens what was clicked', () => {
