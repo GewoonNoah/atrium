@@ -276,6 +276,24 @@
     font-weight: var(--fw-regular);
   }
 
+  /* The title of the mail, at the height of the button for a new mail beside it. */
+  :root .mail-list .inbox-head {
+    padding-top: 6px;
+  }
+
+  :root .mail-boxes > header {
+    padding-top: 4px;
+  }
+
+  /* From edge to edge, as it was above the list. */
+  .mail-list-top {
+    margin-inline: -8px;
+  }
+
+  :root[data-variant='infaris'] .mail-list-top {
+    margin-inline: 0;
+  }
+
   /* Bigger faces and names: a row is as high as a thumb. (Mail in its own list.) */
   .inbox-list .row-wrap:not(.compact) .row {
     align-items: center;

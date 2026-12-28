@@ -16,6 +16,7 @@ import {
 } from 'lucide-react'
 import {
   memo,
+  useCallback,
   useEffect,
   useRef,
   useState,
@@ -23,12 +24,12 @@ import {
   type KeyboardEvent,
   type MouseEvent,
 } from 'react'
-import { VList, type VListHandle } from 'virtua'
+import { Virtualizer, type VirtualizerHandle } from 'virtua'
 import { useShallow } from 'zustand/react/shallow'
 import type { Mailbox, MailMessage } from '@/api/mail'
 import type { MailWebState } from '@shared/ipc'
 import { useNow } from '@/hooks/useNow'
-import { useCompactMail } from '@/hooks/useNarrow'
+import { useCompactMail, usePhone } from '@/hooks/useNarrow'
 import { hasMod, isComposing, isTypingTarget } from '@/lib/keys'
 import {
   folderName,
@@ -95,7 +96,10 @@ export function MailList() {
   // Mail of Gmail on the web has no stars here, so without another mailbox there is nothing to show.
   const stars = useStore((s) => view.filter === 'starred' || s.mail.boxes.some(pageDoesMore))
   const { setMailFilter, loadMailList, loadMoreMail } = useStore.getState()
-  const handle = useRef<VListHandle>(null)
+  const phone = usePhone()
+  const handle = useRef<VirtualizerHandle>(null)
+  const scroller = useRef<HTMLDivElement>(null)
+  const [topHeight, setTopHeight] = useState(0)
   const ids = list?.ids ?? []
   const count = ids.length
 
@@ -117,8 +121,20 @@ export function MailList() {
   // A new list starts at the top.
   const place = viewKey(view)
   useEffect(() => {
-    handle.current?.scrollTo(0)
+    if (scroller.current) scroller.current.scrollTop = 0
   }, [place])
+
+  // The list has to know how much is above its first mail.
+  const measureTop = useCallback((el: HTMLDivElement) => {
+    const measure = (): void => setTopHeight(el.offsetHeight)
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(el)
+    return () => {
+      observer.disconnect()
+      setTopHeight(0)
+    }
+  }, [])
 
   const onScroll = (offset: number): void => {
     const h = handle.current
@@ -130,8 +146,8 @@ export function MailList() {
   const fetching = useMissingMail(list?.status === 'ready' && count === 0)
   const busy = reading || fetching
 
-  return (
-    <section className="inbox mail-list" aria-label={path}>
+  const top = (
+    <>
       <div className="inbox-head">
         <div className="inbox-title">
           {box && compactMail && <FolderPicker key={box.id} box={box} current={view.folder} />}
@@ -161,7 +177,7 @@ export function MailList() {
         </div>
         <SearchField />
         {selecting ? (
-          <SelectionBar />
+          !phone && <SelectionBar />
         ) : (
           <div className="tabs" role="group" aria-label="Show">
             <div className="tabs-row">
@@ -198,31 +214,52 @@ export function MailList() {
           )}
         </div>
       )}
-      {(!list || (count === 0 && (list.status === 'loading' || busy))) && <Skeleton />}
-      {list?.status === 'error' && (
-        <div className="empty">
-          <h2>Could not load your mail</h2>
-          <button className="btn" onClick={() => void loadMailList()}>
-            Try again
-          </button>
+    </>
+  )
+
+  return (
+    <section className="inbox mail-list" aria-label={path}>
+      {!phone && top}
+      {/* What you can do with the selection stays in sight, also far down the list. */}
+      {phone && selecting && (
+        <div className="inbox-head">
+          <SelectionBar />
         </div>
       )}
-      {list?.status === 'ready' && count === 0 && !busy && !problem && (
-        <Empty searching={searching} />
-      )}
-      {count > 0 && (
-        <VList
-          ref={handle}
-          className="inbox-list mail-rows scroll"
-          itemSize={compact ? COMPACT_ROW : ROW}
-          onScroll={onScroll}
-        >
-          {ids.map((id) => (
-            <Row key={id} id={id} tabbable={id === focusId} mixed={!view.mailbox} />
-          ))}
-          <End key="end" />
-        </VList>
-      )}
+      <div className="inbox-list mail-rows scroll" ref={scroller}>
+        {/* On a phone it scrolls away with the mail, which leaves more room for that. */}
+        {phone && (
+          <div className="mail-list-top" ref={measureTop}>
+            {top}
+          </div>
+        )}
+        {(!list || (count === 0 && (list.status === 'loading' || busy))) && <Skeleton />}
+        {list?.status === 'error' && (
+          <div className="empty">
+            <h2>Could not load your mail</h2>
+            <button className="btn" onClick={() => void loadMailList()}>
+              Try again
+            </button>
+          </div>
+        )}
+        {list?.status === 'ready' && count === 0 && !busy && !problem && (
+          <Empty searching={searching} />
+        )}
+        {count > 0 && (
+          <Virtualizer
+            ref={handle}
+            scrollRef={scroller}
+            startMargin={topHeight}
+            itemSize={compact ? COMPACT_ROW : ROW}
+            onScroll={onScroll}
+          >
+            {ids.map((id) => (
+              <Row key={id} id={id} tabbable={id === focusId} mixed={!view.mailbox} />
+            ))}
+            <End key="end" />
+          </Virtualizer>
+        )}
+      </div>
     </section>
   )
 }
@@ -722,7 +759,7 @@ function RowTools({ m }: { m: MailMessage }) {
 
 function Skeleton() {
   return (
-    <div className="inbox-list skeleton" role="status" aria-label="Loading mail">
+    <div className="skeleton" role="status" aria-label="Loading mail">
       {Array.from({ length: 7 }, (_, i) => (
         <div key={i} className="row">
           <span className="bone" style={{ width: 34, height: 34, borderRadius: '50%' }} />

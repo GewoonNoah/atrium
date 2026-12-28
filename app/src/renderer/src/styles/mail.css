@@ -619,7 +619,17 @@ img.box-mark {
   font-size: var(--fs-sm);
 }
 
-.mail-list > .empty {
+.mail-rows {
+  display: flex;
+  flex-direction: column;
+  overflow-anchor: none;
+}
+
+.mail-rows > * {
+  flex-shrink: 0;
+}
+
+.mail-list .empty {
   padding-bottom: 20vh;
 }
 
