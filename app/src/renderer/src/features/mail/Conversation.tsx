@@ -9,6 +9,7 @@ import { formatRelative } from '@/lib/time'
 import { useStore } from '@/store'
 import { ownText } from '@/lib/mailText'
 import { MailFace } from './MailFace'
+import { MailFrame } from './MailFrame'
 
 /** The other mails of the conversation, the oldest first. Empty while they are not known. */
 export function useConversation(id: string, ready: boolean): MailPart[] {
@@ -75,6 +76,7 @@ function Part({ p }: { p: MailPart }) {
   const [open, setOpen] = useState(false)
   const body = useStore((s) => s.mail.bodies[p.id])
   const problem = useStore((s) => s.mail.problems[p.id])
+  const images = useStore((s) => s.prefs.mailImages) && !body?.junk
   const { loadMailBody, adoptMail, openMessageMail } = useStore.getState()
   const name = p.mine ? 'You' : personName(p.from)
   return (
@@ -94,8 +96,16 @@ function Part({ p }: { p: MailPart }) {
         <ChevronRight size={14} className={open ? 'open' : undefined} aria-hidden="true" />
       </button>
       {open && (
-        <div className="mail-talk-text">
-          {body ? (
+        <div className={`mail-talk-text${body?.has_html ? ' formatted' : ''}`}>
+          {body?.has_html ? (
+            // As its sender made it, like the open mail. A new frame for every address.
+            <MailFrame
+              key={`${images} ${body.date}`}
+              id={p.id}
+              title={body.subject || 'Mail'}
+              images={images}
+            />
+          ) : body ? (
             <div dir="auto">{plainText(ownText(body.text ?? '') || 'No text')}</div>
           ) : (
             <p role="status">{problem ?? 'Opening…'}</p>

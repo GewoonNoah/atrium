@@ -2353,6 +2353,20 @@ button.mail-file:hover:not(:disabled) {
   user-select: text;
 }
 
+/* The frame cannot tell how high its mail is, so it has a fixed height and scrolls. */
+.mail-talk-text.formatted {
+  padding: 2px 10px 10px;
+}
+
+.mail-talk .mail-talk-text .mail-frame {
+  display: block;
+  width: 100%;
+  height: clamp(180px, 32vh, 420px);
+  margin: 0 0 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+}
+
 .mail-talk-text a {
   color: var(--link);
 }
