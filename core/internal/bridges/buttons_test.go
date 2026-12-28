@@ -49,6 +49,15 @@ func TestButtonsOfABot(t *testing.T) {
 			t.Errorf("button %d is %+v", i, msg.Buttons[i])
 		}
 	}
+	// The bridge keeps its own record of a message right after Atrium has it.
+	nb, _, err := m.connectedLogin(ctx, chat.AccountID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "the message in the bridge", func() (bool, bool) {
+		part, _ := nb.br.DB.Message.GetPartByMXID(ctx, EventIDFromMessage(msg.ID))
+		return true, part != nil
+	})
 	if err := m.PressButton(ctx, chat, msg, "callback_01"); err != nil {
 		t.Fatal(err)
 	}
