@@ -259,7 +259,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Changed
 
 - Writing from an Outlook mailbox on the web works as in Outlook: your signature is under the text, with its formatting and logo, and you can change it for that one mail. What you see is what goes out. Below an answer or a forward you see the old mail ([docs/mail.md](docs/mail.md)).
-- The side bar of Mail is shorter: Snoozed, Outbox, No answer yet, Files, Newsletters, Rules and Templates are behind **More**, which stays open or closed as you leave it. Closed, it still shows when mail did not go out or an answer did not come ([docs/mail.md](docs/mail.md#what-you-can-do-with-it)).
+- The side bar of Mail is shorter: Snoozed, Outbox, No answer yet, Files, Newsletters, Rules, Templates and **Add mailbox** are behind **More** at the bottom, which stays open or closed as you leave it. Closed, it still shows when mail did not go out or an answer did not come ([docs/mail.md](docs/mail.md#what-you-can-do-with-it)).
 - **Backspace** moves the open or marked mail to the trash, as **Delete** and `#` already did. Holding it down removes one mail only, and **Undo** puts it back.
 - Updates now install by themselves: once nobody touched the computer for five minutes and nothing is going on, such as a call or a file that is not sent, Atrium restarts into the new version and comes back as it was, in the tray or with the same windows. Turn it off with **Update automatically**. Atrium in the browser does the same when nobody touched the page.
 - Refreshing Sent Items in Outlook can use an idle mailbox page. If the list stays blank, Atrium tries a fresh page sooner.

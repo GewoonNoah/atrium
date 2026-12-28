@@ -1270,6 +1270,11 @@
     max-width: none;
   }
 
+  /* Above More at the bottom of the side bar of Mail. */
+  .app:has(.mail:not(.reading) > .mail-boxes) :is(.toast, .update-notice) {
+    bottom: calc(var(--rail-bar) + 56px);
+  }
+
   /* Over the messages, not over the field you write in. */
   .app:has(.shell:is(.chat-open, .solo)) .toast,
   .app:has(.shell:is(.chat-open, .solo)) .update-notice {

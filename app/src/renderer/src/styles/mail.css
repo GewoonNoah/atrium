@@ -392,23 +392,6 @@ img.box-mark {
   font-size: var(--fs-xs);
 }
 
-.box-add {
-  display: flex;
-  flex-shrink: 0;
-  align-items: center;
-  gap: 10px;
-  margin: 8px;
-  padding: 8px 14px;
-  border-radius: var(--r-md);
-  color: var(--muted);
-  font-size: var(--fs-base);
-}
-
-.box-add:hover {
-  background: var(--hover);
-  color: var(--text);
-}
-
 /* ---- List ---- */
 .mail-list .inbox-title .spinner {
   width: 15px;
@@ -1314,6 +1297,13 @@ button.mail-file:hover:not(:disabled) {
   max-width: 208px;
 }
 
+/* Above More at the bottom of the side bar, so you can still press it. */
+@media (min-width: 721px) {
+  .app:has(.mail-boxes) :is(.toast, .update-notice) {
+    bottom: calc(60px + var(--safe-bottom));
+  }
+}
+
 /* ---- Dialogs ---- */
 .mail-form-field {
   display: flex;
@@ -1452,20 +1442,33 @@ button.mail-file:hover:not(:disabled) {
   color: var(--warn);
 }
 
-/* ---- Places beside the mailboxes ---- */
+/* ---- Places beside the mailboxes, always at the bottom ---- */
 .box-places {
-  margin-top: 10px;
-  padding-top: 10px;
+  display: flex;
+  flex-shrink: 0;
+  flex-direction: column;
+  max-height: 65%;
+  padding: 8px;
   border-top: 1px solid var(--border);
 }
 
+.box-places-list {
+  min-height: 0;
+}
+
 .box-row.mail-place {
+  flex-shrink: 0;
   min-height: 34px;
 }
 
 /* Without it nothing says that there is more to see. */
 .mail-place .box-chevron {
   opacity: 1;
+}
+
+/* The places open upwards. */
+.mail-place .box-chevron:not(.open) {
+  rotate: -90deg;
 }
 
 .box-row .box-icon {
@@ -2678,6 +2681,10 @@ button.mail-file:hover:not(:disabled) {
   padding: 0 0 8px;
 }
 
+:root[data-variant='infaris'] .box-places {
+  padding: 8px 0;
+}
+
 :root[data-variant='infaris'] .mail-row-wrap {
   padding-bottom: 0;
 }
@@ -2798,16 +2805,6 @@ button.mail-file:hover:not(:disabled) {
     position: absolute;
     top: 5px;
     right: 8px;
-  }
-
-  .box-add {
-    gap: 0;
-    justify-content: center;
-    font-size: 0;
-  }
-
-  .box-add svg {
-    flex-shrink: 0;
   }
 }
 
@@ -2991,6 +2988,10 @@ button.mail-file:hover:not(:disabled) {
 
   .mail-boxes-list {
     padding: 0 4px 8px;
+  }
+
+  .box-places {
+    padding: 8px 4px;
   }
 
   .mail-who {
