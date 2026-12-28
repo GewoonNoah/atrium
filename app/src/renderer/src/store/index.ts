@@ -30,6 +30,7 @@ export const useStore = create<AppState>()((set, get) => {
     sample: false,
     view: startPlace?.view ?? 'inbox',
     signInTo: null,
+    signInAside: false,
     settingsSection: 'accounts',
     settingsPage: false,
     settingsTarget: null,

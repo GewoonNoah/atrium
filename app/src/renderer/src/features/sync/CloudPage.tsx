@@ -11,6 +11,7 @@ import { syncError } from './forms'
 import { MoveAccounts } from './Move'
 import { serverName } from './server'
 import { SyncNotReady } from './SyncNotReady'
+import { BOTH_LABEL } from './both'
 import { refreshSyncStatus, useSyncStatus } from './syncState'
 
 const WebCloud =
@@ -83,12 +84,12 @@ function WhereFrom({ status }: { status: SyncStatus }) {
   }, [])
   const list: SyncSource[] =
     follow && !found.some((s) => s.id === follow.id) ? [follow, ...found] : found
-  const use = (id: string): void => {
+  const use = (id: string, here = true): void => {
     setBusy(true)
     setError(null)
     useStore.getState().flushHeld() // a message that waits for Undo belongs to the chats of now
     getClient()
-      .syncSetSource(id)
+      .syncSetSource(id, here)
       .catch((e: unknown) => {
         setError(syncError(e))
         setBusy(false)
@@ -136,6 +137,16 @@ function WhereFrom({ status }: { status: SyncStatus }) {
           {choice(s.id)}
         </div>
       ))}
+      {follow && (
+        <Switch
+          id="show-both"
+          title={BOTH_LABEL}
+          hint="Puts the networks that are only connected here, such as Snapchat, in one list with the other chats. They work while this computer is on."
+          checked={follow.here ?? false}
+          disabled={busy}
+          onChange={(on) => use(follow.id, on)}
+        />
+      )}
       {list.length === 0 && (
         <Row
           title="Show the chats of another computer"

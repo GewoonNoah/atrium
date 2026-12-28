@@ -127,7 +127,8 @@ func pickSource(all []webaccess.Source, was *sync.Follow) *sync.Follow {
 		if found != nil || (was != nil && c.ID == was.ID) { // that one is there; it only did not answer
 			return nil
 		}
-		found = &sync.Follow{ID: c.ID, Name: c.Name}
+		// Nothing is connected here when nobody chose yet. What will be, such as Snapchat, shows as well.
+		found = &sync.Follow{ID: c.ID, Name: c.Name, Here: was == nil || was.Here}
 	}
 	return found
 }

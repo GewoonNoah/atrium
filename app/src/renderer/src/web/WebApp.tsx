@@ -544,7 +544,7 @@ function Computers({
       await tunnel.connect()
       chooseComputer(id)
       const home = new Home(session, tunnel)
-      await serveMedia(home.tunnelFor)
+      await serveMedia(home.tunnelFor, home.beside)
       const client = createHttpClient(
         { baseUrl: MEDIA_BASE, token: '', version: '' },
         home.transport,

@@ -553,7 +553,7 @@ The optional account of [sync.md](sync.md). The core talks to the sync server, a
 | `GET /v1/sync/cloud` | | `{available, state: "off" \| "on" \| "locked" \| "stopped" \| "deleting", device_id?, paused?, full?}`: Atrium in the [cloud](cloud.md). |
 | `PUT /v1/sync/cloud` | `{on}` or `{locked}` | The same. Off removes the chats there. |
 | `GET /v1/sync/sources` | | The other computers of the account whose chats can be shown here: `{id, name, always_on?}`. |
-| `PUT /v1/sync/source` | `{id}` | The `SyncStatus`. Shows the chats of that one, an empty `id` those of this computer. |
+| `PUT /v1/sync/source` | `{id, here?}` | The `SyncStatus`. Shows the chats of that one, an empty `id` those of this computer. With `here` the app also shows the networks that are only connected on this computer: it asks for those with `?here=1` on the same routes, also on `/v1/stream`, and puts both in one list. |
 | `GET /v1/sync/move` | | `{state: "" \| "sending" \| "finishing" \| "waiting", networks, to?, copied, sent, total, placed?, error?, moved, files}`: how moving accounts to an always-on Atrium goes. |
 | `GET /v1/sync/move/choices` | query `to` | `[{network, accounts, reason?}]`. `reason` is `elsewhere` or `taken` when it cannot move. |
 | `POST /v1/sync/move` | `{to, networks}` | The same as `GET`. `to` is the `id` of a source that is always on. `409 move_refused` says why it does not start. |

@@ -1,3 +1,4 @@
+import { isWebVersion } from '@/lib/web'
 import { hapticError } from '@/lib/haptics'
 import { getClient } from '@/api/session'
 import { privacyOf, saveDrafts, savePrefs, withChatPref, withIncognito } from '@/lib/prefs'
@@ -69,9 +70,15 @@ export function createUiActions(set: Set, get: Get): UiActions {
       set((s) => ({
         view,
         signInTo: null,
+        signInAside: false,
         communityFilter: view === 'inbox' ? s.communityFilter : null,
       })),
-    signIn: (network) => set({ view: 'add-account', signInTo: network }),
+    signIn: (network, aside = false) => {
+      // A browser cannot connect anything on a computer, and in the Cloud it would be another account.
+      if (aside && isWebVersion)
+        get().showToast('Sign in to this account in the Atrium app on your computer.')
+      else set({ view: 'add-account', signInTo: network, signInAside: aside })
+    },
     openSettings: (section, target) =>
       set((s) => ({
         view: 'settings',

@@ -15,7 +15,7 @@ import { hasSpaces } from '../dialogs/SpacesDialog'
 import { hasWorkStatus } from '../dialogs/WorkStatusDialog'
 import { CalendarSettings } from '../calendar/CalendarSettings'
 import { MailSettings } from '../mail/MailSettings'
-import { showPlace, useOtherComputer } from '../sync/elsewhere'
+import { asideText, showPlace, useElsewhere } from '../sync/elsewhere'
 import { OLD_MESSAGES_FLOW } from './connect/Steps'
 import { Group, Problem, Switch } from './kit'
 
@@ -81,10 +81,10 @@ export function AccountsSettings() {
 }
 
 function AccountRow({ account }: { account: Account }) {
-  const elsewhere = useOtherComputer()
+  const elsewhere = useElsewhere(account)
   const { name } = useNetwork(account.network)
   const now = useNow()
-  const hosted = useStore((s) => s.health?.always_on)
+  const hosted = useStore((s) => s.health?.always_on) && !account.aside
   const chatCount = useStore((s) => {
     let n = 0
     for (const c of Object.values(s.chats)) if (c.account_id === account.id) n += 1
@@ -173,6 +173,12 @@ function AccountRow({ account }: { account: Account }) {
           {name}
           {account.custom_name && account.display_name ? ` · ${account.display_name}` : ''}
           {account.handle && account.handle !== title ? ` · ${account.handle}` : ''}
+          {account.aside && (
+            <>
+              {' · '}
+              <span>{asideText()}</span>
+            </>
+          )}
           {chatCount > 0 ? ` · ${chatCount} ${chatCount === 1 ? 'chat' : 'chats'}` : ''}
         </span>
         {level !== 'ok' && (
@@ -230,12 +236,12 @@ function AccountRow({ account }: { account: Account }) {
         )}
         {/* Also after a move: the other Atrium may be gone. Not from elsewhere, where it cannot be done. */}
         {level === 'warn' &&
-          !(place && elsewhere) &&
+          !(elsewhere && (place || account.aside)) &&
           (signedOut ? (
             <button
               type="button"
               className="btn"
-              onClick={() => useStore.getState().signIn(account.network)}
+              onClick={() => useStore.getState().signIn(account.network, account.aside)}
             >
               Sign in again
             </button>

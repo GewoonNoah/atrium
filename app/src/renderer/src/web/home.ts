@@ -1,7 +1,8 @@
-import type { Transport } from '@/api/http'
+import { Both } from '@/api/both'
 import { openReconnectingStream } from '@/api/stream'
 import type { StreamHandle } from '@/api/client'
 import type { Health } from '@/api/types'
+import { webShowsBoth } from '@/features/sync/both'
 import { mailHere, useHome, type MailAsk, type MailState } from '@/lib/home'
 import { useStore } from '@/store'
 import { useCalendar } from '@/store/calendar'
@@ -99,10 +100,18 @@ export class Home {
     return (home && this.at) || this.main
   }
 
-  transport: Transport = {
-    fetch: (path, init) => this.tunnelFor(path).fetch(path, init),
-    listen: (since) => this.main.listen(since),
-  }
+  /** With the chats of the computer beside those of the Cloud, when the person wants that. */
+  readonly transport = new Both(
+    {
+      fetch: (path, init) => this.tunnelFor(path).fetch(path, init),
+      listen: (since) => this.main.listen(since),
+    },
+    null,
+    false,
+  )
+
+  /** For a file that is not where the chats of the Cloud are. */
+  beside = (): Tunnel | null => (this.at !== this.main && webShowsBoth() ? this.at : null)
 
   /** Finds the computer, and keeps an eye on it. */
   async look(): Promise<void> {
@@ -185,6 +194,7 @@ export class Home {
     const moved = next !== this.at
     const cloudCalendars = calendarsInCloud(this.cloud, found)
     this.at = next
+    this.transport.setAside(this.beside())
     if (moved) {
       this.stream?.close()
       this.stream = null

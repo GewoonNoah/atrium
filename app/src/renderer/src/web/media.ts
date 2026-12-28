@@ -16,7 +16,11 @@ interface MediaRequest {
  * An <img> or <video> cannot use the tunnel by itself. A service worker takes those requests
  * and asks this page, which has the keys, for the bytes. The worker keeps nothing.
  */
-export async function serveMedia(tunnelFor: (path: string) => Tunnel): Promise<void> {
+export async function serveMedia(
+  tunnelFor: (path: string) => Tunnel,
+  /** Where a file can be as well. */
+  beside: () => Tunnel | null = () => null,
+): Promise<void> {
   const workers = navigator.serviceWorker as ServiceWorkerContainer | undefined
   if (!workers) return // photos stay empty, everything else works
   workers.addEventListener('message', (e: MessageEvent<MediaRequest>) => {
@@ -24,7 +28,7 @@ export async function serveMedia(tunnelFor: (path: string) => Tunnel): Promise<v
     if (e.data?.type !== 'media' || !port || !FILE.test(e.data.path)) return
     const stop = new AbortController()
     port.onmessage = () => stop.abort()
-    void answer(tunnelFor(e.data.path), e.data, port, stop.signal)
+    void answer(tunnelFor(e.data.path), beside(), e.data, port, stop.signal)
   })
   workers.startMessages()
   await startWorker()
@@ -70,16 +74,16 @@ async function start(): Promise<void> {
 
 async function answer(
   tunnel: Tunnel,
+  other: Tunnel | null,
   { path, range }: MediaRequest,
   port: MessagePort,
   signal: AbortSignal,
 ): Promise<void> {
   try {
-    const res = await tunnel.fetch(path, {
-      method: 'GET',
-      headers: range ? { Range: range } : {},
-      signal,
-    })
+    const headers: Record<string, string> = range ? { Range: range } : {}
+    const init = { method: 'GET', headers, signal }
+    let res = await tunnel.fetch(path, init)
+    if (res.status === 404 && other && other !== tunnel) res = await other.fetch(path, init)
     port.postMessage({ status: res.status, headers: [...res.headers] })
     const reader = res.body?.getReader()
     for (;;) {

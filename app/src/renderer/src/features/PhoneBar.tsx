@@ -1,6 +1,8 @@
 import {
   AudioLines,
+  Check,
   Ellipsis,
+  Laptop,
   Moon,
   Plus,
   SlidersHorizontal,
@@ -19,6 +21,7 @@ import { resolveTheme } from '@/lib/theme'
 import { isWebVersion } from '@/lib/web'
 import { useStore } from '@/store'
 import { useAiReady } from './chatActions'
+import { BOTH_LABEL, toggleBoth, useBoth } from './sync/both'
 
 interface TabProps {
   icon: LucideIcon
@@ -98,6 +101,7 @@ export function PhoneBar() {
   const dark = useStore((s) => resolveTheme(s.prefs.theme) === 'dark')
   const talking = useHands((h) => h.on)
   const ai = useAiReady()
+  const both = useBoth()
   const others = PHONE_TABS.filter((id) => !tabs.includes(id) && !(empty.has(id) && id !== 'mail'))
 
   const onTab = (id: PhoneTab): void => {
@@ -125,11 +129,12 @@ export function PhoneBar() {
         )}
       >
         {(close) => {
-          const item = (Icon: LucideIcon, label: string, run: () => void) => (
+          const item = (Icon: LucideIcon, label: string, run: () => void, on = false) => (
             <button
               key={label}
               type="button"
               className="menu-item"
+              aria-current={on || undefined}
               onClick={() => {
                 close()
                 run()
@@ -137,6 +142,7 @@ export function PhoneBar() {
             >
               <Icon size={18} aria-hidden="true" />
               <span>{label}</span>
+              {on && <Check size={14} className="menu-check" aria-hidden="true" />}
             </button>
           )
           return (
@@ -149,6 +155,7 @@ export function PhoneBar() {
                   useStore.setState({ view: 'ask', askIn: null }),
                 )}
               <div className="menu-sep" role="separator" />
+              {both.can && item(Laptop, BOTH_LABEL, () => toggleBoth(both), both.on)}
               {item(Plus, 'Add account', () => useStore.getState().setView('add-account'))}
               {!isWebVersion &&
                 item(AudioLines, talking ? 'Stop hands-free' : 'Hands-free', () =>

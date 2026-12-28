@@ -244,7 +244,7 @@ function MoveDialog({ to, onClose }: { to: SyncSource; onClose: () => void }) {
             ? `${nameOf(c.network)} is connected there already. Remove it there first if you want to move this one.`
             : c.network === 'signal'
               ? 'Signal does not move along and stays on this computer. You can also connect it there, if that Atrium offers it.'
-              : `${nameOf(c.network)} does not work there and stays on this computer. You see those chats when you choose “This computer” under “Which chats this app shows”.`}
+              : `${nameOf(c.network)} does not work there and stays on this computer. Its chats show beside the others.`}
         </p>
       ))}
       {can.length > 0 && (

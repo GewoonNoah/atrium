@@ -11,6 +11,7 @@ import { useStore } from '@/store'
 import { LookAround } from './Sample'
 import { ConnectHere } from './coder/ConnectHere'
 import { SyncWelcome } from './sync'
+import { BOTH_LABEL, toggleBoth, useBoth } from './sync/both'
 import {
   CookieLogin,
   Display,
@@ -32,17 +33,18 @@ export function AddAccount() {
   // Set when an AI agent asked for this account: start on that network.
   const [asked] = useState(() => useStore.getState().agentLogin)
   const signInTo = useStore((s) => s.signInTo)
+  const signInAside = useStore((s) => s.signInAside)
   const start = asked?.network ?? signInTo
   const [choosing, setChoosing] = useState<Network | null>(start ? (networks[start] ?? null) : null)
-  const flow = useRef<{ network: string; flowId: string; accountId?: string } | null>(null)
+  const flow = useRef<{ network: string; flowId: string; aside?: boolean } | null>(null)
   const { startLogin, cancelLogin } = useStore.getState()
 
   // Leaving the page half way must not leave a login running in the core.
   useEffect(() => () => void useStore.getState().cancelLogin(), [])
 
   const begin = (network: string, flowId: string): void => {
-    flow.current = { network, flowId }
-    void startLogin(network, flowId)
+    flow.current = { network, flowId, aside: signInAside }
+    void startLogin(network, flowId, undefined, signInAside)
   }
   const mounted = useRef(false)
   useEffect(() => {
@@ -75,9 +77,10 @@ export function AddAccount() {
 
   const restart = (): void => {
     const { network, extra } = useStore.getState().login
-    const f = network && extra ? { network, ...extra } : flow.current
-    if (!f) return
-    void cancelLogin().then(() => startLogin(f.network, f.flowId, f.accountId))
+    const f = flow.current
+    if (network && extra)
+      void cancelLogin().then(() => startLogin(network, extra.flowId, extra.accountId))
+    else if (f) void cancelLogin().then(() => startLogin(f.network, f.flowId, undefined, f.aside))
   }
   const pick = (network: Network): void => {
     const only = network.login_flows.length === 1 ? network.login_flows[0] : undefined
@@ -160,6 +163,7 @@ function Overview({
   const networks = useStore((s) => s.networks)
   const hosted = useStore((s) => s.health?.always_on)
   const list = useMemo(() => Object.values(networks), [networks])
+  const both = useBoth()
   const available = list.filter((n) => n.status === 'available')
   const planned = list.filter((n) => n.status === 'planned')
   return (
@@ -183,10 +187,22 @@ function Overview({
           <button key={n.id} onClick={() => onPick(n)}>
             <NetworkBadge id={n.id} size={40} brand />
             <span>{n.name}</span>
-            <small>{counts[n.id] ? `${counts[n.id]} connected` : ''}</small>
+            <small>
+              {counts[n.id] ? `${counts[n.id]} connected` : n.aside ? 'On this computer' : ''}
+            </small>
           </button>
         ))}
       </div>
+      {hosted && available.length > 0 && !both.on && both.can && (
+        <p>
+          {isWebVersion
+            ? 'Snapchat does not work in the Cloud. Connect it in the Atrium app on your computer, and show the chats of that computer here as well.'
+            : 'Snapchat does not work in the Cloud, only on this computer.'}{' '}
+          <button type="button" className="link-btn" onClick={() => toggleBoth(both)}>
+            {BOTH_LABEL}
+          </button>
+        </p>
+      )}
       {!isWebVersion && (
         <button className="btn" onClick={() => useStore.getState().setView('move-accounts')}>
           Bring all accounts over from Beeper or another app

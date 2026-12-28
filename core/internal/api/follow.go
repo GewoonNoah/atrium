@@ -44,15 +44,40 @@ var ownRoutes = map[string]bool{
 // what AI agents may do, stays on this computer. Their calls are in agentthere.go.
 func (s *Server) followed(mux *http.ServeMux) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if s.following() {
+		if s.following() && !asksHere(r) {
 			_, pattern := mux.Handler(r)
-			if opensThere(pattern) || s.calendarOpensThere(r.Context(), pattern, r.URL.Path) {
+			there := opensThere(pattern) && (pattern != mediaRoute || !s.mediaHere(r))
+			if there || s.calendarOpensThere(r.Context(), pattern, r.URL.Path) {
 				s.passOn(w, r)
 				return
 			}
 		}
 		mux.ServeHTTP(w, r)
 	})
+}
+
+// asksHere says that a request is about the networks on this computer, while it follows another
+// Atrium: the app can show the chats of both (api/both.ts in the app).
+func asksHere(r *http.Request) bool { return r.URL.Query().Get("here") == "1" }
+
+const mediaRoute = "GET /v1/media/{id}"
+
+// mediaHere says whether a file can come from this computer. The address of a file does not tell on
+// which of the two it is, and does not have to: the id is made of the content.
+func (s *Server) mediaHere(r *http.Request) bool {
+	if s.Sync == nil || s.Store == nil || s.Media == nil {
+		return false
+	}
+	if f := s.Sync.Following(); f == nil || !f.Here {
+		return false
+	}
+	id := strings.TrimPrefix(r.URL.Path, "/v1/media/")
+	if c, ok := s.Backend.(coverSource); ok && c.IsCover(id) {
+		_, err := c.Cover(r.Context(), id)
+		return err == nil
+	}
+	_, err := s.Store.GetMediaMeta(r.Context(), id)
+	return err == nil && s.Media.Has(id)
 }
 
 func (s *Server) passOn(w http.ResponseWriter, r *http.Request) {
@@ -188,10 +213,12 @@ func (s *Server) syncSources(_ http.ResponseWriter, r *http.Request) (any, error
 	return all, syncErr(err)
 }
 
-// syncSetSource chooses where the chats in the app come from; an empty id is this computer.
+// syncSetSource chooses where the chats in the app come from; an empty id is this computer. With here
+// the app shows the networks of this computer as well.
 func (s *Server) syncSetSource(w http.ResponseWriter, r *http.Request) (any, error) {
 	var in struct {
-		ID *string `json:"id"`
+		ID   *string `json:"id"`
+		Here bool    `json:"here"`
 	}
 	if err := decode(w, r, &in); err != nil {
 		return nil, err
@@ -207,7 +234,7 @@ func (s *Server) syncSetSource(w http.ResponseWriter, r *http.Request) (any, err
 		}
 		for _, c := range all {
 			if c.ID == *in.ID {
-				to = &sync.Follow{ID: c.ID, Name: c.Name}
+				to = &sync.Follow{ID: c.ID, Name: c.Name, Here: in.Here}
 			}
 		}
 		if to == nil {
@@ -229,9 +256,10 @@ func (s *Server) show(to *sync.Follow) error {
 	return nil
 }
 
-// ShowMoved makes the app show the chats of the Atrium that the accounts moved to.
+// ShowMoved makes the app show the chats of the Atrium that the accounts moved to, and those of the
+// accounts that stayed behind.
 func (s *Server) ShowMoved(h move.Host) {
-	if err := s.show(&sync.Follow{ID: h.ID, Name: h.Name}); err != nil {
+	if err := s.show(&sync.Follow{ID: h.ID, Name: h.Name, Here: true}); err != nil {
 		s.Log.Warn().Err(err).Msg("Could not show the chats that moved")
 	}
 }

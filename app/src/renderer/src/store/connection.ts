@@ -1,7 +1,8 @@
 import { viaName } from '@/lib/accounts'
 import type { CoreConnection, CoreStatus } from '@shared/ipc'
 import type { StreamHandle } from '@/api/client'
-import { createHttpClient, type AtriumClient } from '@/api/http'
+import { Both } from '@/api/both'
+import { createHttpClient, directTransport, type AtriumClient } from '@/api/http'
 import { getClient, setClient } from '@/api/session'
 import type {
   AgentAppCall,
@@ -353,7 +354,20 @@ export function createConnectionActions(set: Set, get: Get): ConnectionActions {
     // The other windows follow the main one.
     if (window.atrium && leads(get()) && settleSample(sample)) return
     set({ sample })
-    await startSession(createHttpClient(connection), connection.token)
+    sessionToken = connection.token // so nobody starts a second session while this one asks
+    const client = await clientFor(connection)
+    // The core started again meanwhile.
+    if (sessionToken === connection.token) await startSession(client, connection.token)
+  }
+
+  /** The client for the chats that the app shows: those of one Atrium, or with this computer beside it. */
+  async function clientFor(connection: CoreConnection): Promise<AtriumClient> {
+    const client = createHttpClient(connection)
+    // A core without sync, or one that is not ready yet: the page starts as it always did.
+    const status = await client.syncStatus().catch(() => null)
+    if (!status?.follow?.here) return client
+    const both = new Both(directTransport(connection), directTransport(connection, true), true)
+    return createHttpClient(connection, both)
   }
 
   return {

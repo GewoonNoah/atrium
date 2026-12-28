@@ -39,6 +39,8 @@ export interface Network {
   color: string
   status: 'available' | 'planned'
   login_flows: LoginFlowInfo[]
+  /** Can only be connected on this computer, while the app shows the chats of another Atrium. */
+  aside?: boolean
 }
 
 export type AccountState =
@@ -63,6 +65,8 @@ export interface Account {
   created_at?: number
   /** A name the user gave this account; shown next to the network. */
   custom_name?: string
+  /** On the computer beside the Atrium whose chats are shown; api/both.ts sets it. */
+  aside?: boolean
 }
 
 export interface Identity {
@@ -1117,7 +1121,10 @@ export interface SyncStatus {
   /** How many browsers are connected right now. */
   web_clients?: number
   /** The other computer or always-on Atrium whose chats are shown, instead of those of this computer. */
-  follow?: SyncSource
+  follow?: SyncSource & {
+    /** The networks of this computer show beside its chats. */
+    here?: boolean
+  }
   connect_skipped: boolean
   connect_here: SyncNetwork[]
   networks: SyncNetwork[]

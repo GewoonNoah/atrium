@@ -175,6 +175,8 @@ func (e *Engine) SetWebState(state string, clients int) {
 type Follow struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
+	// Here also shows the chats of the networks that are only connected on this computer.
+	Here bool `json:"here,omitempty"`
 }
 
 // Following is nil when the app shows the chats of this computer itself.

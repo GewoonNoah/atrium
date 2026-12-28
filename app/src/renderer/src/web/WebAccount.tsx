@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { SyncCloud } from '@/api/types'
 import { Group, Row, Switch } from '@/features/settings-parts/kit'
 import { CloudSettings } from '@/features/sync/Cloud'
+import { BOTH_LABEL, useBoth } from '@/features/sync/both'
 import { Passkeys } from '@/features/sync/Passkeys'
 import { startAgain } from '@/lib/page'
 import { cloudStatus, computers, lockCloud, setCloud, unlockCloud, type Computer } from './account'
@@ -78,6 +79,7 @@ export function WebCloud() {
   const [session] = useState(loadSession)
   const [list, setList] = useState<Computer[]>([])
   const current = chosenComputer()
+  const both = useBoth()
   useEffect(() => {
     if (session) computers(session).then(setList, () => undefined)
   }, [session])
@@ -117,6 +119,15 @@ export function WebCloud() {
             </button>
           )}
         </Row>
+        {both.can && (
+          <Switch
+            id="show-both-web"
+            title={BOTH_LABEL}
+            hint="Puts the networks that are only connected on your computer, such as Snapchat, in one list with those of the Cloud. That computer has to be on, with “Open this computer elsewhere” turned on in its settings."
+            checked={both.on}
+            onChange={(on) => void both.set(on)}
+          />
+        )}
       </Group>
       <ThisBrowser />
       {session && (

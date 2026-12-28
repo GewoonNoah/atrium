@@ -192,7 +192,7 @@ function start(session: WebSession): boolean {
   tunnel.onSignedOut = sessionEnded
   tunnel.onUnreachable = () => void keepCloud(session).catch(() => undefined)
   const home = new Home(session, tunnel)
-  void serveMedia(home.tunnelFor)
+  void serveMedia(home.tunnelFor, home.beside)
   const store = useStore.getState()
   store.showCopy(copy)
   void store.connect(

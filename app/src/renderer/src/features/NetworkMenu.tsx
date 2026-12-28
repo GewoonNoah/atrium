@@ -5,6 +5,7 @@ import { Popover } from '@/components/Popover'
 import { initialOf, useRail } from '@/hooks/useRail'
 import { accountMark } from '@/lib/accounts'
 import { useStore } from '@/store'
+import { asideName } from './sync/elsewhere'
 import { LabelIcon } from './labelIcon'
 import { AccountBadge } from './Rail'
 
@@ -100,7 +101,7 @@ export function NetworkMenu({ title, all, onAll }: Props) {
                 item(
                   n.account ?? n.id,
                   <AccountIcon accountId={n.accountId} hidden={hidden.includes(n.accountId)} />,
-                  n.name,
+                  n.aside ? asideName(n.name) : n.name,
                   networkFilter === n.id && accountFilter === n.account,
                   () => {
                     setLabelFilter(null)

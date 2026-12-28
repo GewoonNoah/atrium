@@ -1,4 +1,5 @@
 import { getClient } from '@/api/session'
+import type { Account } from '@/api/types'
 import { findPlace } from '@/lib/moved'
 import { isWebVersion } from '@/lib/web'
 import { useStore } from '@/store'
@@ -15,12 +16,25 @@ export function useOtherComputer(): boolean {
   return isWebVersion || (!!follow && !!health)
 }
 
+/** The same for one account: those beside the others are at this computer, or for a browser at yours. */
+export function useElsewhere(account: Account): boolean {
+  const other = useOtherComputer()
+  return account.aside ? isWebVersion : other
+}
+
+/** Says where an account is that is beside the others. */
+export const asideText = (): string => (isWebVersion ? 'on your computer' : 'on this computer')
+
+/** Such an account in a list. */
+export const asideName = (name: string): string =>
+  isWebVersion ? `${name} (on your computer)` : `${name} (on this computer)`
+
 async function goTo(name: string): Promise<boolean> {
   if (isWebVersion) return (await import('@/web/moved')).goTo(name)
   const place = findPlace(await getClient().syncSources(), name)
   if (!place) return false
   useStore.getState().flushHeld() // a message that waits for Undo belongs to the chats of now
-  await getClient().syncSetSource(place.id)
+  await getClient().syncSetSource(place.id, true)
   return true
 }
 

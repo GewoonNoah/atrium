@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 
-vi.mock('@/store', () => ({ useStore: { getState: () => ({}) } }))
+vi.mock('@/store', () => ({ useStore: { getState: () => ({ loadMail: () => undefined }) } }))
 const load = vi.fn()
 vi.mock('@/store/calendar', () => ({ useCalendar: { getState: () => ({ load, changed: load }) } }))
 vi.mock('./account', () => ({ computers: vi.fn() }))
@@ -10,13 +10,16 @@ vi.mock('@/api/stream', () => ({
 vi.mock('./runtime', () => ({ sessionEnded: vi.fn() }))
 /** What each computer says about itself; without an answer it is off. */
 const says: Record<string, Record<string, unknown> | undefined> = {}
+/** Answers for the computer instead, with something else for each path. */
+const desk: { fetch?: (path: string) => Promise<Response> } = {}
 vi.mock('./tunnel', () => ({
   Tunnel: class {
     constructor(
       _session: unknown,
       public host: string,
     ) {}
-    async fetch(): Promise<Response> {
+    async fetch(path: string): Promise<Response> {
+      if (this.host === 'desk' && desk.fetch) return desk.fetch(path)
       if (!says[this.host]) throw new Error('off')
       return new Response(JSON.stringify(says[this.host]))
     }
@@ -70,6 +73,7 @@ describe('where calendars come from', () => {
 
   it('goes along when they move to the cloud', async () => {
     vi.useFakeTimers()
+    vi.stubGlobal('localStorage', { getItem: () => null })
     vi.stubGlobal('document', { visibilityState: 'visible', addEventListener: () => undefined })
     vi.mocked(computers).mockResolvedValue([{ id: 'desk', alwaysOn: false }] as never)
     says.cloud = { always_on: true, window: false, mail: false, has_calendar: true }
@@ -95,6 +99,32 @@ describe('where calendars come from', () => {
     expect(at('/v1/calendar')).toBe('cloud')
     expect(load).toHaveBeenCalledTimes(1)
     vi.useRealTimers()
+  })
+})
+
+describe('the chats of the computer beside those of the Cloud', () => {
+  it('has them only when the person wants that', async () => {
+    vi.mocked(computers).mockResolvedValue([{ id: 'desk', name: 'Desk' } as never])
+    const events = { visibilityState: 'visible', addEventListener: () => undefined }
+    vi.stubGlobal('document', events)
+    const cloud = {
+      host: 'cloud',
+      fetch: async (path: string) =>
+        Response.json(path === '/v1/health' ? { always_on: true } : [{ id: 'wa' }]),
+    }
+    desk.fetch = async (path) =>
+      Response.json(path === '/v1/web' ? { window: false } : [{ id: 'sc' }])
+    for (const [stored, want] of [
+      [null, ['wa']],
+      ['1', ['wa', 'sc']],
+    ] as const) {
+      vi.stubGlobal('localStorage', { getItem: () => stored })
+      const home = new Home({} as never, cloud as never)
+      await home.look()
+      const res = await home.transport.fetch('/v1/accounts', { method: 'GET', headers: {} })
+      expect(((await res.json()) as { id: string }[]).map((a) => a.id)).toEqual(want)
+      expect(home.beside() !== null).toBe(stored === '1')
+    }
     vi.unstubAllGlobals()
   })
 })

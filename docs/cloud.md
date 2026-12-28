@@ -27,7 +27,7 @@ set it up.
   [what that means](t3code.md#before-you-connect-it-to-a-server) first.
 - Your [calendars](calendar.md#in-the-cloud) can be there too. Their events and sign-ins are then sealed like
   your chats, and readable for the running server in the same way.
-- Snapchat is not available there. Signal is in the service of Infaris, but not in an image you
+- Snapchat is not available there, but can [show beside it](#the-chats-of-this-computer-beside-it). Signal is in the service of Infaris, but not in an image you
   [build yourself](#running-it). Mail stays on your computers. The browser can [show it
   from there](web.md#mail) while one of them is on.
 
@@ -60,6 +60,24 @@ chats for 30 days, so you can turn it on again. After that they are removed. You
 themselves: they show the cloud again when you turned it on again, and their own chats when you turned
 it off. Deleting your account turns it off as well. Backups of the server can keep the sealed copy for
 some days longer.
+
+### The chats of this computer beside it
+
+Networks that are only connected on a computer, such as Snapchat, can show in one list with those of the
+cloud or of another Atrium. Turn on **Also show the chats of this computer** in the More menu of the side
+bar, or in Settings, Cloud and browser. It is on by itself when a computer starts to show the cloud. In
+the browser the same switch is **Also show the chats of your computer**.
+
+Nothing is copied to the cloud: the app asks both, and each network stays where it is connected. An
+account that is connected on both shows once, the one of the cloud. In the side bar the networks of the
+computer come below a line.
+
+- They work while that computer is on. In the browser it also needs **Open this computer elsewhere**.
+  Without the computer you see only the chats of the cloud.
+- A person with accounts on both sides cannot be merged into one contact yet.
+- Statistics count the chats of the cloud, or those of the computer when you ask for one of those.
+- Rules and AI agents work with the chats of the cloud only, and a closed browser gets notifications
+  only from there.
 
 ### Keys and settings
 

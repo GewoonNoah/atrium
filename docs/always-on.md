@@ -75,7 +75,8 @@ the folder: stop the container before `login` or `erase`.
 
 Instagram, Messenger, Slack and others that sign in through a web page need a window that only the
 app can open. Choose the always-on Atrium in the app and connect them there; the browser shows
-them right after. Snapchat cannot run on a server, because it needs the app itself all the time.
+them right after. Snapchat cannot run on a server, because it needs the app itself all the time. Its chats can
+[show beside the others](cloud.md#the-chats-of-this-computer-beside-it).
 
 To take the accounts of a computer along, with their chats, use **Move your accounts** in the same
 place: see [cloud.md](cloud.md#moving-the-accounts-of-a-computer).

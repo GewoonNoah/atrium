@@ -120,14 +120,51 @@ export interface Transport {
       signal?: AbortSignal
     },
   ) => Promise<Response>
-  listen: (since: number | undefined) => Promise<StreamSocket>
+  listen: (since: number | undefined) => Promise<StreamSocket | string>
+  /** Instead of listen, when there is more than one to listen to. */
+  stream?: (handlers: StreamHandlers) => StreamHandle
+}
+
+/** HTTP to the core. With `here` it is about this computer, also when that follows another Atrium. */
+export function directTransport({ baseUrl, token }: CoreConnection, here = false): Transport {
+  const at = (path: string): string =>
+    baseUrl + (here ? `${path}${path.includes('?') ? '&' : '?'}here=1` : path)
+  const send: Transport['fetch'] = (path, { method, headers, body, signal }) =>
+    fetch(at(path), {
+      method,
+      headers: { ...headers, Authorization: `Bearer ${token}` },
+      body,
+      // Lets a message that was held back still leave while the window closes.
+      keepalive: typeof body === 'string' && body.length < 60_000,
+      signal,
+    }).catch((error: unknown) => {
+      // The browser only says "Failed to fetch". It stays a TypeError: nobody knows whether the
+      // core did it before it went away, and some callers have to know that.
+      if (!(error instanceof TypeError)) throw error
+      throw new TypeError(td('Atrium is starting again. Try once more in a moment.'), {
+        cause: error,
+      })
+    })
+  return {
+    fetch: send,
+    // The API token never goes into a URL: each connection gets a ticket that works once.
+    listen: async (since) => {
+      const answer = await send('/v1/stream/ticket', { method: 'POST', headers: {} })
+      if (!answer.ok) throw new Error(`No ticket (${answer.status})`)
+      const { ticket } = (await answer.json()) as { ticket: string }
+      const path = `/v1/stream?ticket=${encodeURIComponent(ticket)}${since ? `&since=${since}` : ''}`
+      return at(path).replace(/^http/, 'ws')
+    },
+  }
 }
 
 /** Typed client for the core's HTTP + WebSocket API. */
 export function createHttpClient(
-  { baseUrl, token, mediaToken }: CoreConnection,
-  transport?: Transport,
+  connection: CoreConnection,
+  transport: Transport = directTransport(connection),
 ) {
+  const { baseUrl, token, mediaToken } = connection
+
   async function raw(method: string, path: string, options: RequestOptions = {}) {
     const headers: Record<string, string> = { Authorization: `Bearer ${token}` }
     let body: BodyInit | undefined = options.form ?? options.bytes
@@ -136,23 +173,12 @@ export function createHttpClient(
       body = JSON.stringify(options.body)
     }
     const target = withQuery(path, options.query)
-    const response = transport
-      ? await transport.fetch(target, { method, headers, body, signal: options.signal })
-      : await fetch(`${baseUrl}${target}`, {
-          method,
-          headers,
-          body,
-          // Lets a message that was held back still leave while the window closes.
-          keepalive: typeof body === 'string' && body.length < 60_000,
-          signal: options.signal,
-        }).catch((error: unknown) => {
-          // The browser only says "Failed to fetch". It stays a TypeError: nobody knows whether the
-          // core did it before it went away, and some callers have to know that.
-          if (!(error instanceof TypeError)) throw error
-          throw new TypeError(td('Atrium is starting again. Try once more in a moment.'), {
-            cause: error,
-          })
-        })
+    const response = await transport.fetch(target, {
+      method,
+      headers,
+      body,
+      signal: options.signal,
+    })
     if (response.ok) return response
     let code = 'http_error'
     let message = `${method} ${path} failed (${response.status})`
@@ -281,8 +307,14 @@ export function createHttpClient(
     pairT3: (read: boolean, away: boolean) =>
       post<{ address: string; code: string }>('/v1/t3code/pair', { read, away }),
 
-    startLogin: (network: string, flowId: string, accountId?: string) =>
-      post<LoginStep>('/v1/logins', { network, flow_id: flowId, account_id: accountId }),
+    /** `aside` is only for api/both.ts: on this computer, and not where most chats are. */
+    startLogin: (network: string, flowId: string, accountId?: string, aside?: boolean) =>
+      post<LoginStep>('/v1/logins', {
+        network,
+        flow_id: flowId,
+        account_id: accountId,
+        aside: aside || undefined,
+      }),
     submitLogin: (
       id: string,
       body: {
@@ -626,7 +658,8 @@ export function createHttpClient(
     /** The other computers and always-on Atriums whose chats can be shown now. */
     syncSources: () => get<SyncSource[]>('/v1/sync/sources'),
     /** Where the chats come from; an empty id is this computer. Every window starts again. */
-    syncSetSource: (id: string) => put<SyncStatus>('/v1/sync/source', { id }),
+    /** With `here` the networks of this computer show as well. */
+    syncSetSource: (id: string, here = false) => put<SyncStatus>('/v1/sync/source', { id, here }),
     syncMove: () => get<SyncMove>('/v1/sync/move'),
     /** What can go to this always-on Atrium. */
     syncMoveChoices: (to: string) => get<SyncMoveChoice[]>(`/v1/sync/move/choices?to=${enc(to)}`),
@@ -680,16 +713,7 @@ export function createHttpClient(
               : undefined,
           ),
     openStream: (handlers: StreamHandlers): StreamHandle =>
-      openReconnectingStream(
-        // The API token never goes into a URL: each connection gets a ticket that works once.
-        async (lastSeq) => {
-          if (transport) return transport.listen(lastSeq)
-          const { ticket } = await post<{ ticket: string }>('/v1/stream/ticket')
-          return `${baseUrl.replace(/^http/, 'ws')}/v1/stream?ticket=${enc(ticket)}${
-            lastSeq ? `&since=${lastSeq}` : ''
-          }`
-        },
-        handlers,
-      ),
+      transport.stream?.(handlers) ??
+      openReconnectingStream((lastSeq) => transport.listen(lastSeq), handlers),
   }
 }

@@ -83,6 +83,7 @@ Snapchat only lets its own apps in. So Atrium runs the official [Snapchat for We
 - A Snap shows as a card. Atrium never opens it, so the sender does not hear that you did.
 - Messages go away when Snapchat removes them after reading (a day, by default). In a chat that deletes after viewing, they stay five minutes. Saving a message in Snapchat after it came in does not keep it in Atrium.
 - It needs the Atrium desktop app; the core alone cannot do it.
+- It does not work in the [cloud](cloud.md), but its chats can [show beside those of the cloud](cloud.md#the-chats-of-this-computer-beside-it) while your computer is on.
 - When Snapchat changes its website, it can stop working until Atrium has an update.
 - Snapchat does not allow unofficial apps and can restrict an account for it.
 

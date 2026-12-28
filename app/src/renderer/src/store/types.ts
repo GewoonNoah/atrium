@@ -227,6 +227,8 @@ export interface UiState {
   view: View
   /** The network to sign in to when the add-account page opens. */
   signInTo: NetworkID | null
+  /** That account is on this computer, and not where most chats come from. */
+  signInAside: boolean
   settingsSection: SettingsSection
   /** On a phone: whether a page of the settings is open, or the list of pages. */
   settingsPage: boolean
@@ -321,7 +323,7 @@ export interface Actions {
 
   setView(view: View): void
   /** Opens the sign-in page of one network. */
-  signIn(network: NetworkID): void
+  signIn(network: NetworkID, aside?: boolean): void
   /**
    * With a section it opens that page, also where the list of pages comes first. With a target it
    * goes to that setting on the page.
@@ -476,7 +478,7 @@ export interface Actions {
   removeAccount(id: string): Promise<void>
 
   /** With an account it does something more for that one, instead of adding one. */
-  startLogin(network: NetworkID, flowId: string, accountId?: string): Promise<void>
+  startLogin(network: NetworkID, flowId: string, accountId?: string, aside?: boolean): Promise<void>
   submitLogin(body: {
     fields?: Record<string, string>
     cookies?: Record<string, string>

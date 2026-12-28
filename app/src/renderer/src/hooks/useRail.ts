@@ -22,6 +22,8 @@ export interface RailNetwork {
   /** The user's own profile photo on this account. */
   photo?: string
   problem: string | null
+  /** On the computer, beside the accounts of the Cloud. */
+  aside: boolean
 }
 
 export function initialOf(label: string): string {
@@ -77,6 +79,7 @@ export function useRail(): {
           name,
           mark: '',
           problem: problemOf(only),
+          aside: !!only.aside,
         })
         continue
       }
@@ -92,10 +95,11 @@ export function useRail(): {
           color: accountMark(accounts, account.id)?.color,
           photo: account.avatar_url,
           problem: problemOf(account),
+          aside: !!account.aside,
         })
       }
     }
-    return out
+    return out.sort((a, b) => Number(a.aside) - Number(b.aside))
   }, [accounts, networks, now])
 
   const labelList = useMemo(

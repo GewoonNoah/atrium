@@ -100,7 +100,9 @@ function AccountLine({ id, text }: { id: string; text: string }) {
       <button
         type="button"
         className="btn"
-        onClick={() => (signedOut ? signIn(account.network) : attempt(reconnectAccount(id)))}
+        onClick={() =>
+          signedOut ? signIn(account.network, account.aside) : attempt(reconnectAccount(id))
+        }
       >
         {signedOut ? 'Sign in' : 'Reconnect'}
       </button>

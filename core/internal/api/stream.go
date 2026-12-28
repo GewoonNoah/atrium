@@ -23,7 +23,7 @@ const pingInterval = 25 * time.Second
 // ?since=N the missed events are replayed when they are still buffered;
 // hello.resync tells the client to reload instead.
 func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
-	if s.following() {
+	if s.following() && !asksHere(r) {
 		s.followStream(w, r)
 		return
 	}

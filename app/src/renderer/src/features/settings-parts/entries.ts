@@ -20,6 +20,7 @@ const ONLY_IN_APP = new Set([
   'agents-calendar',
   'agents-mailboxes',
   'agents-calendars',
+  'show-both',
   'web-access',
   'web-mail',
   'global-hotkey',
@@ -253,6 +254,12 @@ const ENTRIES: SettingEntry[] = [
     section: 'cloud',
     title: 'Atrium in the cloud',
     words: 'server always on laptop computer off web hosted',
+  },
+  {
+    id: 'show-both',
+    section: 'cloud',
+    title: 'Also show the chats of this computer',
+    words: 'cloud both merge combine together one list side bar snapchat',
   },
   {
     id: 'web-access',

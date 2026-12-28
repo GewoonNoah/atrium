@@ -308,7 +308,7 @@ function Notices({ accountId }: { accountId?: string }) {
                 place
                   ? void showPlace(place)
                   : signIn
-                    ? useStore.getState().signIn(account.network)
+                    ? useStore.getState().signIn(account.network, account.aside)
                     : void reconnectAccount(account.id).catch(() =>
                         showToast('Could not reconnect', { tone: 'error' }),
                       )

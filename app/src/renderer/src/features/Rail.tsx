@@ -9,6 +9,7 @@ import {
   Eye,
   EyeOff,
   Inbox,
+  Laptop,
   Lock,
   Mail,
   Moon,
@@ -49,6 +50,8 @@ import {
   useAiReady,
 } from './chatActions'
 import { LabelIcon } from './labelIcon'
+import { BOTH_LABEL, toggleBoth, useBoth } from './sync/both'
+import { asideName } from './sync/elsewhere'
 import { PhoneBar } from './PhoneBar'
 import { placeLabel } from './placeTitle'
 import { ContextMenu } from './RowMenu'
@@ -220,6 +223,7 @@ function MoreButton(props: {
   const canLock = useLock((s) => s.on)
   const { setView, toggleTheme } = useStore.getState()
   const ai = useAiReady()
+  const both = useBoth()
   const asking = view === 'ask'
   const adding = view === 'add-account' || view === 'move-accounts'
   return (
@@ -306,6 +310,7 @@ function MoreButton(props: {
                 false,
                 showCombo(keysOf('newWindow', hotkeys)),
               )}
+            {both.can && item(BOTH_LABEL, Laptop, () => toggleBoth(both), both.on)}
             {item('Add account', Plus, () => setView('add-account'), adding)}
             {item(
               dark ? 'Switch to light mode' : 'Switch to dark mode',
@@ -465,26 +470,30 @@ function SideRail() {
       >
         {shown.map(pageButton)}
         {networkList.length > 0 && <div className="rail-sep" role="separator" />}
-        {networkList.map((item) => {
-          const { id, account, accountId, name, mark, color, photo, problem } = item
+        {networkList.map((item, i) => {
+          const { id, account, accountId, mark, color, photo, problem, aside } = item
+          const name = aside ? asideName(item.name) : item.name
+          const first = aside && i > 0 && !networkList[i - 1]?.aside
           const hidden = hiddenAccounts.includes(accountId)
           const pressed = inbox && networkFilter === id && accountFilter === account
           return (
-            <RailButton
-              key={account ?? id}
-              label={name}
-              tip={problem ?? (hidden ? `${name} (not in All chats)` : name)}
-              hidden={hidden}
-              onMenu={(x, y) => setMenu({ item, x, y })}
-              pressed={pressed}
-              unread={account ? unread.byAccount.get(account) : unread.byNetwork.get(id)}
-              warn={!!problem}
-              onClick={() => (pressed ? setNetworkFilter(null) : setNetworkFilter(id, account))}
-              onTip={setTip}
-            >
-              <NetworkBadge id={id} size={24} />
-              <AccountBadge mark={mark} color={color} photo={photos ? photo : undefined} />
-            </RailButton>
+            <Fragment key={`${id} ${account}`}>
+              {first && <div className="rail-sep" role="separator" />}
+              <RailButton
+                label={name}
+                tip={problem ?? (hidden ? `${name} (not in All chats)` : name)}
+                hidden={hidden}
+                onMenu={(x, y) => setMenu({ item, x, y })}
+                pressed={pressed}
+                unread={account ? unread.byAccount.get(account) : unread.byNetwork.get(id)}
+                warn={!!problem}
+                onClick={() => (pressed ? setNetworkFilter(null) : setNetworkFilter(id, account))}
+                onTip={setTip}
+              >
+                <NetworkBadge id={id} size={24} />
+                <AccountBadge mark={mark} color={color} photo={photos ? photo : undefined} />
+              </RailButton>
+            </Fragment>
           )
         })}
         {labelList.length > 0 && <div className="rail-sep" role="separator" />}
