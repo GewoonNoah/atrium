@@ -274,6 +274,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- The side bar shows how many chats and mails are unread, instead of only a dot.
 - On a Mac the icon in the Dock no longer bounces for every new message or mail. The number on the icon and the notifications stay.
 - The calendar is much faster, above all the month. It works out again only the weeks in which something changed, asks for several months at once, and keeps a month that you saw on the screen while it looks for changes. Calendars of one Google, iCloud, CalDAV or Microsoft account are read beside each other.
 - Answering an invitation is much quicker: press **Yes**, **Maybe** or **No** twice, without a window in between. **Requests** stays open for the next one, and its dates have a proper leaf of a calendar again.

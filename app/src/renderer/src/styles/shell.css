@@ -739,15 +739,23 @@
   background: var(--accent-hover);
 }
 
-.rail-dot {
+.rail-count {
   position: absolute;
-  top: 6px;
-  right: 6px;
-  width: 9px;
-  height: 9px;
+  top: -1px;
+  right: -3px;
+  box-sizing: content-box;
+  min-width: 9px;
+  height: 15px;
+  padding: 0 3px;
   border: 2px solid var(--rail);
-  border-radius: 50%;
+  border-radius: var(--r-pill);
   background: var(--accent);
+  color: var(--on-accent);
+  font-size: calc(10px * var(--text-scale));
+  font-weight: var(--fw-semibold);
+  font-variant-numeric: tabular-nums;
+  line-height: 15px;
+  text-align: center;
 }
 
 .rail-warn {

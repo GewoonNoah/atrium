@@ -156,7 +156,11 @@ function RailButton({
       onBlur={() => onTip(null)}
     >
       {children}
-      {unread > 0 && <span className="rail-dot" aria-hidden="true" />}
+      {unread > 0 && (
+        <span className="rail-count" aria-hidden="true">
+          {unread > 99 ? '99+' : unread}
+        </span>
+      )}
       {warn && <span className="rail-warn" aria-hidden="true" />}
     </button>
   )
