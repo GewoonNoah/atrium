@@ -20,6 +20,7 @@ import type {
 import type { StreamEvent } from '@/api/types'
 import { atriumInUse } from '@/lib/front'
 import { isExtra, leads } from '@/lib/page'
+import { clearReadMail, mayShowMail, toldMail, type MailNotice } from '@/lib/mailNotices'
 import { notify as notifyComputer } from '@/lib/notify'
 import { newTxnId } from '@/lib/id'
 import {
@@ -273,6 +274,8 @@ const NONE: readonly string[] = []
 const MAX_WEB = 25
 /** The list of a page comes after its count, and says more. */
 const COUNT_MS = 30_000
+/** How long after a change to look which notifications can go: what is read together goes together. */
+const NOTICES_MS = 1500
 export const IN_PAGE = 'For mail in a web mailbox that only works in its own page'
 
 /** The parts in which the core gets a change. Web mailboxes are slow, so they go last. */
@@ -361,6 +364,7 @@ export function createMailActions(set: SetState, get: Get): MailActions {
   /** Counts that are told if the mail itself does not come. */
   const counting = new Map<string, ReturnType<typeof setTimeout>>()
   let settle: ReturnType<typeof setTimeout> | undefined
+  let clearing: ReturnType<typeof setTimeout> | undefined
   let preload: ReturnType<typeof setTimeout> | undefined
   let more: ReturnType<typeof setTimeout> | undefined
   let resting: ReturnType<typeof setTimeout> | undefined
@@ -687,9 +691,22 @@ export function createMailActions(set: SetState, get: Get): MailActions {
     return leads(get()) && prefs.notifications && !isQuiet(prefs, Date.now()) && !atriumInUse()
   }
 
-  function notify(title: string, body: string, link: string): void {
+  function notify(title: string, body: string, link: string, about?: MailNotice): void {
     playSound(get().prefs.sound)
     notifyComputer({ title, body, chatId: link })
+    if (!about) return
+    toldMail(link, about)
+    clearNotices() // it can have been read just before this
+  }
+
+  /** Takes away the notifications of mail that was read, once for changes that come together. */
+  function clearNotices(): void {
+    if (!leads(get()) || !mayShowMail()) return
+    clearing ??= setTimeout(() => {
+      clearing = undefined
+      // Not reached, or an older core: the next change tries again.
+      clearReadMail(() => mail().boxes).catch(() => undefined)
+    }, NOTICES_MS)
   }
 
   function notifyNew(mailboxId: string, list: MailMessage[]): void {
@@ -698,6 +715,7 @@ export function createMailActions(set: SetState, get: Get): MailActions {
     if (!first || !mayNotify()) return
     const preview = get().prefs.notificationPreview
     const several = mail().boxes.length > 1 && box
+    const about = { ids: list.filter((m) => m.unread).map((m) => m.id) }
     if (list.length === 1) {
       const who = personName(first.from)
       const tell = (code: string): void =>
@@ -706,11 +724,13 @@ export function createMailActions(set: SetState, get: Get): MailActions {
               `${who}: ${code}`,
               'Click to copy the code and open the mail',
               `mail:code:${code}:${first.id}`,
+              about,
             )
           : notify(
               several ? `${who} · ${box.name}` : who,
               preview ? first.subject || first.snippet || 'No subject' : 'New mail',
               `mail:${first.id}`,
+              about,
             )
       if (preview && mayHaveCode(first)) void codeIn(first.id).then(tell)
       else tell('')
@@ -721,6 +741,7 @@ export function createMailActions(set: SetState, get: Get): MailActions {
       several ? `${list.length} new mails · ${box.name}` : `${list.length} new mails`,
       preview ? senders : 'New mail',
       `mailbox:${mailboxId}`,
+      about,
     )
   }
 
@@ -949,6 +970,7 @@ export function createMailActions(set: SetState, get: Get): MailActions {
       }
       patch({ boxes: sortBoxes(boxes), loaded: true })
       moreChanged()
+      clearNotices()
       const { view, folders } = mail()
       if (view.mailbox && !boxes.some((b) => b.id === view.mailbox)) {
         show({ ...ALL_INBOXES, filter: 'all', search: '' })
@@ -959,6 +981,7 @@ export function createMailActions(set: SetState, get: Get): MailActions {
 
     mailEvent(event, late = false) {
       if (get().soloKey) return
+      if (['mail.mailbox', 'mail.changed', 'mail.removed'].includes(event.type)) clearNotices()
       switch (event.type) {
         case 'mail.mailbox': {
           const box = event.data as Mailbox
@@ -1543,11 +1566,13 @@ export function createMailActions(set: SetState, get: Get): MailActions {
             const now = mail().boxes.find((b) => b.id === box.id)
             const fresh = (now?.unread ?? 0) - before
             if (!now?.notify || fresh <= 0 || !mayNotify()) return
-            notify(now.name, fresh === 1 ? '1 new mail' : `${fresh} new mails`, `mailbox:${now.id}`)
+            const text = fresh === 1 ? '1 new mail' : `${fresh} new mails`
+            notify(now.name, text, `mailbox:${now.id}`, { ids: [], box: now.id, before })
           }, COUNT_MS),
         )
       }
       putBox({ ...box, unread, page_unread: state.unread })
+      clearNotices()
       getClient()
         .mail.setUnread(box.id, state.unread)
         .catch(() => undefined)

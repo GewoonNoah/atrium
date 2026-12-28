@@ -109,6 +109,16 @@ func (s *Server) mailRoutes(mux *http.ServeMux, route func(string, handlerFunc))
 		}
 		return s.Mail.SenderLogos(r.Context(), in.Domains)
 	})
+	route("POST /v1/mail/unread", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		var in struct {
+			IDs []string `json:"ids"`
+		}
+		if err := decode(w, r, &in); err != nil {
+			return nil, err
+		}
+		ids, err := s.Mail.Unread(r.Context(), in.IDs[:min(len(in.IDs), mail.MaxUnread)])
+		return map[string][]string{"ids": ids}, err
+	})
 	route("GET /v1/mail/guess", func(_ http.ResponseWriter, r *http.Request) (any, error) {
 		return s.Mail.Guess(r.Context(), r.URL.Query().Get("email"))
 	})

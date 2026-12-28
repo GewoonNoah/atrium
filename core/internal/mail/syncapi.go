@@ -203,6 +203,7 @@ func (s *Service) AddSynced(ctx context.Context, n Synced, replace string) (*Mai
 			s.log.Warn().Err(err).Msg("A password stayed in the keychain")
 		}
 		s.hub.Publish("mail.removed", map[string]string{"id": old.ID})
+		s.mailChanged()
 	}
 	if m.Kind == KindIMAP {
 		s.startWorker(m)

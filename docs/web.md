@@ -250,7 +250,10 @@ iPhone or iPad they only work from the home screen: Share, **Add to Home Screen*
   and without **Show message text** none do. An older sync server does not have this: then there is no photo.
 - When you read a chat, here, in the app or on your phone, its notification goes away within a few seconds, also
   when Atrium is closed there. Safari and Firefox do not allow that while Atrium is closed: there it goes away when
-  you open Atrium. Notifications of mail stay until you take them away.
+  you open Atrium.
+- Notifications of mail go away in the same way, once you read, move or delete that mail here, in the app or in another
+  mail program. One about more mails goes when none of them is unread any more. Your Atrium has to know that the mail was read:
+  for a web mailbox that is when its page tells.
 - **Also for new mail** tells of mail in every mailbox that has its notifications on, also a web
   mailbox. The computer with your mail sends these, so it has to be on with Atrium open. When your chats are in
   the cloud or on an always-on Atrium, that one sends the notifications and there are none for mail.

@@ -297,7 +297,8 @@ func run(o options) error {
 	pusher.Start(ctx)
 	st.OnIncoming, st.OnRead = pusher.Incoming, pusher.Read
 	if mails != nil {
-		pusher.Unread = mails.IsUnread
+		pusher.Unread = mails.Unread
+		mails.OnChange(pusher.MailChanged)
 		mails.OnNew(func(box mail.Mailbox, single bool, list []mail.Message) {
 			letters := make([]push.Letter, 0, len(list))
 			for _, m := range list {

@@ -1,6 +1,7 @@
 package mail
 
 import (
+	"slices"
 	"testing"
 	"time"
 )
@@ -76,7 +77,10 @@ func TestSnoozeInAWebMailbox(t *testing.T) {
 		t.Fatal(err)
 	}
 	last := first.Messages[0]
-	if last.ID != id || !last.Unread || last.ReturnedAt != until.UnixMilli() || !s.IsUnread(t.Context(), id) || count(0) != 1 {
+	if left, err := s.Unread(t.Context(), []string{id, "gone"}); err != nil || !slices.Equal(left, []string{id}) {
+		t.Errorf("unread: %v, %v", left, err)
+	}
+	if last.ID != id || !last.Unread || last.ReturnedAt != until.UnixMilli() || count(0) != 1 {
 		t.Errorf("back: %+v", last)
 	}
 	if got := list(Query{Before: last.Date, BeforeID: last.ID}); got != "S1,S3" {

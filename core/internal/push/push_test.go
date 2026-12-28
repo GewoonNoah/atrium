@@ -18,6 +18,7 @@ import (
 	"math/big"
 	"net/http"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -224,7 +225,7 @@ func (w *world) expect(want ...note) {
 		w.t.Fatalf("got %+v, want %+v", got, want)
 	}
 	for i := range want {
-		if got[i] != want[i] {
+		if !reflect.DeepEqual(got[i], want[i]) {
 			w.t.Errorf("got %+v, want %+v", got[i], want[i])
 		}
 	}
@@ -454,7 +455,7 @@ func TestMail(t *testing.T) { synctest.Test(t, testMail) }
 func testMail(t *testing.T) {
 	w := start(t)
 	read := map[string]bool{}
-	w.Unread = func(_ context.Context, id string) bool { return !read[id] }
+	w.Unread = unreadBut(read)
 	one := Letter{ID: "a", From: "Ann", Subject: "Plan", Unread: true}
 	w.add(w.phone.device("phone", true))
 	w.Mail("b1", "", []Letter{one})
@@ -467,7 +468,7 @@ func testMail(t *testing.T) {
 	w.expect(note{Title: "Ann · Work", Body: "Plan", Mail: "mail:a"})
 	w.Mail("b1", "", []Letter{one})
 	w.Mail("b1", "", []Letter{{ID: "b", From: "Bob", Unread: true}, {ID: "c", From: "Ann", Unread: true}})
-	w.expect(note{Title: "3 new mails", Body: "Ann, Bob", Mail: "mailbox:b1"})
+	w.expect(note{Title: "3 new mails", Body: "Ann, Bob", Mail: "mailbox:b1", IDs: []string{"a", "b", "c"}})
 	read["a"] = true
 	w.Mail("b1", "", []Letter{one})
 	w.expect()

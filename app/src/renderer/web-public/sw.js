@@ -150,7 +150,7 @@ async function notify(event) {
   } catch {
     // Something else than Atrium sent it. A browser wants to see a notification all the same.
   }
-  if (note.read === true) return void tidy(String(note.chat))
+  if (note.read === true) return void tidy(String(note.chat || note.mail))
   const open = await mainWindows()
   // Whoever is looking at Atrium sees the message there. Safari takes the permission away from a
   // page that gets something and shows nothing, so there it is always shown.
@@ -184,12 +184,18 @@ async function notify(event) {
     ...(icon && { icon }),
     ...(image && { image }),
     renotify: true,
-    data: { chat, mail, loose: note.loose === true },
+    // With the ids the page can see later whether that mail was read (src/lib/mailNotices.ts).
+    data: {
+      chat,
+      mail,
+      loose: note.loose === true,
+      ...(Array.isArray(note.ids) && { ids: note.ids }),
+    },
   })
 }
 
 /**
- * The chat was read on another screen. Its notification goes a moment after this push was handled:
+ * The chat or mail was read on another screen. Its notification goes a moment after this push was handled:
  * Chrome looks then whether there is one, and may otherwise put up one of its own.
  */
 function tidy(tag) {

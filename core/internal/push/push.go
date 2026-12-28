@@ -100,13 +100,16 @@ type note struct {
 	Chat  string `json:"chat,omitempty"`
 	// Mail is what to open instead of a chat: "mail:" with a message, or "mailbox:" with a mailbox.
 	Mail string `json:"mail,omitempty"`
+	// IDs are the unread messages that Mail is about when it is a mailbox. Without them the page cannot
+	// tell which those were.
+	IDs []string `json:"ids,omitempty"`
 	// Network is where the chat is, for its logo.
 	Network string `json:"network,omitempty"`
 	// Icon is the photo of who wrote, or of the group, as a data address.
 	Icon string `json:"icon,omitempty"`
 	// Photo says where the photo that somebody sent is, with its key (picture.go).
 	Photo string `json:"photo,omitempty"`
-	// Read takes the notification of the chat away; there is nothing to show then.
+	// Read takes the notification of the chat or mail away; there is nothing to show then.
 	Read bool `json:"read,omitempty"`
 	// Loose is about something that does not count as unread, such as a call that rings.
 	Loose bool `json:"loose,omitempty"`
@@ -124,10 +127,12 @@ func (n note) plain() ([]byte, error) {
 		}
 		size := utf8.RuneCountInString(n.Body)
 		switch {
-		case out.Len() <= maxPlain || n.Icon == "" && size < 20:
+		case out.Len() <= maxPlain || n.Icon == "" && n.IDs == nil && size < 20:
 			return out.Bytes(), nil
 		case n.Icon != "":
 			n.Icon = ""
+		case n.IDs != nil:
+			n.IDs = nil
 		default:
 			n.Body = clip(n.Body, size/2)
 		}
@@ -144,8 +149,8 @@ type Service struct {
 	Sessions func(ctx context.Context) ([]string, error)
 	// MailOn says whether browsers may use the mailboxes too; nil is yes.
 	MailOn func() bool
-	// Unread says whether a mail is still there and unread; nil without mail here.
-	Unread func(ctx context.Context, id string) bool
+	// Unread gives which of these mails are still there and unread; nil without mail here.
+	Unread func(ctx context.Context, ids []string) ([]string, error)
 	// Photo reads a stored picture; nil is no photos.
 	Photo func(id string) ([]byte, error)
 	// Leave puts a sealed photo where a browser can get it and gives its name there; nil is no photos
@@ -162,6 +167,8 @@ type Service struct {
 	piles   map[string]*pile    // by chat
 	letters map[string]*letters // by mailbox
 	told    map[string]bool     // chats that may have a notification now
+	mails   []*toldMail         // the same for mail, oldest first
+	looking bool                // it will look soon which of those were read
 	key     *signer
 	known   []string
 	knownAt time.Time

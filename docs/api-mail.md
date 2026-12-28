@@ -289,6 +289,7 @@ When a SOCKS proxy is set, the proxy looks up the name of the server. A name tha
 | `GET /v1/mail/people` | `q, limit` | Suggestions: `{name, email, received, sent, last}`, ranked by how often and how recent. Every word of `q` has to start a word of the name or address. |
 | `GET /v1/mail/people/{email}` | | `{name, email, received, sent, first, last, unread, mailboxes, files, messages}`. `messages` are the newest 20, `files` the newest 50. |
 | `POST /v1/mail/logos` | body `{domains}`, at most 200 | `{sites, logos}`. `sites` gives the site of each mail domain, without those where everybody can have an address; `logos` is a list of `{site, logo, logo_dark?}` with what is here already. The core looks for the others on the sites themselves, and each that it finds follows with a `mail.logo` event. |
+| `POST /v1/mail/unread` | body `{ids}`, of which it takes the first 500 | `{ids}`: those that are still there and unread. A mail that was moved has another id, so it is not among them. For notifications that can go. |
 | `GET /v1/mail/files` | `q, kind, from, mailbox, after, until, before, before_id, limit` | `{files, more}`, newest first |
 
 - A file is `{message_id, mailbox_id, part, name, type, kind, size, subject, from, date}`. Get it with `/v1/mail/messages/{message_id}/files/{part}`.

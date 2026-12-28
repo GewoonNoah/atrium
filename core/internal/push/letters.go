@@ -52,7 +52,9 @@ func (s *Service) tellMail(boxID string) {
 		return
 	}
 	if s.Unread != nil { // read on another screen already
-		w.list = slices.DeleteFunc(w.list, func(l Letter) bool { return l.Unread && !s.Unread(ctx, l.ID) })
+		if left, err := s.Unread(ctx, w.unread()); err == nil {
+			w.list = slices.DeleteFunc(w.list, func(l Letter) bool { return l.Unread && !slices.Contains(left, l.ID) })
+		}
 	}
 	if len(w.list) == 0 {
 		return
@@ -61,11 +63,26 @@ func (s *Service) tellMail(boxID string) {
 	if len(w.list) == 1 {
 		topic = "mail:" + w.list[0].ID
 	}
+	ids := w.unread()
+	s.tellsMail(topic, ids)
+	if len(w.list) == 1 {
+		ids = nil // it is in the topic
+	}
 	s.toAll(ctx, devices, topic, func(d Device) *note {
 		n := w.note(d.Preview, wordsIn(d.Lang))
-		n.Mail = topic
+		n.Mail, n.IDs = topic, ids
 		return &n
 	})
+}
+
+// unread gives the ids of those that came in unread. A rule can also tell of mail that it marked as read.
+func (w *letters) unread() (ids []string) {
+	for _, l := range w.list {
+		if l.Unread {
+			ids = append(ids, l.ID)
+		}
+	}
+	return ids
 }
 
 func (w *letters) note(preview bool, t words) note {

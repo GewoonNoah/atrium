@@ -53,7 +53,8 @@ type Options struct {
 
 // Service is the mail of this person.
 type Service struct {
-	onNew atomic.Pointer[func(box Mailbox, single bool, list []Message)]
+	onNew    atomic.Pointer[func(box Mailbox, single bool, list []Message)]
+	onChange atomic.Pointer[func()]
 
 	log     zerolog.Logger
 	hub     *events.Hub
@@ -288,10 +289,12 @@ func (s *Service) publishMailbox(id string) {
 	}
 	s.withState(&m)
 	s.hub.PublishLatest("mail.mailbox", id, m)
+	s.mailChanged()
 }
 
 func (s *Service) publishChanged(mailboxID, folderID string) {
 	s.hub.PublishLatest("mail.changed", folderID, map[string]string{"mailbox_id": mailboxID, "folder_id": folderID})
+	s.mailChanged()
 }
 
 // publishNew tells about mail that just came in, for a notification. The ones in loud get one also
@@ -347,14 +350,38 @@ func (s *Service) heard(ctx context.Context, m Mailbox, list []Message) {
 	(*hear)(m, err == nil && len(all) == 1, list)
 }
 
-// IsUnread says whether a message is still unread, in the inbox when it is of a web mailbox.
-func (s *Service) IsUnread(ctx context.Context, id string) bool {
-	var unread bool
-	query, args := `SELECT unread FROM messages WHERE id = ?`, []any{id}
-	if box, key, web := SplitWebID(id); web {
-		query, args = `SELECT unread OR woken FROM `+webNow+` WHERE mailbox_id = ? AND key = ?`, []any{box, key}
+// OnChange sets what hears that mail may have been read, moved or removed. It is called often and must
+// return at once.
+func (s *Service) OnChange(hear func()) { s.onChange.Store(&hear) }
+
+func (s *Service) mailChanged() {
+	if hear := s.onChange.Load(); hear != nil {
+		(*hear)()
 	}
-	return s.db.r.QueryRowContext(ctx, query, args...).Scan(&unread) == nil && unread
+}
+
+// MaxUnread is how many messages Unread takes from the app at once.
+const MaxUnread = 500
+
+// Unread gives which of these messages are still there and unread, in the inbox when they are of a web
+// mailbox. A message that was moved has another id, so it is not among them.
+func (s *Service) Unread(ctx context.Context, ids []string) ([]string, error) {
+	out := []string{}
+	for _, id := range ids {
+		query, args := `SELECT unread FROM messages WHERE id = ?`, []any{id}
+		if box, key, web := SplitWebID(id); web {
+			query, args = `SELECT unread OR woken FROM `+webNow+` WHERE mailbox_id = ? AND key = ?`, []any{box, key}
+		}
+		var unread bool
+		err := s.db.r.QueryRowContext(ctx, query, args...).Scan(&unread)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return nil, err
+		}
+		if unread {
+			out = append(out, id)
+		}
+	}
+	return out, nil
 }
 
 // --- mailboxes --------------------------------------------------------------
@@ -703,6 +730,7 @@ func (s *Service) Drop(ctx context.Context, id string) error {
 	s.talks.forget(id)
 	s.left.forget(id)
 	s.hub.Publish("mail.removed", map[string]string{"id": id})
+	s.mailChanged()
 	s.scrubSoon()
 	return nil
 }

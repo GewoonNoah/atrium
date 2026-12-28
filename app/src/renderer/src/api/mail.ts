@@ -667,6 +667,9 @@ export function mailClient(http: Http) {
     person: (email: string) => get<MailPerson>(`/v1/mail/people/${enc(email)}`),
     /** What is known now; the rest follows with mail.logo events. */
     logos: (domains: string[]) => post<MailSenderLogos>('/v1/mail/logos', { domains }),
+    /** Which of these, at most 500, are still there and unread. */
+    unread: (ids: readonly string[]) =>
+      post<{ ids: string[] }>('/v1/mail/unread', { ids }).then((r) => r.ids),
     files: (query: MailFileQuery) =>
       get<{ files: MailFile[]; more: boolean }>('/v1/mail/files', { ...query }),
 

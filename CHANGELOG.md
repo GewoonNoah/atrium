@@ -276,6 +276,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - The side bar shows how many chats and mails are unread, instead of only a dot.
 - On a Mac the icon in the Dock no longer bounces for every new message or mail. The number on the icon and the notifications stay.
+- The notification of a mail goes away when you read, move or delete that mail, also on another screen or in another mail program, as it already did for chats. One about more mails goes when all of them were read. In Safari and Firefox it goes when you open Atrium there. In the app and in the browser ([docs/web.md](docs/web.md#notifications)).
 - Mail with formatting is dark in the dark theme, instead of a white page. Pictures stay as they are, and **Show the original colors** under **More actions** shows a mail as its sender made it.
 - The calendar is much faster, above all the month. It works out again only the weeks in which something changed, asks for several months at once, and keeps a month that you saw on the screen while it looks for changes. Calendars of one Google, iCloud, CalDAV or Microsoft account are read beside each other.
 - Answering an invitation is much quicker: press **Yes**, **Maybe** or **No** twice, without a window in between. **Requests** stays open for the next one, and its dates have a proper leaf of a calendar again.
