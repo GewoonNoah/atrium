@@ -108,7 +108,7 @@
     padding-bottom: var(--rail-bar);
   }
 
-  .shell:not(.solo, .chat-open) > :is(.inbox, .page, .settings) {
+  .shell:not(.solo, .chat-open) > :is(.inbox, .page, .settings, .mail) {
     margin-bottom: calc(-1 * var(--rail-bar));
   }
 
@@ -283,6 +283,26 @@
 
   :root .mail-boxes > header {
     padding-top: 4px;
+  }
+
+  /*
+   * One surface with the list and the room around the clock: a colour of its own would stop right
+   * under the clock. The line beside it fades out at both ends.
+   */
+  .mail-boxes {
+    border-image: linear-gradient(
+        to bottom,
+        transparent,
+        var(--border) 64px calc(100% - var(--rail-bar) - 32px),
+        transparent calc(100% - var(--rail-bar) / 2)
+      )
+      1;
+    background: transparent;
+  }
+
+  /* The list has this colour there. */
+  :root[data-variant='infaris'] .mail-boxes {
+    background: var(--rail);
   }
 
   /* From edge to edge, as it was above the list. */
@@ -1490,8 +1510,19 @@
 @media (max-width: 720px) {
   /* What scrolls ends above the bar. */
   :root .shell:not(.solo, .chat-open) > .inbox > .inbox-list,
+  :root .shell:not(.solo, .chat-open) > .mail > .mail-list > .mail-rows,
+  .shell:not(.solo, .chat-open) > .mail > .mail-page,
   .shell:not(.solo) > .settings > :is(nav, .settings-body) {
     padding-bottom: calc(var(--rail-bar) + 8px);
+  }
+
+  .shell:not(.solo, .chat-open) > .mail > .mail-boxes {
+    padding-bottom: var(--rail-bar);
+  }
+
+  /* An open mail, a new one and a page of a provider keep their last line and buttons above it. */
+  .shell:not(.solo, .chat-open) > .mail > :not(.mail-boxes, .mail-list, .mail-page) {
+    margin-bottom: var(--rail-bar);
   }
 
   .shell:not(.solo) > .page::after {
