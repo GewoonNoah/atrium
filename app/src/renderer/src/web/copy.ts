@@ -4,6 +4,7 @@ import { useStore } from '@/store'
 import { visibleConversations } from '@/store/selectors'
 import type { AppState, ListCopy } from '@/store/types'
 import { useLock } from '@/lib/appLock'
+import { leads } from '@/lib/page'
 import { ApiError } from '@/api/client'
 import { isSignedOut, keepCloud } from './account'
 import { fromBase64, openCopy, sealCopy, text, toBase64, utf8 } from './crypto'
@@ -124,8 +125,8 @@ function showsOf(s: AppState): (key: string) => Shows {
 
 /** Keeps the copy up to date while the page is open. */
 export function followCopy(session: WebSession, host: string): void {
-  // A window with one chat draws no list, and would throw away the picture of the tab beside it.
-  if (useStore.getState().soloKey) return
+  // Another window or a pane shows something else, and would throw away the picture of its tab.
+  if (!leads(useStore.getState())) return
   let timer: ReturnType<typeof setTimeout> | undefined
   let dirty = true
   let drawn = ''

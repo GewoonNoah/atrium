@@ -1,6 +1,7 @@
 import { clearChatPictures } from '@/lib/chatPictures'
 import { clearGifPreviews } from '@/lib/gifPreviews'
 import { clearMailStore } from '@/lib/mailFiles'
+import { isExtra, isPane } from '@/lib/page'
 import { fromBase64, toBase64, type Bytes } from './crypto'
 import { STASH } from './session-keys'
 
@@ -176,11 +177,17 @@ export const staysHere = (): boolean => {
   return id !== null && id === chosenComputer()
 }
 
-/** A window with one chat (ownWindow.ts), while the tab that opened it is still there. */
-const besideItsTab = (): boolean =>
-  new URLSearchParams(location.search).has('chat') &&
-  !!(window.opener as Window | null) &&
-  !(window.opener as Window).closed
+/** The tab that opened this window (ownWindow.ts). A pane of it can have done that, and be gone. */
+const tab = ((): Window | null => {
+  try {
+    const query = new URLSearchParams(location.search)
+    const from = query.has('chat') || isExtra ? (window.opener as Window | null) : null
+    return from?.top ?? null
+  } catch {
+    return null
+  }
+})()
+const besideItsTab = (): boolean => !!tab && !tab.closed
 
 /**
  * The app keeps its settings and drafts in localStorage. For somebody who did not ask to stay
@@ -188,6 +195,8 @@ const besideItsTab = (): boolean =>
  * left when the tab is closed. Runs before the app reads its settings.
  */
 export function keepStorageWithTheTab(): void {
+  // The page around a pane does this for both.
+  if (isPane) return
   const restore = (): void => {
     const stash = sessionStorage.getItem(STASH)
     if (!stash) return

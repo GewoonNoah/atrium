@@ -10,6 +10,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
+  Columns2,
   Download,
   Eye,
   EyeOff,
@@ -57,6 +58,7 @@ import {
   acceptRequest,
   askAbout,
   can,
+  canSplit,
   confirmBlock,
   canDelete,
   confirmDelete,
@@ -66,6 +68,7 @@ import {
   isMentionsOnly,
   muteFor,
   onlyMentions,
+  openBeside,
   openOwnWindow,
   toggleLabel,
   toggleRead,
@@ -274,6 +277,13 @@ export function ChatMenu({
             label="Select"
             hotkey="select"
             onClick={done(() => s.select(c.key))}
+          />
+        )}
+        {canSplit() && (
+          <Item
+            icon={Columns2}
+            label="Open beside"
+            onClick={done(() => openBeside({ view: 'inbox', key: c.key }))}
           />
         )}
         {hasOwnWindow() && (

@@ -17,6 +17,8 @@ import { applyTheme, watchSystemTheme } from '@/lib/theme'
 import { useStore } from '@/store'
 import { useCalls } from '@/calls'
 import { later } from '@/lib/later'
+import { isExtra, isPane, leads } from '@/lib/page'
+import { isOver, isSplit, useSplit } from '@/lib/split'
 import { AgentRequests } from './features/AgentRequests'
 import { Handsfree } from './features/Handsfree'
 import { MailBridge } from './features/mail/MailBridge'
@@ -26,6 +28,8 @@ import { ApprovalRequests } from './features/sync/ApprovalRequests'
 import { WebMailRequest } from './features/sync/WebMailRequest'
 import { SyncBridge } from './features/sync/SyncBridge'
 import { ChatPane, Shell, TitleBar } from './features/Shell'
+import { ExtraPage } from './features/ExtraPage'
+import { Split } from './features/Split'
 import { UpdateNotice } from './features/UpdateNotice'
 import { isWebVersion } from '@/lib/web'
 
@@ -49,6 +53,10 @@ export function App() {
   const status = useStore((s) => s.coreStatus)
   const loaded = useStore((s) => s.loaded)
   const solo = useStore((s) => s.soloKey !== null)
+  const main = useStore(leads)
+  const split = useSplit(isSplit)
+  // Such as adding an account, which the page of the window does itself.
+  const over = useStore((s) => s.coreStatus === 'failed' || isOver(s.view))
   const mailDialog = useStore((s) => !!s.dialog?.type.startsWith('mail-'))
   const calendarDialog = useStore((s) => !!s.dialog?.type.startsWith('calendar-'))
   const calls = useCalls(
@@ -59,16 +67,18 @@ export function App() {
       <TitleBar />
       {status === 'failed' ? (
         <CoreFailed />
-      ) : status === 'connecting' && !loaded ? (
+      ) : status === 'connecting' && !loaded && !split ? (
         <Starting />
       ) : solo ? (
         <div className="shell solo">
           <ChatPane />
         </div>
-      ) : (
+      ) : split && !over ? null : (
         <Shell />
       )}
-      {!solo && (
+      {!solo && !isPane && <Split hidden={over} />}
+      {isExtra && <ExtraPage />}
+      {main && (
         <>
           <ErrorBoundary>
             <UpdateNotice />
@@ -109,9 +119,11 @@ export function App() {
           <ErrorBoundary>
             <MailBridge />
           </ErrorBoundary>
-          <ErrorBoundary>
-            <SharedIn />
-          </ErrorBoundary>
+          {main && (
+            <ErrorBoundary>
+              <SharedIn />
+            </ErrorBoundary>
+          )}
         </>
       )}
     </div>
@@ -182,17 +194,18 @@ function SystemHooks(): null {
     return () => window.removeEventListener('beforeunload', flush)
   }, [])
 
-  const solo = useStore((s) => s.soloKey !== null)
+  const main = useStore(leads)
   const chats = useStore((s) => s.chats)
   const labels = useStore((s) => s.labels)
   const channels = useStore((s) => s.prefs.channelsInInbox)
   const unread = unreadBadgeTotal(Object.values(chats), labels, Date.now(), channels)
   useEffect(() => {
+    if (!main) return
     if (isWebVersion) {
       // On the icon of a page that was put on the home screen or in the taskbar.
       void navigator.setAppBadge?.(unread).catch(() => undefined)
-    } else if (!solo) window.atrium?.setBadgeCount(unread)
-  }, [unread, solo])
+    } else window.atrium?.setBadgeCount(unread)
+  }, [unread, main])
 
   useEffect(
     () =>

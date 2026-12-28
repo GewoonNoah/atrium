@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { enrollBiometrics, verifyBiometrics } from './biometrics'
+import { isPane } from './page'
 
 /**
  * The passcode of Atrium on this device. It keeps out who walks by, not somebody who can read the
@@ -327,7 +328,7 @@ function reopened(): boolean {
 export function startAppLock(busy: () => boolean = () => false): void {
   kept = read()
   lastUsed = Date.now()
-  const locked = !!kept && !reopened()
+  const locked = !!kept && (isPane || !reopened())
   useLock.setState({ locked, starting: locked })
   show()
 
@@ -350,7 +351,8 @@ export function startAppLock(busy: () => boolean = () => false): void {
     show()
   })
   window.addEventListener('pagehide', () => {
-    if (!kept || isLocked()) return
+    // A pane that closes says nothing about the window, which has the same storage.
+    if (!kept || isLocked() || isPane) return
     try {
       sessionStorage.setItem(OPEN, String(Date.now()))
     } catch {

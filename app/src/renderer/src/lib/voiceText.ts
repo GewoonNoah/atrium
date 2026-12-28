@@ -7,6 +7,7 @@ import { useStore } from '@/store'
 import { bridgeError, transcribe } from './ai'
 import { inCloud } from './cloudKeys'
 import { SAMPLE_RATE } from './mic'
+import { leads } from './page'
 import { isNoise } from './speech'
 
 /**
@@ -232,9 +233,9 @@ export function waiting(message: Message, chat: Chat | undefined, now: number): 
  * someone else never goes to a service without a click.
  */
 export function autoText(message: Message): void {
-  const { prefs, chats, soloKey } = useStore.getState()
-  // A chat in a window of its own leaves it to the main window.
-  if (soloKey || !prefs.voiceText || !hereReady()) return
+  const { prefs, chats } = useStore.getState()
+  // Every other page leaves it to the main one.
+  if (!leads(useStore.getState()) || !prefs.voiceText || !hereReady()) return
   for (const a of waiting(message, chats[message.chat_id], Date.now())) {
     const key = jobKey(message, a)
     if (tried.has(key) || a.url.startsWith('blob:')) continue

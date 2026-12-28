@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { getClient } from '@/api/session'
+import { leads } from '@/lib/page'
 import { whileHere } from '@/lib/viewing'
 import { useStore } from '@/store'
 
@@ -15,7 +16,7 @@ const atComputer = async (): Promise<boolean> =>
  * WhatsApp and Messenger then say who is typing in every chat, not only while one is open.
  */
 export function useHere(): void {
-  const ready = useStore((s) => s.coreStatus === 'ready' && s.soloKey === null)
+  const ready = useStore((s) => s.coreStatus === 'ready' && leads(s))
   const epoch = useStore((s) => s.epoch)
   const version = useStore((s) => s.typedVersions[''] ?? 0)
   const [wanted, setWanted] = useState(false)

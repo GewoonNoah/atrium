@@ -1,4 +1,5 @@
 import { allMovedTo, findPlace } from '@/lib/moved'
+import { startAgain } from '@/lib/page'
 import { useStore } from '@/store'
 import { computers } from './account'
 import { chooseComputer, chosenComputer, loadSession, stayHere, staysHere } from './session'
@@ -15,7 +16,7 @@ export async function goTo(name: string): Promise<boolean> {
   if (!place || chosenComputer() !== here) return false
   useStore.getState().flushHeld() // a message that waits for Undo belongs to the chats of now
   chooseComputer(place.id)
-  location.reload()
+  startAgain()
   return true
 }
 

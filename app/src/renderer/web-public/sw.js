@@ -91,7 +91,7 @@ async function add(cache, file) {
 /** What was kept, or else the network. */
 async function kept(request) {
   const found = await caches
-    // A window with one chat is the same page, with the chat in its address.
+    // Another window or a pane is the same page, with what it shows in its address.
     .match(request, { cacheName: APP, ignoreVary: true, ignoreSearch: request.mode === 'navigate' })
     .catch(() => undefined)
   return found ?? fetch(request)
@@ -283,10 +283,10 @@ self.addEventListener('notificationclick', (event) => {
   event.waitUntil(openNote(event.notification.data ?? {}))
 })
 
-/** Without the windows that show one chat (src/web/ownWindow.ts): those cannot open another. */
+/** Without the windows and panes beside a tab (src/web/ownWindow.ts, src/lib/page.ts). */
 const mainWindows = async () =>
   (await self.clients.matchAll({ type: 'window' })).filter(
-    (c) => !new URL(c.url).searchParams.has('chat'),
+    (c) => !['chat', 'beside'].some((name) => new URL(c.url).searchParams.has(name)),
   )
 
 async function openNote({ chat, mail }) {

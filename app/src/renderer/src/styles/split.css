@@ -1,0 +1,120 @@
+/* Several pages beside each other in one window (features/Split.tsx). Each page is a frame. */
+.split {
+  position: relative;
+  display: grid;
+  flex: 1;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-height: 0;
+  background: var(--bg);
+}
+
+/* Still loaded, behind another page or until what it was sending is gone. */
+.split.away {
+  position: absolute;
+  inset: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.split-head {
+  display: flex;
+  grid-row: 1;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  height: 32px;
+  padding: 0 var(--space-1) 0 var(--space-1);
+  border-bottom: 1px solid var(--border);
+  background: var(--rail);
+  box-shadow: inset 0 -2px 0 transparent;
+}
+
+.split-head.front {
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+
+.split-title {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-width: 0;
+  height: 100%;
+  padding: 0 var(--space-2);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  text-align: start;
+}
+
+.split-head.front .split-title {
+  color: var(--text);
+  font-weight: var(--fw-medium);
+}
+
+.split-btn {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: var(--r-sm);
+  color: var(--muted);
+}
+
+.split-btn:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.split-title:focus-visible,
+.split-btn:focus-visible {
+  outline-offset: -2px;
+}
+
+.split-page {
+  grid-row: 2;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+
+.split-page.out {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.split.dragging .split-page {
+  pointer-events: none;
+}
+
+.split-border {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  bottom: 0;
+  width: 9px;
+  margin-left: -5px;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.split-border::after {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 4px;
+  width: 1px;
+  background: var(--border-strong);
+  content: '';
+}
+
+.split-border:hover::after,
+.split-border:focus-visible::after,
+.split.dragging .split-border::after {
+  left: 3px;
+  width: 3px;
+  background: var(--accent);
+}
+
+.split-border:focus-visible {
+  outline: none;
+}

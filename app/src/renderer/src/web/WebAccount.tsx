@@ -3,6 +3,7 @@ import type { SyncCloud } from '@/api/types'
 import { Group, Row, Switch } from '@/features/settings-parts/kit'
 import { CloudSettings } from '@/features/sync/Cloud'
 import { Passkeys } from '@/features/sync/Passkeys'
+import { startAgain } from '@/lib/page'
 import { cloudStatus, computers, lockCloud, setCloud, unlockCloud, type Computer } from './account'
 import { keepsCopy, setKeepsCopy } from './copy'
 import { passkeys, removePasskey } from './passkey'
@@ -86,7 +87,7 @@ export function WebCloud() {
     const now = await end()
     if (was?.device_id && was.device_id === current) {
       chooseComputer(null)
-      location.reload()
+      startAgain()
     }
     return now
   }
@@ -109,7 +110,7 @@ export function WebCloud() {
               type="button"
               onClick={() => {
                 askForComputer()
-                location.reload()
+                startAgain()
               }}
             >
               Use another computer

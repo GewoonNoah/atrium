@@ -20,10 +20,12 @@ import type { Conversation } from '@/lib/merge'
 import { gist } from '@/lib/moments'
 import { networkInfo } from '@/lib/networks'
 import type { ChatAction } from '@/lib/quick'
-import { isPhone, isTouch } from '@/lib/screen'
+import { isPane, type Place } from '@/lib/page'
+import { PHONE_WIDTH, isTouch } from '@/lib/screen'
+import { MIN_PANE, paneId, splitHost } from '@/lib/split'
 import { isWebVersion } from '@/lib/web'
 import { useStore } from '@/store'
-import { openChatWindow } from '@/web/ownWindow'
+import { openChatWindow, openPageWindow } from '@/web/ownWindow'
 import { useHasAi } from '@/lib/helper'
 import { errorMessage } from './dialogs/kit'
 import { isViewOnce } from './thread-parts/ViewOnce'
@@ -87,9 +89,41 @@ export function openOwnWindow(c: Conversation): void {
   else window.atrium?.openChatWindow(c.key)
 }
 
+/** Another window with any page of Atrium. */
+export function openInWindow(place: Place): void {
+  if (isWebVersion) openPageWindow(place)
+  else window.atrium?.openPageWindow?.(place)
+}
+
+/** The window itself, also from one of its panes. */
+const wholeWindow = (): Window => (isPane ? window.parent : window)
+
+/** Whether pages can stand beside each other here: not in a window for one chat, and not on a phone. */
+export const canSplit = (): boolean =>
+  !useStore.getState().soloKey &&
+  !!splitHost() &&
+  !(isWebVersion && isTouch()) &&
+  wholeWindow().innerWidth >= 2 * MIN_PANE
+
+export const openBeside = (place: Place): void => splitHost()?.openBeside(place, paneId())
+
+/** What goes beside this page when nobody says what: the mail beside the chats, and else the chats. */
+export function openOther(): void {
+  const s = useStore.getState()
+  openBeside({ view: s.view === 'inbox' && s.mail.boxes.length > 0 ? 'mail' : 'inbox' })
+}
+
 /** A phone or tablet has no windows beside each other. */
 export const hasOwnWindow = (): boolean =>
-  isWebVersion ? !isTouch() && !isPhone() : !!window.atrium?.openChatWindow
+  isWebVersion
+    ? !isTouch() && wholeWindow().innerWidth > PHONE_WIDTH
+    : !!window.atrium?.openChatWindow
+
+/** Whether that window can show any page. An older desktop shell only has it for a chat. */
+export const hasPageWindow = (): boolean =>
+  hasOwnWindow() &&
+  !useStore.getState().soloKey &&
+  (isWebVersion || !!window.atrium?.openPageWindow)
 
 /** Opens the page for questions, about one conversation only. */
 export const askAbout = (c: Pick<Conversation, 'title' | 'chatIds'>): void =>

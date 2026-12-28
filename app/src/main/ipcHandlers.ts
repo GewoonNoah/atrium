@@ -173,6 +173,7 @@ export function registerIpc(deps: IpcDeps): void {
   listen(IPC.openChatWindow, (_event, key: unknown) => {
     if (isString(key, 500) && key) windows.openChat(key)
   })
+  listen(IPC.openPageWindow, (_event, place: unknown) => windows.openPage(place))
   listen(IPC.copyText, (_event, text: unknown) => {
     if (isString(text, 1000) && text) clipboard.writeText(text)
   })
@@ -284,7 +285,8 @@ export function registerIpc(deps: IpcDeps): void {
   handle(IPC.installUpdate, () => updates.installNow())
   handle(IPC.openUpdateDownload, () => updates.openDownload())
 
-  // The mailboxes are part of the main window; MailWeb checks every argument itself.
+  // Which mailboxes there are and their jobs belong to the main window. MailWeb checks every
+  // argument itself.
   const fromMain = (event: IpcMainEvent | IpcMainInvokeEvent): boolean =>
     event.sender === windows.mainWindow?.webContents
   const handleMain = <A extends unknown[], R>(channel: string, fn: (...args: A) => R): void =>
@@ -296,33 +298,48 @@ export function registerIpc(deps: IpcDeps): void {
     listen(channel, (event, ...args: A) => {
       if (fromMain(event)) fn(...args)
     })
+  // Their pages also show in another window with all of Atrium, but not in one for a chat.
+  const handleWhole = <A extends unknown[], R>(channel: string, fn: (...args: A) => R): void =>
+    handle(channel, (event, ...args: A) => {
+      if (!windows.wholeOf(event.sender)) throw new Error('Untrusted sender')
+      return fn(...args)
+    })
+  const listenWhole = <A extends unknown[]>(
+    channel: string,
+    fn: (win: BrowserWindow, ...args: A) => void,
+  ): void =>
+    listen(channel, (event, ...args: A) => {
+      const win = windows.wholeOf(event.sender)
+      if (win) fn(win, ...args)
+    })
   handleMain(IPC.setSample, (on: unknown) => {
     // Their chats are gone in a moment.
-    windows.closeChats()
+    windows.closeOthers()
     return core.setSample(on === true)
   })
   handleMain(IPC.mailWebSync, async (boxes: unknown, settings: unknown) => {
     // A mailbox that is not in the list loses its sign-in, and the made-up ones are not real.
     if (!core.sample) await mailWeb.sync(boxes, settings)
   })
-  listenMain(IPC.mailWebShow, (id: unknown, bounds: unknown) => mailWeb.show(id, bounds))
-  listenMain(IPC.mailWebSoon, (id: unknown) => mailWeb.soon(id))
-  listenMain(IPC.mailWebHide, () => mailWeb.hide())
-  listenMain(IPC.mailWebAction, (id: unknown, action: unknown) => mailWeb.action(id, action))
-  listenMain(
+  listenWhole(IPC.mailWebShow, (win, id: unknown, bounds: unknown) => mailWeb.show(id, bounds, win))
+  listenWhole(IPC.mailWebSoon, (_win, id: unknown) => mailWeb.soon(id))
+  listenWhole(IPC.mailWebHide, (win) => mailWeb.hide(win))
+  listenWhole(IPC.mailWebAction, (_win, id: unknown, action: unknown) => mailWeb.action(id, action))
+  listenWhole(
     IPC.mailWebOpen,
-    (id: unknown, key: unknown, folder: unknown, subject: unknown, answer: unknown) =>
+    (_win, id: unknown, key: unknown, folder: unknown, subject: unknown, answer: unknown) =>
       mailWeb.open(id, key, folder, subject, answer),
   )
   listenMain(IPC.mailWebCheck, () => mailWeb.checkNow())
-  handleMain(IPC.mailWebLogins, (id: unknown, address: unknown) => mailWeb.logins(id, address))
-  handleMain(IPC.mailWebSignIn, (id: unknown, ref: unknown) => mailWeb.signInWith(id, ref))
-  handleMain(IPC.mailWebFolder, (id: unknown, key: unknown, change: unknown) =>
+  handleWhole(IPC.mailWebStates, () => mailWeb.allStates())
+  handleWhole(IPC.mailWebLogins, (id: unknown, address: unknown) => mailWeb.logins(id, address))
+  handleWhole(IPC.mailWebSignIn, (id: unknown, ref: unknown) => mailWeb.signInWith(id, ref))
+  handleWhole(IPC.mailWebFolder, (id: unknown, key: unknown, change: unknown) =>
     mailWeb.openFolder(id, key, change),
   )
-  handleMain(IPC.mailWebSignOut, (id: unknown) => mailWeb.signOut(id))
+  handleWhole(IPC.mailWebSignOut, (id: unknown) => mailWeb.signOut(id))
   handleMain(IPC.mailWebRun, (job: unknown) => mailWeb.run(job))
-  handleMain(IPC.mailtoDefault, (choose: unknown) => mailto.asDefault(choose === true))
+  handleWhole(IPC.mailtoDefault, (choose: unknown) => mailto.asDefault(choose === true))
   listen(IPC.mailto, (event) => {
     if (fromMain(event)) mailto.listens(event.sender)
   })

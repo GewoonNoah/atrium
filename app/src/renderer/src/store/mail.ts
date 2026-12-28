@@ -18,7 +18,8 @@ import type {
   PlannedMail,
 } from '@/api/mail'
 import type { StreamEvent } from '@/api/types'
-import { inUse } from '@/lib/appLock'
+import { atriumInUse } from '@/lib/front'
+import { isExtra, leads } from '@/lib/page'
 import { notify as notifyComputer } from '@/lib/notify'
 import { newTxnId } from '@/lib/id'
 import {
@@ -260,7 +261,7 @@ export function initialMail(): MailState {
     selected: [],
     web: {},
     webSettings: loadMailWeb(),
-    drafts: loadMailDrafts(),
+    drafts: loadMailDrafts(isExtra),
     arrived: [],
     composing: null,
   }
@@ -682,8 +683,8 @@ export function createMailActions(set: SetState, get: Get): MailActions {
   }
 
   const mayNotify = (): boolean => {
-    const { prefs, soloKey } = get()
-    return !soloKey && prefs.notifications && !isQuiet(prefs, Date.now()) && !inUse()
+    const { prefs } = get()
+    return leads(get()) && prefs.notifications && !isQuiet(prefs, Date.now()) && !atriumInUse()
   }
 
   function notify(title: string, body: string, link: string): void {
@@ -810,7 +811,7 @@ export function createMailActions(set: SetState, get: Get): MailActions {
     return { ...job, mail: { ...job.mail, files: whole } }
   }
 
-  /** The page of a web mailbox is in this window, so this window does the work there. */
+  /** The pages of web mailboxes belong to the main window, so that does the work there. */
   async function runJob(job: MailWebJob, late: boolean): Promise<void> {
     // An event can come twice, and a mail must never go out twice.
     if (jobs.has(job.id)) return
@@ -1001,7 +1002,7 @@ export function createMailActions(set: SetState, get: Get): MailActions {
         }
         case 'mail.job':
           // Never in a browser: the core keeps these to the window of the app.
-          if (!isWebVersion) void runJob(event.data as MailWebJob, late)
+          if (!isWebVersion && leads(get())) void runJob(event.data as MailWebJob, late)
           break
       }
     },
@@ -1525,7 +1526,7 @@ export function createMailActions(set: SetState, get: Get): MailActions {
     mailWebState(state) {
       patch((m) => ({ web: { ...m.web, [state.id]: state } }))
       const box = mail().boxes.find((b) => b.id === state.id)
-      if (!box || state.unread === null) return
+      if (!box || state.unread === null || !leads(get())) return
       // The page also counts what is snoozed here, so its numbers are compared with each other.
       const said = box.page_unread ?? box.unread
       const known = counted.has(box.id) || said > 0

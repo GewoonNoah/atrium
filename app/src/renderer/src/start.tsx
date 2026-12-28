@@ -8,6 +8,11 @@ import { allowHaptics, watchTicks } from '@/lib/haptics'
 import { watchLongPress } from '@/lib/longPress'
 import { startPrivacyScreen } from '@/lib/privacyScreen'
 import { wantsToConnect } from '@/lib/sample'
+import { followFront } from '@/lib/front'
+import { useHands } from '@/lib/handsfree'
+import { isPane, leads } from '@/lib/page'
+import { startSplit } from '@/lib/split'
+import { reloadPage } from '@/lib/webUpdate'
 import { watchSpeech } from '@/lib/voiceText'
 import { applyTheme } from '@/lib/theme'
 import { AppBoundary } from '@/components/ErrorBoundary'
@@ -24,7 +29,11 @@ useStore.subscribe((s) => allowHaptics(s.prefs.haptics))
 watchTicks()
 watchArrowKeys()
 watchSpeech()
-if (window.atrium) document.documentElement.dataset.chrome = 'desktop'
+followFront(leads(useStore.getState()))
+if (!isPane && !useStore.getState().soloKey)
+  startSplit({ handsfree: () => useHands.getState().toggle(), reload: () => void reloadPage() })
+// The title bar is part of the page around a pane.
+if (window.atrium && !isPane) document.documentElement.dataset.chrome = 'desktop'
 
 const root = document.getElementById('root')
 if (!root) throw new Error('Missing #root')

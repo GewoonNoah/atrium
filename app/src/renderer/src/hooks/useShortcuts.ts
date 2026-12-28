@@ -6,6 +6,7 @@ import { comboOf, findHotkey } from '@/lib/hotkeys'
 import { NARROW_QUERY } from '@/hooks/useNarrow'
 import { hasMod, isComposing, isMac, isTypingTarget } from '@/lib/keys'
 import { mailOfRow } from '@/lib/mixed'
+import { isOver, isSplit } from '@/lib/split'
 import { isText, isWritingIn, markWriting } from '@/lib/writing'
 import { visibleConversations } from '@/store/selectors'
 import { useStore } from '@/store'
@@ -20,7 +21,13 @@ const ALWAYS = new Set([
   'zoomReset',
   'handsfree',
   'lock',
+  'split',
+  'newWindow',
+  'nextPane',
 ])
+
+/** What the page behind a split screen does itself. The rest is about a page that is not on the screen. */
+const BEHIND = new Set([...ALWAYS].filter((id) => id !== 'palette'))
 
 /** Only a held modifier makes a shortcut safe to use while typing. */
 const hasModifier = (combo: string): boolean => /(^|\+)(mod|ctrl|alt)\+/.test(combo)
@@ -34,6 +41,7 @@ function onKeyDown(event: KeyboardEvent): void {
   const writing = isWritingIn(s.activeKey) && s.view === 'inbox' && s.selected.length === 0
   if (s.coreStatus !== 'ready') return
   const done = (): void => event.preventDefault()
+  const behind = isSplit() && !isOver(s.view)
 
   if (event.key === 'Escape') {
     const open = s.lightbox || s.paletteOpen || s.dialog
@@ -63,7 +71,15 @@ function onKeyDown(event: KeyboardEvent): void {
   const overlay = s.paletteOpen || !!s.dialog || !!s.lightbox
   const typing = isTypingTarget(event.target)
 
-  if (writing && !overlay && !typing && !event.altKey && !event.ctrlKey && !event.metaKey) {
+  if (
+    writing &&
+    !behind &&
+    !overlay &&
+    !typing &&
+    !event.altKey &&
+    !event.ctrlKey &&
+    !event.metaKey
+  ) {
     if (isText(event.key, findHotkey(combo, s.prefs.hotkeys), !!pointedRow())) {
       // The key itself lands in the field that has the focus now. Without a field, such as during
       // a recording, it does nothing.
@@ -75,13 +91,24 @@ function onKeyDown(event: KeyboardEvent): void {
 
   // Holding it down, as you do to clear text, must not throw away one mail after another.
   if (combo === 'backspace' && event.repeat && !typing) return
-  if (s.view === 'mail' && !overlay && (!typing || hasModifier(combo))) {
+  if (!behind && s.view === 'mail' && !overlay && (!typing || hasModifier(combo))) {
     if (onMailKey(combo, event.target)) return done()
   }
   // Over a message the keys are about that message, also when a mail is marked in the list.
-  if (!overlay && !pointedRow() && (!typing || hasModifier(combo)) && onInboxMailKey(combo))
+  if (
+    !behind &&
+    !overlay &&
+    !pointedRow() &&
+    (!typing || hasModifier(combo)) &&
+    onInboxMailKey(combo)
+  )
     return done()
   const id = findHotkey(combo, s.prefs.hotkeys)
+  if (behind) {
+    if (!id || !BEHIND.has(id)) return
+    done()
+    return hotkeyActions[id](s)
+  }
   if (id) {
     if (typing && !hasModifier(combo)) return
     if (overlay && !ALWAYS.has(id)) return

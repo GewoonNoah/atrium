@@ -229,7 +229,8 @@ export class MailWeb {
   private readonly awake = new Map<string, Awake>()
   private readonly opening = new Set<string>()
   private readonly ending = new Set<Promise<void>>()
-  private visible: { id: string; bounds: MailWebBounds } | null = null
+  /** The page on the screen, and the window it is in: the main one or one with a page of its own. */
+  private visible: { id: string; bounds: MailWebBounds; win: BrowserWindow } | null = null
   private helper: Helper | null = null
   private helperQueue: Promise<unknown> = Promise.resolve()
   private jobsWaiting = 0
@@ -288,13 +289,13 @@ export class MailWeb {
     if (checksChanged) this.planCheck(FIRST_CHECK_MS)
   }
 
-  show(id: unknown, rawBounds: unknown): void {
+  show(id: unknown, rawBounds: unknown, win = this.options.mainWindow()): void {
     const bounds = parseMailBounds(rawBounds)
     const box = isMailId(id) ? this.boxes.get(id) : undefined
-    if (!box || !bounds) return
-    const again = this.visible?.id === box.id
+    if (!box || !bounds || !win) return
+    const again = this.visible?.id === box.id && this.visible.win === win
     if (!again) this.hide()
-    this.visible = { id: box.id, bounds }
+    this.visible = { id: box.id, bounds, win }
     const page = this.awake.get(box.id)
     if (page) this.place(page)
     // A page that failed opens again when someone comes back to it, not on every new size.
@@ -312,7 +313,9 @@ export class MailWeb {
     }
   }
 
-  hide(): void {
+  /** With a window: only when the page is in that one. */
+  hide(win?: BrowserWindow): void {
+    if (win && this.visible?.win !== win) return
     const page = this.visible && this.awake.get(this.visible.id)
     this.visible = null
     if (page) {
@@ -958,6 +961,11 @@ export class MailWeb {
     this.visible = null
   }
 
+  /** For a window that opens later than the main one. */
+  allStates(): MailWebState[] {
+    return [...this.boxes.keys()].map((id) => this.state(id))
+  }
+
   private state(id: string): MailWebState {
     return this.states.get(id) ?? { id, status: 'asleep', unread: null }
   }
@@ -1098,8 +1106,8 @@ export class MailWeb {
   }
 
   private place(page: Awake): void {
-    const win = this.options.mainWindow()
-    if (!win || !this.visible) return
+    if (!this.visible) return
+    const { win } = this.visible
     this.watch(win)
     page.lastUsed = Date.now()
     page.used = true
@@ -1110,6 +1118,7 @@ export class MailWeb {
     const [width = 0, height = 0] = win.getContentSize()
     const zoom = win.webContents.getZoomFactor()
     page.view.setBounds(viewBounds(this.visible.bounds, zoom, { width, height }))
+    // Adding it takes it out of another window.
     if (!win.contentView.children.includes(page.view)) win.contentView.addChildView(page.view)
     else if (page.drawing === 0) return
     this.look(page, LOOK_MS.loading)
@@ -1162,20 +1171,26 @@ export class MailWeb {
 
   /** Out of the window Chromium treats the page as hidden, and slows it down. */
   private takeOut(page: Awake): void {
-    const win = this.options.mainWindow()
-    if (win?.contentView.children.includes(page.view)) win.contentView.removeChildView(page.view)
+    for (const win of BrowserWindow.getAllWindows())
+      if (win.contentView.children.includes(page.view)) win.contentView.removeChildView(page.view)
   }
 
   private watch(win: BrowserWindow): void {
     if (this.watched.has(win)) return
     this.watched.add(win)
-    win.on('closed', () => this.stop())
+    const main = win === this.options.mainWindow()
+    // Before the window is gone, or it would take the page with it.
+    if (!main) win.on('close', () => this.hide(win))
+    win.on('closed', () => {
+      if (main) this.stop()
+      else this.hide(win)
+    })
     win.on('resize', () => {
       for (const page of this.awake.values()) if (page.drawing > 0) this.putAway(page)
     })
     // The window loads again: it asks for the page when it has drawn its place.
     win.webContents.on('did-start-navigation', (details) => {
-      if (details.isMainFrame && !details.isSameDocument) this.hide()
+      if (details.isMainFrame && !details.isSameDocument) this.hide(win)
     })
   }
 

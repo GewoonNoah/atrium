@@ -27,21 +27,28 @@ import {
   acceptRequest,
   askAbout,
   can,
+  canSplit,
   confirmBlock,
   canDelete,
   confirmDelete,
   confirmLeave,
   exportConversation,
   hasOwnWindow,
+  hasPageWindow,
   isMentionsOnly,
   muteFor,
   onlyMentions,
+  openBeside,
+  openInWindow,
+  openOther,
   openOwnWindow,
   toggleRead,
   unmute,
 } from './chatActions'
 import { allows, askRow, copyText, isSettled, pointedRow } from './messageActions'
 import { mailHere } from '@/lib/home'
+import { isExtra, isPane } from '@/lib/page'
+import { placeNow, splitHost } from '@/lib/split'
 
 export interface Command {
   id: string
@@ -236,7 +243,12 @@ export const hotkeyActions: Record<HotkeyId, (s: AppState) => void> = {
     const key = targetKey(s)
     if (key?.startsWith('c:')) s.openDialog({ type: 'merge', key })
   },
-  handsfree: () => (isWebVersion ? undefined : useHands.getState().talk()),
+  handsfree: () => {
+    if (isWebVersion) return
+    // One page talks: the main one, also when a pane of it has the keys.
+    if (isPane) splitHost()?.handsfree()
+    else if (!isExtra) useHands.getState().talk()
+  },
   rename: (s) => {
     const key = targetKey(s)
     if (key) s.openDialog({ type: 'rename', key })
@@ -266,6 +278,9 @@ export const hotkeyActions: Record<HotkeyId, (s: AppState) => void> = {
     const c = key ? conversationByKey(s, key, Date.now()) : null
     if (c && hasOwnWindow()) openOwnWindow(c)
   },
+  split: () => (canSplit() ? openOther() : undefined),
+  newWindow: (s) => (hasPageWindow() ? openInWindow(placeNow(s)) : undefined),
+  nextPane: () => splitHost()?.next(),
   incognito: (s) => s.toggleIncognito(),
   panel: (s) => s.setPanelOpen(!(s.panelOpen && !s.side)),
   theme: (s) => s.toggleTheme(),
@@ -471,6 +486,14 @@ export function conversationCommands(
       label: 'Send to T3 Code…',
       keywords: 'agent claude codex',
       run: () => s.openDialog({ type: 't3', key }),
+    })
+  }
+  if (canSplit()) {
+    commands.push({
+      id: 'beside',
+      label: 'Open beside',
+      keywords: 'split screen two columns',
+      run: () => openBeside({ view: 'inbox', key }),
     })
   }
   if (hasOwnWindow()) {
@@ -743,6 +766,28 @@ export function appCommands(s: AppState, now = Date.now()): Command[] {
       keywords: 'focus wide full list sidebar',
       run: () => hotkeyActions.focus(s),
     },
+    ...(canSplit()
+      ? [
+          {
+            id: 'split',
+            label: 'Split screen',
+            shortcut: hk('split'),
+            keywords: 'beside two columns pages',
+            run: openOther,
+          },
+        ]
+      : []),
+    ...(hasPageWindow()
+      ? [
+          {
+            id: 'new-window',
+            label: 'New window',
+            shortcut: hk('newWindow'),
+            keywords: 'screen monitor second detach',
+            run: () => hotkeyActions.newWindow(s),
+          },
+        ]
+      : []),
     {
       id: 'private-default',
       label: hidden ? 'Stop reading privately by default' : 'Read privately by default',

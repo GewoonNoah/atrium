@@ -45,6 +45,7 @@ const bridge: AtriumBridge = {
   onNotificationClick: (listener) => subscribe<string>(IPC.notificationClick, listener),
   setZoom: (factor) => webFrame.setZoomFactor(factor),
   openChatWindow: (key) => ipcRenderer.send(IPC.openChatWindow, key),
+  openPageWindow: (place) => ipcRenderer.send(IPC.openPageWindow, place),
   getDesktopSettings: () => ipcRenderer.invoke(IPC.getDesktopSettings),
   retryProxy: () => ipcRenderer.invoke(IPC.retryProxy),
   setDesktopSettings: (patch) => ipcRenderer.invoke(IPC.setDesktopSettings, patch),
@@ -105,6 +106,7 @@ const bridge: AtriumBridge = {
     ipcRenderer.send(IPC.mailWebOpen, id, key, folder, subject, answer),
   mailWebCheck: () => ipcRenderer.send(IPC.mailWebCheck),
   onMailWebRecent: (listener) => subscribe<MailWebRecent>(IPC.mailWebRecent, listener),
+  mailWebStates: () => ipcRenderer.invoke(IPC.mailWebStates),
   onMailWebState: (listener) => subscribe<MailWebState>(IPC.mailWebState, listener),
   onMailto: (listener) => {
     const stop = subscribe<string>(IPC.mailto, listener)

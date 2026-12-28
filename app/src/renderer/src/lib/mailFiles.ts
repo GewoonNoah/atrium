@@ -12,14 +12,19 @@ const put = (place: Place, id: string, value: unknown): Promise<unknown> =>
   place('readwrite', (s) => s.put(value, id))
 const drop = (place: Place, id: string): Promise<unknown> => place('readwrite', (s) => s.delete(id))
 
-/** What there is for these drafts; what belongs to a draft that is gone is removed. */
-async function load(place: Place, draftIds: readonly string[]): Promise<Map<string, unknown>> {
+/** What there is for these drafts. With `tidy` what belongs to a draft that is gone is removed. */
+async function load(
+  place: Place,
+  draftIds: readonly string[],
+  tidy: boolean,
+): Promise<Map<string, unknown>> {
   const out = new Map<string, unknown>()
   const keys = (await place('readonly', (s) => s.getAllKeys())) ?? []
   for (const key of keys) {
     const id = String(key)
-    if (!draftIds.includes(id)) await drop(place, id)
-    else out.set(id, await place<unknown>('readonly', (s) => s.get(key)))
+    if (!draftIds.includes(id)) {
+      if (tidy) await drop(place, id)
+    } else out.set(id, await place<unknown>('readonly', (s) => s.get(key)))
   }
   return out
 }
@@ -27,8 +32,11 @@ async function load(place: Place, draftIds: readonly string[]): Promise<Map<stri
 export const saveMailFiles = (draftId: string, files: File[]): Promise<unknown> =>
   files.length > 0 ? put(FILES, draftId, files) : drop(FILES, draftId)
 
-export async function loadMailFiles(draftIds: readonly string[]): Promise<Map<string, File[]>> {
-  const found = await load(FILES, draftIds)
+export async function loadMailFiles(
+  draftIds: readonly string[],
+  tidy = true,
+): Promise<Map<string, File[]>> {
+  const found = await load(FILES, draftIds, tidy)
   return new Map([...found].filter((e): e is [string, File[]] => Array.isArray(e[1])))
 }
 
@@ -52,8 +60,11 @@ export function dropMailPage(draftId: string): void {
   void drop(PAGES, draftId)
 }
 
-export async function loadMailPages(draftIds: readonly string[]): Promise<Map<string, string>> {
-  const found = await load(PAGES, draftIds)
+export async function loadMailPages(
+  draftIds: readonly string[],
+  tidy = true,
+): Promise<Map<string, string>> {
+  const found = await load(PAGES, draftIds, tidy)
   return new Map([...found].filter((e): e is [string, string] => typeof e[1] === 'string'))
 }
 

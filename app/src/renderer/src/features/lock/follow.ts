@@ -3,6 +3,8 @@ import { createRoot } from 'react-dom/client'
 import { useCalls } from '@/calls'
 import { isLocked, lockNow, markUsed, startAppLock, useLock } from '@/lib/appLock'
 import { useHands } from '@/lib/handsfree'
+import { isPane } from '@/lib/page'
+import { panesCalling } from '@/lib/split'
 import { isWebVersion } from '@/lib/web'
 import { LockScreen } from './LockScreen'
 
@@ -44,12 +46,15 @@ export function startLock(): void {
       true,
     )
   }
-  startAppLock(() => useCalls.getState().mine !== null)
+  startAppLock(() => useCalls.getState().mine !== null || panesCalling())
 
-  const place = document.createElement('div')
-  place.className = 'app-lock'
-  document.body.append(place)
-  createRoot(place).render(createElement(LockScreen))
+  // The one of the window lies over its panes too.
+  if (!isPane) {
+    const place = document.createElement('div')
+    place.className = 'app-lock'
+    document.body.append(place)
+    createRoot(place).render(createElement(LockScreen))
+  }
 
   let talked = false
   const apply = (locked: boolean): void => {

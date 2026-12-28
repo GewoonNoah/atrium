@@ -170,7 +170,7 @@ func TestThePageHasItsHeaders(t *testing.T) {
 	h := w.Header()
 	if w.Code != 200 || h.Get("Cross-Origin-Resource-Policy") != "same-origin" || h.Get("Cross-Origin-Opener-Policy") != "same-origin" ||
 		h.Get("X-Content-Type-Options") != "nosniff" || h.Get("Referrer-Policy") != "no-referrer" ||
-		!strings.Contains(h.Get("Permissions-Policy"), "camera=(self)") || !strings.Contains(h.Get("Content-Security-Policy"), "frame-ancestors 'none'") {
+		!strings.Contains(h.Get("Permissions-Policy"), "camera=(self)") || !strings.Contains(h.Get("Content-Security-Policy"), "frame-ancestors 'self'") {
 		t.Errorf("%d %v", w.Code, h)
 	}
 }

@@ -1,4 +1,5 @@
 import { useStore } from '@/store'
+import { isPane } from './page'
 
 /** How often to look again: no event tells that a page of a mailbox in the window lost the keys. */
 const CHECK_MS = 2000
@@ -6,8 +7,10 @@ const CHECK_MS = 2000
 const DRAG_MS = 1500
 
 /** In a browser nobody can say more than whether this page has the keys. */
-const inFront = async (): Promise<boolean> =>
-  (await window.atrium?.inFront?.()) ?? document.hasFocus()
+const inFront = async (): Promise<boolean> => (await window.atrium?.inFront?.()) ?? hasKeys()
+
+/** A pane is in front together with the window around it. */
+const hasKeys = (): boolean => (isPane ? window.parent : window).document.hasFocus()
 
 /**
  * Whether the window is hidden: not in front, and nobody is dragging something to it. `dragged` is
@@ -34,7 +37,7 @@ export function startPrivacyScreen(): void {
   const check = async (): Promise<void> => {
     ticket += 1
     const mine = ticket
-    const front = document.hasFocus() || (await inFront().catch(() => false))
+    const front = hasKeys() || (await inFront().catch(() => false))
     if (mine !== ticket || !on) return
     if (isAway(front, Date.now() - lastDrag)) root.dataset.away = ''
     else delete root.dataset.away

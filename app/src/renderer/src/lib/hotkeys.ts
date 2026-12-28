@@ -79,6 +79,9 @@ export const HOTKEYS = [
   { id: 'msgDelete', label: 'Delete', keys: 'delete', group: 'On a message' },
   { id: 'focus', label: 'Hide or show the inbox', keys: 'mod+\\', group: 'App' },
   { id: 'window', label: 'Open in own window', keys: '', group: 'App' },
+  { id: 'split', label: 'Split screen', keys: 'mod+shift+s', group: 'App' },
+  { id: 'newWindow', label: 'New window', keys: 'mod+shift+n', group: 'App' },
+  { id: 'nextPane', label: 'Next page of the split screen', keys: 'mod+f6', group: 'App' },
   { id: 'incognito', label: 'Read privately', keys: 'mod+shift+i', group: 'App' },
   { id: 'panel', label: 'Show or hide details', keys: 'mod+i', group: 'App' },
   { id: 'bookmarks', label: 'Saved messages', keys: 'mod+shift+b', group: 'Move around' },
@@ -113,10 +116,10 @@ export function comboOf(event: KeyboardEvent): string | null {
   return parts.filter(Boolean).join('+')
 }
 
-/** A tab of a browser keeps Ctrl+N for itself. Atrium in a window of its own does get it. */
+/** A tab of a browser keeps Ctrl+N and Ctrl+Shift+N for itself. Atrium in a window of its own does get it. */
 const TAB_KEYS: Partial<Record<HotkeyId, string>> =
   isWebVersion && !globalThis.matchMedia?.('(display-mode: standalone)').matches
-    ? { newChat: 'mod+shift+o' }
+    ? { newChat: 'mod+shift+o', newWindow: '' }
     : {}
 
 export function keysOf(id: HotkeyId, custom: Record<string, string>): string {

@@ -54,7 +54,7 @@ export interface MailDraft {
   at: number
 }
 
-const KEY = 'atrium.mail.drafts'
+export const MAIL_DRAFTS = 'atrium.mail.drafts'
 
 export const draftText = (d: Pick<MailDraft, 'to' | 'cc' | 'bcc' | 'subject' | 'text'>): string =>
   JSON.stringify([d.to, d.cc, d.bcc, d.subject, d.text])
@@ -70,43 +70,74 @@ export const isUntouched = (d: MailDraft): boolean =>
 const isPeople = (v: unknown): v is MailAddress[] =>
   Array.isArray(v) && v.every((a: unknown) => typeof (a as MailAddress | null)?.email === 'string')
 
-/** Reads what was being written, without the files. A mail that was on its way out says so. */
-export function loadMailDrafts(): MailDraft[] {
+type Kept = Partial<MailDraft> & { id: string }
+
+/** What is in the storage, by id. A draft that is damaged is left out. */
+function readKept(): Map<string, Kept> {
   let list: unknown
   try {
-    list = JSON.parse(localStorage.getItem(KEY) ?? '[]')
+    list = JSON.parse(localStorage.getItem(MAIL_DRAFTS) ?? '[]')
   } catch {
-    return []
+    return new Map()
   }
-  if (!Array.isArray(list)) return []
-  return (list as Partial<MailDraft>[]).flatMap((d) => {
-    if (
-      typeof d?.id !== 'string' ||
-      typeof d.mailboxId !== 'string' ||
-      typeof d.text !== 'string' ||
-      typeof d.subject !== 'string' ||
-      ![d.to, d.cc, d.bcc].every(isPeople)
-    )
-      return []
-    const problem =
-      d.state === 'sending'
-        ? 'Atrium closed while this was being sent. Look in your sent mail before you send it again.'
-        : d.state === 'held'
-          ? 'Not sent yet: Atrium closed before this mail went out.'
-          : d.problem
-    return [
-      {
-        ...(d as MailDraft),
-        start: d.start ?? '',
-        at: d.at ?? 0,
-        files: [],
-        state: 'writing' as const,
-        sendAt: undefined,
-        problem,
-      },
-    ]
-  })
+  if (!Array.isArray(list)) return new Map()
+  return new Map(
+    (list as (Partial<MailDraft> | null)[]).flatMap((d) =>
+      typeof d?.id === 'string' &&
+      typeof d.mailboxId === 'string' &&
+      typeof d.text === 'string' &&
+      typeof d.subject === 'string' &&
+      [d.to, d.cc, d.bcc].every(isPeople)
+        ? [[d.id, d as Kept]]
+        : [],
+    ),
+  )
 }
+
+/** As it is kept: the files and the formatting are elsewhere (lib/mailFiles.ts). */
+const toKeep = ({ files: _files, html, ...rest }: MailDraft): Kept => ({
+  ...rest,
+  ...(html !== undefined && { rich: true }),
+})
+
+const fromKept = (d: Kept): MailDraft => ({
+  ...(d as MailDraft),
+  start: d.start ?? '',
+  at: d.at ?? 0,
+  files: [],
+})
+
+const CLOSED = 'Not sent yet: Atrium closed before this mail went out.'
+const CLOSED_SENDING =
+  'Atrium closed while this was being sent. Look in your sent mail before you send it again.'
+
+const stopped = (d: MailDraft): MailDraft =>
+  d.state === 'writing'
+    ? d
+    : {
+        ...d,
+        state: 'writing',
+        sendAt: undefined,
+        problem: d.state === 'sending' ? CLOSED_SENDING : CLOSED,
+      }
+
+/**
+ * How each draft was when this page last read or wrote it. Several pages of Atrium share the
+ * storage, so each of them only writes what it changed itself.
+ */
+let seen = new Map<string, string>()
+
+/**
+ * Reads what was being written, without the files. A mail that was on its way out says so. With
+ * another page open (`beside`) that one is still sending it, so then it is left out.
+ */
+export function loadMailDrafts(beside = false): MailDraft[] {
+  const drafts = [...readKept().values()].filter((d) => !beside || !goesOut(d))
+  seen = new Map(drafts.map((d) => [d.id, JSON.stringify(d)]))
+  return drafts.map((d) => stopped(fromKept(d)))
+}
+
+const goesOut = (d: Kept): boolean => d.state === 'held' || d.state === 'sending'
 
 let timer: ReturnType<typeof setTimeout> | undefined
 let latest: readonly MailDraft[] = []
@@ -115,19 +146,38 @@ export function flushMailDrafts(): void {
   if (timer === undefined) return
   clearTimeout(timer)
   timer = undefined
+  write(latest)
+}
+
+function write(drafts: readonly MailDraft[]): void {
+  const own = new Map(drafts.map((d) => [d.id, toKeep(d)]))
+  const next: Kept[] = []
+  const kept = readKept()
+  for (const [id, theirs] of kept) {
+    const mine = own.get(id)
+    // Not here: thrown away or sent here when this page knew it, and else of another page.
+    if (!mine) {
+      if (!seen.has(id)) next.push(theirs)
+    } else next.push(JSON.stringify(mine) === seen.get(id) ? theirs : mine)
+  }
+  for (const [id, mine] of own) {
+    // One that did not change here and is gone was thrown away or sent by another page.
+    if (!kept.has(id) && JSON.stringify(mine) !== seen.get(id)) next.push(mine)
+  }
   try {
-    localStorage.setItem(
-      KEY,
-      JSON.stringify(
-        latest.map(({ files: _files, html, ...rest }) => ({
-          ...rest,
-          ...(html !== undefined && { rich: true }),
-        })),
-      ),
-    )
+    localStorage.setItem(MAIL_DRAFTS, JSON.stringify(next))
   } catch {
     // Storage may be full or unavailable; the text then lasts for this session only.
+    return
   }
+  // What another page changed stays new here until takeMailDrafts has it.
+  seen = new Map(
+    [...own].flatMap(([id, mine]) => {
+      const now = JSON.stringify(mine)
+      const before = seen.get(id)
+      return next.includes(mine) ? [[id, now]] : before === undefined ? [] : [[id, before]]
+    }),
+  )
 }
 
 /** Writes at most a few times a second, so typing stays light. `now` is for a change of state. */
@@ -135,4 +185,47 @@ export function saveMailDrafts(drafts: readonly MailDraft[], now = false): void 
   latest = drafts
   timer ??= setTimeout(flushMailDrafts, 300)
   if (now) flushMailDrafts()
+}
+
+/**
+ * The drafts of this page after another page of Atrium wrote in the storage; null when nothing is
+ * new. What changed here too stays as it is here, and so does `open`, which somebody has before them.
+ */
+export function takeMailDrafts(
+  drafts: readonly MailDraft[],
+  open: string | null,
+): MailDraft[] | null {
+  const kept = readKept()
+  let changed = false
+  const next = drafts.flatMap((d) => {
+    if (JSON.stringify(toKeep(d)) !== seen.get(d.id)) return [d]
+    const theirs = kept.get(d.id)
+    if (!theirs || goesOut(theirs)) {
+      // Thrown away or sent there. Forgotten here, so this page does not throw it away as well.
+      seen.delete(d.id)
+      changed = true
+      return []
+    }
+    const text = JSON.stringify(theirs)
+    if (d.id === open || text === seen.get(d.id)) return [d]
+    seen.set(d.id, text)
+    changed = true
+    return [fromKept(theirs)]
+  })
+  for (const [id, theirs] of kept) {
+    if (goesOut(theirs) || drafts.some((d) => d.id === id)) continue
+    seen.set(id, JSON.stringify(theirs))
+    changed = true
+    next.push(fromKept(theirs))
+  }
+  if (!changed) return null
+  latest = next
+  return next
+}
+
+/** This page goes away while others stay: they have to show what it did not send any more. */
+export function leaveMailDrafts(drafts: readonly MailDraft[]): void {
+  clearTimeout(timer)
+  timer = undefined
+  write(drafts.map(stopped))
 }

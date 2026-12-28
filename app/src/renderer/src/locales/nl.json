@@ -5207,5 +5207,18 @@
   "Nothing waits for your answer. New invitations in your mail show up here.": "Er wacht niets op je antwoord. Nieuwe uitnodigingen in je mail komen hier te staan.",
   "Show this day in the calendar": "Deze dag in de agenda tonen",
   "Hide without an answer": "Verbergen zonder antwoord",
-  "Hidden without an answer": "Verborgen zonder antwoord"
+  "Hidden without an answer": "Verborgen zonder antwoord",
+  "Split screen": "Gesplitst scherm",
+  "New window": "Nieuw venster",
+  "Open beside": "Ernaast openen",
+  "Next page of the split screen": "Volgende pagina van het gesplitste scherm",
+  "End the call first.": "Beëindig eerst het gesprek.",
+  "A mail is still being sent. Try again in a moment.": "Er wordt nog een mail verstuurd. Probeer het zo opnieuw.",
+  "Send or remove what is in the message field first.": "Verstuur of verwijder eerst wat er in het berichtveld staat.",
+  "Four pages is the most in one window.": "In één venster passen hooguit vier pagina's.",
+  "Border between two pages": "Rand tussen twee pagina's",
+  "Open {0} in own window": "{0} in eigen venster openen",
+  "Open in another part of Atrium": "Open in een ander deel van Atrium",
+  "This page can be in one place at a time.": "Deze pagina kan maar op één plek tegelijk staan.",
+  "Show it here": "Hier tonen"
 }

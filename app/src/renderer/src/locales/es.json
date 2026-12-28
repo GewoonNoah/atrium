@@ -5207,5 +5207,18 @@
   "Nothing waits for your answer. New invitations in your mail show up here.": "Nada espera tu respuesta. Las nuevas invitaciones de tu correo aparecen aquí.",
   "Show this day in the calendar": "Mostrar este día en el calendario",
   "Hide without an answer": "Ocultar sin responder",
-  "Hidden without an answer": "Ocultada sin responder"
+  "Hidden without an answer": "Ocultada sin responder",
+  "Split screen": "Pantalla dividida",
+  "New window": "Ventana nueva",
+  "Open beside": "Abrir al lado",
+  "Next page of the split screen": "Página siguiente de la pantalla dividida",
+  "End the call first.": "Termina primero la llamada.",
+  "A mail is still being sent. Try again in a moment.": "Todavía se está enviando un correo. Inténtalo de nuevo en un momento.",
+  "Send or remove what is in the message field first.": "Envía o quita primero lo que hay en el campo del mensaje.",
+  "Four pages is the most in one window.": "En una ventana caben cuatro páginas como máximo.",
+  "Border between two pages": "Borde entre dos páginas",
+  "Open {0} in own window": "Abrir {0} en su propia ventana",
+  "Open in another part of Atrium": "Abierta en otra parte de Atrium",
+  "This page can be in one place at a time.": "Esta página solo puede estar en un sitio a la vez.",
+  "Show it here": "Mostrar aquí"
 }

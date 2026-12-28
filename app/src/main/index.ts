@@ -111,8 +111,7 @@ const speech = new Speech(join(app.getPath('userData'), 'speech'), (state) =>
 const mailWeb = new MailWeb({
   mainWindow: () => windows.mainWindow,
   changed: (state) => {
-    const contents = windows.mainWindow?.webContents
-    if (contents && !contents.isCrashed()) contents.send(IPC.mailWebState, state)
+    windows.broadcast(IPC.mailWebState, state, windows.whole())
   },
   recent: (list) => {
     const contents = windows.mainWindow?.webContents
@@ -186,6 +185,7 @@ if (installerBusyNow()) {
       background: (startedHidden || !!back?.hidden) && desktop.tray,
       quiet: !!back,
     })
+    windows.restorePages()
     for (const key of back?.chats ?? []) windows.openChat(key, true)
     nobodyThere = watchAway(() => powerMonitor.getSystemIdleTime(), process.env)
     void snapchat.run()

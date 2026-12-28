@@ -2,6 +2,8 @@ import { create } from 'zustand'
 import { useStore } from '@/store'
 import type { View } from '@/store/types'
 import { AWAY_MS, busyNow } from './busy'
+import { isPane } from './page'
+import { flushPanes, splitHost } from './split'
 import { isWebVersion } from './web'
 
 /**
@@ -139,6 +141,8 @@ async function dropOldPage(): Promise<void> {
 
 /** Starts the page again, which is the newest one then, and comes back to the same place. */
 export async function reloadPage(): Promise<void> {
+  if (isPane) return void splitHost()?.reload()
+  flushPanes()
   const { view, settingsSection } = useStore.getState()
   sessionStorage.setItem(REOPEN, JSON.stringify({ view, settingsSection }))
   // Drafts and held messages go now. A phone does not send this event by itself.
@@ -149,6 +153,7 @@ export async function reloadPage(): Promise<void> {
 
 /** Opens what was open before the page started again. */
 export function reopen(): void {
+  if (isPane) return // that is about the page around it
   const kept = sessionStorage.getItem(REOPEN)
   sessionStorage.removeItem(REOPEN)
   if (!kept) return

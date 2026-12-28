@@ -4,6 +4,8 @@ import { LoadFailed } from '@/components/LoadFailed'
 import { useActiveConversation } from '@/hooks/useConversations'
 import { useLock } from '@/lib/appLock'
 import { later } from '@/lib/later'
+import { isExtra, isPane } from '@/lib/page'
+import { openPanes, useSplit } from '@/lib/split'
 import { usePhone } from '@/hooks/useNarrow'
 import { isWebVersion } from '@/lib/web'
 import { useStore } from '@/store'
@@ -13,6 +15,7 @@ import { Inbox } from './Inbox'
 import { OnComputerOnly } from './OnComputerOnly'
 import { ProxyBanner } from './ProxyBanner'
 import { Rail } from './Rail'
+import { usePlaceTitle } from './placeTitle'
 import { SampleBanner, SampleOnly } from './Sample'
 import { useOtherComputer } from './sync/elsewhere'
 
@@ -36,13 +39,16 @@ const AskPage = later(() => import('./AskPage').then((m) => m.AskPage), LoadFail
 const MailPage = later(() => import('./mail/MailPage').then((m) => m.MailPage), LoadFailed)
 const InboxMail = later(() => import('./mail/InboxMail').then((m) => m.InboxMail), LoadFailed)
 
-/** The drag area at the top of the window. A window that shows one chat names it here. */
+/** The drag area at the top of the window. A window beside the main one names what it shows here. */
 export function TitleBar() {
   const solo = useStore((s) => s.soloKey !== null)
   const active = useActiveConversation()
+  const place = usePlaceTitle()
+  const pane = useSplit((s) => openPanes(s).find((p) => p.id === s.focused)?.title)
   // The name of a window is in the taskbar, also while it is locked.
   const locked = useLock((s) => s.locked)
-  const title = solo && !locked ? active?.title : undefined
+  const beside = isExtra && !isPane
+  const title = locked ? undefined : solo ? active?.title : beside ? pane || place : undefined
   useEffect(() => {
     document.title = title ? `${title} · Atrium` : 'Atrium'
   }, [title])

@@ -41,6 +41,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- Split screen: two to four pages of Atrium beside each other in one window, such as your mail and your chats, or two chats. Choose **Split screen** in **More** (<kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>S</kbd>), or **Open beside** in the menu of a chat or with a right click on a page in the side bar. Drag the border to change the widths. Also in the browser ([docs/web.md](docs/web.md#split-screen-and-more-windows)).
+- Several windows: **New window** in **More** (<kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>N</kbd>), or **Open in own window** on a page in the side bar, opens any page in a window of its own, so your mail can be on one screen and your chats on another. The app puts the windows back at the next start.
 - Search finds everything: <kbd>Ctrl</kbd> <kbd>K</kbd> now also looks in your mail and calendars, next to chats, people, messages and settings. A mail opens in Mail and an event on its day. `in:mail` and `in:calendar` look in one place, and **Search all mail** also asks the mail servers. In the app and in the browser.
 - See what changed in an edited message: **Edit history** has the old and the new text next to each other, with the words that went and came marked, for every edit. On a phone it is one text with the changes in it, and a switch puts the old or the new text in the same place. The details of a deleted message have it too.
 - A new mailbox gets the logo of its organisation by itself, from the website of its mail domain ([docs/mail.md](docs/mail.md)). Logos also suit dark themes now, those you had too: no white square around them, and dark letters become lighter.

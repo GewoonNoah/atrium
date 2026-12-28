@@ -21,8 +21,9 @@ export function buildCsp(dev: boolean): string {
       LOCAL_WS,
       ...(dev ? ['ws://localhost:*', 'http://localhost:*'] : []),
     ],
-    // The HTML of a mail, from the core. Its own policy there allows no scripts. And documents.
-    'frame-src': [LOCAL, READER_ORIGIN],
+    // Atrium itself, for a split screen. The HTML of a mail, from the core: its own policy there
+    // allows no scripts. And documents.
+    'frame-src': ["'self'", LOCAL, READER_ORIGIN],
     'object-src': ["'none'"],
     'base-uri': ["'none'"],
     'form-action': ["'none'"],

@@ -11,6 +11,7 @@ import { EmailFlow } from '@/features/sync/EmailFlow'
 import { syncError } from '@/features/sync/forms'
 import { CloudTerms } from '@/features/sync/Cloud'
 import type { SyncCloud } from '@/api/types'
+import { isPane, leads } from '@/lib/page'
 import { reopen, watchWebUpdate } from '@/lib/webUpdate'
 import { useStore } from '@/store'
 import {
@@ -74,8 +75,8 @@ export function WebApp() {
   const [arcade] = useState(!session)
   // A passkey of the old address does not work on this one.
   const [offer, setOffer] = useState(() => !!session && canOfferPasskey())
-  // A window with one chat leaves what is about all chats to the tab that opened it.
-  const [solo] = useState(() => useStore.getState().soloKey !== null)
+  // Another window or a pane leaves what is about all chats to its tab.
+  const [solo] = useState(() => !leads(useStore.getState()))
   const main = ready && !solo
   const { signingIn, go } = useDoor()
   /** The computer that the person chose from the list just now. */
@@ -86,7 +87,7 @@ export function WebApp() {
   useEffect(followKeyboard, [])
   useEffect(followTheme, [])
   useEffect(forgetOldShared, [])
-  useEffect(() => (solo ? followMainWindow() : watchWebUpdate()), [solo])
+  useEffect(() => (isPane ? undefined : solo ? followMainWindow() : watchWebUpdate()), [solo])
   useEffect(() => (main ? followBackButton() : undefined), [main])
   useEffect(() => (main ? followNotifications() : undefined), [main])
   useEffect(() => (main ? followShared() : undefined), [main])

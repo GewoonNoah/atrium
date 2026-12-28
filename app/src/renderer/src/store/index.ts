@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { startPlace } from '@/lib/page'
 import { loadDrafts, loadPrefs } from '@/lib/prefs'
 import { NONE_SHOWN } from '@/lib/shownDeleted'
 import { createAgentActions } from './agents'
@@ -27,7 +28,7 @@ export const useStore = create<AppState>()((set, get) => {
     epoch: 0,
     health: null,
     sample: false,
-    view: 'inbox',
+    view: startPlace?.view ?? 'inbox',
     signInTo: null,
     settingsSection: 'accounts',
     settingsPage: false,

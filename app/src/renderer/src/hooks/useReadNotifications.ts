@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { clearNotification, clearRead } from '@/lib/notify'
+import { leads } from '@/lib/page'
 import { dropPile } from '@/lib/piles'
 import { isWebVersion } from '@/lib/web'
 import { useStore } from '@/store'
@@ -12,7 +13,7 @@ export function useReadNotifications(): void {
   useEffect(
     () =>
       useStore.subscribe((now, before) => {
-        if (now.chats === before.chats || now.soloKey) return
+        if (now.chats === before.chats || !leads(now)) return
         for (const id in now.chats) {
           const chat = now.chats[id]
           const was = before.chats[id]
@@ -30,7 +31,7 @@ export function useReadNotifications(): void {
     const look = (): void => {
       const s = useStore.getState()
       // The list of last time, or one that is behind, does not know what is new.
-      if (!s.loaded || s.copied || !s.streamOpen || s.soloKey) return
+      if (!s.loaded || s.copied || !s.streamOpen || !leads(s)) return
       clearRead((id) => useStore.getState().chats[id]?.unread_count === 0).catch(() => undefined)
     }
     const stop = useStore.subscribe((now, before) => {

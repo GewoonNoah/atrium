@@ -3,6 +3,7 @@ import type { DesktopSettings } from '@shared/ipc'
 import { LANGUAGES, languages } from '@shared/languages'
 import { getClient } from '@/api/session'
 import type { Chat, Storage } from '@/api/types'
+import { startAgain } from '@/lib/page'
 import type { UiLanguage } from '@/lib/i18n'
 import { formatFileSize } from '@/lib/time'
 import { useStore } from '@/store'
@@ -113,7 +114,7 @@ function LanguageGroup() {
           onChange={(e) => {
             useStore.getState().setPref('uiLanguage', e.target.value as UiLanguage)
             useStore.getState().flushHeld()
-            setTimeout(() => location.reload(), 400)
+            setTimeout(startAgain, 400)
           }}
         >
           {languages.map((l) => (

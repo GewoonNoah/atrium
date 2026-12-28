@@ -2,14 +2,31 @@ import { ArrowLeft, ExternalLink, Home, List, RefreshCw, Zap } from 'lucide-reac
 import { useEffect, useRef, type RefObject } from 'react'
 import type { Mailbox } from '@/api/mail'
 import { inAtrium } from '@/lib/mail'
+import { isPane } from '@/lib/page'
 import { isWebVersion } from '@/lib/web'
 import { useStore } from '@/store'
 import { BoxMark, boxStatus } from './BoxMark'
 import { fasterWay } from './faster'
+import { useOneWebPage } from './oneWebPage'
 import { SignInMenu } from './SignInMenu'
 
 /** The page lies above everything in the window, so it has to go while one of these is over it. */
 const ABOVE = '.scrim, .lightbox, .menu, .float, .toast, .update-notice, [role="dialog"]'
+
+/** The frame of this pane in its window, when Atrium shows a split screen. */
+const paneFrame = (): Element | null => (isPane ? window.frameElement : null)
+
+/** Whether something of the window lies over this part of the pane, or the whole pane is away. */
+function coveredAround(box: DOMRect): boolean {
+  const frame = paneFrame()
+  if (!frame) return false
+  if (window.parent.getComputedStyle(frame).visibility === 'hidden') return true
+  const { x, y } = frame.getBoundingClientRect()
+  const there = new DOMRect(box.x + x, box.y + y, box.width, box.height)
+  return [...window.parent.document.querySelectorAll(ABOVE)].some((other) =>
+    touches(there, other.getBoundingClientRect()),
+  )
+}
 
 const touches = (a: DOMRect, b: DOMRect): boolean =>
   a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
@@ -30,13 +47,15 @@ function useWebPage(ref: RefObject<HTMLElement | null>, id: string, on: boolean)
       const box = el.getBoundingClientRect()
       const { away: blurred, locked } = document.documentElement.dataset
       const away = blurred !== undefined || locked !== undefined
-      const covered = [...document.querySelectorAll(ABOVE)].some((other) =>
-        touches(box, other.getBoundingClientRect()),
-      )
+      const covered =
+        [...document.querySelectorAll(ABOVE)].some((other) =>
+          touches(box, other.getBoundingClientRect()),
+        ) || coveredAround(box)
+      const at = paneFrame()?.getBoundingClientRect()
       const next =
         away || covered || box.width < 1 || box.height < 1
           ? 'hidden'
-          : [box.x, box.y, box.width, box.height, window.devicePixelRatio].join()
+          : [box.x, box.y, box.width, box.height, at?.x, at?.y, window.devicePixelRatio].join()
       if (next === shown) return
       shown = next
       if (next === 'hidden') bridge.mailWebHide?.()
@@ -51,6 +70,7 @@ function useWebPage(ref: RefObject<HTMLElement | null>, id: string, on: boolean)
     // Menus and dialogs come and go anywhere; this only watches while the page is on screen.
     const tree = new MutationObserver(soon)
     tree.observe(document.body, { childList: true, subtree: true })
+    if (isPane) tree.observe(window.parent.document.body, { childList: true, subtree: true })
     // Right away: a window that is not in front may get no next frame.
     const privacy = new MutationObserver(place)
     privacy.observe(document.documentElement, { attributeFilter: ['data-away', 'data-locked'] })
@@ -77,7 +97,8 @@ export function WebMail({ box }: { box: Mailbox }) {
   const state = useStore((s) => s.mail.web[box.id])
   const bridge = window.atrium
   const possible = !!bridge?.mailWebShow
-  useWebPage(page, box.id, state?.status !== 'failed')
+  const { elsewhere, take } = useOneWebPage(possible)
+  useWebPage(page, box.id, state?.status !== 'failed' && !elsewhere)
   const faster = useStore((s) => fasterWay(box, s.mail.boxes) !== null)
   const signedOut = state?.status === 'signed_out'
   const opening = possible && (!state || state.status === 'asleep' || state.status === 'loading')
@@ -164,6 +185,14 @@ export function WebMail({ box }: { box: Mailbox }) {
             <a className="btn" href={box.url} target="_blank" rel="noreferrer">
               <ExternalLink size={15} aria-hidden="true" /> Open in the browser
             </a>
+          </div>
+        ) : elsewhere ? (
+          <div className="empty">
+            <h2>Open in another part of Atrium</h2>
+            <p>This page can be in one place at a time.</p>
+            <button className="btn" onClick={take}>
+              Show it here
+            </button>
           </div>
         ) : state?.status === 'failed' ? (
           <div className="empty">

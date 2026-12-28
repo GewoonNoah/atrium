@@ -451,6 +451,8 @@ export interface AtriumBridge {
   setZoom(factor: number): void
   /** Shows one conversation in its own window. */
   openChatWindow(key: string): void
+  /** Opens a window with all of Atrium, that starts at this place. Not in an older desktop shell. */
+  openPageWindow?(place: PagePlace): void
   getDesktopSettings(): Promise<DesktopSettings>
   /** Applies the change and returns the settings as they are now. Rejects with a readable reason. */
   setDesktopSettings(patch: Partial<DesktopSettings>): Promise<DesktopSettings>
@@ -554,6 +556,8 @@ export interface AtriumBridge {
   mailWebSignOut(id: string): Promise<void>
   /** Does a job in the page and gives what came out, or a MailWebDoubt. Rejects with a readable reason. */
   mailWebRun(job: MailWebJob): Promise<unknown>
+  /** How they are now, for a window that opened later. */
+  mailWebStates?(): Promise<MailWebState[]>
   onMailWebState(listener: (state: MailWebState) => void): () => void
   onMailWebRecent(listener: (recent: MailWebRecent) => void): () => void
   /** Someone clicked an email address in another program: the mailto: address. */
@@ -565,6 +569,12 @@ export interface AtriumBridge {
   mailtoDefault(choose: boolean): Promise<boolean>
   /** Someone shared files from another program. */
   onShared(listener: (shared: SharedFiles) => void): () => void
+}
+
+/** What a window opens with: a page, and the chat or mail that is open there. */
+export interface PagePlace {
+  view: string
+  key?: string
 }
 
 export const IPC = {
@@ -590,6 +600,7 @@ export const IPC = {
   copyText: 'atrium:copy-text',
   notificationClick: 'atrium:notification-click',
   openChatWindow: 'atrium:open-chat-window',
+  openPageWindow: 'atrium:open-page-window',
   getDesktopSettings: 'atrium:get-desktop-settings',
   setDesktopSettings: 'atrium:set-desktop-settings',
   retryProxy: 'atrium:retry-proxy',
@@ -636,6 +647,7 @@ export const IPC = {
   mailWebSignIn: 'atrium:mail-web-sign-in',
   mailWebSignOut: 'atrium:mail-web-sign-out',
   mailWebRun: 'atrium:mail-web-run',
+  mailWebStates: 'atrium:mail-web-states',
   mailWebState: 'atrium:mail-web-state',
   mailWebOpen: 'atrium:mail-web-open',
   mailWebCheck: 'atrium:mail-web-check',

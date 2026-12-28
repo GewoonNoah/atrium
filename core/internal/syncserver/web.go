@@ -34,7 +34,7 @@ func checkWebDir(dir string) error {
 }
 
 // webPolicy only lets the page load its own files, and talk to this server, the sign-in service and
-// Atrium in the cloud.
+// Atrium in the cloud. Only the page itself may show the page in a frame: that is its split screen.
 func webPolicy(others ...string) string {
 	connect := "'self'"
 	for _, other := range others {
@@ -45,7 +45,7 @@ func webPolicy(others ...string) string {
 	return strings.Join([]string{
 		"default-src 'none'", "script-src 'self'", "style-src 'self'", "style-src-attr 'unsafe-inline'", "font-src 'self' data:",
 		"img-src 'self' data: blob:", "media-src 'self' data: blob:", "connect-src " + connect,
-		"worker-src 'self'", "frame-src 'self' blob:", "manifest-src 'self'", "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'",
+		"worker-src 'self'", "frame-src 'self' blob:", "manifest-src 'self'", "base-uri 'none'", "form-action 'none'", "frame-ancestors 'self'",
 	}, "; ")
 }
 

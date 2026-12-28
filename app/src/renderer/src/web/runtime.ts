@@ -1,5 +1,6 @@
 import { logOut } from './account'
 import { flushMailDrafts } from '@/lib/mailDrafts'
+import { startAgain } from '@/lib/page'
 import { flushDrafts } from '@/lib/prefs'
 import { closeChatWindows } from './ownWindow'
 import { pushOff } from './push'
@@ -25,7 +26,7 @@ export async function signOutOfBrowser(): Promise<void> {
       ? undefined
       : 'The server could not be reached, so this browser can still be in your list of devices. Remove it there on your computer.',
   )
-  location.reload()
+  startAgain()
 }
 
 /** The account ended this session: signed out on a computer, or the key was replaced. */
@@ -33,5 +34,5 @@ export function sessionEnded(): void {
   void pushOff()
   void forgetShared()
   forget('This browser was signed out. Sign in again to go on.')
-  location.reload()
+  startAgain()
 }

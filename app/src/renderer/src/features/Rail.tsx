@@ -1,8 +1,10 @@
 import {
+  AppWindow,
   AudioLines,
   CalendarDays,
   Check,
   CircleDashed,
+  Columns2,
   Ellipsis,
   Eye,
   EyeOff,
@@ -31,14 +33,24 @@ import { ALL_INBOXES } from '@/lib/mail'
 import { lockNow, useLock } from '@/lib/appLock'
 import { useHands } from '@/lib/handsfree'
 import { keysOf, showCombo } from '@/lib/hotkeys'
+import { isExtra, isPane } from '@/lib/page'
 import { RAIL_PAGES, type RailPage } from '@/lib/railPages'
+import { placeNow, splitHost } from '@/lib/split'
 import { resolveTheme } from '@/lib/theme'
 import { isWebVersion } from '@/lib/web'
 import { useStore } from '@/store'
 import { useCalendar } from '@/store/calendar'
-import { useAiReady } from './chatActions'
+import {
+  canSplit,
+  hasPageWindow,
+  openBeside,
+  openInWindow,
+  openOther,
+  useAiReady,
+} from './chatActions'
 import { LabelIcon } from './labelIcon'
 import { PhoneBar } from './PhoneBar'
+import { placeLabel } from './placeTitle'
 import { ContextMenu } from './RowMenu'
 
 interface Tip {
@@ -147,8 +159,10 @@ function RailButton({
   )
 }
 
+type PageProps = Pick<ButtonProps, 'pressed' | 'onClick' | 'onTip' | 'onMenu'>
+
 /** On its own, so a new update renders this button and not the whole rail. */
-function StatusButton(props: Pick<ButtonProps, 'pressed' | 'onClick' | 'onTip'>) {
+function StatusButton(props: PageProps) {
   const fresh = useStatusGroups().filter((g) => g.firstNew >= 0).length
   return (
     <RailButton {...props} label="Status" unread={fresh}>
@@ -158,7 +172,7 @@ function StatusButton(props: Pick<ButtonProps, 'pressed' | 'onClick' | 'onTip'>)
 }
 
 /** On its own, so new mail renders this button and not the whole rail. */
-function MailButton(props: Pick<ButtonProps, 'pressed' | 'onClick' | 'onTip'>) {
+function MailButton(props: PageProps) {
   const unread = useStore((s) => s.mail.boxes.reduce((n, b) => n + b.unread, 0))
   const warn = useStore((s) => s.mail.boxes.some((b) => b.state === 'needs_password'))
   const hotkeys = useStore((s) => s.prefs.hotkeys)
@@ -175,7 +189,7 @@ function MailButton(props: Pick<ButtonProps, 'pressed' | 'onClick' | 'onTip'>) {
   )
 }
 
-function CalendarButton(props: Pick<ButtonProps, 'pressed' | 'onClick' | 'onTip'>) {
+function CalendarButton(props: PageProps) {
   const warn = useCalendar((s) => !!s.overview?.accounts.some((a) => a.state === 'needs_sign_in'))
   const hotkeys = useStore((s) => s.prefs.hotkeys)
   return (
@@ -273,14 +287,25 @@ function MoreButton(props: {
                 asking,
               )}
             {!isWebVersion &&
+              (isPane || !isExtra) &&
               item(
                 'Hands-free',
                 AudioLines,
-                () => useHands.getState().toggle(),
+                () => (isPane ? splitHost()?.handsfree() : useHands.getState().toggle()),
                 talking,
                 showCombo(keysOf('handsfree', hotkeys)),
               )}
             <div className="menu-sep" role="separator" />
+            {canSplit() &&
+              item('Split screen', Columns2, openOther, false, showCombo(keysOf('split', hotkeys)))}
+            {hasPageWindow() &&
+              item(
+                'New window',
+                AppWindow,
+                () => openInWindow(placeNow(useStore.getState())),
+                false,
+                showCombo(keysOf('newWindow', hotkeys)),
+              )}
             {item('Add account', Plus, () => setView('add-account'), adding)}
             {item(
               dark ? 'Switch to light mode' : 'Switch to dark mode',
@@ -323,6 +348,7 @@ function SideRail() {
     useStore.getState()
   const [menu, setMenu] = useState<{ item: RailNetwork; x: number; y: number } | null>(null)
   const [channelMenu, setChannelMenu] = useState<{ x: number; y: number } | null>(null)
+  const [pageMenu, setPageMenu] = useState<{ view: string; x: number; y: number } | null>(null)
   const [tip, setTip] = useState<Tip | null>(null)
   const scroller = useRef<HTMLDivElement>(null)
   const [edges, setEdges] = useState({ top: false, bottom: false })
@@ -374,7 +400,16 @@ function SideRail() {
     else setView(view === id ? 'inbox' : id)
   }
   const pageButton = (id: RailPage): ReactNode => {
-    const props = { pressed: current === id, onClick: () => openPage(id), onTip: setTip }
+    const view = id === 'chats' ? 'inbox' : id
+    const props = {
+      pressed: current === id,
+      onClick: () => openPage(id),
+      onTip: setTip,
+      onMenu:
+        canSplit() || hasPageWindow()
+          ? (x: number, y: number) => setPageMenu({ view, x, y })
+          : undefined,
+    }
     if (id === 'mail') return <MailButton key={id} {...props} />
     if (id === 'calendar') return <CalendarButton key={id} {...props} />
     if (id === 'status') return <StatusButton key={id} {...props} />
@@ -392,7 +427,14 @@ function SideRail() {
         {...props}
         label={label}
         unread={channels ? unread.channels : 0}
-        onMenu={channels ? (x, y) => setChannelMenu({ x, y }) : undefined}
+        // The archive is a list between the chats, not a page.
+        onMenu={
+          channels
+            ? (x, y) => setChannelMenu({ x, y })
+            : id === 'archived'
+              ? undefined
+              : props.onMenu
+        }
       >
         <Icon size={18} />
       </RailButton>
@@ -497,6 +539,39 @@ function SideRail() {
               </>
             )}
           </button>
+        </ContextMenu>
+      )}
+      {pageMenu && (
+        <ContextMenu
+          x={pageMenu.x}
+          y={pageMenu.y}
+          label={`Actions for ${placeLabel(pageMenu.view)}`}
+          onClose={() => setPageMenu(null)}
+        >
+          {canSplit() && (
+            <button
+              type="button"
+              className="menu-item"
+              onClick={() => {
+                setPageMenu(null)
+                openBeside({ view: pageMenu.view })
+              }}
+            >
+              <Columns2 size={15} aria-hidden="true" /> <span>Open beside</span>
+            </button>
+          )}
+          {hasPageWindow() && (
+            <button
+              type="button"
+              className="menu-item"
+              onClick={() => {
+                setPageMenu(null)
+                openInWindow({ view: pageMenu.view })
+              }}
+            >
+              <AppWindow size={15} aria-hidden="true" /> <span>Open in own window</span>
+            </button>
+          )}
         </ContextMenu>
       )}
       {channelMenu && (

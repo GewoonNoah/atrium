@@ -1,5 +1,6 @@
+import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
-import { app, BrowserWindow, nativeTheme, screen, webContents } from 'electron'
+import { app, BrowserWindow, nativeTheme, screen, webContents, type WebContents } from 'electron'
 import { READER_ORIGIN } from '../shared/csp'
 import { IPC, type WindowColors } from '../shared/ipc'
 import { loadImage } from './assets'
@@ -9,6 +10,14 @@ import { guardPage } from './pageGuard'
 import { reveal } from './reveal'
 import { lockDownNavigation } from './security'
 import { fitBounds, nextRequest, parseBounds, type SavedBounds } from './util/bounds'
+import {
+  MAX_PAGE_WINDOWS,
+  pageQuery,
+  parsePages,
+  parsePlace,
+  placeOf,
+  type SavedPage,
+} from './util/pageWindows'
 
 const isMac = process.platform === 'darwin'
 const TITLEBAR_HEIGHT = 36
@@ -19,6 +28,17 @@ const CASCADE = 28
 interface WindowState {
   main?: SavedBounds
   chat?: SavedBounds
+  /** The size of the last window with a page of its own. */
+  page?: SavedBounds
+  /** The ones that open again at the next start. */
+  pages?: SavedPage[]
+}
+
+type Kind = 'main' | 'chat' | 'page'
+const SIZES: Record<Kind, { width: number; height: number; minHeight: number }> = {
+  main: { width: 1360, height: 860, minHeight: 480 },
+  chat: { width: 520, height: 760, minHeight: 420 },
+  page: { width: 1200, height: 800, minHeight: 480 },
 }
 
 export interface WindowsOptions {
@@ -108,10 +128,11 @@ function installReaderKeys(win: BrowserWindow): void {
   })
 }
 
-/** The main window and one window per conversation. */
+/** The main window, one window per conversation, and windows with any page of Atrium. */
 export class Windows {
   private main: BrowserWindow | null = null
   private readonly chats = new Map<string, BrowserWindow>()
+  private readonly pages = new Map<BrowserWindow, SavedPage>()
   private state: WindowState = {}
   private readonly devOrigin: string | null
   private hidden = false
@@ -131,6 +152,8 @@ export class Windows {
     this.state = {
       main: parseBounds(raw?.main) ?? undefined,
       chat: parseBounds(raw?.chat) ?? undefined,
+      page: parseBounds(raw?.page) ?? undefined,
+      pages: parsePages(raw?.pages),
     }
   }
 
@@ -139,13 +162,23 @@ export class Windows {
   }
 
   all(): BrowserWindow[] {
-    return [this.mainWindow, ...this.chats.values()].filter(
+    return [...this.whole(), ...this.chats.values()].filter((win) => !win.isDestroyed())
+  }
+
+  /** The windows with all of Atrium in them, so not the ones for one chat. */
+  whole(): BrowserWindow[] {
+    return [this.mainWindow, ...this.pages.keys()].filter(
       (win): win is BrowserWindow => !!win && !win.isDestroyed(),
     )
   }
 
-  broadcast(channel: string, payload: unknown): void {
-    for (const win of this.all()) {
+  /** The one of those that this page is in. */
+  wholeOf(page: WebContents): BrowserWindow | undefined {
+    return this.whole().find((win) => win.webContents === page)
+  }
+
+  broadcast(channel: string, payload: unknown, to = this.all()): void {
+    for (const win of to) {
       // A page that is reloading or has crashed cannot take a message; the others still must.
       try {
         if (!win.webContents.isCrashed()) win.webContents.send(channel, payload)
@@ -198,7 +231,7 @@ export class Windows {
     this.updateChrome()
   }
 
-  /** Both title bars follow the theme on Windows and Linux. */
+  /** The title bars follow the theme on Windows and Linux. */
   updateChrome(): void {
     if (isMac) return
     const { background, ...overlay } = chrome()
@@ -214,6 +247,8 @@ export class Windows {
   }
 
   private save(): void {
+    // Until the windows of last time are back, the list is still theirs.
+    if (!this.toRestore) this.state.pages = [...this.pages.values()]
     try {
       writeJsonSync(this.options.stateFile, this.state)
     } catch {
@@ -227,12 +262,14 @@ export class Windows {
     return fitBounds(saved, areas, screen.getPrimaryDisplay().workArea)
   }
 
-  private create(kind: 'main' | 'chat', query?: string): BrowserWindow {
+  private create(kind: Kind, query?: string, bounds = this.state[kind]): BrowserWindow {
     const { background, ...overlay } = chrome()
-    const saved = this.fit(kind === 'main' ? this.state.main : this.state.chat)
-    const width = saved?.width ?? (kind === 'main' ? 1360 : 520)
-    const height = saved?.height ?? (kind === 'main' ? 860 : 760)
-    const offset = kind === 'chat' ? this.chats.size * CASCADE : 0
+    const size = SIZES[kind]
+    const saved = this.fit(bounds)
+    const width = saved?.width ?? size.width
+    const height = saved?.height ?? size.height
+    const beside = { main: 0, chat: this.chats.size, page: this.pages.size + 1 }[kind]
+    const offset = beside * CASCADE
     const area = screen.getPrimaryDisplay().workArea
     const position =
       saved?.x !== undefined && saved.y !== undefined
@@ -249,7 +286,7 @@ export class Windows {
       ...position,
       // Below 720 the app shows one thing at a time, so a narrow window is fine.
       minWidth: 380,
-      minHeight: kind === 'main' ? 480 : 420,
+      minHeight: size.minHeight,
       show: false,
       title: 'Atrium',
       icon: isMac ? undefined : loadImage('icon.png'),
@@ -269,7 +306,7 @@ export class Windows {
       },
     })
     if (process.platform === 'win32') settleSize(win, { width, height })
-    if (saved?.maximized && kind === 'main') win.maximize()
+    if (saved?.maximized && kind !== 'chat') win.maximize()
     lockDownNavigation(win.webContents, [APP_ORIGIN, ...(this.devOrigin ? [this.devOrigin] : [])])
     // macOS has these in its View menu.
     if (!isMac) installZoomKeys(win)
@@ -284,7 +321,9 @@ export class Windows {
       const bounds = win.getNormalBounds()
       const entry: SavedBounds = { ...bounds, maximized: win.isMaximized() }
       if (kind === 'main') this.state.main = entry
-      else this.state.chat = { width: bounds.width, height: bounds.height }
+      else this.state[kind] = { width: bounds.width, height: bounds.height }
+      const page = this.pages.get(win)
+      if (page) page.bounds = entry
     }
     const later = (): void => {
       if (timer) clearTimeout(timer)
@@ -301,7 +340,10 @@ export class Windows {
       this.save()
     })
 
-    guardPage(win, () => this.pageUrl(query))
+    guardPage(win, () => {
+      const page = this.pages.get(win)
+      return this.pageUrl(page ? pageQuery(randomUUID(), page.place) : query)
+    })
     void win.loadURL(this.pageUrl(query)).catch(() => undefined)
     return win
   }
@@ -350,8 +392,49 @@ export class Windows {
     this.showMain()
   }
 
-  closeChats(): void {
-    for (const win of [...this.chats.values()]) if (!win.isDestroyed()) win.close()
+  /** Every window but the main one. */
+  closeOthers(): void {
+    this.toRestore = false
+    for (const win of this.all()) if (win !== this.mainWindow) win.close()
+  }
+
+  /** The windows with a page of their own that were open last time. */
+  private toRestore = true
+
+  /** Brings those back, but never before the main window is there: that can start in the tray. */
+  restorePages(): void {
+    const bring = (): void => {
+      if (!this.toRestore) return
+      this.toRestore = false
+      for (const { place, bounds } of this.state.pages ?? []) this.openPage(place, bounds, true)
+    }
+    const main = this.mainWindow
+    if (main && !main.isVisible()) main.once('show', bring)
+    else bring()
+  }
+
+  /** A new window with all of Atrium, that starts at this place. */
+  openPage(raw: unknown, bounds = this.state.page, quiet = false): void {
+    const place = parsePlace(raw)
+    if (!place || this.pages.size >= MAX_PAGE_WINDOWS) return
+    const win = this.create('page', pageQuery(randomUUID(), place), bounds)
+    this.pages.set(win, { place, bounds })
+    win.once('ready-to-show', () => (quiet ? win.showInactive() : win.show()))
+    win.webContents.on('did-navigate-in-page', (_event, url, isMainFrame) => {
+      const page = this.pages.get(win)
+      const now = isMainFrame ? placeOf(url) : null
+      if (page && now) page.place = now
+    })
+    // Closed by a person: gone. When Atrium itself quits they come back at the next start.
+    win.on('close', () => {
+      if (this.options.isQuitting()) return
+      this.pages.delete(win)
+      this.save()
+    })
+    win.on('closed', () => {
+      if (!this.options.isQuitting()) this.pages.delete(win)
+    })
+    this.save()
   }
 
   /** One window per conversation; asking again brings the existing window forward. */

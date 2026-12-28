@@ -5,6 +5,8 @@
  * The mark is in the storage of the tab: it survives a reload, but not a restart of Atrium. When it
  * is gone and there is still something set aside, the person's own things go back.
  */
+import { isExtra, isPane, startAgain } from './page'
+
 const KEPT = 'atrium.before-sample'
 const MARK = 'atrium.sample'
 const CONNECT = 'atrium.after-sample'
@@ -45,8 +47,8 @@ const isMarked = (): boolean => sessionStorage.getItem(MARK) !== null
 let switching = false
 export const isSwitching = (): boolean => switching
 
-/** Not in the browser, and not in an older desktop shell. */
-export const canLookAround = (): boolean => !!window.atrium?.setSample
+/** Not in the browser or an older desktop shell, and other windows leave it to the main one. */
+export const canLookAround = (): boolean => !!window.atrium?.setSample && (!isExtra || isPane)
 
 export async function startSample(): Promise<void> {
   if (switching) return
@@ -54,7 +56,7 @@ export async function startSample(): Promise<void> {
   try {
     setAside(localStorage, sessionStorage)
     await window.atrium?.setSample(true)
-    location.reload()
+    startAgain()
   } catch (error) {
     switching = false
     sessionStorage.removeItem(MARK)
@@ -71,7 +73,7 @@ export async function endSample(connect: boolean): Promise<void> {
     await window.atrium?.setSample(false)
     sessionStorage.removeItem(MARK)
     if (connect) sessionStorage.setItem(CONNECT, '1')
-    location.reload()
+    startAgain()
   } catch (error) {
     switching = false
     throw error

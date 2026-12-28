@@ -21,13 +21,14 @@ import { isMuted } from '@/lib/chats'
 import { networkInfo } from '@/lib/networks'
 import { isQuiet } from '@/lib/prefs'
 import { ring } from '@/lib/sound'
-import { inUse } from '@/lib/appLock'
+import { atriumInUse } from '@/lib/front'
+import { leads } from '@/lib/page'
 import { notify } from '@/lib/notify'
 import { useStore } from '@/store'
 
 /** Everything about calls that shows over the app: who calls, and the call that goes on here. */
 export function Calls() {
-  const solo = useStore((s) => s.soloKey !== null)
+  const solo = useStore((s) => !leads(s))
   const calls = useCalls((s) => s.calls)
   const starting = useCalls((s) => s.starting)
   const busy = useCalls((s) => !!s.mine || !!s.starting || !!s.over)
@@ -65,7 +66,7 @@ function Incoming({ call }: { call: Call }) {
   useEffect(() => {
     const { prefs } = useStore.getState()
     if (muted || !prefs.notifications || isQuiet(prefs, Date.now())) return
-    if (!inUse()) {
+    if (!atriumInUse()) {
       const body = call.video ? 'Incoming video call' : 'Incoming call'
       const via = viaName(useStore.getState().accounts, call.account_id ?? '', network)
       notify({ title: `${name} · ${via}`, body: `📞 ${body}`, chatId: call.chat_id ?? '' }, body, {

@@ -20,7 +20,8 @@ import type {
   StreamEvent,
   VoiceJob,
 } from '@/api/types'
-import { inUse } from '@/lib/appLock'
+import { atriumInUse } from '@/lib/front'
+import { isPane, leads, startPlace } from '@/lib/page'
 import { notify as notifyComputer } from '@/lib/notify'
 import { codeToCopy, shouldNotify } from '@/lib/chats'
 import { networkInfo } from '@/lib/networks'
@@ -52,6 +53,10 @@ import { useCalls } from '@/calls'
 import { coderChanged } from '@/features/coder/useCoder'
 import type { Get, Set } from './slice'
 import type { Actions, AppState } from './types'
+
+/** The chat that an extra page opens with. */
+const startChat = (): string | undefined =>
+  startPlace?.view === 'inbox' ? startPlace.key : undefined
 
 type ConnectionActions = Pick<
   Actions,
@@ -194,7 +199,7 @@ export function createConnectionActions(set: Set, get: Get): ConnectionActions {
     })
     const openWanted = (): void => {
       const { activeKey, soloKey, timelines } = get()
-      const key = activeKey ?? soloKey
+      const key = activeKey ?? soloKey ?? startChat()
       if (key && !timelines[key]) get().openConversation(key)
     }
     openWanted()
@@ -273,7 +278,7 @@ export function createConnectionActions(set: Set, get: Get): ConnectionActions {
       message,
       chat,
       now,
-      windowFocused: inUse(),
+      windowFocused: atriumInUse(),
       enabled: state.prefs.notifications && !isQuiet(state.prefs, now),
       channels: state.prefs.channelsInInbox,
       labels: state.labels,
@@ -345,8 +350,8 @@ export function createConnectionActions(set: Set, get: Get): ConnectionActions {
 
   async function adopt(connection: CoreConnection): Promise<void> {
     const sample = !!connection.sample
-    // A window with one chat follows the main window.
-    if (window.atrium && !get().soloKey && settleSample(sample)) return
+    // The other windows follow the main one.
+    if (window.atrium && leads(get()) && settleSample(sample)) return
     set({ sample })
     await startSession(createHttpClient(connection), connection.token)
   }
@@ -396,7 +401,7 @@ export function createConnectionActions(set: Set, get: Get): ConnectionActions {
       loadsInFlight += 1
       void useCalls.getState().load()
       if (!get().soloKey) {
-        if (!isWebVersion) {
+        if (!isWebVersion && leads(get())) {
           void get().loadAgentRequests()
           void useHands.getState().connected()
         }
@@ -506,18 +511,18 @@ export function createConnectionActions(set: Set, get: Get): ConnectionActions {
         return
       }
       if (event.type === 'agent.request') {
-        if (!state.soloKey) state.agentRequestChanged(event.data as AgentRequest)
+        if (leads(state)) state.agentRequestChanged(event.data as AgentRequest)
         return
       }
       if (event.type === 'agent.trigger') {
         const { problem, paused, chat } = event.data as AgentTrigger
         // What waits goes by itself later; only what needs the person is worth a word.
-        if (problem && !problem.startsWith('Waits') && !state.soloKey)
+        if (problem && !problem.startsWith('Waits') && leads(state))
           state.showToast(`${chat}: ${td(problem)}`, { tone: paused ? 'error' : undefined })
         return
       }
       if (event.type === 'handsfree.say') {
-        if (!state.soloKey) useHands.getState().announced(event.data as Announcement)
+        if (leads(state)) useHands.getState().announced(event.data as Announcement)
         return
       }
       if (event.type === 'handsfree.job') {
@@ -525,14 +530,14 @@ export function createConnectionActions(set: Set, get: Get): ConnectionActions {
         return
       }
       if (event.type === 'agent.app') {
-        // One window answers: the main one.
-        if (!state.soloKey) void answerAgentApp(event.data as AgentAppCall, get, set)
+        // One page answers: the main one.
+        if (leads(state)) void answerAgentApp(event.data as AgentAppCall, get, set)
         return
       }
-      if (event.type === 'reminder.fired' && !state.soloKey) {
+      if (event.type === 'reminder.fired' && leads(state)) {
         const reminder = event.data as Reminder
         const text = reminder.note || reminder.text || 'You asked to be reminded'
-        if (!inUse()) {
+        if (!atriumInUse()) {
           notifyComputer({
             title: `Reminder: ${reminder.chat_title ?? 'chat'}`,
             body: state.prefs.notificationPreview ? text : 'You asked to be reminded',
@@ -545,7 +550,7 @@ export function createConnectionActions(set: Set, get: Get): ConnectionActions {
         })
         if (!isQuiet(state.prefs, Date.now())) playSound(state.prefs.sound)
       }
-      if (event.type === 'message.upserted' && !state.soloKey) {
+      if (event.type === 'message.upserted' && leads(state)) {
         const message = event.data as Message
         const known =
           queuedIds.has(message.id) ||
@@ -583,8 +588,9 @@ export function createConnectionActions(set: Set, get: Get): ConnectionActions {
       if (event.type === 'message.upserted') autoText(event.data as Message)
       if (event.type === 'change.refused') {
         const { chat_id, action } = event.data as ChangeRefused
-        // Every window hears it; one that shows a single chat only tells about that one.
-        if (!state.soloKey || conversationKeyOfChat(state, chat_id) === state.soloKey)
+        // Every window hears it; one beside the main one only tells about the chat that is open there.
+        const open = state.soloKey ?? (isPane ? null : state.activeKey)
+        if (leads(state) || conversationKeyOfChat(state, chat_id) === open)
           get().showToast(
             action === 'edit'
               ? 'Your change was not sent. The others still see the old text.'
@@ -597,7 +603,7 @@ export function createConnectionActions(set: Set, get: Get): ConnectionActions {
         const reaction = event.data as NewReaction
         const { message, name, timestamp } = reaction
         const chat = state.chats[message.chat_id]
-        if (chat && state.prefs.notifyReactions && !state.soloKey) {
+        if (chat && state.prefs.notifyReactions && leads(state)) {
           // The rules for a message count for a reaction too, as if it was one.
           const as: Message = {
             ...message,

@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { useCalls } from '@/calls'
 import { useStore } from '@/store'
 import { useHands } from './handsfree'
+import { panesBusy } from './split'
 
 /** Atrium starts again for an update when nobody touched it for this long. */
 export const AWAY_MS = 5 * 60_000
@@ -28,6 +29,7 @@ export function busyNow(): boolean {
   const calls = useCalls.getState()
   return (
     kept.size > 0 ||
+    panesBusy() ||
     !!calls.mine ||
     !!calls.starting ||
     Object.keys(calls.calls).length > 0 ||
