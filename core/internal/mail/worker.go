@@ -22,16 +22,17 @@ import (
 
 const (
 	firstSync   = 500 // messages of a folder that come in the first time
-	olderBatch  = 200 // and with every "older"
+	olderBatch  = 500 // and with every "older"
 	flagBatch   = 500
 	flagWindow  = 1000      // how far back changes made elsewhere are looked for while connected
 	prefetch    = 100       // of the inbox: these open at once
 	prefetchMax = 256 << 10 // larger ones are fetched when they are opened
-	bodyBatch   = 10
-	wholeMax    = 2 << 20 // up to here a message is fetched in one piece
+	bodyBatch   = 40
+	bodyBytes   = 10 * prefetchMax // the same download budget as ten large previews
+	wholeMax    = 2 << 20          // up to here a message is fetched in one piece
 	pollEvery   = 4 * time.Minute
 	opTimeout   = 90 * time.Second
-	settle      = 300 * time.Millisecond
+	settle      = 40 * time.Millisecond
 	fileMax     = 60 << 20
 )
 
@@ -65,10 +66,11 @@ type worker struct {
 }
 
 type job struct {
-	ctx   context.Context
-	limit time.Duration
-	fn    func() error
-	res   chan error
+	ctx     context.Context
+	limit   time.Duration
+	fn      func() error
+	res     chan error
+	refresh string // a refresh of this folder can be answered without leaving IDLE
 }
 
 func (s *Service) newWorker(box Mailbox) *worker {
@@ -97,17 +99,25 @@ func (w *worker) setState(state, problem string) {
 
 // do runs fn on the connection, between other work, and waits for it.
 func (w *worker) do(ctx context.Context, fn func() error) error {
-	if state, _ := w.status(); state == StateNeedsPassword {
-		return ErrPassword
-	}
-	return w.doFor(ctx, opTimeout, fn)
+	return w.queue(ctx, job{limit: opTimeout, fn: fn})
 }
 
 // doFor is do for work that can take longer, such as a large upload.
 func (w *worker) doFor(ctx context.Context, limit time.Duration, fn func() error) error {
-	ctx, cancel := context.WithTimeout(ctx, limit)
+	return w.waitForJob(ctx, job{limit: limit, fn: fn})
+}
+
+func (w *worker) queue(ctx context.Context, j job) error {
+	if state, _ := w.status(); state == StateNeedsPassword {
+		return ErrPassword
+	}
+	return w.waitForJob(ctx, j)
+}
+
+func (w *worker) waitForJob(ctx context.Context, j job) error {
+	ctx, cancel := context.WithTimeout(ctx, j.limit)
 	defer cancel()
-	j := job{ctx, limit, fn, make(chan error, 1)}
+	j.ctx, j.res = ctx, make(chan error, 1)
 	// While it is not connected nobody takes jobs. A short wait covers a reconnect.
 	wait := time.NewTimer(20 * time.Second)
 	defer wait.Stop()
@@ -307,9 +317,18 @@ func (w *worker) drainPoke() {
 	}
 }
 
+// Only the worker checks freshness, after any earlier changes to the folder.
+func (w *worker) alreadyFresh(j job) bool {
+	return j.refresh != "" && time.Since(w.synced[j.refresh]) < freshFor
+}
+
 func (w *worker) runJob(ctx context.Context, j job) error {
 	if j.ctx.Err() != nil {
 		return nil // nobody waits for it any more
+	}
+	if w.alreadyFresh(j) {
+		j.res <- nil
+		return nil
 	}
 	err := guarded(ctx, j.limit, w.c.Close, j.fn)
 	j.res <- err
@@ -353,31 +372,37 @@ func (w *worker) idle(ctx context.Context, inbox Folder, wait time.Duration) err
 			return guarded(ctx, 20*time.Second, w.c.Close, func() error { return errors.Join(cmd.Close(), cmd.Wait()) })
 		}
 	} else {
-		wait = min(wait, time.Minute)
+		wait = min(wait, 20*time.Second)
 		stop = func() error {
 			return guarded(ctx, 20*time.Second, w.c.Close, func() error { return w.c.Noop().Wait() })
 		}
 	}
 	timer := time.NewTimer(max(wait, time.Second))
 	defer timer.Stop()
-	select {
-	case <-ctx.Done():
-		return ctx.Err()
-	case <-w.c.Closed():
-		return errors.New("the server closed the connection")
-	case <-w.again:
-		return errors.New("connecting again")
-	case <-timer.C:
-		return stop()
-	case <-w.poke:
-		w.pokeAgain()
-		return stop()
-	case j := <-w.jobs:
-		if err := stop(); err != nil {
-			j.res <- ErrOffline
-			return err
+	for {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-w.c.Closed():
+			return errors.New("the server closed the connection")
+		case <-w.again:
+			return errors.New("connecting again")
+		case <-timer.C:
+			return stop()
+		case <-w.poke:
+			w.pokeAgain()
+			return stop()
+		case j := <-w.jobs:
+			if w.alreadyFresh(j) {
+				j.res <- nil
+				continue
+			}
+			if err := stop(); err != nil {
+				j.res <- ErrOffline
+				return err
+			}
+			return w.runJob(ctx, j)
 		}
-		return w.runJob(ctx, j)
 	}
 }
 
@@ -664,6 +689,8 @@ func (w *worker) syncFolder(ctx context.Context, f Folder, full bool) error {
 	var fresh []Message
 	switch {
 	case total == 0:
+	case data != nil && data.UIDNext != 0 && data.UIDNext == top+1 && top != 0:
+		// SELECT already told us there can be no newer UID. Flags can still have changed.
 	case top == 0 && data != nil:
 		var set imap.SeqSet
 		set.AddRange(max(1, data.NumMessages-min(data.NumMessages, firstSync)+1), data.NumMessages)
@@ -698,7 +725,7 @@ func (w *worker) syncFolder(ctx context.Context, f Folder, full bool) error {
 		}
 		changed = changed || did
 	}
-	if err = w.count(ctx, f, total); err != nil {
+	if err = w.count(ctx, f, total, full && total == len(known)+len(added)); err != nil {
 		return err
 	}
 	w.synced[f.ID] = time.Now()
@@ -847,12 +874,23 @@ func (w *worker) allFlags() (map[imap.UID]flags, error) {
 }
 
 // count stores how many messages and unread messages a folder has on the server.
-func (w *worker) count(ctx context.Context, f Folder, total int) error {
-	found, err := w.c.UIDSearch(&imap.SearchCriteria{NotFlag: []imap.Flag{imap.FlagSeen, imap.FlagDeleted}}, nil).Wait()
-	if err != nil {
-		return err
+func (w *worker) count(ctx context.Context, f Folder, total int, checkedAll bool) error {
+	unread := 0
+	// With every flag just checked, skip a server search. Verify the count after deletions.
+	if total > 0 && checkedAll {
+		var stored int
+		if err := w.s.db.r.QueryRowContext(ctx, `SELECT COUNT(*), COALESCE(SUM(unread), 0) FROM messages WHERE folder_id = ?`, f.ID).Scan(&stored, &unread); err != nil {
+			return err
+		}
+		checkedAll = stored == total
 	}
-	unread := len(found.AllUIDs())
+	if total != 0 && !checkedAll {
+		found, err := w.c.UIDSearch(&imap.SearchCriteria{NotFlag: []imap.Flag{imap.FlagSeen, imap.FlagDeleted}}, nil).Wait()
+		if err != nil {
+			return err
+		}
+		unread = len(found.AllUIDs())
+	}
 	if total < 0 {
 		total = f.Total
 		if m := w.c.Mailbox(); m != nil {
@@ -862,7 +900,7 @@ func (w *worker) count(ctx context.Context, f Folder, total int) error {
 	if unread == f.Unread && total == f.Total {
 		return nil
 	}
-	if _, err = w.s.db.w.ExecContext(ctx, `UPDATE folders SET unread = ?, total = ? WHERE id = ?`, unread, total, f.ID); err != nil {
+	if _, err := w.s.db.w.ExecContext(ctx, `UPDATE folders SET unread = ?, total = ? WHERE id = ?`, unread, total, f.ID); err != nil {
 		return err
 	}
 	w.s.publishMailbox(w.box.ID)
@@ -998,11 +1036,17 @@ func (w *worker) fetchSome(ctx context.Context, inbox Folder) (more bool, err er
 		return false, err
 	}
 	var list []Message
+	left := int64(bodyBytes)
 	for rows.Next() {
 		var m Message
 		if err = rows.Scan(&m.ID, &m.uid, &m.size); err != nil {
 			break
 		}
+		// Keep the newest first and leave room for interactive work between downloads.
+		if m.size > left {
+			break
+		}
+		left -= m.size
 		list = append(list, m)
 	}
 	if err = errors.Join(err, rows.Err(), rows.Close()); err != nil || len(list) == 0 {

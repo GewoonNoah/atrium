@@ -32,6 +32,22 @@ type webPicture struct {
 	raw       []byte
 }
 
+// The page can also have broken pictures in older messages of the conversation.
+func pictureIDs(source string) []string {
+	var ids []string
+	for _, found := range pictureName.FindAllStringSubmatch(source, -1) {
+		cid := strings.TrimSpace(html.UnescapeString(cmp.Or(found[1], found[2])))
+		if cid == "" || len(cid) > 1000 || slices.Contains(ids, cid) {
+			continue
+		}
+		ids = append(ids, cid)
+		if len(ids) == 100 {
+			break
+		}
+	}
+	return ids
+}
+
 // showPictures puts the pictures that are here in the messages that have them.
 func (t *webTalk) showPictures() {
 	if len(t.pictures) == 0 {
@@ -57,18 +73,27 @@ func (t *webTalk) showPictures() {
 }
 
 // addPictures keeps what the page gave with a conversation, when that is still here.
-func (k *webTalks) addPictures(id string, list []webPicture) {
+func (k *webTalks) addPictures(id, mark string, list []webPicture) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	t := k.kept[id]
 	if t == nil {
 		return
 	}
-	t.asked = true
+	i := slices.IndexFunc(t.parts, func(m webMessage) bool { return m.mark == mark })
+	if i < 0 {
+		return
+	}
+	t.parts[i].asked = true
+	left := maxWebPictures
+	for _, p := range t.pictures {
+		left -= len(p.raw)
+	}
 	for _, p := range list {
-		if slices.ContainsFunc(t.pictures, func(o webPicture) bool { return o.cid == p.cid }) {
+		if len(p.raw) > left || slices.ContainsFunc(t.pictures, func(o webPicture) bool { return strings.EqualFold(o.cid, p.cid) }) {
 			continue
 		}
+		left -= len(p.raw)
 		t.pictures = append(slices.Clip(t.pictures), p)
 		t.size += len(p.raw)
 		k.size += len(p.raw)
@@ -92,18 +117,20 @@ func (s *Service) Pictures(ctx context.Context, id string) (*Message, error) {
 	if err != nil {
 		return nil, err
 	}
-	if !t.parts[i].HiddenPictures || t.asked {
+	if !t.parts[i].HiddenPictures || t.parts[i].asked {
 		return &t.parts[i].Message, nil
 	}
 	whole := WebID(boxID, key)
-	got := s.talks.reading.DoChan("pictures "+whole, func() (any, error) {
-		raw, err := s.jobs.Run(context.WithoutCancel(ctx), Job{MailboxID: boxID, Action: JobPictures, Key: key, Near: s.nearOf(ctx, boxID, key)})
+	mark := t.parts[i].mark
+	got := s.talks.reading.DoChan("pictures "+whole+mark, func() (any, error) {
+		raw, err := s.jobs.Run(context.WithoutCancel(ctx), Job{MailboxID: boxID, Action: JobPictures, Key: key,
+			Near: s.nearOf(ctx, boxID, key), CIDs: pictureIDs(t.parts[i].html)})
 		if err != nil {
 			return nil, err
 		}
 		list, err := readPictures(raw)
 		if err == nil {
-			s.talks.addPictures(whole, list)
+			s.talks.addPictures(whole, mark, list)
 		}
 		return nil, err
 	})

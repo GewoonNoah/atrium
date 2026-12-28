@@ -232,6 +232,8 @@ export interface MailWebJob {
   to?: string
   /** Which file of the mail of `key` to get. */
   name?: string
+  /** Inline pictures in this message of the conversation. */
+  cids?: string[]
   /** Several mails to archive, throw away, move or mark at once, instead of `key`. */
   keys?: { key: string; near?: MailWebNear }[]
   /** Reads the whole conversation of `key`, with the text as the sender made it. */

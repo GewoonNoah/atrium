@@ -3,7 +3,7 @@
 // provider and the app needs no switch to test it. Needs a build (npm run build), the core
 // (make core) and openssl. Exit code 1 on any failure.
 //   node scripts/mail-web.mjs            ATRIUM_OUT=out-x for a build in another folder,
-//   ATRIUM_ONLY=pages,ahead,lists,archive,data,gmail,inbox,other,send,files,silent,refuse,lost,memory to run a part
+//   ATRIUM_ONLY=pages,ahead,lists,archive,data,pictures,gmail,inbox,other,send,files,silent,refuse,lost,memory to run a part
 import { execFileSync, spawnSync } from 'node:child_process'
 import {
   chmodSync,
@@ -555,6 +555,64 @@ const jobPart = (name, port, users, more, test) => async (display) => {
   }
 }
 
+// ATRIUM_ONLY=speed measures repeated reads with the page already open. Check the keys every time.
+const testSpeed = jobPart(
+  'speed',
+  9365,
+  {
+    outlook: { lang: 'en', count: 60, data: true },
+    split: { lang: 'nl', count: 60, data: true, tabs: true },
+    plain: { lang: 'en', count: 60 },
+    small: { lang: 'en', count: 7 },
+    gmail: { lang: 'en', count: 60 },
+  },
+  [],
+  async ({ page, server, step }) => {
+    for (const id of ['outlook', 'split', 'plain', 'small', 'gmail']) {
+      await step(id, async () => {
+        const { inbox } = server.user(id)
+        const expected =
+          id === 'split' ? [inbox.filter((m) => !m.other), inbox.filter((m) => m.other)] : [inbox]
+        const keys = (rows) => rows.map((m) => m.key)
+        const times = []
+        for (let i = 0; i < 6; i++) {
+          const start = Date.now()
+          const { parts } = await page.run(id, 'recent')
+          if (i) times.push(Date.now() - start)
+          same(
+            parts.map((part) => [part.tab, keys(part.messages)]),
+            expected.map((rows, index) => [
+              id === 'split' ? ['focused', 'other'][index] : '',
+              keys(rows.slice(0, 30)),
+            ]),
+            'newest mail',
+          )
+        }
+        return `median ${times.sort((a, b) => a - b)[2]} ms`
+      })
+    }
+  },
+)
+
+const testPictures = jobPart(
+  'pictures',
+  9366,
+  { logo: { data: true, missingPicture: true } },
+  [],
+  async ({ page, server, step }) => {
+    await step('a broken picture in an older mail does not hold up the open one', async () => {
+      const { key } = server.user('logo').inbox[0]
+      await page.run('logo', 'read', { key, whole: true })
+      const start = Date.now()
+      const { pictures } = await page.run('logo', 'pictures', { key, cids: ['LOGO.png@01DB'] })
+      const ms = Date.now() - start
+      same(pictures, [{ cid: 'logo.png@01DB', type: 'image/png', data: LOGO }], 'the logo')
+      assert(ms < 5000, `waited ${ms} ms for the other picture`)
+      return `${ms} ms`
+    })
+  },
+)
+
 const team = (session) =>
   box('team', 'outlook', { url: `${HOME.outlook}team@example.com/`, session })
 
@@ -688,6 +746,15 @@ const testLists = jobPart(
     await step('an empty inbox does not make a search empty', async () => {
       const user = server.user('nl')
       user.archive.push(...user.inbox.splice(0))
+      const { parts } = await page.run('nl', 'recent')
+      same(
+        parts.map(({ tab, complete, messages }) => [tab, complete, messages.length]),
+        [
+          ['focused', true, 0],
+          ['other', true, 0],
+        ],
+        'both parts of the empty inbox',
+      )
       const { messages } = await page.run('nl', 'search', { text: 'mail 3', limit: 5 })
       same(messages.length, 5, 'results')
     })
@@ -1466,6 +1533,8 @@ async function testAhead(display) {
   const slow = { hover: true, tabs: true, count: 12, wait: 2000 }
   const app = await start('ahead', port, display, { a: slow, b: slow, c: slow })
   const { server, step } = app
+  const sent = server.user('b').sent
+  for (let i = 1; i < 32; i++) sent.push({ ...sent[0], key: sent[0].key + i })
   let page = await app.open()
   const boxes = ['a', 'b', 'c'].map((id) => box(id))
   const timed = async (fn) => {
@@ -1531,6 +1600,26 @@ async function testAhead(display) {
       assert(warm < 1000, `${warm} ms`)
       return `${warm} ms`
     })
+    await step('listing Sent Items leaves both inboxes open', async () => {
+      const start = Date.now()
+      const { messages } = await page.run('b', 'list', { folder: 'sent', limit: 30 })
+      const ms = Date.now() - start
+      same(
+        messages.map((m) => m.key),
+        sent.slice(0, 30).map((m) => m.key),
+        'sent mail',
+      )
+      const pages = await targets(port)
+      for (const target of pages) {
+        const inbox = await inTarget(
+          target,
+          `window.same && document.querySelector('[role=treeitem][aria-selected=true]')?.title.startsWith('Inbox')`,
+        )
+        assert(inbox, `another page or folder after ${ms} ms`)
+      }
+      same(pages.length, 2, 'pages')
+      return `${ms} ms`
+    })
     await step('a search there needs no other page, and leaves the inbox as it was', async () => {
       let most = 0
       let busy = true
@@ -1584,6 +1673,16 @@ async function testAhead(display) {
       const { length } = inbox
       await page.run('b', 'trash', { key: mail.key })
       same([inbox.includes(mail), inbox.length], [false, length - 1], 'inbox')
+    })
+    await step('a page that stops at four sent mails gets the rest on another page', async () => {
+      const pages = await targets(port)
+      for (const target of pages) await inTarget(target, 'window.partialSent = true')
+      const { messages } = await page.run('b', 'list', { folder: 'sent', limit: 30 })
+      same(
+        messages.map((m) => m.key),
+        sent.slice(0, 30).map((m) => m.key),
+        'sent mail',
+      )
     })
     await step('a window that is not drawn: the hidden page reads the inbox', async () => {
       let dark
@@ -1911,6 +2010,8 @@ for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => void abort(
 const watchdog = setTimeout(() => void abort('the test took longer than six minutes'), 360_000)
 const only = process.env.ATRIUM_ONLY?.split(',')
 const parts = Object.entries({
+  ...(only?.includes('speed') && { speed: testSpeed }),
+  pictures: testPictures,
   ...{ memory: testMemory, silent: testSilent, send: testSend, files: testFiles },
   ...{
     pages: testPages,

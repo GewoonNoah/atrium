@@ -48,6 +48,8 @@ type Job struct {
 	To        string `json:"to,omitempty"`   // the whole key of a folder
 	Name      string `json:"name,omitempty"` // of a file
 	Key       string `json:"key,omitempty"`  // which message, from an earlier list
+	// Only the pictures in the open message need to be ready.
+	CIDs []string `json:"cids,omitempty"`
 	// Keys are several messages of this mailbox to change at once, instead of Key.
 	Keys []JobKey `json:"keys,omitempty"`
 	// Whole asks for all messages of the conversation, with who wrote them and their HTML.
@@ -103,13 +105,14 @@ type answer struct {
 // Jobs holds the ones that wait for an answer.
 type Jobs struct {
 	publish func(Job)
+	started time.Time
 	mu      sync.Mutex
 	open    map[string]chan answer
 	files   map[string][]OutputFile // of the open ones
 }
 
 func newJobs(publish func(Job)) *Jobs {
-	return &Jobs{publish: publish, open: map[string]chan answer{}, files: map[string][]OutputFile{}}
+	return &Jobs{publish: publish, started: time.Now(), open: map[string]chan answer{}, files: map[string][]OutputFile{}}
 }
 
 // Run gives a job to the app and waits for what comes back.
@@ -145,15 +148,32 @@ func (q *Jobs) Run(ctx context.Context, j Job) (json.RawMessage, error) {
 	q.publish(j)
 	ctx, cancel := context.WithTimeout(ctx, wait)
 	defer cancel()
-	select {
-	case a := <-ch:
-		return a.data, a.err
-	case <-ctx.Done():
-		if j.Action == JobSend {
-			// It may have pressed Send and never got to say so.
-			return nil, &doubt{ErrNoApp.Error() + ". Look in your sent mail before you try again"}
+	// At startup the CLI can ask before the window subscribes. Repeat only list events.
+	// The window recognises the same ID and runs the job once, even on a slow page.
+	var delays []time.Duration
+	if !j.Quiet && (j.Action == JobList || j.Action == JobRecent) && time.Since(q.started) < 30*time.Second {
+		delays = []time.Duration{time.Second, 3 * time.Second, 9 * time.Second}
+	}
+	for {
+		var retry <-chan time.Time
+		if len(delays) > 0 {
+			retry = time.After(delays[0])
+			delays = delays[1:]
 		}
-		return nil, ErrNoApp
+		select {
+		case a := <-ch:
+			return a.data, a.err
+		case <-ctx.Done():
+			if j.Action == JobSend {
+				// It may have pressed Send and never got to say so.
+				return nil, &doubt{ErrNoApp.Error() + ". Look in your sent mail before you try again"}
+			}
+			return nil, ErrNoApp
+		case <-retry:
+			if ctx.Err() == nil {
+				q.publish(j)
+			}
+		}
 	}
 }
 

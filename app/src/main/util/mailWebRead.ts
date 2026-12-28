@@ -321,6 +321,16 @@ export function inboxKey(facts: PageFacts): string | null {
   return inbox ? rowKey(facts, inbox) : null
 }
 
+/** A candidate only. Outlook must also confirm the standard Sent Items address after the click. */
+export function sentFolder(facts: PageFacts): MailWebFolder | null {
+  const sent =
+    /^(sent ?items|verzonden items|gesendete elemente|éléments envoyés|elementos enviados|posta inviata|itens enviados)$/i
+  const matches = placed(facts).filter(
+    ({ folder, row }) => folder.depth === 0 && (sent.test(folder.name) || sent.test(row.name)),
+  )
+  return matches.length === 1 ? matches[0]!.folder : null
+}
+
 /** Whether the list in the page is the inbox, and not another folder or what a search found. */
 export function showsInbox(box: Pick<MailWebBox, 'provider'>, facts: PageFacts): boolean {
   if (facts.searching) return false

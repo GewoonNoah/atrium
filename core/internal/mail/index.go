@@ -386,9 +386,21 @@ func decodeStart(raw []byte, encoding, set string) string {
 // putTexts makes messages searchable, together with their copies in other folders.
 func (d *db) putTexts(ctx context.Context, list []Message, texts map[string]string) error {
 	return d.tx(ctx, func(tx *sql.Tx) error {
+		// Mark all copies in one step and use their row numbers for the search index.
+		mark, err := tx.PrepareContext(ctx, `UPDATE messages SET indexed = 1, snippet = CASE snippet WHEN '' THEN ? ELSE snippet END
+			WHERE indexed = 0 AND (id = ? OR message_id = ? AND message_id != '' AND mailbox_id = ?) RETURNING n`)
+		if err != nil {
+			return err
+		}
+		defer mark.Close()
+		index, err := tx.PrepareContext(ctx, `UPDATE messages_fts SET body = ? WHERE rowid = ?`)
+		if err != nil {
+			return err
+		}
+		defer index.Close()
 		for _, m := range list {
 			text := clip(texts[m.ID], textKept)
-			rows, err := tx.QueryContext(ctx, `SELECT n FROM messages WHERE indexed = 0 AND (id = ? OR message_id = ? AND message_id != '' AND mailbox_id = ?)`, m.ID, m.messageID, m.MailboxID)
+			rows, err := mark.QueryContext(ctx, snippet(text), m.ID, m.messageID, m.MailboxID)
 			if err != nil {
 				return err
 			}
@@ -403,14 +415,11 @@ func (d *db) putTexts(ctx context.Context, list []Message, texts map[string]stri
 			if err = errors.Join(err, rows.Err(), rows.Close()); err != nil {
 				return err
 			}
+			if text == "" {
+				continue
+			}
 			for _, n := range same {
-				if _, err = tx.ExecContext(ctx, `UPDATE messages SET indexed = 1, snippet = CASE snippet WHEN '' THEN ? ELSE snippet END WHERE n = ?`, snippet(text), n); err != nil {
-					return err
-				}
-				if text == "" {
-					continue
-				}
-				if _, err = tx.ExecContext(ctx, `UPDATE messages_fts SET body = ? WHERE rowid = ?`, text, n); err != nil {
+				if _, err = index.ExecContext(ctx, text, n); err != nil {
 					return err
 				}
 			}

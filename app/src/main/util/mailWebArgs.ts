@@ -317,6 +317,16 @@ export function parseJob(value: unknown): MailWebJob | null {
     if (!isText(value.name, 300) || !value.name.trim()) return null
     job.name = value.name.trim()
   }
+  if (action === 'pictures' && value.cids !== undefined) {
+    const ids = value.cids
+    if (
+      !Array.isArray(ids) ||
+      ids.length > 100 ||
+      !ids.every((id) => isText(id, 1000) && id.trim())
+    )
+      return null
+    job.cids = ids
+  }
   if (value.keys) {
     // One or the other, and reading goes one by one.
     const keys = ONE.includes(action) || value.key ? null : parseKeys(value.keys)

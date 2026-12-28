@@ -376,7 +376,24 @@ The archive of web mailboxes has only the lines of their lists. `MAIL_FIND=50000
 TestWebArchiveSpeed -v ./internal/mail`, 50,000 mails in 200 folders: the name of one folder 1 ms, a
 word that is in every mail 82 ms.
 
+## Fetching mail
+
+Run `MAIL_SPEED=2000 go test -run '^TestSpeed$' -v ./internal/mail` in `core` to time the first
+500 messages, older mail and the median time from five deliveries to their notifications on a
+local IMAP server. Small previews come in groups of up to 40, with a 2.5 MiB limit per request.
+The worker checks for new mail and interactive work between groups. Refreshing a folder that was
+synced in the last 30 seconds can now leave the IMAP connection in IDLE. The worker checks that
+the folder is still fresh after any changes already queued for that mailbox.
+
 ## Web mailboxes
+
+With the desktop app and core built, run `ATRIUM_ONLY=speed node scripts/mail-web.mjs` in `app`.
+It checks the message IDs and order on every read and reports the median of five reads after
+the first one. It covers Outlook with and without list data, a split inbox, a small inbox and
+Gmail on the web. When the rows of an unsplit Outlook inbox match the total and the page has
+finished loading, Atrium can stop without trying to scroll three more times.
+During startup a list request can arrive before the window listens for it. Atrium repeats the
+event with the same job ID so the window can pick it up once. This only applies to lists.
 
 Measured with `ATRIUM_ONLY=ahead node scripts/mail-web.mjs`, in which a page that imitates Outlook
 takes 2 s to answer. The real one differs with the connection and the mailbox.
@@ -385,10 +402,21 @@ takes 2 s to answer. The real one differs with the connection and the mailbox.
 | --- | --- | --- |
 | Open a mailbox | 2 s and more | 36 ms |
 | Trash one mail from the list | 3.0 s | 0.3 s |
+| List 30 sent messages | 2.9 s | 0.15 s |
 
-- New mail in a page that is awake but out of sight was in Atrium after 6.9 s, and after 20.9 s before
-  (`ATRIUM_ONLY=inbox`, one run each). Atrium looks every 8 s instead of 20, and again after 1 s when
-  the list changed. A page with more unread mail than before may draw for 5 s, to put it in its list.
+For sent mail Atrium checks that Outlook selected Sent Items, changed its address to the standard
+folder and replaced the inbox rows. If the idle page returns fewer messages than requested, the
+hidden page reads the folder again. The test also covers a page that stops after four messages.
+
+With `ATRIUM_ONLY=pictures node scripts/mail-web.mjs`, a broken picture in an older message
+used to hold up a logo in the open message for 12.1 s. Asking Outlook for just the inline
+pictures referenced by the open message brought that down to 0.65 s in the same fixture.
+Opening an older message can still load its own pictures. A broken picture in the open
+message can still take up to 12 s.
+
+- Atrium checks an open page every 1.5 s on screen and every 3 s out of sight. When the list
+  changes it checks again after 400 ms. A page with more unread mail than before may draw for 5 s
+  to put it in its list.
 - New mail in the part of the inbox that is not open (Focused or Other) waited for the check, every 5
   minutes. Now it was in Atrium 8.2 s after the page counted it when Atrium could use the page itself,
   and after 12.8 s from the hidden page while somebody looked at the other part (`ATRIUM_ONLY=other`,
@@ -397,9 +425,7 @@ takes 2 s to answer. The real one differs with the connection and the mailbox.
   and Outlook then shows an empty list. So a list only counts while the page draws. Otherwise the hidden
   page reads the inbox, and not again within 30 minutes while the page counts the same mail.
 - The check for new mail opens the page a person would get and keeps it, while there is room.
-- After a start the pages load side by side, one second apart, and are read one after another. With
-  three mailboxes the last one was ready after 10.6 s instead of 21.7 s, of which 5 s is the wait
-  before Atrium begins.
+- Two seconds after startup, pages start loading 400 ms apart. Atrium reads them one at a time.
 - A page outside the window draws nothing, also with throttling off, and web mail fills its list only
   when it draws. While Atrium works in such a page it has one pixel in the corner of the window.
 - Small changes happen in that page only with the buttons of the row. Opening the mail could tell its

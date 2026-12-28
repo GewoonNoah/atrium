@@ -13,6 +13,7 @@ import {
   readFacts,
   saysSaved,
   saysSent,
+  sentFolder,
   showsInbox,
   unreadIn,
   unreadRows,
@@ -107,6 +108,16 @@ describe('readFacts', () => {
 
 describe('the inbox', () => {
   const tab = (name: string, selected = false) => ({ name, selected })
+  it('only picks a single top-level Sent Items folder', () => {
+    const inbox = folder({ text: 'Postvak IN', level: 2 })
+    const sent = folder({ title: 'Verzonden items - 12 items', level: 2 })
+    const nested = folder({ text: 'Sent Items', level: 3 })
+    const pick = (...folders: FolderFact[]) => sentFolder(facts({ folders }))
+    expect(pick(inbox, nested)).toBeNull()
+    expect(pick(inbox, nested, sent)?.key).toBe('Verzonden items')
+    expect(pick(inbox, sent, folder({ text: 'Gesendete Elemente', level: 2 }))).toBeNull()
+    expect(pick(inbox, folder({ text: 'Sent Items 2025', title: 'Sent Items 2025' }))).toBeNull()
+  })
   it('knows the two parts that Outlook makes of it, and no other tabs', () => {
     const tabs = [tab('Prioriteit 3', true), tab('Overige')]
     expect(inboxTabs(facts({ tabs }))).toEqual({

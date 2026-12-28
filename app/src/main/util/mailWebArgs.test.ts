@@ -149,6 +149,10 @@ describe('parseJob', () => {
     for (const name of [undefined, '', ' ', 5, 'x'.repeat(301)])
       expect(parseJob({ ...job, action: 'file', name })).toBeNull()
     expect(parseJob({ ...job, action: 'pictures' })).toEqual({ ...job, action: 'pictures' })
+    const inside = { ...job, action: 'pictures', cids: ['logo@1'] }
+    expect(parseJob(inside)).toEqual(inside)
+    for (const cids of ['logo', [''], [4], ['x'.repeat(1001)], Array(101).fill('a')])
+      expect(parseJob({ ...inside, cids })).toBeNull()
     const several = { id: 'j', mailbox_id: 'm1', keys: [{ key: 'a' }] }
     expect(parseJob({ ...several, action: 'move', to: 'Ann' })?.keys).toHaveLength(1)
     expect(parseJob({ ...several, action: 'pictures' })).toBeNull()
