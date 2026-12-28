@@ -2,12 +2,14 @@ import { CalendarDays, ChevronsUpDown, MapPin, Text, Video } from 'lucide-react'
 import { useMemo, useState, type ReactNode } from 'react'
 import type { Calendar, CalendarDraft, CalendarItem, CalendarRepeat } from '@/api/calendar'
 import { dayKey } from '@/lib/agenda'
+import { colorOfCalendar, colorOfEvent } from '@/lib/eventColor'
 import { keepSource, sourceOf, type EventSource } from '@/lib/eventSource'
 import { dayOf } from '@/lib/invite'
 import { addDays } from '@/lib/time'
+import { useStore } from '@/store'
 import { useCalendar } from '@/store/calendar'
 import { Buttons, closeDialog, Modal } from '../dialogs/kit'
-import { colorStyle, useCalendarColor } from './colors'
+import { colorStyle } from './colors'
 
 const HOUR = 3_600_000
 const LAST_KEY = 'atrium.calendarLast'
@@ -68,7 +70,8 @@ export function EditEvent({
   const [calendarId, setCalendarId] = useState(
     () => event?.calendar_id ?? firstCalendar(calendars, start?.calendar_id),
   )
-  const color = useCalendarColor(overview?.calendars.find((c) => c.id === calendarId))
+  const calendar = overview?.calendars.find((c) => c.id === calendarId)
+  const ownColors = useStore((s) => s.prefs.calendarColors)
   const [repeat, setRepeat] = useState<CalendarRepeat>(start?.repeat ?? '')
   const [place, setPlace] = useState(from.place ?? '')
   const [link, setLink] = useState(from.link ?? '')
@@ -149,7 +152,7 @@ export function EditEvent({
       error={error}
       foot={<Buttons onClose={closeDialog} label="Save" disabled={!title.trim() && !nameless} />}
     >
-      <div className="cal-lead" style={colorStyle(event?.color ?? color)}>
+      <div className="cal-lead" style={colorStyle(colorOfEvent(event, calendar, ownColors))}>
         <input
           className="cal-name"
           data-autofocus
@@ -257,7 +260,11 @@ export function EditEvent({
           <label className="cal-prop">
             <CalendarDays size={17} aria-hidden="true" />
             <span className="cal-prop-name">Calendar</span>
-            <i className="cal-dot" style={colorStyle(color)} aria-hidden="true" />
+            <i
+              className="cal-dot"
+              style={colorStyle(colorOfCalendar(calendar, ownColors))}
+              aria-hidden="true"
+            />
             <Pick value={calendarId} onChange={setCalendarId}>
               {groups.map(([name, list]) => (
                 <optgroup key={name} label={name}>

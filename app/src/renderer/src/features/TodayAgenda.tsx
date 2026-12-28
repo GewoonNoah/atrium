@@ -20,11 +20,11 @@ import { canOpenEvent, openEvent } from '@/lib/calendar'
 import { displayName } from '@/lib/files'
 import { tcore, td } from '@/lib/i18n'
 import { formatAddress } from '@/lib/mail'
+import { colorOfEvent } from '@/lib/eventColor'
 import { dayDiff, formatClock, formatMoment } from '@/lib/time'
 import type { Agenda, Appointment, DayItem, Said } from '@/lib/today'
 import { useStore } from '@/store'
 import { useCalendar } from '@/store/calendar'
-import { useCalendarColor } from './calendar/colors'
 import { MergedMark, useCalendarNames } from './calendar/merge'
 import { conversationKeyOfChat } from '@/store/selectors'
 import { attempt, Line, LineTool, MailLine, Section } from './mail/pages/kit'
@@ -220,7 +220,7 @@ function EventLine({ e: { at, end, allDay, invite: i } }: { e: Appointment }) {
 function CalendarLine({ e }: { e: CalendarItem }) {
   const now = useNow()
   const calendar = useCalendar((s) => s.overview?.calendars.find((c) => c.id === e.calendar_id))
-  const color = useCalendarColor(calendar)
+  const color = useStore((s) => colorOfEvent(e, calendar, s.prefs.calendarColors))
   const names = useCalendarNames()
   const busy = !e.day && e.start <= now
   const until =
@@ -233,11 +233,7 @@ function CalendarLine({ e }: { e: CalendarItem }) {
     <Line
       at={e.day ? 'All day' : formatClock(e.start)}
       mark={
-        <span
-          className={`mail-mark${busy ? ' now' : ''}`}
-          style={{ color: e.color ?? color }}
-          aria-hidden="true"
-        >
+        <span className={`mail-mark${busy ? ' now' : ''}`} style={{ color }} aria-hidden="true">
           <CalendarDays size={17} />
         </span>
       }

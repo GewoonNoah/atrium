@@ -4,7 +4,8 @@ import { alwaysMerge, chooseFor, copiesOf, type MergeChoices } from '@/lib/merge
 import { useStore } from '@/store'
 import { useCalendar } from '@/store/calendar'
 import { updatePrefs } from '../customize/actions'
-import { colorOfCalendar, colorStyle } from './colors'
+import { colorOfCalendar } from '@/lib/eventColor'
+import { colorStyle } from './colors'
 import { eventWhen, titleOf } from './text'
 
 /** Saves a choice about merging, with a way back. */

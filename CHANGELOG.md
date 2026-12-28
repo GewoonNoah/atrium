@@ -395,6 +395,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- The colour you choose for a calendar in Atrium is now the colour of all its events. An event that came with a colour of its own, such as one that a colleague shared, kept that one.
 - People on LinkedIn, Slack and Bluesky no longer show with a long internal ID. The question whether two contacts are the same person gives the name, and the button to unmerge an account is now a small icon that no longer covers the row.
 - Earlier mails in a conversation show with their formatting, the same as the mail that is open. They were plain text, with loose stars where a list was.
 - Mail with tables, such as the ones from GitHub, shows as its sender made it, for every kind of mailbox. Narrow columns were squeezed to one letter wide, and icons and logos in them were flattened or gone.

@@ -1,6 +1,7 @@
 import { useCallback, type CSSProperties } from 'react'
 import type { Calendar, CalendarItem } from '@/api/calendar'
 import { contrast } from '@/lib/colors'
+import { colorOfCalendar, colorOfEvent } from '@/lib/eventColor'
 import { useStore } from '@/store'
 import { useCalendar } from '@/store/calendar'
 
@@ -23,15 +24,6 @@ export const CALENDAR_COLORS = [
   { color: '#64748b', name: 'Grey' },
 ] as const
 
-/** Your own color for a calendar, or the one it came with. */
-export function colorOfCalendar(
-  c: Calendar | undefined,
-  own: Record<string, string>,
-): string | undefined {
-  const chosen = c && Object.hasOwn(own, c.id) ? own[c.id] : undefined
-  return chosen && HEX.test(chosen) ? chosen : c?.color
-}
-
 export const useCalendarColor = (c: Calendar | undefined): string | undefined =>
   colorOfCalendar(
     c,
@@ -45,18 +37,18 @@ export function colorStyle(color: string | undefined): CSSProperties {
   return { '--event': color, '--on-event': light ? '#ffffff' : DARK } as CSSProperties
 }
 
-/** Gives an event its own color, or the one of its calendar. */
+/** Gives an event its color, see colorOfEvent. */
 export function useEventColor(): (e: CalendarItem) => CSSProperties {
   const calendars = useCalendar((s) => s.overview?.calendars)
   const own = useStore((s) => s.prefs.calendarColors)
   return useCallback(
     (e) =>
       colorStyle(
-        e.color ??
-          colorOfCalendar(
-            calendars?.find((c) => c.id === e.calendar_id),
-            own,
-          ),
+        colorOfEvent(
+          e,
+          calendars?.find((c) => c.id === e.calendar_id),
+          own,
+        ),
       ),
     [calendars, own],
   )

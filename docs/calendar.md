@@ -93,8 +93,9 @@ The button with the sliders above the calendar, or Settings, Appearance, More op
 - the height of an hour, your working hours, and how long a new event takes
 - the day the week starts on, weekends, week numbers, and whether what is over fades
 
-The palette next to a calendar at the side gives it another colour. That is only in Atrium. These choices, and
-which events you merged, go along with your [account](sync.md). Of a merged event that is a code made from its
+The palette next to a calendar at the side gives it another colour. That is only in Atrium. All events of
+that calendar then get your colour, also those that came with one of their own. These choices, and which
+events you merged, go along with your [account](sync.md). Of a merged event that is a code made from its
 title and calendar, not the title itself.
 
 ## Fast, also without internet
