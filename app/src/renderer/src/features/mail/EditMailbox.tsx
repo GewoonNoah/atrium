@@ -146,7 +146,17 @@ function Form({ box }: { box: Mailbox }) {
       <div className="mail-form-field">
         <span className="dlg-label">Logo</span>
         <div className="mail-logo">
-          <BoxMark box={{ ...box, name: name.trim() || box.email, color, logo: shown }} size={36} />
+          <BoxMark
+            box={{
+              ...box,
+              name: name.trim() || box.email,
+              color,
+              logo: shown,
+              // The one of a new picture is made when it is saved.
+              logo_dark: logo === undefined ? box.logo_dark : undefined,
+            }}
+            size={36}
+          />
           <button
             type="button"
             className="btn"

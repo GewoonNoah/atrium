@@ -1,15 +1,15 @@
-import type { CSSProperties } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import type { Mailbox } from '@/api/mail'
 import type { MailWebState } from '@shared/ipc'
 import { boxColor, boxLetters } from '@/lib/mail'
 
 /** The logo of a mailbox, or its letters on a tint of its colour, readable in light and dark. */
 export function BoxMark({ box, size = 24 }: { box: Mailbox; size?: number }) {
-  if (box.logo)
-    return (
+  if (box.logo) {
+    const picture = (src: string, theme?: string): ReactNode => (
       <img
-        className="box-mark"
-        src={box.logo}
+        className={theme ? `box-mark ${theme}` : 'box-mark'}
+        src={src}
         alt=""
         width={size}
         height={size}
@@ -17,6 +17,15 @@ export function BoxMark({ box, size = 24 }: { box: Mailbox; size?: number }) {
         draggable={false}
       />
     )
+    if (!box.logo_dark) return picture(box.logo)
+    // The styles show the one of the theme, so that a change of theme needs no drawing again.
+    return (
+      <>
+        {picture(box.logo, 'in-light')}
+        {picture(box.logo_dark, 'in-dark')}
+      </>
+    )
+  }
   return (
     <span
       className="box-mark"

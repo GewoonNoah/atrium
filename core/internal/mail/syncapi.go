@@ -169,13 +169,13 @@ func (s *Service) AddSynced(ctx context.Context, n Synced, replace string) (*Mai
 	}
 	err = s.db.tx(ctx, func(tx *sql.Tx) error {
 		if old != nil {
-			m.Position, m.Logo = old.Position, old.Logo
+			m.Position, m.Logo, m.LogoDark = old.Position, old.Logo, old.LogoDark
 		} else if err := tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(position), 0) + 1 FROM mailboxes`).Scan(&m.Position); err != nil {
 			return err
 		}
-		_, err := tx.ExecContext(ctx, `INSERT INTO mailboxes (id, kind, provider, name, sender, email, color, logo, position, username, imap, smtp, url, session_of, notify, secret_in)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			m.ID, m.Kind, m.Provider, m.Name, m.Sender, m.Email, m.Color, m.Logo, m.Position, m.Username, serverJSON(m.IMAP), serverJSON(m.SMTP), m.URL, m.SessionOf, m.Notify, m.SecretIn)
+		_, err := tx.ExecContext(ctx, `INSERT INTO mailboxes (id, kind, provider, name, sender, email, color, logo, logo_dark, position, username, imap, smtp, url, session_of, notify, secret_in)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			m.ID, m.Kind, m.Provider, m.Name, m.Sender, m.Email, m.Color, m.Logo, m.LogoDark, m.Position, m.Username, serverJSON(m.IMAP), serverJSON(m.SMTP), m.URL, m.SessionOf, m.Notify, m.SecretIn)
 		if err != nil || old == nil {
 			return err
 		}
@@ -202,6 +202,7 @@ func (s *Service) AddSynced(ctx context.Context, n Synced, replace string) (*Mai
 	}
 	s.withState(&m)
 	s.publishMailbox(m.ID)
+	s.findLogo(m)
 	return &m, nil
 }
 

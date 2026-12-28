@@ -231,7 +231,7 @@ func run(o options) error {
 	// has none: mailboxes and their passwords stay on the computers of the person.
 	var mails, syncedMail *mail.Service
 	if !o.alwaysOn {
-		if mails, err = mail.Open(ctx, mail.Options{Log: log, Hub: hub, Dir: o.dataDir, Demo: o.demo, Rich: o.demo}); err != nil {
+		if mails, err = mail.Open(ctx, mail.Options{Log: log, Hub: hub, Dir: o.dataDir, Demo: o.demo, Rich: o.demo, Logos: true}); err != nil {
 			mails = nil
 			log.Error().Err(err).Msg("Mail is not available")
 		} else {

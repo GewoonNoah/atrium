@@ -591,6 +591,7 @@ func withoutLogos(v any, err error) (any, error) {
 	case map[string]any:
 		if _, ok := v["logo"]; ok {
 			v["logo"] = true
+			delete(v, "logo_dark")
 		}
 		if list, ok := v["mailboxes"]; ok {
 			_, _ = withoutLogos(list, nil)

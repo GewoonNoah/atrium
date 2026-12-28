@@ -559,6 +559,7 @@ func (s *Service) finishSignIn(ctx context.Context, in *SignIn, q url.Values) (*
 	s.startWorker(m)
 	s.withState(&m)
 	s.publishMailbox(m.ID)
+	s.findLogo(m)
 	return &m, nil
 }
 

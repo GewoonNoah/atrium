@@ -47,6 +47,8 @@ type Options struct {
 	Demo bool
 	// Rich gives the demo planned mail, rules, newsletters and so on too, so that no page is empty.
 	Rich bool
+	// Logos gets the logo of a new mailbox from the site of its organisation.
+	Logos bool
 }
 
 // Service is the mail of this person.
@@ -59,6 +61,8 @@ type Service struct {
 	secrets *keychain.Store
 	demo    bool
 	rich    bool
+	logos   bool
+	finder  logoFinder
 	jobs    *Jobs
 	talks   webTalks
 	left    webLeft
@@ -96,6 +100,7 @@ func Open(ctx context.Context, o Options) (*Service, error) {
 	}
 	s := &Service{
 		log: o.Log.With().Str("part", "mail").Logger(), hub: o.Hub, db: d, demo: o.Demo, rich: o.Rich,
+		logos: o.Logos, finder: logoFinder{publicClient(), PublicPage},
 		secrets: &keychain.Store{Service: keyringService, File: filepath.Join(o.Dir, "mail-passwords.json")},
 		workers: map[string]*worker{}, web: map[string]string{},
 		microsoft: microsoftNow,
@@ -125,6 +130,9 @@ func (s *Service) Start(ctx context.Context) error {
 	go s.runClock(ctx)
 	if s.demo {
 		return nil
+	}
+	if err := s.darkLogos(ctx); err != nil {
+		s.log.Warn().Err(err).Msg("No logos for dark themes")
 	}
 	list, err := s.db.mailboxes(ctx)
 	if err != nil {
@@ -480,6 +488,7 @@ func (s *Service) Add(ctx context.Context, n New) (*Mailbox, error) {
 	}
 	s.withState(&m)
 	s.publishMailbox(m.ID)
+	s.findLogo(m)
 	return &m, nil
 }
 
@@ -567,9 +576,9 @@ func (s *Service) Update(ctx context.Context, id string, p Patch) (*Mailbox, err
 		m.Color = *p.Color
 	}
 	if p.Logo != nil {
-		m.Logo = ""
+		m.Logo, m.LogoDark = "", ""
 		if len(*p.Logo) > 0 {
-			if m.Logo, err = makeLogo(*p.Logo); err != nil {
+			if m.Logo, m.LogoDark, err = makeLogo(*p.Logo); err != nil {
 				return nil, err
 			}
 		}
@@ -592,7 +601,7 @@ func (s *Service) Update(ctx context.Context, id string, p Patch) (*Mailbox, err
 			return nil, err
 		}
 	}
-	if _, err = s.db.w.ExecContext(ctx, `UPDATE mailboxes SET name = ?, sender = ?, color = ?, logo = ?, notify = ?, secret_in = ? WHERE id = ?`, m.Name, m.Sender, m.Color, m.Logo, m.Notify, m.SecretIn, id); err != nil {
+	if _, err = s.db.w.ExecContext(ctx, `UPDATE mailboxes SET name = ?, sender = ?, color = ?, logo = ?, logo_dark = ?, notify = ?, secret_in = ? WHERE id = ?`, m.Name, m.Sender, m.Color, m.Logo, m.LogoDark, m.Notify, m.SecretIn, id); err != nil {
 		return nil, err
 	}
 	if p.Position != nil {

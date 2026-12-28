@@ -18,56 +18,87 @@ const (
 	logoEdge      = 8        // room around a logo without a background of its own
 )
 
+const logoAddress = "data:image/png;base64,"
+
+// What comes behind a logo that has nothing there itself.
+var (
+	onLight = rgb.RGBA{0xff, 0xff, 0xff, 0xff}
+	onDark  = rgb.RGBA{0x18, 0x18, 0x1b, 0xff}
+)
+
 // makeLogo turns a picture into the small square that stands for a mailbox. It goes along with the
 // mailbox everywhere, so it is a data address of a few kB. A logo without a background gets a light
-// or a dark one, whichever it can be seen on, because Atrium has light and dark themes.
-func makeLogo(data []byte) (string, error) {
+// or a dark one, whichever it can be seen on. dark is another picture for dark themes, see
+// darkLogo, or "" when they use the same one.
+func makeLogo(data []byte) (light, dark string, err error) {
 	if len(data) > maxLogo {
-		return "", invalid("A logo can be at most 5 MB")
+		return "", "", invalid("A logo can be at most 5 MB")
 	}
 	size, kind, err := image.DecodeConfig(bytes.NewReader(data))
 	if err != nil || size.Width < 1 || size.Height < 1 || kind != "png" && kind != "jpeg" && kind != "gif" {
-		return "", invalid("Use a PNG, JPEG or GIF picture")
+		return "", "", invalid("Use a PNG, JPEG or GIF picture")
 	}
 	if size.Width > maxLogoPixels/size.Height {
-		return "", invalid("This picture is too large")
+		return "", "", invalid("This picture is too large")
 	}
 	src, _, err := image.Decode(bytes.NewReader(data))
 	if err != nil {
-		return "", invalid("Use a PNG, JPEG or GIF picture")
+		return "", "", invalid("Use a PNG, JPEG or GIF picture")
 	}
 
 	big := fit(src, src.Bounds(), logoWork)
-	b := inked(big)
-	small := fit(big, b, logoSize)
-	w, h := small.Bounds().Dx(), small.Bounds().Dy()
+	big = fit(big, inked(big), logoWork)
+	ground, seeThrough := logoGround(fit(big, big.Bounds(), logoSize))
+	edge := 0
+	if seeThrough {
+		edge = logoEdge
+		if isTile(big) {
+			ground, edge = rgb.RGBA{}, 0
+		}
+	}
+	if light, err = squareLogo(big, big.Bounds(), ground, edge); err != nil {
+		return "", "", err
+	}
+	if !seeThrough || ground == onLight {
+		dark, err = darkLogo(big)
+	}
+	return light, dark, err
+}
 
-	ground, seeThrough := logoGround(small)
+// pictureSize is how large a picture is, or 0 when it is none.
+func pictureSize(data []byte) (w, h int) {
+	size, _, err := image.DecodeConfig(bytes.NewReader(data))
+	if err != nil {
+		return 0, 0
+	}
+	return size.Width, size.Height
+}
+
+// squareLogo puts a part of a picture in the middle of a square, with room around it.
+func squareLogo(img *image.RGBA, part image.Rectangle, ground rgb.RGBA, edge int) (string, error) {
 	out := image.NewRGBA(image.Rect(0, 0, logoSize, logoSize))
 	draw.Draw(out, out.Bounds(), image.NewUniform(ground), image.Point{}, draw.Src)
+	w, h := fitIn(part, logoSize-2*edge)
 	at := image.Rect(0, 0, w, h).Add(image.Pt((logoSize-w)/2, (logoSize-h)/2))
-	if seeThrough {
-		const inner = logoSize - 2*logoEdge
-		w, h = max(1, w*inner/logoSize), max(1, h*inner/logoSize)
-		at = image.Rect(0, 0, w, h).Add(image.Pt((logoSize-w)/2, (logoSize-h)/2))
-	}
-	draw.CatmullRom.Scale(out, at, big, b, draw.Over, nil)
-
+	draw.CatmullRom.Scale(out, at, img, part, draw.Over, nil)
 	var buf bytes.Buffer
-	if err = png.Encode(&buf, out); err != nil {
+	if err := png.Encode(&buf, out); err != nil {
 		return "", err
 	}
-	return "data:image/png;base64," + base64.StdEncoding.EncodeToString(buf.Bytes()), nil
+	return logoAddress + base64.StdEncoding.EncodeToString(buf.Bytes()), nil
+}
+
+// fitIn is the size of a part of a picture when its longest side is as long as size.
+func fitIn(part image.Rectangle, size int) (w, h int) {
+	if part.Dx() > part.Dy() {
+		return size, max(1, size*part.Dy()/part.Dx())
+	}
+	return max(1, size*part.Dx()/part.Dy()), size
 }
 
 // fit gives a part of a picture, with its longest side as long as size.
 func fit(src image.Image, part image.Rectangle, size int) *image.RGBA {
-	w, h := size, size
-	if part.Dx() > part.Dy() {
-		h = max(1, size*part.Dy()/part.Dx())
-	} else {
-		w = max(1, size*part.Dx()/part.Dy())
-	}
+	w, h := fitIn(part, size)
 	out := image.NewRGBA(image.Rect(0, 0, w, h))
 	draw.CatmullRom.Scale(out, out.Bounds(), src, part, draw.Src, nil)
 	return out
@@ -114,7 +145,7 @@ func logoGround(img *image.RGBA) (rgb.RGBA, bool) {
 		}
 	}
 	if light*100 > seen*85 {
-		return rgb.RGBA{0x18, 0x18, 0x1b, 0xff}, true
+		return onDark, true
 	}
-	return rgb.RGBA{0xff, 0xff, 0xff, 0xff}, true
+	return onLight, true
 }

@@ -45,7 +45,7 @@ func TestTheLogoOfAMailbox(t *testing.T) {
 		"white ink on dark":  {pictureOf(t, 200, 200, disc(white)), rgb.NRGBA{0x18, 0x18, 0x1b, 0xff}},
 		"very wide":          {pictureOf(t, 2000, 1, func(int, int) rgb.Color { return red }), red},
 	} {
-		got, err := makeLogo(c.data)
+		got, _, err := makeLogo(c.data)
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
@@ -67,7 +67,7 @@ func TestTheLogoOfAMailbox(t *testing.T) {
 		}
 	}
 	for name, data := range map[string][]byte{"svg": []byte("<svg/>"), "large": make([]byte, maxLogo+1)} {
-		if _, err := makeLogo(data); err == nil {
+		if _, _, err := makeLogo(data); err == nil {
 			t.Errorf("%s was taken", name)
 		}
 	}
@@ -81,14 +81,14 @@ func TestALogoStaysUntilItIsTakenAway(t *testing.T) {
 	if err != nil || set.Logo == "" {
 		t.Fatalf("%v %v", set, err)
 	}
-	if now, err := s.Update(t.Context(), m.ID, Patch{Name: &name}); err != nil || now.Logo != set.Logo {
+	if now, err := s.Update(t.Context(), m.ID, Patch{Name: &name}); err != nil || now.Logo != set.Logo || now.LogoDark != set.LogoDark {
 		t.Fatalf("another change took it away: %v", err)
 	}
 	bad := []byte("no picture")
 	if _, err = s.Update(t.Context(), m.ID, Patch{Logo: &bad}); err == nil {
 		t.Error("that is no picture")
 	}
-	if now, err := s.Update(t.Context(), m.ID, Patch{Logo: &none}); err != nil || now.Logo != "" {
+	if now, err := s.Update(t.Context(), m.ID, Patch{Logo: &none}); err != nil || now.Logo != "" || now.LogoDark != "" {
 		t.Fatalf("it is still there: %v", err)
 	}
 }

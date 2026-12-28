@@ -37,7 +37,8 @@ var folderColumns = [][2]string{
 
 var mailboxColumns = [][2]string{
 	{"logo", "TEXT NOT NULL DEFAULT ''"},
-	{"sender", "TEXT"}, // nothing: from an older version, see extraSchema
+	{"logo_dark", "TEXT"}, // nothing: not made yet, see darkLogos
+	{"sender", "TEXT"},    // nothing: from an older version, see extraSchema
 }
 
 const extraSchema = `

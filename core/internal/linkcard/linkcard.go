@@ -27,7 +27,6 @@ const (
 	// keptPicture is the most bytes that the picture of a card takes.
 	keptPicture = 300 << 10
 	maxText     = 300
-	maxHops     = 5
 )
 
 // Card is what a page says about itself.
@@ -79,7 +78,7 @@ func (f Fetcher) Fetch(ctx context.Context, address string) (*Card, error) {
 		f.Client = mail.PublicClient()
 	}
 	if f.Check == nil {
-		f.Check = ordinary
+		f.Check = mail.PublicPage
 	}
 	u, err := url.Parse(address)
 	if err != nil {
@@ -120,47 +119,8 @@ func (f Fetcher) Fetch(ctx context.Context, address string) (*Card, error) {
 	return card, nil
 }
 
-// ordinary refuses what is no page on the internet. Another port than that of the web is of something
-// else than a page that people send each other.
-func ordinary(u *url.URL) error {
-	if p := u.Port(); p != "" && p != "443" {
-		return errors.New("not an ordinary web address")
-	}
-	return mail.PublicAddress(u)
-}
-
-// get follows a page to where it moved, and checks every address on the way.
 func (f Fetcher) get(ctx context.Context, u *url.URL, accept string) (*http.Response, error) {
-	for range maxHops {
-		at := *u
-		if at.Scheme == "http" && at.Port() == "" {
-			at.Scheme = "https" // nearly every site has it, and nobody on the way can then change the card
-		}
-		if err := f.Check(&at); err != nil {
-			return nil, err
-		}
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, at.String(), nil)
-		if err != nil {
-			return nil, err
-		}
-		req.Header.Set("Accept", accept)
-		req.Header.Set("Accept-Language", "en;q=0.5, *;q=0.1")
-		req.Header.Set("User-Agent", "Mozilla/5.0 (compatible; LinkPreview/1.0)")
-		res, err := f.Client.Do(req)
-		if err != nil {
-			return nil, err
-		}
-		if res.StatusCode == http.StatusOK {
-			return res, nil
-		}
-		_ = res.Body.Close()
-		to, err := res.Location()
-		if res.StatusCode/100 != 3 || err != nil {
-			return nil, errors.New("the page answers " + res.Status)
-		}
-		u = to
-	}
-	return nil, errors.New("the page keeps moving")
+	return mail.GetPublic(ctx, f.Client, f.Check, u, accept)
 }
 
 func pictureIn(r io.Reader) []byte {

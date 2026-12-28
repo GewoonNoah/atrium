@@ -105,6 +105,12 @@ img.box-mark {
   object-fit: contain;
 }
 
+/* A logo with another picture for dark themes: only one of the two is there. */
+:root:not([data-theme='dark']) .box-mark.in-dark,
+:root[data-theme='dark'] .box-mark.in-light {
+  display: none;
+}
+
 .mail-logo {
   display: flex;
   flex-wrap: wrap;

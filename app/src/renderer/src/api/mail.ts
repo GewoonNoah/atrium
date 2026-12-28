@@ -23,6 +23,8 @@ export interface Mailbox {
   color?: string
   /** A small square picture as a data address, instead of the letters. */
   logo?: string
+  /** The logo for dark themes. Without one `logo` is good there too. */
+  logo_dark?: string
   position: number
   username?: string
   imap?: MailServer

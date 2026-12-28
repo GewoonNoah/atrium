@@ -179,7 +179,7 @@ func serverFrom(raw string) *Server {
 
 // The unread count of an IMAP mailbox is that of its inbox, without what is snoozed and with what
 // came back.
-const mailboxCols = `m.id, m.kind, m.provider, m.name, m.email, m.color, m.logo, m.sender, m.position, m.username, m.imap, m.smtp, m.url,
+const mailboxCols = `m.id, m.kind, m.provider, m.name, m.email, m.color, m.logo, COALESCE(m.logo_dark, ''), m.sender, m.position, m.username, m.imap, m.smtp, m.url,
 	m.session_of, m.notify, m.secret_in,
 	MAX(0, CASE m.kind WHEN 'web' THEN m.web_unread + ` + webSnoozeDelta + ` ELSE COALESCE((SELECT unread FROM folders WHERE mailbox_id = m.id AND role = 'inbox'), 0) + ` + snoozeDelta + ` END), m.web_unread`
 
@@ -190,7 +190,7 @@ type scanner interface{ Scan(...any) error }
 func scanMailbox(row scanner) (Mailbox, error) {
 	var m Mailbox
 	var imapRaw, smtpRaw string
-	err := row.Scan(&m.ID, &m.Kind, &m.Provider, &m.Name, &m.Email, &m.Color, &m.Logo, &m.Sender, &m.Position, &m.Username, &imapRaw, &smtpRaw, &m.URL,
+	err := row.Scan(&m.ID, &m.Kind, &m.Provider, &m.Name, &m.Email, &m.Color, &m.Logo, &m.LogoDark, &m.Sender, &m.Position, &m.Username, &imapRaw, &smtpRaw, &m.URL,
 		&m.SessionOf, &m.Notify, &m.SecretIn, &m.Unread, &m.PageUnread)
 	m.IMAP, m.SMTP = serverFrom(imapRaw), serverFrom(smtpRaw)
 	return m, err

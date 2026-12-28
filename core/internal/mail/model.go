@@ -99,7 +99,9 @@ type Mailbox struct {
 	Email  string `json:"email"`
 	Color  string `json:"color,omitempty"`
 	// Logo is a small square picture as a data address, shown instead of the letters.
-	Logo     string `json:"logo,omitempty"`
+	Logo string `json:"logo,omitempty"`
+	// LogoDark is the logo for dark themes; empty when Logo is good there too.
+	LogoDark string `json:"logo_dark,omitempty"`
 	Position int    `json:"position"`
 
 	Username string  `json:"username,omitempty"`
