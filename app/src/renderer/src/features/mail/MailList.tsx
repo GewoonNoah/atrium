@@ -30,6 +30,7 @@ import type { Mailbox, MailMessage } from '@/api/mail'
 import type { MailWebState } from '@shared/ipc'
 import { useNow } from '@/hooks/useNow'
 import { useCompactMail, usePhone } from '@/hooks/useNarrow'
+import { usePullToRefresh } from '@/hooks/usePullToRefresh'
 import { hasMod, isComposing, isTypingTarget } from '@/lib/keys'
 import {
   folderName,
@@ -103,6 +104,7 @@ export function MailList() {
   const phone = usePhone()
   const handle = useRef<VirtualizerHandle>(null)
   const scroller = useRef<HTMLDivElement>(null)
+  const pullMark = useRef<HTMLDivElement>(null)
   const [topHeight, setTopHeight] = useState(0)
   const ids = list?.ids ?? []
   const count = ids.length
@@ -146,6 +148,9 @@ export function MailList() {
     await Promise.all([loadMailList(), new Promise((done) => setTimeout(done, CHECK_SHOWN_MS))])
     setAsked(false)
   }
+  usePullToRefresh(scroller, pullMark, () => {
+    if (!checking) void check()
+  })
 
   const onScroll = (offset: number): void => {
     const h = handle.current
@@ -238,6 +243,9 @@ export function MailList() {
         </div>
       )}
       <div className="inbox-list mail-rows scroll" ref={scroller}>
+        <div className="mail-pull" ref={pullMark} aria-hidden="true">
+          <RefreshCw size={18} />
+        </div>
         {/* On a phone it scrolls away with the mail, which leaves more room for that. */}
         {phone && (
           <div className="mail-list-top" ref={measureTop}>

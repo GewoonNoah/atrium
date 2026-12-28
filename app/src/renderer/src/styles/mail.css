@@ -629,6 +629,30 @@ img.box-mark {
   flex-shrink: 0;
 }
 
+/* Opens above the list while a finger pulls it down. */
+.mail-pull {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--pull, 0);
+  overflow: hidden;
+  color: var(--muted);
+  transition: height var(--dur-slow) var(--ease);
+}
+
+.mail-pull.held {
+  transition: none;
+}
+
+.mail-pull.ready {
+  color: var(--text);
+}
+
+.mail-pull svg {
+  flex-shrink: 0;
+  rotate: var(--turn, 0deg);
+}
+
 .mail-list .empty {
   padding-bottom: 20vh;
 }
