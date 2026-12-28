@@ -4,6 +4,7 @@ import { ApiError } from '@/api/client'
 import { getClient } from '@/api/session'
 import { CALENDAR_VIEWS, monthKey, monthsOf, monthSpan, type CalendarView } from '@/lib/agenda'
 import { td } from '@/lib/i18n'
+import { copiesOf, draftForCopy } from '@/lib/mergeEvents'
 import { addDays, startOfDay } from '@/lib/time'
 import { useStore } from '.'
 
@@ -24,6 +25,8 @@ interface CalendarState {
   view: CalendarView | null
   /** The day that the page is about. */
   at: number
+  /** Goes up when somebody goes to a day, and not when they scroll past it. */
+  jump: number
 
   load(): Promise<void>
   /** Makes sure that this time is there, and then what is around it. */
@@ -33,8 +36,10 @@ interface CalendarState {
   /** Something is different in the core. */
   changed(): void
   go(at: number, view?: CalendarView): void
+  /** The month was scrolled to this day. */
+  passed(at: number): void
   toggle(id: string, visible: boolean): Promise<void>
-  /** Gives whether it was saved. */
+  /** Gives whether it was saved. A merged event changes in every calendar that allows it. */
   save(draft: CalendarDraft, event?: CalendarItem): Promise<boolean>
   remove(event: CalendarItem, series: boolean): void
 }
@@ -151,6 +156,7 @@ export const useCalendar = create<CalendarState>((set, get) => {
     waiting: {},
     view: storedView(),
     at: startOfDay(Date.now()),
+    jump: 0,
 
     async load() {
       const now = startOfDay(Date.now())
@@ -192,7 +198,11 @@ export const useCalendar = create<CalendarState>((set, get) => {
 
     go(at, view) {
       if (view) globalThis.localStorage?.setItem(VIEW_KEY, view)
-      set((s) => ({ at: startOfDay(at), view: view ?? s.view }))
+      set((s) => ({ at: startOfDay(at), view: view ?? s.view, jump: s.jump + 1 }))
+    },
+
+    passed(at) {
+      set({ at: startOfDay(at) })
     },
 
     async toggle(id, visible) {
@@ -214,7 +224,12 @@ export const useCalendar = create<CalendarState>((set, get) => {
       }
     },
 
-    save(draft, event) {
+    async save(draft, event) {
+      if (event?.merged) {
+        const copies = event.merged.filter((e) => e.can_edit)
+        const saved = copies.map((e) => get().save(draftForCopy(e, event, draft), e))
+        return (await Promise.all(saved)).every(Boolean)
+      }
       const calendar = getClient().calendar
       const key = crypto.randomUUID()
       const id = event?.id ?? `new-${key}`
@@ -232,9 +247,11 @@ export const useCalendar = create<CalendarState>((set, get) => {
     },
 
     remove(event, series) {
-      void during(event.id, null, () => getClient().calendar.remove(event.id, series), {
-        text: 'The event could not be deleted',
-      })
+      for (const e of copiesOf(event))
+        if (e.can_edit)
+          void during(e.id, null, () => getClient().calendar.remove(e.id, series && !!e.repeats), {
+            text: 'The event could not be deleted',
+          })
     },
   }
 })

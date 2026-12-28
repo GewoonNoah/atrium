@@ -70,6 +70,47 @@ describe('changes that are on their way', () => {
   })
 })
 
+it('changes and deletes a merged event in every calendar that allows it', async () => {
+  const remove = vi.fn(async (_id: string, _series: boolean) => undefined)
+  setClient({
+    calendar: {
+      change: async (...a: unknown[]) => void change(...(a as [string, CalendarDraft])),
+      remove,
+      events,
+      overview: async () => useCalendar.getState().overview,
+    },
+  } as unknown as AtriumClient)
+  const copies = [
+    event({ notes: 'mine' }),
+    event({ id: 'e2', calendar_id: 'd', repeats: true }),
+    event({ id: 'e3', calendar_id: 'x', can_edit: false }),
+  ]
+  const merged = event({ notes: 'mine', repeats: true, merged: copies })
+  expect(await useCalendar.getState().save({ ...draft(at(28, 11)), notes: 'mine' }, merged)).toBe(
+    true,
+  )
+  expect(change.mock.calls.map(([id, d]) => [id, d.calendar_id, d.notes, d.start])).toEqual([
+    ['e1', 'c', 'mine', at(28, 11)],
+    ['e2', 'd', '', at(28, 11)],
+  ])
+  useCalendar.getState().remove(merged, true)
+  await vi.waitFor(() =>
+    expect(remove.mock.calls).toEqual([
+      ['e1', false],
+      ['e2', true],
+    ]),
+  )
+})
+
+it('tells going to a day from scrolling past it', () => {
+  const { go, passed } = useCalendar.getState()
+  const { jump } = useCalendar.getState()
+  passed(at(1, 5))
+  expect(useCalendar.getState()).toMatchObject({ at: at(1, 0), jump })
+  go(at(1, 5))
+  expect(useCalendar.getState().jump).toBe(jump + 1)
+})
+
 it('reads the month of the small calendar once', async () => {
   const { peek } = useCalendar.getState()
   peek(at(1, 0))

@@ -1,7 +1,9 @@
 import {
   CalendarDays,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
   ListChecks,
   Plus,
   SlidersHorizontal,
@@ -14,6 +16,7 @@ import { useNow } from '@/hooks/useNow'
 import { addDays, startOfDay } from '@/lib/time'
 import { daysOf, movedBy, shownItems, weekNumber, type CalendarView } from '@/lib/agenda'
 import { calendarLookOf } from '@/lib/calendarLook'
+import { mergeEvents, toAsk } from '@/lib/mergeEvents'
 import { useHome } from '@/lib/home'
 import { hasMod, isTypingTarget } from '@/lib/keys'
 import { isWebVersion } from '@/lib/web'
@@ -25,6 +28,7 @@ import { Calendars, MiniMonth } from './Calendars'
 import { colorStyle } from './colors'
 import { DayList } from './DayList'
 import { HourGrid } from './HourGrid'
+import { MergeQuestion } from './merge'
 import { MonthGrid } from './MonthGrid'
 import { NextUp } from './NextUp'
 import { useCalendarLook } from './useLook'
@@ -46,6 +50,8 @@ const SKETCH: [color: string, day: number, from: number, rows: number][] = [
   ['#0d9488', 4, 6, 3],
   ['#d97706', 5, 4, 2],
 ]
+/** The days around a month that can be on the page with it. */
+const AROUND = 42
 const KEYS: Record<string, CalendarView> = { d: 'day', w: 'week', m: 'month', l: 'list' }
 
 const month = new Intl.DateTimeFormat('en-GB', { month: 'long' })
@@ -101,11 +107,17 @@ export function CalendarPage() {
   const body = useSlide(at, view)
   const from = days[0]!
   const to = addDays(days.at(-1)!, 1)
+  // The month goes on above and below.
+  const around = view === 'month' ? AROUND : 0
+  const [since, until] = [addDays(from, -around), addDays(to, around)]
+  const choices = useStore((s) => s.prefs.calendarMerged)
   const events = useMemo(
-    () => shownItems(months, waiting, overview?.calendars ?? [], from, to),
-    [months, waiting, overview, from, to],
+    () =>
+      mergeEvents(shownItems(months, waiting, overview?.calendars ?? [], since, until), choices),
+    [months, waiting, overview, since, until, choices],
   )
-  useEffect(() => void useCalendar.getState().need(from, to), [from, to])
+  const same = useMemo(() => toAsk(events, choices), [events, choices])
+  useEffect(() => void useCalendar.getState().need(since, until), [since, until])
 
   // Who looks at the calendar wants what is in it now.
   const known = !!overview
@@ -130,6 +142,8 @@ export function CalendarPage() {
       const act = (): void => {
         if (e.key === 'ArrowLeft' || e.key === 'k') go(movedBy(view, at, -1))
         else if (e.key === 'ArrowRight' || e.key === 'j') go(movedBy(view, at, 1))
+        else if (view === 'month' && e.key === 'ArrowUp') go(movedBy(view, at, -1))
+        else if (view === 'month' && e.key === 'ArrowDown') go(movedBy(view, at, 1))
         else if (e.key === 't') go(Date.now())
         else if (e.key === 'n') newEvent(at)
         else if (KEYS[e.key]) go(at, KEYS[e.key])
@@ -152,6 +166,8 @@ export function CalendarPage() {
   const outside = to <= overview.from || from >= overview.to
   const writable = overview.calendars.some((c) => !c.read_only)
   const [main, side] = titleFor(view, at, days)
+  const down = view === 'month'
+  const [Earlier, Later] = down ? [ChevronUp, ChevronDown] : [ChevronLeft, ChevronRight]
   return (
     <main className="page cal-page" data-events={look.style}>
       {!compact && (
@@ -177,10 +193,10 @@ export function CalendarPage() {
               type="button"
               className="icon-btn"
               aria-label="Earlier"
-              title="Earlier  ←"
+              title={down ? 'Earlier  ↑' : 'Earlier  ←'}
               onClick={() => go(movedBy(view, at, -1))}
             >
-              <ChevronLeft size={18} aria-hidden="true" />
+              <Earlier size={18} aria-hidden="true" />
             </button>
             <button type="button" className="btn" title="Today  T" onClick={() => go(Date.now())}>
               Today
@@ -189,10 +205,10 @@ export function CalendarPage() {
               type="button"
               className="icon-btn"
               aria-label="Later"
-              title="Later  →"
+              title={down ? 'Later  ↓' : 'Later  →'}
               onClick={() => go(movedBy(view, at, 1))}
             >
-              <ChevronRight size={18} aria-hidden="true" />
+              <Later size={18} aria-hidden="true" />
             </button>
           </div>
           <Segmented
@@ -255,9 +271,10 @@ export function CalendarPage() {
             Atrium keeps your events from 3 months back to a year ahead. This is outside that time.
           </p>
         )}
+        <MergeQuestion groups={same} />
         <div ref={body} className="cal-body">
           {view === 'month' ? (
-            <MonthGrid days={days} at={at} today={today} events={events} look={look} />
+            <MonthGrid at={at} today={today} events={events} look={look} />
           ) : view === 'list' ? (
             <DayList days={days} today={today} events={events} dimPast={look.dimPast} />
           ) : (
@@ -277,6 +294,8 @@ function useSlide(at: number, view: CalendarView) {
     const old = before.current
     before.current = { at, view }
     if (old.at === at && old.view === view) return
+    // The month scrolls there itself.
+    if (old.view === view && view === 'month') return
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
     const by = old.view === view ? Math.sign(at - old.at) * 18 : 0
     ref.current?.animate(

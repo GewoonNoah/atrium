@@ -4,8 +4,8 @@ import { dayDiff } from '@/lib/time'
 import { MapPin, Repeat, Video } from 'lucide-react'
 import { useNow } from '@/hooks/useNow'
 import { useStore } from '@/store'
-import { useCalendar } from '@/store/calendar'
 import { useEventColor } from './colors'
+import { MergedMark, useCalendarNames } from './merge'
 import { timesOn, titleOf } from './text'
 
 const weekday = new Intl.DateTimeFormat('en-GB', { weekday: 'long' })
@@ -25,7 +25,7 @@ export function DayList(props: {
 }) {
   const { days, today, events, dimPast } = props
   const now = useNow()
-  const calendars = useCalendar((s) => s.overview?.calendars)
+  const names = useCalendarNames()
   const colorOf = useEventColor()
   const full = days
     .map((day) => ({ day, list: events.filter((e) => isOn(e, day)) }))
@@ -68,7 +68,7 @@ export function DayList(props: {
                         <bdi>{titleOf(e)}</bdi>
                       </b>
                       <span className="truncate">
-                        {calendars?.find((c) => c.id === e.calendar_id)?.name}
+                        {names(e)}
                         {e.place && (
                           <>
                             {' · '}
@@ -77,6 +77,7 @@ export function DayList(props: {
                         )}
                       </span>
                     </span>
+                    <MergedMark event={e} size={14} />
                     {e.repeats && <Repeat size={14} aria-label="Repeats" />}
                     {e.link && <Video size={15} aria-label="With a link to a meeting" />}
                   </button>

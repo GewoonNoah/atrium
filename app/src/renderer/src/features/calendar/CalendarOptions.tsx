@@ -3,6 +3,7 @@ import { LENGTHS } from '@/lib/calendarLook'
 import { useStore } from '@/store'
 import { updatePrefs } from '../customize/actions'
 import { Row, Segmented, Switch } from '../settings-parts/kit'
+import { forgetChoices } from './merge'
 
 const LENGTH_NAMES: Record<(typeof LENGTHS)[number], string> = {
   15: '15 minutes',
@@ -109,6 +110,13 @@ export function CalendarOptions({ stacked }: { stacked?: boolean }) {
         checked={prefs.calendarDimPast}
         onChange={set('calendarDimPast')}
       />
+      {Object.keys(prefs.calendarMerged).length > 0 && (
+        <Row id="calendar-merged" title="Merged events">
+          <button type="button" className="btn" onClick={forgetChoices}>
+            Ask again
+          </button>
+        </Row>
+      )}
     </>
   )
 }

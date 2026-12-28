@@ -46,6 +46,10 @@ export function startOfWeek(at: number, first = PLAIN_WEEK.first): number {
   return addDays(day, -((new Date(day).getDay() + 7 - first) % 7))
 }
 
+/** How many weeks after the one that starts on `first` this day is. */
+export const weeksAfter = (first: number, day: number): number =>
+  Math.round((startOfWeek(day, new Date(first).getDay()) - first) / (7 * 86_400_000))
+
 export const isWeekend = (day: number): boolean => new Date(day).getDay() % 6 === 0
 
 /** The number of the week that most of these days are in: week 1 has the first Thursday. */

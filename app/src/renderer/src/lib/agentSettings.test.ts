@@ -26,6 +26,7 @@ describe('settings for an AI agent', () => {
     expect(missing.sort()).toEqual([
       'aiUrl',
       'calendarColors',
+      'calendarMerged',
       'chats',
       'hiddenAccounts',
       'panelOpen',

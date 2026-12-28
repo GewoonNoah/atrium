@@ -11,6 +11,7 @@ import {
   shownItems,
   startOfWeek,
   weekNumber,
+  weeksAfter,
 } from './agenda'
 
 const at = (day: number, hour = 0, minute = 0): number =>
@@ -32,6 +33,12 @@ describe('the days on the screen', () => {
     const work = daysOf('week', at(28), { first: 0, weekends: false }).map(dayKey)
     expect([work.length, work[0], work[4]]).toEqual([5, '2026-12-28', '2027-01-01'])
     expect(daysOf('month', at(15), { first: 1, weekends: false })).toHaveLength(25)
+  })
+
+  it('counts weeks, also over summer time', () => {
+    const first = startOfWeek(at(28))
+    const days = [at(28), at(34, 23), at(35), new Date(2027, 6, 1).getTime(), at(27)]
+    expect(days.map((d) => weeksAfter(first, d))).toEqual([0, 0, 1, 26, -1])
   })
 
   it('knows the number of a week', () => {

@@ -2,6 +2,7 @@ import { MapPin, Video } from 'lucide-react'
 import { useMemo } from 'react'
 import { useNow } from '@/hooks/useNow'
 import { isLong, shownItems } from '@/lib/agenda'
+import { mergeEvents } from '@/lib/mergeEvents'
 import { formatClock } from '@/lib/time'
 import { useStore } from '@/store'
 import { useCalendar } from '@/store/calendar'
@@ -16,14 +17,16 @@ export function NextUp() {
   const months = useCalendar((s) => s.months)
   const waiting = useCalendar((s) => s.waiting)
   const calendars = useCalendar((s) => s.overview?.calendars)
+  const choices = useStore((s) => s.prefs.calendarMerged)
   const colorOf = useEventColor()
   const next = useMemo(() => {
-    const list = shownItems(months, waiting, calendars ?? [], now, now + AHEAD).filter(
-      (e) => !isLong(e) && e.end > now,
-    )
+    const list = mergeEvents(
+      shownItems(months, waiting, calendars ?? [], now, now + AHEAD),
+      choices,
+    ).filter((e) => !isLong(e) && e.end > now)
     // What starts in a moment matters more than what is going on.
     return list.find((e) => e.start > now && e.start - now < 15 * 60_000) ?? list[0]
-  }, [months, waiting, calendars, now])
+  }, [months, waiting, calendars, choices, now])
   if (!next) return null
   const busy = next.start <= now
   return (

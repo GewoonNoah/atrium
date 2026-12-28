@@ -1,13 +1,15 @@
-import { CalendarDays, MapPin, Repeat, Text, Users, Video } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import { CalendarDays, MapPin, Merge, Repeat, Text, Users, Video } from 'lucide-react'
+import { useMemo, useState, type ReactNode } from 'react'
 import type { CalendarItem } from '@/api/calendar'
+import { copiesOf, twinsOf } from '@/lib/mergeEvents'
 import { linkify } from '@/lib/links'
 import { useStore } from '@/store'
 import { useCalendar } from '@/store/calendar'
 import { closeDialog, Modal } from '../dialogs/kit'
-import { spanOf } from '@/lib/agenda'
+import { shownItems, spanOf } from '@/lib/agenda'
 import { useNow } from '@/hooks/useNow'
-import { useCalendarColor, useEventColor } from './colors'
+import { colorOfCalendar, useEventColor } from './colors'
+import { keepApart, mergeThese, useCalendarNames } from './merge'
 import { eventWhen, titleOf, untilText } from './text'
 
 const month = new Intl.DateTimeFormat('en-GB', { month: 'short' })
@@ -15,7 +17,11 @@ const month = new Intl.DateTimeFormat('en-GB', { month: 'short' })
 /** Everything about one event, and what you can do with it. */
 export function EventDialog({ event: e }: { event: CalendarItem }) {
   const calendar = useCalendar((s) => s.overview?.calendars.find((c) => c.id === e.calendar_id))
-  const color = useCalendarColor(calendar)
+  const calendars = useCalendar((s) => s.overview?.calendars)
+  const own = useStore((s) => s.prefs.calendarColors)
+  const names = useCalendarNames()
+  const copies = copiesOf(e)
+  const twins = useTwins(e)
   const colorOf = useEventColor()
   const now = useNow()
   const [start, end] = spanOf(e)
@@ -96,10 +102,54 @@ export function EventDialog({ event: e }: { event: CalendarItem }) {
             {guests === 1 ? '1 person is invited' : `${guests} people are invited`}
           </Detail>
         )}
-        {calendar && (
-          <Detail icon={<CalendarDays size={16} color={color} aria-label="Calendar" />}>
-            <bdi>{calendar.name}</bdi>
-            {calendar.group && <span className="dlg-meta"> {calendar.group}</span>}
+        {copies.map((copy) => {
+          const c = calendars?.find((o) => o.id === copy.calendar_id)
+          return (
+            c && (
+              <Detail
+                key={copy.id}
+                icon={
+                  <CalendarDays size={16} color={colorOfCalendar(c, own)} aria-label="Calendar" />
+                }
+              >
+                <bdi>{c.name}</bdi>
+                {c.group && <span className="dlg-meta"> {c.group}</span>}
+              </Detail>
+            )
+          )
+        })}
+        {e.merged && (
+          <Detail icon={<Merge size={16} aria-label="Merged" />}>
+            {`Merged from ${copies.length} events.`}{' '}
+            {e.can_edit &&
+              (copies.every((c) => c.can_edit)
+                ? 'A change goes to each of them.'
+                : 'A change only goes to those that you can change.')}{' '}
+            <button
+              type="button"
+              className="link-btn"
+              onClick={() => {
+                closeDialog()
+                keepApart(copies)
+              }}
+            >
+              Unmerge
+            </button>
+          </Detail>
+        )}
+        {twins.length > 0 && !e.saving && (
+          <Detail icon={<Merge size={16} aria-label="The same event" />}>
+            {`Also at this time in ${names({ ...e, merged: twins })}.`}{' '}
+            <button
+              type="button"
+              className="link-btn"
+              onClick={() => {
+                closeDialog()
+                mergeThese([...copies, ...twins])
+              }}
+            >
+              Merge
+            </button>
           </Detail>
         )}
         {e.notes && (
@@ -129,11 +179,26 @@ export function EventDialog({ event: e }: { event: CalendarItem }) {
         <p className="dlg-note" role="alert">
           {guests > 0
             ? 'Delete this event? Other people are invited, and your calendar may tell them.'
-            : 'Delete this event? It also goes from your calendar elsewhere.'}
+            : e.merged
+              ? 'Delete this event? It goes from every calendar where you can change it.'
+              : 'Delete this event? It also goes from your calendar elsewhere.'}
         </p>
       )}
     </Modal>
   )
+}
+
+/** The events in the calendars on the page that are the same as this one, but stand apart. */
+function useTwins(e: CalendarItem): CalendarItem[] {
+  const months = useCalendar((s) => s.months)
+  const waiting = useCalendar((s) => s.waiting)
+  const calendars = useCalendar((s) => s.overview?.calendars)
+  return useMemo(() => {
+    const [start, end] = spanOf(e)
+    const copies = new Set(copiesOf(e).map((c) => c.id))
+    const near = shownItems(months, waiting, calendars ?? [], start, Math.max(end, start + 1))
+    return twinsOf(e, near).filter((c) => !copies.has(c.id) && !c.saving)
+  }, [e, months, waiting, calendars])
 }
 
 function Detail({ icon, children }: { icon: ReactNode; children: ReactNode }) {

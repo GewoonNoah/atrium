@@ -17,7 +17,7 @@ Settings, Accounts, **Connect a calendar**.
 | **iCal address**                   | An `https://` or `webcal://` address that ends in `.ics`                                                       | Only read                                                                                                  |
 
 Use Calendar by Infaris when you have it: you sign in once and type nothing again. Do not connect the
-same calendar directly as well, or you see its events twice.
+same calendar directly as well, or Atrium gets its events twice.
 
 **Mailboxes from Calendar**, next to that account in Settings, lists the mailboxes you have there. Atrium
 fills in the address. You still sign in once or type the password, because Calendar does not give
@@ -27,11 +27,18 @@ passwords to other programs.
 
 - **Day, week, month and list.** On a phone it starts with the list. The small month and the list of
   calendars at the side choose what you see. Hiding a calendar only counts in Atrium.
+- **Scroll the month.** The weeks go on above and below: scroll down for later and up for earlier, or press
+  <kbd>↓</kbd> and <kbd>↑</kbd>. The title follows the month in the middle, and **Today** brings you back.
 - **New event.** Click a free time, or press <kbd>N</kbd>. An event can last whole days, have a place, notes
   and a link to a meeting, and repeat every day, week, month or year.
 - **Move.** Drag an event to another time or day, or drag its lower edge to make it longer or shorter.
   <kbd>Esc</kbd> lets go, and **Undo** puts it back. An event with guests opens first, so that nobody gets a
   message by accident.
+- **The same event twice.** When an event is in more than one of the calendars you see, with the same title,
+  start and end, Atrium asks whether to merge them. **Merge** counts for that title, also the next times it is
+  there. **Always merge** counts for everything that is the same in those calendars. **Keep apart** leaves them.
+  A merged event has a mark, and names all its calendars when you open it. **Unmerge** is there too. Every
+  calendar keeps its own event: a change or deletion goes to each one that you can change.
 - **What comes next** is at the side, with a button to join the meeting.
 - **Change or delete.** Click an event. The change goes to the calendar where the event belongs, so you see it
   on your phone too.
@@ -46,8 +53,9 @@ The button with the sliders above the calendar, or Settings, Appearance, More op
 - the height of an hour, your working hours, and how long a new event takes
 - the day the week starts on, weekends, week numbers, and whether what is over fades
 
-The palette next to a calendar at the side gives it another colour. That is only in Atrium. These choices go
-along with your [account](sync.md).
+The palette next to a calendar at the side gives it another colour. That is only in Atrium. These choices, and
+which events you merged, go along with your [account](sync.md). Of a merged event that is a code made from its
+title and calendar, not the title itself.
 
 ## Fast, also without internet
 
@@ -62,6 +70,7 @@ open the calendar or come back to Atrium.
   series, use the calendar itself.
 - One time of a series with guests in Calendar by Infaris can only be changed there, so that the guests hear
   about it.
+- AI agents see the events as they are in the calendars, not merged.
 - An event stays in its calendar. To move it, make it again in the other one.
 - Atrium shows how many people are invited, but does not invite people.
 - Your calendars stay on the computer where you connected them. They do not sync to your other computers, and

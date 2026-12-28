@@ -9,6 +9,7 @@ import { useNow } from '@/hooks/useNow'
 import { filterConversations, type Conversation, type InboxTab } from '@/lib/merge'
 import { addDays, startOfDay } from '@/lib/time'
 import { shownItems } from '@/lib/agenda'
+import { mergeEvents } from '@/lib/mergeEvents'
 import {
   agendaOf,
   appointmentsOf,
@@ -121,8 +122,12 @@ export function useToday(o: MailOverview | null): Today {
   const until = addDays(today, COMING_DAYS + 1)
   useEffect(() => void useCalendar.getState().need(today, until), [today, until])
   const calendar = useMemo(
-    () => shownItems(months, changing, overview?.calendars ?? [], today, until),
-    [months, changing, overview, today, until],
+    () =>
+      mergeEvents(
+        shownItems(months, changing, overview?.calendars ?? [], today, until),
+        prefs.calendarMerged,
+      ),
+    [months, changing, overview, today, until, prefs.calendarMerged],
   )
 
   const agenda = useMemo(

@@ -439,6 +439,43 @@
   font-size: var(--fs-base);
 }
 
+/* The question whether two events that are the same are one. */
+.cal-ask {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  background: var(--accent-soft);
+}
+
+.cal-ask > svg {
+  flex-shrink: 0;
+  color: var(--link);
+}
+
+.cal-ask p {
+  flex: 1 1 260px;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.cal-ask p b {
+  color: var(--text);
+  font-weight: var(--fw-semibold);
+}
+
+.cal-ask > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.cal-merged {
+  flex-shrink: 0;
+  opacity: 0.75;
+}
+
 .cal-body {
   display: flex;
   flex: 1;
@@ -827,21 +864,26 @@
   padding-left: 12px;
 }
 
+/* It goes on for years, so a scroll bar would say nothing. */
 .cal-weeks {
-  display: flex;
   flex: 1;
-  flex-direction: column;
   min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+
+.cal-weeks > div {
+  box-sizing: border-box;
 }
 
 .cal-week {
   position: relative;
   display: grid;
-  flex: 1 1 0;
+  height: var(--cal-week);
   grid-template-rows: 32px;
   grid-template-columns: var(--cal-columns);
   grid-auto-rows: 23px;
-  min-height: 0;
   overflow: hidden;
   border-top: 1px solid var(--border);
 }

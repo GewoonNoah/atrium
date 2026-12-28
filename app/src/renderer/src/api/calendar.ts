@@ -58,6 +58,8 @@ export interface CalendarItem {
   can_edit: boolean
   /** Only in the app: a change that is on its way, and that has to arrive before the next one. */
   saving?: boolean
+  /** Only in the app: this one stands for these, which are the same in more calendars. */
+  merged?: CalendarItem[]
 }
 
 export type CalendarRepeat = '' | 'day' | 'week' | 'month' | 'year'

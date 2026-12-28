@@ -152,6 +152,8 @@ export interface Prefs {
   calendarDimPast: boolean
   /** Your own colour for a calendar, "#rrggbb" by its id. Only in Atrium. */
   calendarColors: Record<string, string>
+  /** Which events that are the same show as one, see lib/mergeEvents.ts. */
+  calendarMerged: Record<string, string>
 
   /** The pages in the bar at the bottom of a phone, in their order. Empty: Atrium chooses. */
   phoneTabs: PhoneTab[]
@@ -273,6 +275,7 @@ export const defaultPrefs: Prefs = {
   calendarLength: 60,
   calendarDimPast: true,
   calendarColors: {},
+  calendarMerged: {},
   phoneTabs: [],
   railPages: [],
   undoSend: 0,

@@ -25,6 +25,7 @@ import type { Agenda, Appointment, DayItem, Said } from '@/lib/today'
 import { useStore } from '@/store'
 import { useCalendar } from '@/store/calendar'
 import { useCalendarColor } from './calendar/colors'
+import { MergedMark, useCalendarNames } from './calendar/merge'
 import { conversationKeyOfChat } from '@/store/selectors'
 import { attempt, Line, LineTool, MailLine, Section } from './mail/pages/kit'
 import { PlannedLine } from './mail/pages/lines'
@@ -220,6 +221,7 @@ function CalendarLine({ e }: { e: CalendarItem }) {
   const now = useNow()
   const calendar = useCalendar((s) => s.overview?.calendars.find((c) => c.id === e.calendar_id))
   const color = useCalendarColor(calendar)
+  const names = useCalendarNames()
   const busy = !e.day && e.start <= now
   const until =
     !e.day && e.end > e.start
@@ -239,8 +241,12 @@ function CalendarLine({ e }: { e: CalendarItem }) {
           <CalendarDays size={17} />
         </span>
       }
-      title={<bdi>{e.title || 'Without a title'}</bdi>}
-      sub={[until, e.place, calendar?.name].filter(Boolean).join(' · ')}
+      title={
+        <>
+          <bdi>{e.title || 'Without a title'}</bdi> <MergedMark event={e} size={12} />
+        </>
+      }
+      sub={[until, e.place, names(e)].filter(Boolean).join(' · ')}
       onOpen={() => useStore.getState().openDialog({ type: 'calendar-event', event: e })}
     >
       {e.link && (

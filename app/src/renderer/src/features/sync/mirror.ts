@@ -61,7 +61,8 @@ function plausible(name: string, value: unknown): boolean {
     name === 'hotkeys' ||
     name === 'lightColors' ||
     name === 'darkColors' ||
-    name === 'calendarColors'
+    name === 'calendarColors' ||
+    name === 'calendarMerged'
   ) {
     return (
       typeof value === 'object' &&

@@ -9,7 +9,8 @@ import { useStore } from '@/store'
 import { useCalendar } from '@/store/calendar'
 import { useEventColor } from './colors'
 import { moveEvent } from './move'
-import { eventWhen, titleOf } from './text'
+import { hintOf, MergedMark } from './merge'
+import { titleOf } from './text'
 
 const weekday = new Intl.DateTimeFormat('en-GB', { weekday: 'short' })
 const full = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })
@@ -172,10 +173,11 @@ export function HourGrid({ days, today, events, writable, look }: Props) {
                 gridRow: b.row + 1,
                 gridColumn: `${b.from + 2} / span ${b.days}`,
               }}
-              title={`${titleOf(b.event)}\n${eventWhen(b.event)}`}
+              title={hintOf(b.event)}
               onClick={() => show(b.event)}
             >
               <bdi className="truncate">{titleOf(b.event)}</bdi>
+              <MergedMark event={b.event} />
             </button>
           ))}
         </div>
@@ -321,12 +323,13 @@ function DayColumn({ day, now, events, writable, look, held, onGrab }: ColumnPro
             } as React.CSSProperties
           }
           onPointerDown={(e) => onGrab(e, p, day, false)}
-          title={`${titleOf(p.event)}\n${eventWhen(p.event)}${p.event.place ? `\n${p.event.place}` : ''}`}
+          title={hintOf(p.event)}
           onClick={() => show(p.event)}
         >
           <b>
             <bdi>{titleOf(p.event)}</bdi>
             {p.event.repeats && <Repeat size={10} aria-label="Repeats" />}
+            <MergedMark event={p.event} size={10} />
           </b>
           <span>
             {formatClock(p.event.start)}
