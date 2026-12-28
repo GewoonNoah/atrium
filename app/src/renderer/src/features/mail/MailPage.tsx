@@ -1,14 +1,24 @@
-import { Mail, PenLine } from 'lucide-react'
+import {
+  ArrowUpDown,
+  Keyboard,
+  Mail,
+  MailOpen,
+  PenLine,
+  Search,
+  type LucideIcon,
+} from 'lucide-react'
 import type { ComponentType } from 'react'
 import { LoadFailed } from '@/components/LoadFailed'
 import { later } from '@/lib/later'
 import { useHome, type MailState } from '@/lib/home'
 import { inAtrium } from '@/lib/mail'
+import { showMailKey } from '@/lib/mailKeys'
 import { isWebVersion } from '@/lib/web'
 import { useStore } from '@/store'
 import type { MailPageId } from '@/store/mail'
 import { AskForMail } from './AskForMail'
 import { Composer } from './Composer'
+import { mailActions } from './keys'
 import { Mailboxes } from './Mailboxes'
 import { MailList } from './MailList'
 import { Reader } from './Reader'
@@ -85,13 +95,70 @@ function Nothing() {
   return (
     <section className="mail-reader">
       <div className="empty">
-        <h2>No mail open</h2>
-        <p>Choose a mail on the left, or press J and K to go through them.</p>
-        <button className="btn" onClick={() => useStore.getState().startMail({})}>
-          <PenLine size={15} aria-hidden="true" /> New mail
-        </button>
+        <Mail size={36} strokeWidth={1.5} aria-hidden="true" />
+        <h2>Pick a mail</h2>
+        <Start />
       </div>
     </section>
+  )
+}
+
+/** What you can do from here, each with its key: a click does the same. */
+function Start() {
+  const hotkeys = useStore((s) => s.prefs.hotkeys)
+  const unread = useStore((s) =>
+    s.mail.lists[s.mail.showing]?.ids.find((id) => s.mail.messages[id]?.unread),
+  )
+  const s = useStore.getState()
+  const rows: { label: string; icon: LucideIcon; keys: string[]; run: () => void }[] = [
+    {
+      label: 'Go through your mail',
+      icon: ArrowUpDown,
+      keys: [showMailKey('next', hotkeys), showMailKey('previous', hotkeys)],
+      run: () => s.moveMailCursor(1),
+    },
+    {
+      label: 'Search mail',
+      icon: Search,
+      keys: [showMailKey('search', hotkeys)],
+      run: () => mailActions.search(useStore.getState()),
+    },
+    {
+      label: 'New mail',
+      icon: PenLine,
+      keys: [showMailKey('compose', hotkeys)],
+      run: () => void s.startMail({}),
+    },
+    {
+      label: 'Keyboard shortcuts',
+      icon: Keyboard,
+      keys: ['?'],
+      run: () => s.openDialog({ type: 'shortcuts' }),
+    },
+  ]
+  if (unread)
+    rows.unshift({
+      label: 'Open the first unread mail',
+      icon: MailOpen,
+      keys: [],
+      run: () => s.openMessageMail(unread),
+    })
+  return (
+    <div className="mail-start">
+      {rows.map(({ label, icon: Icon, keys, run }) => (
+        <button key={label} className="box-row" onClick={run}>
+          <Icon size={16} aria-hidden="true" />
+          <span>{label}</span>
+          <span className="mail-start-keys" aria-hidden="true">
+            {keys.filter(Boolean).map((key) => (
+              <span key={key} className="kbd">
+                {key}
+              </span>
+            ))}
+          </span>
+        </button>
+      ))}
+    </div>
   )
 }
 

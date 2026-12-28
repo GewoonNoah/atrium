@@ -1747,6 +1747,7 @@
   .inbox-search > .kbd,
   .mail-search > .kbd,
   .settings-search .kbd,
+  .mail-start .kbd,
   .thread > .empty p:has(> .kbd),
   .palette-key,
   .palette-foot {

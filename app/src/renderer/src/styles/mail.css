@@ -658,6 +658,18 @@ img.box-mark {
   background: var(--bg);
 }
 
+.mail-start {
+  width: 100%;
+  max-width: 320px;
+  margin-top: var(--space-2);
+}
+
+.mail-start-keys {
+  display: flex;
+  gap: var(--space-1);
+  margin-left: auto;
+}
+
 .mail-tools,
 .mail-compose-head {
   display: flex;
