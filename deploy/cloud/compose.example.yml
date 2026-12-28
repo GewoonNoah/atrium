@@ -10,10 +10,17 @@ services:
       ATRIUM_CLOUD_MAX: "25"
       # Nothing is downloaded by itself when the disk has less room than this.
       ATRIUM_MIN_FREE_MB: "2048"
+      # The most that the files of one account take, so that nobody fills the disk of the others.
+      ATRIUM_MAX_MEDIA_MB: "5120"
     # Exactly one instance: every account is one database and one set of network sessions.
     deploy:
       replicas: 1
     restart: unless-stopped
+    # 240 MB for each account of ATRIUM_CLOUD_MAX. The second one is the same on purpose: that leaves no
+    # swap, which would write the keys to a disk.
+    mem_limit: 6g
+    memswap_limit: 6g
+    pids_limit: 4096
     read_only: true
     tmpfs:
       - /tmp
@@ -27,7 +34,7 @@ services:
       # Sealed with keys that are only in memory, except for files that are on their way (docs/cloud.md).
       # An encrypted disk covers those too.
       - cloud-data:/data
-    # Keeps the keys out of core dumps. Switch off swap on the machine as well.
+    # Keeps the keys out of core dumps.
     ulimits:
       core: 0
     stop_grace_period: 30s

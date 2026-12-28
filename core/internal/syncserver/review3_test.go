@@ -105,6 +105,8 @@ func TestRevokingAnotherDeviceNeedsAProofAndAStaleSessionCannot(t *testing.T) {
 	stolen := r.login(m) // all it has is a session token
 	victim := m.tok
 	id := other(stolen)
+	thief := *m
+	thief.tok = stolen
 	if code, _ := r.do("DELETE", "/v1/devices/"+id, stolen, nil); code < 400 || !alive(victim) {
 		t.Fatalf("a bare session token signed another device out (%d)", code)
 	}
@@ -112,10 +114,10 @@ func TestRevokingAnotherDeviceNeedsAProofAndAStaleSessionCannot(t *testing.T) {
 		t.Fatalf("a wrong password signed another device out (%d)", code)
 	}
 	// A proof for another device does not carry over.
-	if code, _ := r.do("DELETE", "/v1/devices/"+id, stolen, proto.RevokeDeviceRequest{Proof: r.proof(m, "revoke", proto.RevokeBind("someone-else"))}); code != 403 || !alive(victim) {
+	if code, _ := r.do("DELETE", "/v1/devices/"+id, stolen, proto.RevokeDeviceRequest{Proof: r.proof(&thief, "revoke", proto.RevokeBind("someone-else"))}); code != 403 || !alive(victim) {
 		t.Fatalf("a proof for a different device was accepted (%d)", code)
 	}
-	if code, b := r.do("DELETE", "/v1/devices/"+id, stolen, proto.RevokeDeviceRequest{Proof: r.proof(m, "revoke", proto.RevokeBind(id))}); code != 204 || alive(victim) {
+	if code, b := r.do("DELETE", "/v1/devices/"+id, stolen, proto.RevokeDeviceRequest{Proof: r.proof(&thief, "revoke", proto.RevokeBind(id))}); code != 204 || alive(victim) {
 		t.Fatalf("a proof of the data key was refused: %d %s", code, b)
 	}
 	// With the password.

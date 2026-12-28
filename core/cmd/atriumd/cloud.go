@@ -24,6 +24,7 @@ import (
 	"github.com/rs/zerolog"
 
 	"github.com/IAMichan/atrium/core/internal/atrest"
+	"github.com/IAMichan/atrium/core/internal/confine"
 	"github.com/IAMichan/atrium/core/internal/memlimit"
 	"github.com/IAMichan/atrium/core/internal/sync"
 	"github.com/IAMichan/atrium/core/internal/sync/crypt"
@@ -46,6 +47,8 @@ import (
 //	accounts/<id>.erase    it was turned off; being removed
 
 const (
+	// cloudSync is the variable with the address of the sync server.
+	cloudSync = "ATRIUM_CLOUD_SYNC"
 	// exitSignedOut is how atriumd serve says that starting it again is of no use.
 	exitSignedOut = 3
 	// keepStopped is how long the chats of an account that was signed out stay, so that a new key
@@ -88,7 +91,7 @@ func runCloud(ctx context.Context, o options, _ console) error {
 		return err
 	}
 	log := newLog(os.Stderr, level, time.DateTime)
-	server, err := sync.NormalizeServer(os.Getenv("ATRIUM_CLOUD_SYNC"))
+	server, err := sync.NormalizeServer(os.Getenv(cloudSync))
 	if err != nil {
 		return fmt.Errorf("ATRIUM_CLOUD_SYNC must be the address of the sync server: %w", err)
 	}
@@ -107,7 +110,10 @@ func runCloud(ctx context.Context, o options, _ console) error {
 		return err
 	}
 	c.pages = pages
-	hs := &http.Server{Addr: cloudAddr(), Handler: c.handler(), ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second, IdleTimeout: 2 * time.Minute}
+	if !confine.Folders() {
+		log.Warn().Msg("This system has no Landlock, so the accounts are not kept out of the folders of each other. Use a kernel of Linux 5.19 or newer that has it on")
+	}
+	hs := &http.Server{Addr: cloudAddr(), Handler: c.handler(), ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 2 * time.Minute, IdleTimeout: 2 * time.Minute, MaxHeaderBytes: 16 << 10}
 	failed := make(chan error, 1)
 	go func() { failed <- hs.ListenAndServe() }()
 	log.Info().Str("addr", hs.Addr).Str("sync", server).Int("max", most).Int64("go_mb_each", c.memory>>20).Msg("Atrium in the cloud is on")
@@ -345,6 +351,24 @@ func (c *cloudServer) state(id string) string {
 
 // --- the processes -------------------------------------------------------------------------
 
+// forChild are the variables that the process of an account needs. The place where the service runs can
+// have put others there, such as secrets of its own.
+var forChild = []string{
+	credentialsKey, "ATRIUM_MAX_FILE_MB", "ATRIUM_MIN_FREE_MB", "ATRIUM_MAX_MEDIA_MB", "GOMEMLIMIT", "GOMAXPROCS", "GODEBUG", "TZ",
+	"ALL_PROXY", "HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY", "SSL_CERT_FILE", "SSL_CERT_DIR",
+	"TMPDIR", "TMP", "TEMP", "SYSTEMROOT", // the last ones for Windows
+}
+
+func childEnv(all []string) []string {
+	out := []string{}
+	for _, v := range all {
+		if name, _, _ := strings.Cut(v, "="); slices.Contains(forChild, strings.ToUpper(name)) {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
 // child runs this program again with other arguments. It ends when ctx does: closing its stdin asks
 // it to stop, which works the same on every system and also when this program is gone.
 func (c *cloudServer) child(ctx context.Context, stdin string, args ...string) error {
@@ -354,8 +378,9 @@ func (c *cloudServer) child(ctx context.Context, stdin string, args ...string) e
 	}
 	cmd := exec.Command(exe, args...) // #nosec G204 -- this program itself
 	cmd.Stderr = os.Stderr
+	cmd.Env = append(childEnv(os.Environ()), cloudSync+"="+c.server)
 	if c.memory > 0 { // the last one counts, so this takes the place of our own
-		cmd.Env = append(os.Environ(), "GOMEMLIMIT="+strconv.FormatInt(c.memory, 10))
+		cmd.Env = append(cmd.Env, "GOMEMLIMIT="+strconv.FormatInt(c.memory, 10))
 	}
 	in, err := cmd.StdinPipe()
 	if err != nil {
@@ -574,6 +599,7 @@ func (c *cloudServer) route(h func(*http.Request, string) (proto.CloudStatus, er
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Strict-Transport-Security", "max-age=31536000") // counts for nothing without https
 		token, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 		var out proto.CloudStatus
 		var err error

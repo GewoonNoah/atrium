@@ -397,6 +397,8 @@ The server signs a browser out after 30 days without use, and after 180 days in 
 refuses what a browser never has to do: change the password or the recovery key, approve or sign out
 devices, and delete the account. That goes for every session that was
 made in a browser, so one that is stolen cannot take over the account. Do those things in the app.
+Turning on [Atrium in the cloud](cloud.md) is only possible within 15 minutes after you signed in there: otherwise
+sign out and in again, or do it in the app. Turning it off and locking it always work.
 When you sign out while the server cannot be reached, the page says so: remove the browser from the
 list of devices on your computer then.
 

@@ -32,6 +32,7 @@ import (
 	"github.com/IAMichan/atrium/core/internal/atrest"
 	"github.com/IAMichan/atrium/core/internal/calls"
 	"github.com/IAMichan/atrium/core/internal/dbidle"
+	"github.com/IAMichan/atrium/core/internal/egress"
 	"github.com/IAMichan/atrium/core/internal/media"
 	"github.com/IAMichan/atrium/core/internal/memlimit"
 	"github.com/IAMichan/atrium/core/internal/model"
@@ -323,6 +324,9 @@ func (m *Manager) startNetwork(ctx context.Context, dir string, c Connector) err
 	}
 	if t3, ok := nc.(*t3code.Connector); ok {
 		t3.Changed = m.coderChanged
+	}
+	if egress.On() {
+		nc = guarded(nc)
 	}
 	marks := c.MarksViewOnce || m.marksViewOnce(ctx, c, nc)
 	path := filepath.Join(dir, c.Network+".db")

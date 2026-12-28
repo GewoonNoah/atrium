@@ -16,6 +16,7 @@ import (
 const (
 	pictureFor   = 12 * time.Hour
 	picturesUser = 4 << 20
+	picturesMost = 500 // of one account
 	picturesAll  = 32 << 20
 )
 
@@ -36,16 +37,17 @@ func (p *pictures) put(user string, data []byte, now time.Time) string {
 	id := rand.Text()
 	p.list = append(p.list, picture{id, user, data, now})
 	// From the newest back, so that what does not fit any more is the oldest.
-	mine, all, first := 0, 0, len(p.list)
+	mine, count, all, first := 0, 0, 0, len(p.list)
 	keep := make([]picture, len(p.list))
 	for i := len(p.list) - 1; i >= 0; i-- {
 		x := p.list[i]
-		if now.Sub(x.at) >= pictureFor || all+len(x.data) > picturesAll || x.user == user && mine+len(x.data) > picturesUser {
+		if now.Sub(x.at) >= pictureFor || all+len(x.data) > picturesAll || x.user == user && (mine+len(x.data) > picturesUser || count == picturesMost) {
 			continue
 		}
 		all += len(x.data)
 		if x.user == user {
 			mine += len(x.data)
+			count++
 		}
 		first--
 		keep[first] = x

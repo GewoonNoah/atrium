@@ -31,7 +31,8 @@ const (
 	maxBlob       = 256 << 10
 	maxPushItems  = 200
 	pageSize      = 500
-	pageBytes     = 8 << 20          // of the records in one answer: a full account does not fit in memory many times
+	pageBytes     = 2 << 20          // of the records in one answer: a full account does not fit in memory many times
+	rowBytes      = 256              // the least that a record counts for: a small one takes room of its own as well
 	maxWait       = 25 * time.Second // below the idle timeout of any sane proxy
 	sessionTTLHit = time.Minute
 	pairTTL       = 10 * time.Minute
@@ -62,6 +63,7 @@ type Server struct {
 	proxySeen time.Time // when a forwarded header last came from an untrusted peer
 
 	pictures pictures
+	slots    *slots
 
 	sizeMu   sync.Mutex
 	sizeAt   time.Time
@@ -116,7 +118,7 @@ func New(cfg Config) (*Server, error) {
 		_ = db.Close()
 		return nil, err
 	}
-	return &Server{cfg: cfg, db: db, log: cfg.Log, pepper: pepper, rl: newLimiter(), now: time.Now, identity: identity, relay: newRelay(),
+	return &Server{cfg: cfg, db: db, log: cfg.Log, pepper: pepper, rl: newLimiter(), now: time.Now, identity: identity, relay: newRelay(), slots: newSlots(),
 		waiters: map[string][]chan struct{}{}, fails: map[string]*failure{}, chal: map[string]challenge{}}, nil
 }
 
@@ -165,6 +167,7 @@ func (s *Server) cleanup(ctx context.Context) {
 	_, _ = s.db.ExecContext(ctx, `DELETE FROM sessions WHERE last_seen < ?`, s.now().Add(-s.cfg.SessionTTL).UnixMilli())
 	_, _ = s.db.ExecContext(ctx, `DELETE FROM sessions WHERE kind = ? AND (last_seen < ? OR created < ?)`,
 		inBrowser, s.now().Add(-browserIdle).UnixMilli(), s.now().Add(-browserAge).UnixMilli())
+	_, _ = s.db.ExecContext(ctx, `DELETE FROM sessions WHERE kind = ? AND created < ?`, onlyProof, s.now().Add(-proofAge).UnixMilli())
 	s.dropOldStaging(ctx)
 	// A session from before a re-key that nobody used for a week will not come back.
 	_, _ = s.db.ExecContext(ctx, `DELETE FROM sessions WHERE last_seen < ? AND epoch < (SELECT key_epoch FROM users WHERE users.id = sessions.user_id)`,
@@ -202,6 +205,12 @@ func (s *Server) wrap(pattern string, limit int, h handler) http.HandlerFunc {
 			return
 		}
 		out, err := h(w, r)
+		if large, ok := out.(held); ok {
+			defer large.free()
+			out = large.out
+			// Not every writer can, and then the limit of the server counts.
+			_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(slotRead))
+		}
 		if err != nil {
 			s.fail(w, pattern, err)
 			return
@@ -479,7 +488,7 @@ func (s *Server) Handler() http.Handler {
 	route("GET /v1/pair/{id}", 120, s.pairPoll)
 	route("POST /v1/pair/{id}/reveal", 20, s.pairReveal)
 	authed("POST /v1/challenge", s.challenge)
-	current("POST /v1/rekey/stage", s.rekeyStage)
+	current("POST /v1/rekey/stage", s.large(s.rekeyStage))
 	current("POST /v1/rekey/commit", s.rekeyCommit)
 	if s.cfg.CloudURL != "" {
 		current("POST /v1/cloud/session", s.cloudSession)
@@ -495,7 +504,7 @@ func (s *Server) Handler() http.Handler {
 	current("POST /v1/recovery/confirm", s.confirmRecovery)
 	authed("POST /v1/account/delete", s.deleteAccount)
 	authed("GET /v1/changes", s.changes)
-	current("POST /v1/push", s.push)
+	current("POST /v1/push", s.large(s.push))
 	authed("GET /v1/pair", s.pairList)
 	current("POST /v1/pair/{id}/offer", s.pairOffer)
 	current("POST /v1/pair/{id}/approve", s.pairApprove)
@@ -550,11 +559,11 @@ func (s *Server) auth(r *http.Request) (*user, error) {
 // authToken gives the user of a token. r is only asked where it came from.
 func (s *Server) authToken(r *http.Request, tok string) (*user, error) {
 	u := &user{}
-	var last, created int64
+	var last, created, resetAt int64
 	err := s.db.QueryRowContext(r.Context(), `
-		SELECT u.id, u.name, u.epoch, u.rev, u.tag, u.used, s.id, s.created, s.last_seen, s.epoch, u.key_epoch, s.kind
+		SELECT u.id, u.name, u.epoch, u.rev, u.tag, u.used, s.id, s.created, s.last_seen, s.epoch, u.key_epoch, s.kind, u.reset_at
 		FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?`, tokenHash(tok)).
-		Scan(&u.ID, &u.Name, &u.Epoch, &u.Rev, &u.Tag, &u.Used, &u.SessionID, &created, &last, &u.SessionEpoch, &u.KeyEpoch, &u.Kind)
+		Scan(&u.ID, &u.Name, &u.Epoch, &u.Rev, &u.Tag, &u.Used, &u.SessionID, &created, &last, &u.SessionEpoch, &u.KeyEpoch, &u.Kind, &resetAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, &apiErr{401, "session_revoked", "This device was signed out. Sign in again."}
 	}
@@ -579,8 +588,10 @@ func (s *Server) authToken(r *http.Request, tok string) (*user, error) {
 		s.rememberAddr(r.Context(), u.ID, s.addrKey(r))
 	}
 	// Any sign of life from a signed-in device cancels a "start over" request.
-	_, _ = s.db.ExecContext(r.Context(),
-		`UPDATE users SET reset_cancelled = reset_at, reset_at = 0 WHERE id = ? AND reset_at > 0`, u.ID)
+	if resetAt > 0 {
+		_, _ = s.db.ExecContext(r.Context(),
+			`UPDATE users SET reset_cancelled = reset_at, reset_at = 0 WHERE id = ? AND reset_at > 0`, u.ID)
+	}
 	return u, nil
 }
 
@@ -766,8 +777,8 @@ func (s *Server) failedN(name string, free int) {
 	}
 }
 
-// evictFails makes room: first entries that no longer count, then the one that
-// was touched longest ago. Never the whole map, or one burst of bad names would
+// evictFails makes room: first entries that no longer count, then the ones that
+// were touched longest ago. Never the whole map, or one burst of bad names would
 // release everybody who is being held up.
 func (s *Server) evictFails() {
 	now := s.now()
@@ -776,18 +787,19 @@ func (s *Server) evictFails() {
 			delete(s.fails, k)
 		}
 	}
-	for len(s.fails) >= maxFails {
-		// Entries that hold somebody up now go last.
-		var oldest string
-		var at time.Time
-		var held bool
-		for k, f := range s.fails {
-			h := now.Before(f.until)
-			if oldest == "" || (held && !h) || (held == h && f.last.Before(at)) {
-				oldest, at, held = k, f.last, h
+	if len(s.fails) < maxFails {
+		return
+	}
+	for _, k := range leastUsed(s.fails, func(a, b *failure) int {
+		if ha, hb := now.Before(a.until), now.Before(b.until); ha != hb { // who is held up now goes last
+			if hb {
+				return -1
 			}
+			return 1
 		}
-		delete(s.fails, oldest)
+		return a.last.Compare(b.last)
+	}) {
+		delete(s.fails, k)
 	}
 }
 
@@ -868,7 +880,19 @@ func (s *Server) cloudSession(u *user, w http.ResponseWriter, r *http.Request) (
 	if err := s.proven(r.Context(), u, proto.CloudAction, nil, in.OldAuthKey, in.Proof); err != nil {
 		return nil, err
 	}
-	sess, err := s.newSession(r.Context(), u.ID, inCloud)
+	kind := inCloud
+	if u.Kind != onComputer {
+		fresh, err := s.fresh(r.Context(), u)
+		if err != nil {
+			return nil, err
+		}
+		if !fresh {
+			// The cloud asks for this session too, to see that a proof is good (sync.CheckProof).
+			// Turning the cloud off and locking it stay possible.
+			kind = onlyProof
+		}
+	}
+	sess, err := s.newSession(r.Context(), u.ID, kind)
 	sess.Epoch = u.Epoch
 	return sess, err
 }
@@ -1228,15 +1252,22 @@ func (s *Server) changes(u *user, _ http.ResponseWriter, r *http.Request) (any, 
 	deadline := s.now().Add(wait)
 	for {
 		sig, done := s.wait(u.ID)
+		free, err := s.placeFor(r.Context(), u.ID, after)
+		if err != nil {
+			done()
+			return nil, err
+		}
 		out, err := s.readChanges(r.Context(), u.ID, since, after, tag)
 		if err != nil {
+			free()
 			done()
 			return nil, err
 		}
 		if out.Reset || len(out.Records) > 0 || wait == 0 || !s.now().Before(deadline) {
 			done()
-			return out, nil
+			return held{out, free}, nil
 		}
+		free()
 		t := time.NewTimer(time.Until(deadline))
 		select {
 		case <-sig:
@@ -1263,6 +1294,20 @@ func (s *Server) changes(u *user, _ http.ResponseWriter, r *http.Request) (any, 
 			return nil, err
 		}
 	}
+}
+
+// placeFor waits for a place when there is much to read.
+func (s *Server) placeFor(ctx context.Context, uid string, after int64) (func(), error) {
+	var size int64
+	// SQLite knows the length of a record without reading it.
+	if err := s.db.QueryRowContext(ctx, `SELECT coalesce(sum(n), 0) FROM (SELECT length(blob) AS n FROM records WHERE user_id = ? AND rev > ? ORDER BY rev LIMIT ?)`,
+		uid, after, pageSize).Scan(&size); err != nil {
+		return nil, err
+	}
+	if size <= heavyFrom {
+		return func() {}, nil
+	}
+	return s.slots.take(ctx, uid, slotWait)
 }
 
 func atoi(s string) int { n, _ := strconv.Atoi(s); return max(n, 0) }
@@ -1310,6 +1355,9 @@ func (s *Server) readChanges(ctx context.Context, uid string, since, after int64
 	return out, rows.Err()
 }
 
+// cost is what a record takes of the room of an account.
+func cost(rid string, blob []byte) int64 { return int64(max(len(blob), rowBytes) + len(rid)) }
+
 func (s *Server) push(u *user, w http.ResponseWriter, r *http.Request) (any, error) {
 	var in proto.PushRequest
 	if err := decode(w, r, maxBody, &in); err != nil {
@@ -1354,9 +1402,9 @@ func (s *Server) push(u *user, w http.ResponseWriter, r *http.Request) (any, err
 			out.Results = append(out.Results, res)
 			continue
 		}
-		delta := int64(len(it.Blob) + len(it.ID))
+		delta := cost(it.ID, it.Blob)
 		if exists {
-			delta -= int64(len(cur) + len(it.ID))
+			delta -= cost(it.ID, cur)
 		}
 		if used+delta > s.cfg.QuotaBytes {
 			return nil, &apiErr{413, "quota", "This account is full. Remove something or ask the server owner for more room."}
@@ -1416,24 +1464,24 @@ func (s *Server) pairStart(w http.ResponseWriter, r *http.Request) (any, error) 
 	addr := s.addrKey(r)
 	cutoff := s.now().Add(-pairTTL).UnixMilli()
 	var perUser, perAddr int
-	if uid != "" {
-		_ = s.db.QueryRowContext(r.Context(), `SELECT count(*) FROM pairs WHERE user_id = ? AND addr = ? AND created > ?`, uid, addr, cutoff).Scan(&perUser)
+	if uid == "" {
+		// An unknown name meets the same limits, or they would tell that it is unknown. No account has
+		// an id like this, so its request never shows up anywhere.
+		uid = "?" + hex.EncodeToString(s.hash([]byte("no-user|" + lookupName(in.User)))[:16])
 	}
+	_ = s.db.QueryRowContext(r.Context(), `SELECT count(*) FROM pairs WHERE user_id = ? AND addr = ? AND created > ?`, uid, addr, cutoff).Scan(&perUser)
 	_ = s.db.QueryRowContext(r.Context(), `SELECT count(*) FROM pairs WHERE addr = ? AND created > ?`, addr, cutoff).Scan(&perAddr)
 	if perUser >= 3 || perAddr >= 20 {
 		return nil, tooMany()
 	}
 	secret := base64.RawURLEncoding.EncodeToString(crypt.Random(24))
 	id := newID()
-	// An unknown name gets the same answer; its request just never shows up anywhere.
 	_, err = s.db.ExecContext(r.Context(), `INSERT INTO pairs (id, secret_hash, user_id, label, commit_hash, state, created, addr, kind)
 		VALUES (?,?,?,?,?,'waiting',?,?,?)`, id, tokenHash(secret), uid, label, in.Commit, s.now().UnixMilli(), addr, kindOf(r))
 	if err != nil {
 		return nil, err
 	}
-	if uid != "" {
-		s.notify(uid)
-	}
+	s.notify(uid)
 	return proto.PairStartResponse{ID: id, Secret: secret}, nil
 }
 
@@ -1643,15 +1691,10 @@ func (l *limiter) allow(key string, perMinute int) bool {
 	now := time.Now()
 	b := l.m[key]
 	if b == nil {
-		for len(l.m) >= maxBuckets {
-			var oldest string
-			var at time.Time
-			for k, b := range l.m {
-				if oldest == "" || b.at.Before(at) {
-					oldest, at = k, b.at
-				}
+		if len(l.m) >= maxBuckets {
+			for _, k := range leastUsed(l.m, func(a, b *bucket) int { return a.at.Compare(b.at) }) {
+				delete(l.m, k)
 			}
-			delete(l.m, oldest)
 		}
 		b = &bucket{tokens: float64(perMinute), at: now}
 		l.m[key] = b

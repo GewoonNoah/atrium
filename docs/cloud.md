@@ -116,6 +116,7 @@ of the service. That is what makes the choice show up in the app and the browser
 | `ATRIUM_DATA`                              | The data folder.                                                                           |
 | `ATRIUM_CREDENTIALS_KEY` | Only when an older version of the service had it: it opens the sign-ins that were sealed with it. Remove it when every account has started once. |
 | `ATRIUM_MAX_FILE_MB`, `ATRIUM_MIN_FREE_MB` | Largest file that is kept, and the free space below which nothing is downloaded by itself. |
+| `ATRIUM_MAX_MEDIA_MB`                      | Most that the photos and other files of one account take together. No limit by default.   |
 | `GOMEMLIMIT`                               | Most memory aimed for by each account, such as `200MiB`. Not needed in a container with a memory limit: see below. |
 | `PORT`                                     | Default 8080.                                                                              |
 
@@ -124,7 +125,14 @@ of the service. That is what makes the choice show up in the app and the browser
   over `ATRIUM_CLOUD_MAX` accounts, so set that to what you really need. Count on 240 MB for each: with
   less an account gets slow, or is stopped when the memory is full. Measure it with a few real
   accounts before you raise the number.
-- There is no limit per account to the disk it uses.
+- Set `ATRIUM_MAX_MEDIA_MB`, so one account cannot fill the disk of the others. A file that does not fit
+  stays in its chat without being downloaded. The databases do not count for it.
+- Use a kernel of Linux 5.19 or newer that has Landlock on, as most have (`cat /sys/kernel/security/lsm`), and a
+  Docker that lets a container use it. That keeps the accounts out of the folders of each other. Without it the service
+  still works, and says in its log at the start that they are not kept apart.
+- Let the firewall of the machine refuse connections from the container to your own network and to
+  `169.254.169.254`, where many hosts hand out the keys of a server. The service refuses those itself; the
+  firewall also does when somebody took over a process. Leave the sync server and the DNS open if those are inside.
 - You keep messages of the people who use it, and of the people they talk to. Sort out what privacy
   law asks of you before you offer it to others.
 - A backup has everything in it that the server has, sealed, and keeps it after somebody turned it
@@ -141,7 +149,7 @@ of the service. That is what makes the choice show up in the app and the browser
 - When the service stops while an account is being turned off, or removes one that was signed out for 30
   days, it has no key to sign out of the networks. The device then stays in the list of the network
   until the person removes it there.
-- Switch off swap and core dumps on the machine: those can write the memory, with the keys, to a disk.
+- Switch off swap on the machine: it can write the memory, with the keys, to a disk. The service itself turns off core dumps.
 
 ## How it is protected
 
@@ -163,11 +171,22 @@ of the service. That is what makes the choice show up in the app and the browser
   a proof as well.
 - Update the service before the apps: an older service does not know the proof or the lock, so newer
   apps cannot turn it off there. The new service still takes what older apps send.
-- Every account has a process, a folder and a database of its own. They run as the same system user, so
-  this keeps mistakes apart, not somebody who takes over the server.
+- Turning it on from a browser is only possible within 15 minutes after signing in there. The session of the
+  cloud reads what the account syncs, so somebody with what an open browser keeps must not get one.
+- Every account has a process, a folder and a database of its own. On Linux the process can only
+  open its own folder, and read what every program needs, such as certificates. It cannot start other
+  programs, and gets no other settings of the service than it uses. On a kernel of Linux 6.12 or newer it cannot stop the
+  processes of others either. They run as the same system user, so this does not stop somebody who
+  takes over the server itself.
+- The memory of the service and of each account is closed to other programs of the same user, and is not written
+  to a core dump.
+- An account only connects to addresses on the internet, not to the server itself or the network around
+  it. That is checked for the address that a name leads to, at the moment of connecting. The sync server and a proxy that you set yourself are
+  the exceptions.
 - Only the page of the sync server may call it from a browser.
 
 The code: `core/cmd/atriumd/cloud.go` and `sealed.go` (service), `core/internal/atrest` (what is stored),
+`core/internal/confine` (what a process may do), `core/internal/egress` and `core/internal/bridges/guarded.go` (where it may connect to),
 `core/internal/sync/cloud.go` (app),
 `core/internal/move` (moving accounts, both sides) and
 `app/src/renderer/src/web/account.ts` (browser).

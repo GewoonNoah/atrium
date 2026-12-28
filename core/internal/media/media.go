@@ -33,6 +33,7 @@ type Store struct {
 	freeFn  func(dir string) (uint64, bool) // replaced in tests
 	v       *atrest.Vault                   // seals every file; nil: they are stored as they are
 	vault   *vault.Vault                    // see sealed.go
+	room    room                            // see limits.go
 }
 
 func New(dir string) (*Store, error) {
@@ -266,12 +267,16 @@ func (s *Store) Put(r io.Reader) (id string, size int64, err error) {
 		_ = os.Chtimes(dst, now, now)
 		return id, size, nil
 	}
+	if err = s.checkQuota(size); err != nil {
+		return "", 0, err
+	}
 	if err = os.MkdirAll(filepath.Dir(dst), 0o700); err != nil {
 		return "", 0, err
 	}
 	if err = os.Rename(tmp.Name(), dst); err != nil {
 		return "", 0, fmt.Errorf("store media: %w", err)
 	}
+	s.stored(size)
 	return id, size, nil
 }
 

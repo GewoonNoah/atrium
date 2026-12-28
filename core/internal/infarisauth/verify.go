@@ -33,8 +33,9 @@ type Verifier struct {
 
 	mu    sync.Mutex
 	keys  map[string]*ecdsa.PublicKey
-	good  time.Time // when the keys were last read
-	tried time.Time // when that was last tried
+	good  time.Time     // when the keys were last read
+	tried time.Time     // when that was last tried
+	busy  chan struct{} // closed when the try that runs now is done; nil when none does
 }
 
 func NewVerifier(projectURL string) (*Verifier, error) {
@@ -108,27 +109,43 @@ func part(s string, out any) bool {
 // A nil key without an error means the project has no such key.
 func (v *Verifier) key(ctx context.Context, kid string) (*ecdsa.PublicKey, error) {
 	v.mu.Lock()
-	defer v.mu.Unlock()
 	now := time.Now()
+	if k := v.keys[kid]; k != nil && now.Sub(v.good) < keysMaxAge {
+		v.mu.Unlock()
+		return k, nil // also while somebody with a made-up id waits
+	}
+	if v.busy == nil && now.Sub(v.tried) >= keysRetry {
+		v.tried, v.busy = now, make(chan struct{})
+		// Not for the caller: one that gives up must not make the next one ask again.
+		go v.refresh(context.WithoutCancel(ctx))
+	}
+	busy := v.busy
+	v.mu.Unlock()
+	if busy != nil {
+		select {
+		case <-busy:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+	v.mu.Lock()
+	defer v.mu.Unlock()
 	k := v.keys[kid]
-	if k != nil && now.Sub(v.good) < keysMaxAge {
-		return k, nil
-	}
-	if now.Sub(v.tried) >= keysRetry {
-		v.tried = now
-		keys, err := v.fetch(ctx)
-		if err == nil {
-			v.keys, v.good = keys, now
-			return keys[kid], nil
-		}
-		if ctx.Err() != nil {
-			v.tried = time.Time{} // the caller gave up, not the service
-		}
-	}
-	if k == nil && now.Sub(v.good) >= keysMaxAge {
+	if k == nil && time.Since(v.good) >= keysMaxAge {
 		return nil, ErrUnreachable
 	}
-	return k, nil // the service is away for a moment: the keys we have still count
+	return k, nil // when the service is away for a moment, the keys we have still count
+}
+
+func (v *Verifier) refresh(ctx context.Context) {
+	keys, err := v.fetch(ctx) // the client has a time limit
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if err == nil {
+		v.keys, v.good = keys, time.Now()
+	}
+	close(v.busy)
+	v.busy = nil
 }
 
 func (v *Verifier) fetch(ctx context.Context) (map[string]*ecdsa.PublicKey, error) {

@@ -18,6 +18,8 @@ import (
 
 	"github.com/emersion/go-imap/v2"
 	"golang.org/x/net/proxy"
+
+	"github.com/IAMichan/atrium/core/internal/egress"
 )
 
 // The ways to leave a mailing list.
@@ -351,19 +353,8 @@ func leaveMail(raw string) (Outgoing, error) {
 
 var errPrivate = errors.New("the unsubscribe address points to a private network")
 
-var alsoPrivate = []netip.Prefix{
-	netip.MustParsePrefix("0.0.0.0/8"), netip.MustParsePrefix("100.64.0.0/10"), netip.MustParsePrefix("192.0.0.0/24"),
-	netip.MustParsePrefix("198.18.0.0/15"), netip.MustParsePrefix("240.0.0.0/4"), netip.MustParsePrefix("64:ff9b::/96"),
-	netip.MustParsePrefix("64:ff9b:1::/48"), netip.MustParsePrefix("2002::/16"), netip.MustParsePrefix("2001::/32"),
-}
-
-func publicIP(ip netip.Addr) bool {
-	ip = ip.Unmap()
-	return ip.IsGlobalUnicast() && !ip.IsPrivate() && !slices.ContainsFunc(alsoPrivate, func(p netip.Prefix) bool { return p.Contains(ip) })
-}
-
 // allowedPeer is replaced in tests, where everything is on this computer.
-var allowedPeer = publicIP
+var allowedPeer = egress.Public
 
 // publicAddress refuses what can only be on this computer or in its network.
 func publicAddress(u *url.URL) error {

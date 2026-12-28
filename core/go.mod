@@ -3,11 +3,14 @@ module github.com/IAMichan/atrium/core
 go 1.27.5
 
 require (
+	github.com/bluesky-social/indigo v0.0.0-20260415173638-b5f5bed0bd3c
 	github.com/coder/websocket v1.8.17
 	github.com/emersion/go-imap/v2 v2.0.0-beta.10
 	github.com/emersion/go-message v0.18.2
 	github.com/emersion/go-sasl v0.0.0-20241020182733-b788ff22d5a6
 	github.com/emersion/go-smtp v0.26.0
+	github.com/hashicorp/go-retryablehttp v0.7.8
+	github.com/imroc/req/v3 v3.57.0
 	github.com/purpshell/meowcaller v0.0.0-00010101000000-000000000000
 	github.com/rs/zerolog v1.35.1
 	github.com/teambition/rrule-go v1.8.2
@@ -56,7 +59,6 @@ require (
 	github.com/benbjohnson/clock v1.3.5 // indirect
 	github.com/beorn7/perks v1.0.1 // indirect
 	github.com/bep/debounce v1.2.1 // indirect
-	github.com/bluesky-social/indigo v0.0.0-20260415173638-b5f5bed0bd3c // indirect
 	github.com/bwesterb/go-ristretto v1.2.4 // indirect
 	github.com/bwmarrin/discordgo v0.27.0 // indirect
 	github.com/bytemare/cryptotools v0.0.0-20210309005813-f9985b05742f // indirect
@@ -99,11 +101,9 @@ require (
 	github.com/gtank/ristretto255 v0.2.0 // indirect
 	github.com/hajimehoshi/go-mp3 v0.3.4 // indirect
 	github.com/hashicorp/go-cleanhttp v0.5.2 // indirect
-	github.com/hashicorp/go-retryablehttp v0.7.8 // indirect
 	github.com/hashicorp/golang-lru v1.0.2 // indirect
 	github.com/hashicorp/golang-lru/v2 v2.0.7 // indirect
 	github.com/icholy/digest v1.2.0 // indirect
-	github.com/imroc/req/v3 v3.57.0 // indirect
 	github.com/ipfs/bbloom v0.0.4 // indirect
 	github.com/ipfs/go-block-format v0.2.0 // indirect
 	github.com/ipfs/go-cid v0.4.1 // indirect

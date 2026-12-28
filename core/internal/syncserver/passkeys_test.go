@@ -117,7 +117,7 @@ func TestAddingAPasskeyNeedsAFreshSignInAndAProof(t *testing.T) {
 	if code := r.fromPage("POST", "/v1/passkeys", b.tok, in, nil); code != 403 {
 		t.Errorf("another key than the proof is for: %d", code)
 	}
-	r.clk.add(passkeyFresh + time.Second)
+	r.clk.add(browserFresh + time.Second)
 	if _, code := r.passkey(b, "key-1"); code != 403 {
 		t.Errorf("a browser that was left open: %d", code)
 	}

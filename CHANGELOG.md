@@ -8,6 +8,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Security
 
+- Atrium in the cloud keeps accounts further apart: the process of an account can only open its own folder, its memory is closed to the others, and it only connects to addresses on the internet. The owner of a server can limit how much room the files of one account take ([docs/cloud.md](docs/cloud.md#how-it-is-protected)).
+- Turning on Atrium in the cloud from a browser now asks you to sign in again when you signed in there more than 15 minutes ago. Whoever gets hold of an open browser can then no longer get at what your account syncs that way. The app on your computer still turns it on at any time.
+- The sync server stays within its memory when somebody asks for much and does not read it, small records count for the room they really take, and asking to approve a device no longer tells whether an account exists.
 - On macOS and Linux the databases with your chats, mail, calendars and settings that sync are now readable only by you, each by itself. Until now only the folder around them kept other people on the computer out.
 - AI agents can no longer send files from the folder of the Atrium app itself, such as the sign-ins of web mailboxes, or the saved sign-ins of GitHub CLI, Google Cloud, Claude Code and Codex.
 - Photos and files of disappearing messages, removed chats and removed accounts now also go from your computer, and removing a mailbox removes its words from the search index.

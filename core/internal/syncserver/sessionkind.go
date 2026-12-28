@@ -1,6 +1,7 @@
 package syncserver
 
 import (
+	"context"
 	"net/http"
 	"slices"
 	"time"
@@ -17,11 +18,16 @@ const (
 	onComputer sessionKind = "" // also every session from before there were kinds
 	inBrowser  sessionKind = "browser"
 	inCloud    sessionKind = "cloud"
+	onlyProof  sessionKind = "proof" // shows that a proof was good, and does nothing else (cloudSession)
 )
 
 const (
 	browserIdle = 30 * 24 * time.Hour  // a browser that was not used for this long is signed out
 	browserAge  = 180 * 24 * time.Hour // and so is one that signed in this long ago
+	// What gets in again later, a passkey or a session for the cloud, a browser can only make right after
+	// it signed in. Somebody at a browser that was left open must not be able to leave one behind.
+	browserFresh = 15 * time.Minute
+	proofAge     = time.Minute
 )
 
 // Closed by default: a new route is for computers until it is named here.
@@ -41,6 +47,11 @@ func (k sessionKind) may(pattern string) error {
 	switch {
 	case k == onComputer, k == inBrowser && slices.Contains(browserRoutes, pattern), k == inCloud && slices.Contains(cloudRoutes, pattern):
 		return nil
+	case k == onlyProof:
+		if pattern == "POST /v1/logout" {
+			return nil
+		}
+		return &apiErr{403, "sign_in_again", "Sign out and sign in again to turn on Atrium in the cloud"}
 	}
 	return &apiErr{403, "only_on_computer", "This is only possible in the Atrium app on a computer"}
 }
@@ -55,9 +66,19 @@ func kindOf(r *http.Request) sessionKind {
 	return onComputer
 }
 
+// fresh says whether somebody signed in to this session just now.
+func (s *Server) fresh(ctx context.Context, u *user) (bool, error) {
+	var created int64
+	err := s.db.QueryRowContext(ctx, `SELECT created FROM sessions WHERE id = ?`, u.SessionID).Scan(&created)
+	return s.now().UnixMilli()-created <= browserFresh.Milliseconds(), err
+}
+
 // ended says whether a session is too old, from when it was made and last used (Unix ms).
 func (s *Server) ended(k sessionKind, created, seen int64) bool {
 	now, idle := s.now().UnixMilli(), s.cfg.SessionTTL
+	if k == onlyProof {
+		return now-created > proofAge.Milliseconds()
+	}
 	if k == inBrowser {
 		if now-created > browserAge.Milliseconds() {
 			return true

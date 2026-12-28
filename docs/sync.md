@@ -365,7 +365,7 @@ Environment:
 | `ATRIUM_SYNC_INVITE_CODE` | | Code people enter when they create an account |
 | `INFARIS_AUTH_URL` | | Sign in with a code by email, through this Infaris Auth project. Without it accounts have a name and a password |
 | `INFARIS_AUTH_KEY` | | The publishable key of that project (`ifr_pk_...`). Every app gets it, so a secret key is refused. Both names also work with `NEXT_PUBLIC_` in front, as Infaris Hosting sets them |
-| `ATRIUM_SYNC_QUOTA_MB` | `50` | Per account |
+| `ATRIUM_SYNC_QUOTA_MB` | `50` | Per account. A record counts for at least 256 bytes |
 | `ATRIUM_SYNC_MAX_DATA_MB` | `2048` | Writes are refused at 95 % of this size of the data folder. `-1` removes the limit |
 | `ATRIUM_SYNC_MAX_ACCOUNTS` | `1000` | Most accounts when sign-up is `open` (invite mode is limited by the code). `-1` removes the limit |
 | `ATRIUM_SYNC_SESSION_DAYS` | `180` | A device not seen for this long is signed out |

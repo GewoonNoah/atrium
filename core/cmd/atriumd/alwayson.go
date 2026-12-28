@@ -20,6 +20,8 @@ import (
 
 	"github.com/IAMichan/atrium/core/internal/atrest"
 	"github.com/IAMichan/atrium/core/internal/bridges"
+	"github.com/IAMichan/atrium/core/internal/confine"
+	"github.com/IAMichan/atrium/core/internal/egress"
 	"github.com/IAMichan/atrium/core/internal/events"
 	"github.com/IAMichan/atrium/core/internal/media"
 	"github.com/IAMichan/atrium/core/internal/model"
@@ -74,13 +76,15 @@ func runAlwaysOn(name string, args []string) error {
 		f.StringVar(&c.server, "server", defaultServer, "the sync server of your Atrium account")
 		f.StringVar(&c.name, "name", defaultName, "what this Atrium is called in the app")
 	}
-	check, sealed := new(bool), false
+	check, sealed, confined := new(bool), false, false
 	switch name {
 	case "serve":
 		f.BoolVar(&o.withParent, "with-parent", false, "exit when stdin closes (used by atriumd cloud)")
 		f.BoolVar(&sealed, "sealed", false, "the first line of stdin is the key of the folder (used by atriumd cloud)")
+		f.BoolVar(&confined, "confined", false, "it is kept to its folder already (used by atriumd itself)")
 	case "erase":
 		f.BoolVar(&sealed, "sealed", false, "the first line of stdin is the key of the folder (used by atriumd cloud)")
+		f.BoolVar(&confined, "confined", false, "it is kept to its folder already (used by atriumd itself)")
 	case "cloud":
 		check = f.Bool("healthcheck", false, "ask a running service if it is healthy and exit (for container health checks)")
 	}
@@ -91,13 +95,24 @@ func runAlwaysOn(name string, args []string) error {
 	if f.NArg() > 0 {
 		return fmt.Errorf("unexpected %q", f.Arg(0))
 	}
-	if err := keyFromEnv(); err != nil {
-		return err
-	}
 	if o.dataDir == "" {
 		return errors.New("say where the data is with -data-dir or ATRIUM_DATA")
 	}
 	if err := os.MkdirAll(o.dataDir, 0o700); err != nil {
+		return err
+	}
+	if sealed || name == "cloud" { // before there is a key in the memory
+		if err := confine.Private(); err != nil {
+			return fmt.Errorf("hide the memory from other programs: %w", err)
+		}
+	}
+	if sealed {
+		if !confined && confine.Folders() {
+			return fmt.Errorf("keep it to its folder: %w", confine.Again(o.dataDir, append([]string{name, "-confined"}, args...)))
+		}
+		egress.Guard(os.Getenv(cloudSync))
+	}
+	if err := keyFromEnv(); err != nil {
 		return err
 	}
 	unlock, err := lock(o.dataDir)

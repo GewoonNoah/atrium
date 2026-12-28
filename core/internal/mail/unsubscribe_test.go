@@ -10,6 +10,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/IAMichan/atrium/core/internal/egress"
 )
 
 const goodAuth = "Authentication-Results: mx.home.example;\n dkim=pass (2048-bit key; unprotected) header.d=shop.example header.i=@shop.example;\n spf=pass smtp.mailfrom=shop.example; dmarc=pass (p=REJECT) header.from=shop.example\n"
@@ -66,7 +68,7 @@ func TestUnsubscribing(t *testing.T) {
 	web.StartTLS()
 	defer web.Close()
 	allowedPeer = func(netip.Addr) bool { return true }
-	defer func() { allowedPeer = publicIP }()
+	defer func() { allowedPeer = egress.Public }()
 	port := web.URL[strings.LastIndexByte(web.URL, ':'):]
 
 	leave := func(path string) string {
@@ -164,7 +166,7 @@ func TestPrivateAddressesAreNeverAsked(t *testing.T) {
 		t.Error("a server on this computer was asked")
 	}
 	for ip, want := range map[string]bool{"8.8.8.8": true, "2606:4700::1": true, "127.0.0.1": false, "10.1.2.3": false, "169.254.169.254": false, "100.64.0.1": false, "::1": false, "fd00::1": false, "fe80::1": false, "::ffff:10.0.0.1": false, "0.0.0.0": false, "64:ff9b::7f00:1": false, "224.0.0.1": false} {
-		if publicIP(netip.MustParseAddr(ip)) != want {
+		if egress.Public(netip.MustParseAddr(ip)) != want {
 			t.Errorf("%s: public is not %v", ip, want)
 		}
 	}

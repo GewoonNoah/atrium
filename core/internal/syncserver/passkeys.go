@@ -18,12 +18,7 @@ import (
 // secret opens the data key, which is kept here sealed with it, and signs our challenge. The secret
 // never comes here, so the server cannot open anything with what it has.
 
-const (
-	maxPasskeys = 20
-	// A browser may only add a passkey right after it signed in. A passkey gets in again later, so
-	// somebody at a browser that was left open must not be able to leave one behind.
-	passkeyFresh = 15 * time.Minute
-)
+const maxPasskeys = 20
 
 func staleBrowser() error {
 	return &apiErr{403, "sign_in_again", "Sign out and sign in again to add a passkey"}
@@ -126,11 +121,9 @@ func (s *Server) addPasskey(u *user, w http.ResponseWriter, r *http.Request) (an
 		return nil, err
 	}
 	if u.Kind != onComputer {
-		var created int64
-		if err := s.db.QueryRowContext(r.Context(), `SELECT created FROM sessions WHERE id = ?`, u.SessionID).Scan(&created); err != nil {
+		if fresh, err := s.fresh(r.Context(), u); err != nil {
 			return nil, err
-		}
-		if s.now().UnixMilli()-created > passkeyFresh.Milliseconds() {
+		} else if !fresh {
 			return nil, staleBrowser()
 		}
 	}

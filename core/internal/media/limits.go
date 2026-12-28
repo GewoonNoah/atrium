@@ -4,6 +4,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
+	"path/filepath"
+	"sync"
+	"time"
 )
 
 const (
@@ -34,6 +38,7 @@ type Refusal struct {
 	Reason string
 	Size   int64 // the size of the file, when known
 	Limit  int64 // the limit that was hit: the largest file, or the free space that is kept
+	Full   bool  // with ReasonLowDisk: Limit is the room for all files of this Atrium together
 }
 
 func (e *Refusal) Error() string {
@@ -44,6 +49,9 @@ func (e *Refusal) Error() string {
 		}
 		return fmt.Sprintf("This file is larger than the %s Atrium keeps.", Human(e.Limit))
 	default:
+		if e.Full {
+			return fmt.Sprintf("Not stored: this Atrium has room for %s of files, and that is full.", Human(e.Limit))
+		}
 		return fmt.Sprintf("Not downloaded: less than %s is free on this disk. Free some space and try again.", Human(e.Limit))
 	}
 }
@@ -77,6 +85,60 @@ func (s *Store) SetLimits(maxFile int64, minFree uint64) {
 	}
 }
 
+// SetRoom sets how much all files may take together (0 is no limit). It is for a disk that is shared
+// with others.
+func (s *Store) SetRoom(most int64) { s.room.most = most }
+
+// room is how much the files take. Counting them all takes a while, so it is done once in a time, and
+// what is stored in between is added.
+type room struct {
+	most int64
+
+	mu   sync.Mutex
+	at   time.Time
+	used int64
+}
+
+const (
+	recount     = 10 * time.Minute
+	recountFull = time.Minute // when it is full: files may have been removed
+)
+
+func (s *Store) checkQuota(incoming int64) error {
+	r := &s.room
+	if r.most <= 0 {
+		return nil
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	full := r.used+max(incoming, 0) > r.most
+	if age := time.Since(r.at); age > recount || (full && age > recountFull) {
+		r.used = 0
+		_ = filepath.WalkDir(s.dir, func(path string, d fs.DirEntry, err error) error {
+			if err == nil && d.IsDir() && path == filepath.Join(s.dir, "tmp") {
+				return filepath.SkipDir
+			}
+			if err == nil && !d.IsDir() {
+				if info, err := d.Info(); err == nil {
+					r.used += info.Size()
+				}
+			}
+			return nil // one that is gone in the meantime does not count
+		})
+		r.at = time.Now()
+	}
+	if r.used+max(incoming, 0) > r.most {
+		return &Refusal{Reason: ReasonLowDisk, Size: incoming, Limit: r.most, Full: true}
+	}
+	return nil
+}
+
+func (s *Store) stored(size int64) {
+	s.room.mu.Lock()
+	s.room.used += size
+	s.room.mu.Unlock()
+}
+
 // MaxFile is the largest file that is stored.
 func (s *Store) MaxFile() int64 { return s.maxFile }
 
@@ -99,9 +161,12 @@ func (s *Store) CheckSize(size, limit int64) error {
 	return nil
 }
 
-// CheckRoom refuses a download when it would leave less than the kept free space on the disk.
-// When the free space cannot be read it allows the download.
+// CheckRoom refuses a download when it would leave less than the kept free space on the disk, or take
+// more than the room for all files. When the free space cannot be read it allows the download.
 func (s *Store) CheckRoom(incoming int64) error {
+	if err := s.checkQuota(incoming); err != nil {
+		return err
+	}
 	free, ok := s.freeFn(s.dir)
 	if !ok {
 		return nil

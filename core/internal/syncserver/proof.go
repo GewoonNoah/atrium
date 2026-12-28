@@ -49,8 +49,8 @@ func (s *Server) challenge(u *user, _ http.ResponseWriter, _ *http.Request) (any
 	return proto.ChallengeResponse{ID: id, Challenge: nonce}, nil
 }
 
-// takeChallenge uses a challenge up: it works once, for the account it was made for.
-func (s *Server) takeChallenge(userID, id string) ([]byte, bool) {
+// takeChallenge uses a challenge up: it works once, for the session it was made for.
+func (s *Server) takeChallenge(u *user, id string) ([]byte, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	c, ok := s.chal[id]
@@ -58,7 +58,7 @@ func (s *Server) takeChallenge(userID, id string) ([]byte, bool) {
 		return nil, false
 	}
 	delete(s.chal, id)
-	if c.user != userID || s.now().After(c.expires) {
+	if c.user != u.ID || c.session != u.SessionID || s.now().After(c.expires) {
 		return nil, false
 	}
 	return c.nonce, true
@@ -79,7 +79,7 @@ func (s *Server) proven(ctx context.Context, u *user, action string, bind, authK
 	okA := len(authKey) > 0 && crypt.Equal(authHash, s.hash(authKey))
 	okP := false
 	if p != nil {
-		if ch, ok := s.takeChallenge(u.ID, p.Challenge); ok {
+		if ch, ok := s.takeChallenge(u, p.Challenge); ok {
 			okP = crypt.ProofVerify(pub, ch, action, bind, p.Sig)
 		}
 	}
@@ -166,7 +166,7 @@ func (s *Server) rekeyStage(u *user, w http.ResponseWriter, r *http.Request) (an
 	}
 	var n int
 	var bytes int64
-	if err = tx.QueryRow(`SELECT count(*), coalesce(sum(length(blob) + length(rid)), 0) FROM rekey_stage WHERE user_id = ?`, u.ID).Scan(&n, &bytes); err != nil {
+	if err = tx.QueryRow(`SELECT count(*), coalesce(sum(max(length(blob), ?) + length(rid)), 0) FROM rekey_stage WHERE user_id = ?`, rowBytes, u.ID).Scan(&n, &bytes); err != nil {
 		return nil, err
 	}
 	// The staged records become the account's records: they count against the same room.
@@ -238,7 +238,7 @@ func (s *Server) rekeyCommit(u *user, w http.ResponseWriter, r *http.Request) (a
 	}
 	var used int64
 	for _, it := range items {
-		used += int64(len(it.blob) + len(it.rid))
+		used += cost(it.rid, it.blob)
 	}
 	if used > s.cfg.QuotaBytes {
 		return nil, &apiErr{413, "quota", "This account is full."}

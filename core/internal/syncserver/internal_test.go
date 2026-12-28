@@ -335,7 +335,7 @@ func TestOverflowEvictsOldEntriesOneByOneAndKeepsHeldUpOnes(t *testing.T) {
 	r.s.mu.Lock()
 	n := len(r.s.fails)
 	r.s.mu.Unlock()
-	if n < maxFails-10 || n > maxFails {
+	if n < maxFails-maxFails/100 || n > maxFails {
 		t.Errorf("the table holds %d entries; it must stay full, not be emptied (limit %d)", n, maxFails)
 	}
 	if !r.s.throttle(victim) {
