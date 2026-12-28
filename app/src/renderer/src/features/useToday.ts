@@ -116,7 +116,7 @@ export function useToday(o: MailOverview | null): Today {
     String(hasMail),
   ).data
 
-  const overview = useCalendar((s) => s.overview)
+  const calendars = useCalendar((s) => s.overview?.calendars)
   const months = useCalendar((s) => s.months)
   const changing = useCalendar((s) => s.waiting)
   const until = addDays(today, COMING_DAYS + 1)
@@ -124,10 +124,10 @@ export function useToday(o: MailOverview | null): Today {
   const calendar = useMemo(
     () =>
       mergeEvents(
-        shownItems(months, changing, overview?.calendars ?? [], today, until),
+        shownItems(months, changing, calendars ?? [], today, until),
         prefs.calendarMerged,
       ),
-    [months, changing, overview, today, until, prefs.calendarMerged],
+    [months, changing, calendars, today, until, prefs.calendarMerged],
   )
 
   const agenda = useMemo(

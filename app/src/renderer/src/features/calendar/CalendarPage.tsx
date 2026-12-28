@@ -132,10 +132,10 @@ export function CalendarPage() {
   const since = start ? Math.min(from, start) : from
   const until = view === 'month' ? addDays(to, AHEAD) : to
   const choices = useStore((s) => s.prefs.calendarMerged)
+  const calendars = overview?.calendars
   const events = useMemo(
-    () =>
-      mergeEvents(shownItems(months, waiting, overview?.calendars ?? [], since, until), choices),
-    [months, waiting, overview, since, until, choices],
+    () => mergeEvents(shownItems(months, waiting, calendars ?? [], since, until), choices),
+    [months, waiting, calendars, since, until, choices],
   )
   const same = useMemo(() => {
     const seen = events.filter((e) => {

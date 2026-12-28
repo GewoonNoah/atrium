@@ -382,29 +382,18 @@ func (p *caldav) sync(ctx context.Context, a *Account, from, to time.Time) (bool
 		return false, err
 	}
 	period := periodOf(from)
-	var failed error // of one calendar; the others go on
-	for i := range list {
-		c := &list[i]
+	more, err := eachCalendar(ctx, list, func(ctx context.Context, c *Calendar) (bool, error) {
 		mark := marks[c.remote]
 		if mark != "" && c.mark == period+mark {
-			continue
+			return false, nil
 		}
 		more, err := p.syncOne(ctx, l, a, c, from, to)
-		if stops(ctx, err) {
-			return changed, err
+		if err == nil && mark != "" {
+			err = p.s.db.setMark(ctx, c.ID, period+mark)
 		}
-		if err != nil {
-			failed = cmp.Or(failed, err)
-			continue
-		}
-		changed = changed || more
-		if mark != "" {
-			if err = p.s.db.setMark(ctx, c.ID, period+mark); err != nil {
-				return changed, err
-			}
-		}
-	}
-	return changed, failed
+		return more, err
+	})
+	return changed || more, err
 }
 
 func (p *caldav) syncOne(ctx context.Context, l login, a *Account, c *Calendar, from, to time.Time) (bool, error) {

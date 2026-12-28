@@ -18,6 +18,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/rs/zerolog"
+	"golang.org/x/sync/errgroup"
 
 	"github.com/IAMichan/atrium/core/internal/atrest"
 	"github.com/IAMichan/atrium/core/internal/events"
@@ -282,6 +283,39 @@ func (s *Service) syncNow(ctx context.Context, w *worker) error {
 // stops says whether an error is about the whole account, and not about one calendar of it.
 func stops(ctx context.Context, err error) bool {
 	return errors.Is(err, ErrSignIn) || err != nil && ctx.Err() != nil
+}
+
+// calendarsAtOnce is how many calendars of an account are read together. Microsoft allows four requests
+// at a time for a mailbox, and one is left for a change that somebody makes.
+const calendarsAtOnce = 3
+
+// eachCalendar reads the calendars of an account beside each other. A problem with one lets the others
+// go on, and one with the whole account ends them all.
+func eachCalendar(ctx context.Context, list []Calendar, read func(context.Context, *Calendar) (bool, error)) (changed bool, err error) {
+	var some atomic.Bool
+	failed := make([]error, len(list))
+	g, gctx := errgroup.WithContext(ctx)
+	g.SetLimit(calendarsAtOnce)
+	for i := range list {
+		g.Go(func() error {
+			if gctx.Err() != nil {
+				return gctx.Err()
+			}
+			more, err := read(gctx, &list[i])
+			if more {
+				some.Store(true)
+			}
+			if stops(gctx, err) {
+				return err
+			}
+			failed[i] = err
+			return nil
+		})
+	}
+	if err = g.Wait(); err != nil {
+		return some.Load(), err
+	}
+	return some.Load(), cmp.Or(failed...)
 }
 
 // kindOf is what the log may know of an error: never an address or what a server wrote.

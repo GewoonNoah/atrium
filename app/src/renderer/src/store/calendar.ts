@@ -67,6 +67,13 @@ const asked = new Map<string, number>()
 let asks = 0
 let timer: ReturnType<typeof setTimeout> | undefined
 let last: [from: number, to: number] | null = null
+/** Months that may have changed while nobody looked. They show as they were until somebody goes there. */
+const stale = new Set<string>()
+/** The months that were peeked at last, which are on the screen beside the page. */
+let glances: string[] = []
+const GLANCES = 3
+/** The most months in one question; the core gives at most two years. */
+const AT_ONCE = 12
 /** Once is enough: two devices in other time zones would otherwise go on correcting each other. */
 let toldZone = false
 /** The last change per event. The next one waits for it, because it goes on with what that one left. */
@@ -89,40 +96,98 @@ const itemOf = (draft: CalendarDraft, id: string, from?: CalendarItem): Calendar
   ...(from && !from.repeats ? { can_edit: true } : { can_edit: false, saving: true }),
 })
 
+/** What is the same as before stays the same object, so that nothing is worked out or drawn again. */
+const same = <T>(old: T | null | undefined, now: T): T =>
+  old && JSON.stringify(old) === JSON.stringify(now) ? old : now
+
+function sameEvents(old: CalendarItem[] | undefined, now: CalendarItem[]): CalendarItem[] {
+  if (!old) return now
+  const known = new Map(old.map((e) => [e.id, e]))
+  const list = now.map((e) => same(known.get(e.id), e))
+  return list.length === old.length && list.every((e, i) => e === old[i]) ? old : list
+}
+
+/** Months that follow each other, to ask for together. */
+function runsOf(keys: string[]): string[][] {
+  const out: string[][] = []
+  for (const key of [...new Set(keys)].sort()) {
+    const run = out.at(-1)
+    if (run && run.length < AT_ONCE && monthSpan(run.at(-1)!)[1] === monthSpan(key)[0])
+      run.push(key)
+    else out.push([key])
+  }
+  return out
+}
+
+/** Of these events what is in one month, as the core would give it. */
+function inMonth(list: CalendarItem[], key: string): CalendarItem[] {
+  const [from, to] = monthSpan(key)
+  return list.filter((e) => e.start < to && Math.max(e.end, e.start + 1) > from)
+}
+
 export const useCalendar = create<CalendarState>((set, get) => {
   const read = async (keys: string[]): Promise<void> => {
     await Promise.all(
-      keys.map(async (key) => {
+      runsOf(keys).map(async (run) => {
         const n = ++asks
-        asked.set(key, n)
+        for (const key of run) asked.set(key, n)
+        const mine = (): string[] => run.filter((key) => asked.get(key) === n)
         try {
-          const list = await getClient().calendar.events(...monthSpan(key))
-          if (asked.get(key) === n) set((s) => ({ months: { ...s.months, [key]: list } }))
+          const [from] = monthSpan(run[0]!)
+          const [, to] = monthSpan(run.at(-1)!)
+          const list = await getClient().calendar.events(from, to)
+          const { months } = get()
+          const next = mine().map(
+            (key) => [key, sameEvents(months[key], inMonth(list, key))] as const,
+          )
+          for (const [key] of next) stale.delete(key)
+          if (next.some(([key, events]) => events !== months[key]))
+            set({ months: { ...months, ...Object.fromEntries(next) } })
         } finally {
-          if (asked.get(key) === n) asked.delete(key)
+          for (const key of mine()) asked.delete(key)
         }
       }),
     )
   }
 
+  const lacks = (key: string): boolean =>
+    (!(key in get().months) || stale.has(key)) && !asked.has(key)
+
   /** Reads again what is there. What is on the screen stays until the new answer comes. */
   const again = async (): Promise<void> => {
+    // The months around the page, today with what comes next, and what is on its way already: that
+    // answer can be from before the change.
+    const now = Date.now()
+    const page = last ?? [now, now + 1]
+    const near = new Set([
+      ...monthsOf(now, addDays(now, 7)),
+      ...monthsOf(...page, 1),
+      ...glances,
+      ...asked.keys(),
+    ])
+    const { months, overview: before } = get()
+    for (const key of Object.keys(months)) if (!near.has(key)) stale.add(key)
+    const keys = [...near].filter((key) => key in months || asked.has(key))
+    // The first time the page does not wait for the list of calendars before it asks for the events.
+    const reading = read(before ? keys : [...keys, ...monthsOf(...page)])
+    reading.catch(() => undefined) // when the list fails as well, that is what is said
     const overview = await getClient().calendar.overview()
-    set({ overview, missing: false, error: null })
+    set((s) => ({
+      overview: same(s.overview, {
+        ...overview,
+        accounts: same(s.overview?.accounts, overview.accounts),
+        calendars: same(s.overview?.calendars, overview.calendars),
+      }),
+      missing: false,
+      error: null,
+    }))
     if (overview.server && overview.zone !== ownZone() && !toldZone) {
       toldZone = true
       void getClient()
         .calendar.refresh()
         .catch(() => (toldZone = false))
     }
-    // The months around the page, and today with what comes next.
-    const now = Date.now()
-    const near = [
-      ...new Set([...monthsOf(now, addDays(now, 7)), ...monthsOf(...(last ?? [now, now + 1]), 1)]),
-    ]
-    const keep = near.filter((key) => key in get().months)
-    set((s) => ({ months: Object.fromEntries(keep.map((key) => [key, s.months[key]!])) }))
-    await read(keep)
+    await reading
   }
 
   /** Shows a change at once and takes it back when the server says no. */
@@ -189,11 +254,9 @@ export const useCalendar = create<CalendarState>((set, get) => {
     async need(from, to) {
       last = [from, to]
       if (!get().overview) return
-      const lacks = (around: number): string[] =>
-        monthsOf(from, to, around).filter((key) => !(key in get().months) && !asked.has(key))
       try {
-        await read(lacks(0))
-        await read(lacks(1))
+        await read(monthsOf(from, to).filter(lacks))
+        await read(monthsOf(from, to, 1).filter(lacks))
         set({ error: null })
       } catch (error) {
         set({ error: errorMessage(error, 'Your calendars could not be loaded') })
@@ -202,8 +265,8 @@ export const useCalendar = create<CalendarState>((set, get) => {
 
     peek(at) {
       const key = monthKey(at)
-      if (get().overview && !(key in get().months) && !asked.has(key))
-        void read([key]).catch(() => undefined) // only the dots in the small month miss
+      glances = [key, ...glances.filter((k) => k !== key)].slice(0, GLANCES)
+      if (get().overview && lacks(key)) void read([key]).catch(() => undefined) // only the dots in the small month miss
     },
 
     changed() {

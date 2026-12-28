@@ -136,6 +136,70 @@ it('reads the month of the small calendar once', async () => {
   expect(events).toHaveBeenCalledTimes(1)
 })
 
+describe('reading the calendars', () => {
+  const nov = (day: number): number => new Date(2026, 10, day).getTime()
+  const jan = (day: number): number => new Date(2027, 0, day).getTime()
+
+  it('asks for months that follow each other at once, and puts each event in its months', async () => {
+    const night = event({ id: 'n', start: nov(30), end: at(2, 0) })
+    events.mockResolvedValue([night, event()])
+    await useCalendar.getState().need(nov(1), jan(1))
+    expect(events.mock.calls[0]).toEqual([nov(1), jan(1)])
+    // October and January, around it.
+    expect(events).toHaveBeenCalledTimes(3)
+    const { months } = useCalendar.getState()
+    expect(months['2026-11']!.map((e) => e.id)).toEqual(['n'])
+    expect(months['2026-12']!.map((e) => e.id)).toEqual(['n', 'e1'])
+    expect(months['2027-01']).toEqual([])
+  })
+
+  it('keeps what is the same, so that nothing is drawn again', async () => {
+    events.mockImplementation(async () => [event(), event({ id: 'e2' })])
+    const { need, load } = useCalendar.getState()
+    await need(at(1, 0), at(8, 0))
+    const before = useCalendar.getState()
+    await load()
+    expect(useCalendar.getState().months).toBe(before.months)
+    expect(useCalendar.getState().overview).toBe(before.overview)
+    events.mockImplementation(async () => [event(), event({ id: 'e2', title: 'Other' })])
+    await load()
+    const [same, other] = useCalendar.getState().months['2026-12']!
+    expect(same).toBe(before.months['2026-12']![0])
+    expect(other!.title).toBe('Other')
+  })
+
+  it('keeps showing a month that is far away, and reads it again when somebody goes there', async () => {
+    const { need, load } = useCalendar.getState()
+    const far = new Date(2031, 4, 1).getTime()
+    const old = event({ start: far, end: far + 1 })
+    events.mockResolvedValue([old])
+    await need(far, far + 1)
+    await need(at(1, 0), at(2, 0))
+    await load()
+    expect(useCalendar.getState().months['2031-05']).toEqual([old])
+    events.mockClear()
+    events.mockResolvedValue([])
+    await need(far, far + 1)
+    expect(events).toHaveBeenCalled()
+    expect(useCalendar.getState().months['2031-05']).toEqual([])
+  })
+
+  it('does not wait for the list of calendars before it asks for the events', async () => {
+    let done = (): void => undefined
+    const list = new Promise<void>((r) => (done = r))
+    const overview = { accounts: [], calendars: [], from: 0, to: 0 }
+    setClient({
+      calendar: { events, overview: () => list.then(() => overview) },
+    } as unknown as AtriumClient)
+    useCalendar.setState({ overview: null })
+    const loading = useCalendar.getState().load()
+    expect(events).toHaveBeenCalled()
+    done()
+    await loading
+    expect(useCalendar.getState().overview).toEqual(overview)
+  })
+})
+
 it('says when an event of the day before ends', () => {
   const night = event({ start: at(28, 23), end: at(29, 1) })
   expect(timesOn(night, at(28, 0))).toHaveLength(2)

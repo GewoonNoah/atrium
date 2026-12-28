@@ -29,10 +29,10 @@ export function MiniMonth(props: {
   const grid = daysOf('month', shown, { first, weekends: true })
   const events = useCalendar((s) => s.months[monthKey(shown)])
   const calendars = useCalendar((s) => s.overview?.calendars)
-  const missing = !events && !!calendars
+  const known = !!calendars
   useEffect(() => {
-    if (missing) useCalendar.getState().peek(shown)
-  }, [missing, shown])
+    if (known) useCalendar.getState().peek(shown)
+  }, [known, shown])
   const busy = useMemo(() => {
     const seen = new Set(calendars?.filter((c) => c.visible).map((c) => c.id))
     const list = events?.filter((e) => seen.has(e.calendar_id)) ?? []

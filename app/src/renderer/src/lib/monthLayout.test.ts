@@ -55,6 +55,15 @@ describe('the weeks of the month', () => {
     expect(january!.bars[0]).toMatchObject({ from: 0, days: 2, before: true, after: false })
   })
 
+  it('lays out only the weeks in which something is different', () => {
+    const parts = weekParts(at(28), week, 2)
+    const events = [event('a', 22, 9), event('b', 29, 9)]
+    const before = layoutOf(parts, events, sizes)
+    const after = layoutOf(parts, [events[0]!, event('b', 30, 9)], sizes)
+    const part = partOf(parts, at(29))
+    expect(after.map((l, i) => l === before[i])).toEqual(parts.map((_, i) => i !== part))
+  })
+
   it('gives a title in a narrow column the lines it needs, and always its time', () => {
     const parts = weekParts(at(28), week, 1)
     const wrap = { line: 14, pad: 4, linesOf: (title: string) => title.length }

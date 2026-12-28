@@ -242,16 +242,10 @@ func (p *microsoft) sync(ctx context.Context, a *Account, from, to time.Time) (b
 	if err != nil {
 		return false, err
 	}
-	var failed error // of one calendar; the others go on
-	for i := range list {
-		more, err := p.syncOne(ctx, a, &list[i], from, to)
-		if stops(ctx, err) {
-			return changed, err
-		}
-		failed = cmp.Or(failed, err)
-		changed = changed || more
-	}
-	return changed, failed
+	more, err := eachCalendar(ctx, list, func(ctx context.Context, c *Calendar) (bool, error) {
+		return p.syncOne(ctx, a, c, from, to)
+	})
+	return changed || more, err
 }
 
 func (p *microsoft) syncOne(ctx context.Context, a *Account, c *Calendar, from, to time.Time) (bool, error) {
