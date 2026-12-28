@@ -33,6 +33,7 @@ type statRow struct {
 
 	// Worked out once, and counted for the conversation and for everything together.
 	clock  statClock
+	text   string
 	words  int
 	emojis []string
 	files  statFiles
@@ -42,6 +43,7 @@ type statRow struct {
 type statClock struct {
 	day, month    string
 	hour, weekday int
+	week          int // since 1970, from Monday
 }
 
 type statFiles struct {
@@ -64,6 +66,8 @@ func (c *clocks) at(ts int64) statClock {
 		c.from = time.Date(y, m, d, 0, 0, 0, 0, c.loc).UnixMilli()
 		c.to = time.Date(y, m, d+1, 0, 0, 0, 0, c.loc).UnixMilli()
 		c.day = statClock{day: at.Format("2006-01-02"), month: at.Format("2006-01"), weekday: (int(at.Weekday()) + 6) % 7}
+		// 1 January 1970 was a Thursday.
+		c.day.week = int(time.Date(y, m, d, 0, 0, 0, 0, time.UTC).Unix()/86400+3) / 7
 	}
 	out := c.day
 	out.hour = at.Hour()
@@ -339,9 +343,9 @@ func (s *Store) eachStat(ctx context.Context, loc *time.Location, where string, 
 		}
 		r.clock = clock.at(r.ts)
 		if len(text) > 0 {
-			body := string(text)
-			r.words = countWords(body)
-			eachEmoji(body, func(e string) { r.emojis = append(r.emojis, e) })
+			r.text = string(text)
+			r.words = countWords(r.text)
+			eachEmoji(r.text, func(e string) { r.emojis = append(r.emojis, e) })
 		}
 		if len(files) > 2 {
 			r.files = readFiles(string(files))

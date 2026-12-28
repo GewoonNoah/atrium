@@ -80,6 +80,7 @@ import type {
   SyncSource,
   SyncStatus,
   YearStats,
+  YearStory,
   WritingStyle,
 } from './types'
 
@@ -482,6 +483,7 @@ export function createHttpClient(
     chatStats: (ids: string[]) =>
       get<Stats>(`/v1/stats/chats?${new URLSearchParams(ids.map((id) => ['chat_id', id]))}`),
     yearStats: (year: number) => get<YearStats>(`/v1/stats/years/${year}`),
+    yearStory: (year: number) => get<YearStory>(`/v1/stats/years/${year}/story`),
     rules: () => get<ChatRule[]>('/v1/rules'),
     /** Adds a rule, or changes the one with its id. */
     saveRule: (rule: ChatRule | NewChatRule) => post<ChatRule>('/v1/rules', rule),

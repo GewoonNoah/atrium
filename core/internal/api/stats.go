@@ -26,11 +26,28 @@ func (s *Server) chatStats(_ http.ResponseWriter, r *http.Request) (any, error) 
 
 // yearStats counts everything of one year, or of all years for 0.
 func (s *Server) yearStats(_ http.ResponseWriter, r *http.Request) (any, error) {
-	year, err := strconv.Atoi(r.PathValue("year"))
-	if err != nil || year < 0 || year > 9999 {
-		return nil, badRequest("year is a number, or 0 for all years")
+	year, err := yearOf(r)
+	if err != nil {
+		return nil, err
 	}
 	return s.Store.YearStats(r.Context(), year, time.Local)
+}
+
+// yearStory gives what stands out in one year, or in all years for 0.
+func (s *Server) yearStory(_ http.ResponseWriter, r *http.Request) (any, error) {
+	year, err := yearOf(r)
+	if err != nil {
+		return nil, err
+	}
+	return s.Store.YearStory(r.Context(), year, time.Local)
+}
+
+func yearOf(r *http.Request) (int, error) {
+	year, err := strconv.Atoi(r.PathValue("year"))
+	if err != nil || year < 0 || year > 9999 {
+		return 0, badRequest("year is a number, or 0 for all years")
+	}
+	return year, nil
 }
 
 func (s *Server) historyImport(_ http.ResponseWriter, r *http.Request) (any, error) {

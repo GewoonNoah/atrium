@@ -53,6 +53,7 @@ type Store struct {
 	// last time an account was touched, to write that at most once a second.
 	touched sync.Map
 	stats   yearCache
+	stories storyCache
 	keep    Keep // see deleted.go
 
 	// judge holds the rules and words for new messages, nil when they have to be read again.

@@ -79,10 +79,11 @@ var moreReadTools = []tool{
 	},
 	{
 		group: "Reading", name: "get_statistics", title: "Get numbers", level: LevelRead, reads: true,
-		help: "Counted from the messages in Atrium: how many, by month, hour (from midnight) and weekday (from Monday), the busiest day, how fast people answer (my_reply and their_reply, in ms), emojis and who wrote most. With chat_ids of one conversation, with year of everything in that year with the people and groups the user talks to most. Older messages that are not in Atrium do not count.",
+		help: "Counted from the messages in Atrium: how many, by month, hour (from midnight) and weekday (from Monday), the busiest day, how fast people answer (my_reply and their_reply, in ms), emojis and who wrote most. With chat_ids of one conversation, with year of everything in that year with the people and groups the user talks to most. Older messages that are not in Atrium do not count. With story, what stands out in the year instead: the person of each month, the longest talk, who came back after a long silence, who makes the user laugh, their own words, and their habits beside those of the people they write with.",
 		params: []param{
 			list("chat_ids", "The chats of one conversation: one id, or those of one person on more networks."),
 			whole("year", "Instead of chat_ids: a year, or 0 for all years. This year by default."),
+			yesNo("story", "What stands out in the year, not the plain numbers. Not with chat_ids."),
 		},
 		run: getStatistics,
 	},
@@ -93,9 +94,16 @@ func getStatistics(ctx context.Context, c *client, a args) (any, error) {
 		if a.has("year") {
 			return nil, errors.New("give chat_ids or a year, not both")
 		}
+		if a.flag("story") {
+			return nil, errors.New("a story is about a year, so leave out chat_ids")
+		}
 		return c.call(ctx, "GET", "/stats/chats?"+url.Values{"chat_id": ids}.Encode(), nil)
 	}
-	return c.call(ctx, "GET", fmt.Sprintf("/stats/years/%d", a.num("year", time.Now().Year())), nil)
+	of := fmt.Sprintf("/stats/years/%d", a.num("year", time.Now().Year()))
+	if a.flag("story") {
+		of += "/story"
+	}
+	return c.call(ctx, "GET", of, nil)
 }
 
 var moreSendTools = []tool{

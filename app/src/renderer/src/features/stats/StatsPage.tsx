@@ -1,7 +1,7 @@
 import { ChevronRight, Play } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { getClient } from '@/api/session'
-import type { TalkStats, YearStats } from '@/api/types'
+import type { TalkStats, YearStats, YearStory } from '@/api/types'
 import { Avatar } from '@/components/Avatar'
 import { displayName } from '@/lib/files'
 import { histories, isImporting } from '@/lib/history'
@@ -25,6 +25,8 @@ export function StatsPage() {
   const [failed, setFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)
   const [show, setShow] = useState(false)
+  /** What Wrapped tells; null when it cannot be had, such as from an older Atrium on the computer. */
+  const [told, setTold] = useState<{ year: number; story: YearStory | null } | null>(null)
   const history = useStore((s) => s.history)
   const running = !!history?.some(isImporting)
 
@@ -59,11 +61,27 @@ export function StatsPage() {
     }
   }, [year, running, attempt])
 
+  // After the numbers, which are on the screen first. It is ready before most people press the card.
+  const ready = counted?.year === year && counted.stats.people.length > 0
+  useEffect(() => {
+    if (!ready) return
+    let alive = true
+    getClient()
+      .yearStory(year)
+      .then((story) => alive && setTold({ year, story }))
+      .catch(() => alive && setTold({ year, story: null }))
+    return () => {
+      alive = false
+    }
+  }, [year, ready, running])
+  const story = told?.year === year ? told : null
+
   // While another year is counted the numbers of the last one stay, but not when that fails.
   const stats = failed && counted?.year !== year ? null : (counted?.stats ?? null)
   const years = counted ? [...counted.stats.years.slice(0, 4), 0] : [year]
   const choose = (next: number): void => {
     setFailed(false)
+    setShow(false)
     setYear(next)
   }
   return (
@@ -104,10 +122,14 @@ export function StatsPage() {
                   <span>
                     {running
                       ? 'Not everything is in yet, so the numbers still grow.'
-                      : 'Who, when and how much, in ten steps.'}
+                      : 'What your messages say about you, and what you did not know yet.'}
                   </span>
                 </span>
-                <Play size={22} fill="currentColor" aria-hidden="true" />
+                {show && !story ? (
+                  <span className="spinner" role="status" aria-label="Loading" />
+                ) : (
+                  <Play size={22} fill="currentColor" aria-hidden="true" />
+                )}
               </button>
             )}
             <Ranking key={`p${year}`} title="People" list={stats.people} />
@@ -115,7 +137,9 @@ export function StatsPage() {
           </>
         )}
       </div>
-      {show && stats && <Wrapped stats={stats} onClose={() => setShow(false)} />}
+      {show && stats && story && (
+        <Wrapped stats={stats} story={story.story} onClose={() => setShow(false)} />
+      )}
     </main>
   )
 }

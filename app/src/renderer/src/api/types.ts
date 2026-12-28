@@ -1334,6 +1334,89 @@ export interface YearStats {
   group_count: number
 }
 
+/** A person or group in the story of a year. */
+export interface TalkRef {
+  key: string
+  title: string
+  avatar_url?: string
+  group: boolean
+}
+
+export interface TalkCount {
+  talk: TalkRef
+  count: number
+}
+
+/** Who you wrote with much more, or less, in the second half of the year. */
+export interface Shift {
+  talk: TalkRef
+  early: number
+  late: number
+  months: Stats['months']
+}
+
+/** What you do, beside what the people you write with do. */
+export interface Habit {
+  name:
+    | 'night'
+    | 'early'
+    | 'weekend'
+    | 'words'
+    | 'emoji'
+    | 'voice'
+    | 'laugh'
+    | 'ask'
+    | 'react'
+    | 'starts'
+    | 'ends'
+    | 'reply'
+  mine: number
+  others: number
+}
+
+/** What stands out in a year, for Wrapped. What there is too little of is not there. */
+export interface YearStory {
+  year: number
+  days: DayCount[]
+  /** When you write: seven days from Monday, of 24 hours. */
+  week: number[][]
+  networks: { network: NetworkID; total: number; months: Stats['months'] }[]
+  /** The person with the most messages in each month. */
+  tops: { month: string; talk: TalkRef; count: number }[]
+  /** The year before, up to the same day. */
+  before?: { total: number; mine: number }
+  first?: { talk: TalkRef; at: number; mine: boolean }
+  long_talk?: { talk: TalkRef; from: number; to: number; count: number; mine: number }
+  night?: TalkCount
+  back?: { talk: TalkRef; quiet_days: number; day: string; count: number }
+  silence?: { from: number; to: number }
+  new_people: TalkCount[]
+  new_count: number
+  groups: { total: number; mine: number; quiet?: { talk: TalkRef; total: number; mine: number } }
+  reactions: {
+    given: number
+    got: number
+    mine: NameCount[]
+    fan?: TalkCount
+    best?: { talk: TalkRef; text: string; count: number; at: number }
+  }
+  laughs: { mine: number; theirs: number; who?: TalkCount }
+  words: { word: string; count: number; times: number }[]
+  /** A word that somebody else wrote again and again before you ever did. */
+  borrowed?: { word: string; talk: TalkRef; before: number; day: string; count: number }
+  /** How few people make up half of your messages. */
+  half: number
+  mornings?: TalkCount
+  evenings?: TalkCount
+  written_days: number
+  ritual?: { talk: TalkRef; weekday: number; hour: number; count: number; weeks: boolean[] }
+  long?: { talk: TalkRef; words: number }
+  short?: { talk: TalkRef; words: number }
+  closer?: Shift
+  further?: Shift
+  habits: Habit[]
+}
+
 export interface MessageAlert {
   notify: 'always' | 'never'
   /** The word it was about, when a word made it. */

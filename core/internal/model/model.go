@@ -1047,6 +1047,202 @@ type TalkStats struct {
 	Stats
 }
 
+// TalkRef names a person or group in the story of a year.
+type TalkRef struct {
+	Key       string `json:"key"`
+	Title     string `json:"title"`
+	AvatarURL string `json:"avatar_url,omitempty"`
+	Group     bool   `json:"group"`
+}
+
+// YearStory is what stands out in a year (0: all years), for Wrapped. What there is too little of to
+// say something about is left out. Unless it says otherwise it is about chats with one person.
+type YearStory struct {
+	Year int `json:"year"`
+	// Days has every day with messages, in order, of all chats.
+	Days []DayCount `json:"days"`
+	// Week is when the user writes, in all chats: from Monday, each from midnight.
+	Week [7][24]int `json:"week"`
+	// Networks has the messages of each network, most first, in all chats.
+	Networks []NetworkMonths `json:"networks"`
+	// Tops is the person with the most messages in each month.
+	Tops []MonthTop `json:"tops"`
+	// Before is the year before, up to the same day when this one is not over. Only when Atrium has
+	// the messages of that year too.
+	Before *YearBefore `json:"before,omitempty"`
+	First  *FirstWords `json:"first,omitempty"`
+	// LongTalk is the most messages with one person without half an hour of quiet.
+	LongTalk *LongTalk `json:"long_talk,omitempty"`
+	// Night is the person with the most messages between midnight and five.
+	Night *TalkCount `json:"night,omitempty"`
+	Back  *Comeback  `json:"back,omitempty"`
+	// Silence is the longest time in which the user sent nothing anywhere.
+	Silence *TimeSpan `json:"silence,omitempty"`
+	// NewPeople are the people the user wrote with for the first time, most messages first.
+	NewPeople []TalkCount `json:"new_people"`
+	NewCount  int         `json:"new_count"`
+	Groups    GroupPart   `json:"groups"`
+	Reactions Reactions   `json:"reactions"`
+	Laughs    Laughs      `json:"laughs"`
+	// Words are the ones the user writes far more often than the people they write with. Borrowed is
+	// one that somebody else wrote first, and the user only later.
+	Words    []WordUse `json:"words"`
+	Borrowed *Borrowed `json:"borrowed,omitempty"`
+	// Half is how few people make up half of the messages.
+	Half int `json:"half"`
+	// Mornings and Evenings are who the user writes first and last on most days, out of WrittenDays.
+	// A day ends at five in the morning.
+	Mornings    *TalkCount `json:"mornings,omitempty"`
+	Evenings    *TalkCount `json:"evenings,omitempty"`
+	WrittenDays int        `json:"written_days"`
+	Ritual      *Ritual    `json:"ritual,omitempty"`
+	// Long and Short are with whom the user writes the longest and the shortest messages.
+	Long  *TalkWords `json:"long,omitempty"`
+	Short *TalkWords `json:"short,omitempty"`
+	// Closer and Further are who the user wrote with much more, or less, in the second half.
+	Closer  *Shift `json:"closer,omitempty"`
+	Further *Shift `json:"further,omitempty"`
+	// Habits puts the user beside those people.
+	Habits []Habit `json:"habits"`
+}
+
+// NetworkMonths is how much of a year was on one network.
+type NetworkMonths struct {
+	Network string       `json:"network"`
+	Total   int          `json:"total"`
+	Months  []MonthStats `json:"months"`
+}
+
+type MonthTop struct {
+	Month string  `json:"month"`
+	Talk  TalkRef `json:"talk"`
+	Count int     `json:"count"`
+}
+
+type YearBefore struct {
+	Total int `json:"total"`
+	Mine  int `json:"mine"`
+}
+
+// FirstWords is the first message of a year.
+type FirstWords struct {
+	Talk TalkRef `json:"talk"`
+	At   int64   `json:"at"`
+	Mine bool    `json:"mine"`
+}
+
+type TimeSpan struct {
+	From int64 `json:"from"`
+	To   int64 `json:"to"`
+}
+
+type LongTalk struct {
+	Talk TalkRef `json:"talk"`
+	TimeSpan
+	Count int `json:"count"`
+	Mine  int `json:"mine"`
+}
+
+type TalkCount struct {
+	Talk  TalkRef `json:"talk"`
+	Count int     `json:"count"`
+}
+
+// Comeback is a chat that went on after a long silence. Day is the first one after it.
+type Comeback struct {
+	Talk  TalkRef `json:"talk"`
+	Quiet int     `json:"quiet_days"`
+	Day   string  `json:"day"`
+	Count int     `json:"count"` // messages since
+}
+
+// GroupPart is what the user did in groups. Quiet is the busy group where they wrote the least.
+type GroupPart struct {
+	Total int       `json:"total"`
+	Mine  int       `json:"mine"`
+	Quiet *TalkPart `json:"quiet,omitempty"`
+}
+
+type TalkPart struct {
+	Talk  TalkRef `json:"talk"`
+	Total int     `json:"total"`
+	Mine  int     `json:"mine"`
+}
+
+// Reactions are those the user gave and those others gave the user, in all chats.
+type Reactions struct {
+	Given int `json:"given"`
+	Got   int `json:"got"`
+	// Mine are the ones the user gives most, Fan who gave the user the most in a direct chat.
+	Mine []NameCount `json:"mine"`
+	Fan  *TalkCount  `json:"fan,omitempty"`
+	Best *BestLiked  `json:"best,omitempty"`
+}
+
+// BestLiked is the message of the user with the most reactions.
+type BestLiked struct {
+	Talk  TalkRef `json:"talk"`
+	Text  string  `json:"text"`
+	Count int     `json:"count"`
+	At    int64   `json:"at"`
+}
+
+// Laughs counts messages with a laugh. Who is the person the user laughs about most.
+type Laughs struct {
+	Mine   int        `json:"mine"`
+	Theirs int        `json:"theirs"`
+	Who    *TalkCount `json:"who,omitempty"`
+}
+
+// WordUse is a word of the user, and how many times more often they write it than others do.
+type WordUse struct {
+	Word  string  `json:"word"`
+	Count int     `json:"count"`
+	Times float64 `json:"times"`
+}
+
+// Borrowed is a word that one person wrote Before times until the user did so too, on Day.
+type Borrowed struct {
+	Word   string  `json:"word"`
+	Talk   TalkRef `json:"talk"`
+	Before int     `json:"before"`
+	Day    string  `json:"day"`
+	Count  int     `json:"count"` // by the user since
+}
+
+// Ritual is a moment of the week that the user keeps for somebody. Weekday 0 is Monday. Weeks says for
+// each week of the year whether it happened, and Count is how often it did.
+type Ritual struct {
+	Talk    TalkRef `json:"talk"`
+	Weekday int     `json:"weekday"`
+	Hour    int     `json:"hour"`
+	Count   int     `json:"count"`
+	Weeks   []bool  `json:"weeks"`
+}
+
+// TalkWords is how many words a message of the user to somebody has.
+type TalkWords struct {
+	Talk  TalkRef `json:"talk"`
+	Words float64 `json:"words"`
+}
+
+// Shift is a talk that grew or shrank: Early and Late are the messages of the two halves.
+type Shift struct {
+	Talk   TalkRef      `json:"talk"`
+	Early  int          `json:"early"`
+	Late   int          `json:"late"`
+	Months []MonthStats `json:"months"`
+}
+
+// Habit is one number of the user beside that of the people they write with. The names are night,
+// early, weekend, words, emoji, voice, laugh, ask, react, starts and ends (shares from 0 to 1, but words
+// is words per message), and reply (ms until an answer).
+type Habit struct {
+	Name   string  `json:"name"`
+	Mine   float64 `json:"mine"`
+	Others float64 `json:"others"`
+}
+
 // YearStats is everything the user's messages say about one year (0: all years).
 type YearStats struct {
 	Year  int   `json:"year"`
