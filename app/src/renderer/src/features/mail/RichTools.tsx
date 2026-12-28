@@ -138,7 +138,7 @@ function Colors({
 }
 
 /** The picture that is selected, and how wide it is shown. */
-function pictureIn(
+export function pictureIn(
   editor: IEditor | null,
   dragged?: number,
 ): { width: number; natural: number } | null {
@@ -325,14 +325,13 @@ export function RichTools({
         f.canUnlink ? act(removeLink) : () => setLink(''),
         !!f.canUnlink,
       )}
-      {tool(ImagePlus, 'Picture in the text', onPicture)}
+      {tool(ImagePlus, picture ? 'Another picture…' : 'Picture in the text', onPicture)}
       {tool(RemoveFormatting, 'Clear formatting', act(clearFormat))}
       <span className="rich-sep" />
       {tool(Undo2, 'Undo', onUndo)}
       {tool(Redo2, 'Redo', onRedo)}
       {picture && (
-        <>
-          <span className="rich-sep" />
+        <div className="rich-picture" role="group" aria-label="Picture">
           <select
             aria-label="Width of the picture"
             title="Width of the picture"
@@ -354,7 +353,7 @@ export function RichTools({
           {tool(ZoomIn, 'Make the picture larger', () => resize((w) => w / 0.9))}
           {tool(Crop, 'Crop', onCrop)}
           {tool(Trash2, 'Remove picture', removePicture)}
-        </>
+        </div>
       )}
       {link !== null && (
         <form

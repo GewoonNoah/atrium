@@ -1176,6 +1176,16 @@ button.mail-file:hover:not(:disabled) {
   height: 24px;
 }
 
+/* What is for a picture stays together when the bar is too narrow. */
+.rich-picture {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding-inline: 4px;
+  border-radius: var(--r-sm);
+  background: var(--hover);
+}
+
 .rich-link {
   display: flex;
   flex: 1 0 100%;
@@ -1893,9 +1903,24 @@ button.mail-file:hover:not(:disabled) {
   width: auto;
 }
 
-.mail-sign-frame {
-  width: 100%;
+.mail-sign-show {
+  position: relative;
   height: 260px;
+  overflow: hidden;
+}
+
+.mail-sign-measure {
+  all: initial;
+  position: absolute;
+  inset: 0 1px auto;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.mail-sign-frame {
+  display: block;
+  width: 100%;
+  height: 100%;
   border: 1px solid var(--border);
   border-radius: var(--r-md);
   background: #fff;
@@ -1907,6 +1932,10 @@ button.mail-file:hover:not(:disabled) {
   overflow: hidden;
   border: 1px solid var(--border);
   border-radius: var(--r-md);
+}
+
+.mail-sign-edit.dropping {
+  border-color: var(--link);
 }
 
 .mail-sign-edit > .rich-tools {

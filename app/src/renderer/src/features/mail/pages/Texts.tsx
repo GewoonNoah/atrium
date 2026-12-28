@@ -118,44 +118,35 @@ function Signature({ box }: { box: Mailbox }) {
       take(now)
       useStore.getState().showToast('Signature saved')
     })
-  const fromSent = (): void =>
-    void run(async () => {
-      const old = saved
-      take(await getClient().mail.signatureFromSent(box.id))
-      useStore.getState().showToast('Signature saved', {
-        // One that had formatting already is the same one, or an older one.
-        undo: old?.formatted
+  /** Says that it was saved, with a way back to how it was. */
+  const savedOver = (old: MailSignature | null): void =>
+    useStore.getState().showToast('Signature saved', {
+      // An older core cannot get the formatting back.
+      undo:
+        old?.formatted && !old.editable
           ? undefined
           : () =>
               void run(async () =>
                 take(
-                  await getClient().mail.setSignature(box.id, {
-                    formatted: false,
-                    text: old?.text ?? '',
-                    picture: old?.picture ?? null,
-                  }),
+                  await getClient().mail.setSignature(
+                    box.id,
+                    old?.html
+                      ? { html: old.html }
+                      : { formatted: false, text: old?.text ?? '', picture: old?.picture ?? null },
+                  ),
                 ),
               ),
-      })
+    })
+  const fromSent = (): void =>
+    void run(async () => {
+      take(await getClient().mail.signatureFromSent(box.id))
+      savedOver(saved)
     })
   const saveRich = (html: string): void =>
     void run(async () => {
-      const old = saved
       take(await getClient().mail.setSignature(box.id, { html: await fitPictures(html) }))
       setEditing(null)
-      useStore.getState().showToast('Signature saved', {
-        undo: () =>
-          void run(async () =>
-            take(
-              await getClient().mail.setSignature(
-                box.id,
-                old?.html
-                  ? { html: old.html }
-                  : { formatted: false, text: old?.text ?? '', picture: old?.picture ?? null },
-              ),
-            ),
-          ),
-      })
+      savedOver(saved)
     })
   const edit = saved?.editable && (
     <button
@@ -171,7 +162,10 @@ function Signature({ box }: { box: Mailbox }) {
     </button>
   )
   const plain = (): void =>
-    void run(async () => take(await getClient().mail.setSignature(box.id, { formatted: false })))
+    void run(async () => {
+      take(await getClient().mail.setSignature(box.id, { formatted: false }))
+      savedOver(saved)
+    })
   const choose = (file?: File): void =>
     void run(async () => {
       if (file) setPicture(await readPicture(file))
@@ -199,7 +193,7 @@ function Signature({ box }: { box: Mailbox }) {
           />
         ) : saved?.formatted ? (
           <>
-            <SignatureFrame key={saved.html ?? saved.text} mailboxId={box.id} />
+            <SignatureFrame key={saved.html ?? saved.text} mailboxId={box.id} html={saved.html} />
             <div className="mail-sign-picture">
               {edit}
               {box.kind === 'imap' && (

@@ -5010,5 +5010,7 @@
   "Make the picture larger": "Afbeelding groter maken",
   "Click a picture and drag a corner to make it smaller or larger, or use the buttons above.": "Klik op een afbeelding en sleep aan een hoek om hem kleiner of groter te maken, of gebruik de knoppen hierboven.",
   "The formatting of this signature could not be read": "De opmaak van deze handtekening kon niet worden gelezen",
-  "That is too large for a signature": "Dat is te groot voor een handtekening"
+  "That is too large for a signature": "Dat is te groot voor een handtekening",
+  "The signature stays as it was.": "De handtekening blijft zoals hij was.",
+  "Picture": "Afbeelding"
 }

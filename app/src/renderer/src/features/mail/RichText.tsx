@@ -6,7 +6,7 @@ import {
   redo,
   undo,
 } from 'roosterjs-content-model-core'
-import { getFormatState } from 'roosterjs-content-model-api'
+import { formatImageWithContentModel, getFormatState } from 'roosterjs-content-model-api'
 import { mergeModel } from 'roosterjs-content-model-dom'
 import {
   AutoFormatPlugin,
@@ -26,6 +26,7 @@ import type {
   ReadonlyContentModelBlock,
   SetEditorStyle,
 } from 'roosterjs-content-model-types'
+import type { MailPicture } from '@/api/mail'
 import { getDarkColor } from 'roosterjs-color-utils'
 import {
   MAIL_FONT,
@@ -34,10 +35,11 @@ import {
   SIGN_ID,
   elementText,
   partsOf,
+  pictureHtml,
   readHtml,
   textToHtml,
 } from '@/lib/mailRich'
-import { RichTools } from './RichTools'
+import { RichTools, pictureIn } from './RichTools'
 
 export interface RichChange {
   html: string
@@ -57,6 +59,8 @@ export interface RichHandle {
   /** Puts text at the caret, in the place of the last `back` characters. */
   insertText: (text: string, back?: number) => void
   insertHtml: (html: string) => void
+  /** Puts a picture at the caret, or in the place of the one that is selected, as wide as that was. */
+  insertPicture: (picture: MailPicture) => void
   /** Selects a text, to type over it. */
   select: (text: string) => boolean
   /** Another text above the signature and the old mail. */
@@ -66,6 +70,9 @@ export interface RichHandle {
   setPart: (id: typeof SIGN_ID | typeof QUOTE_ID, html: string, was?: string) => void
   partText: (id: typeof SIGN_ID | typeof QUOTE_ID) => string | null
 }
+
+/** The line around a picture that is selected. */
+const PICTURE_LINE = '#16877a'
 
 /** Tells what was done to a picture that is still selected, such as another size. */
 class PictureEdit extends ImageEditPlugin {
@@ -222,7 +229,7 @@ export default function RichText({
       },
     }
     const styles = ownStyles()
-    pictures.current = new PictureEdit({ borderColor: '#16877a' })
+    pictures.current = new PictureEdit({ borderColor: PICTURE_LINE })
     made = new Editor(div, {
       plugins: [
         new AutoFormatPlugin({
@@ -255,6 +262,7 @@ export default function RichText({
       coreApiOverride: { setEditorStyle: styles.set },
       inDarkMode: dark(),
       doNotAdjustEditorColor: true,
+      imageSelectionBorderColor: PICTURE_LINE,
       getDarkColor: (color) => getDarkColor(color, DARK_BASE),
     })
     setEditor(made)
@@ -327,6 +335,23 @@ export default function RichText({
       insertHtml: (more) => {
         editor?.focus()
         insert(toModel(more))
+      },
+      insertPicture: (p) => {
+        if (!editor) return
+        pictures.current?.settle()
+        const old = pictureIn(editor)
+        if (!old) {
+          editor.focus()
+          return insert(toModel(pictureHtml(p)))
+        }
+        editor.focus()
+        formatImageWithContentModel(editor, 'replacePicture', (image) => {
+          image.src = `data:${p.type};base64,${p.data}`
+          image.alt = p.name
+          image.dataset = {}
+          image.format.width = `${old.width}px`
+          image.format.height = 'auto'
+        })
       },
       select: (text) => {
         const div = root()

@@ -5010,5 +5010,7 @@
   "Make the picture larger": "Ampliar la imagen",
   "Click a picture and drag a corner to make it smaller or larger, or use the buttons above.": "Haz clic en una imagen y arrastra una esquina para hacerla más pequeña o más grande, o usa los botones de arriba.",
   "The formatting of this signature could not be read": "No se pudo leer el formato de esta firma",
-  "That is too large for a signature": "Es demasiado grande para una firma"
+  "That is too large for a signature": "Es demasiado grande para una firma",
+  "The signature stays as it was.": "La firma se queda como estaba.",
+  "Picture": "Imagen"
 }
