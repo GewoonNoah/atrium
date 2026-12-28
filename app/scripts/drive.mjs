@@ -170,16 +170,26 @@ export async function attach(port, timeout = 20_000, ended = () => '') {
       }
       throw new Error(`Timed out waiting for ${expression}`)
     },
-    /** Clicks the first element matching the selector whose text or label contains `text`. */
-    async click(selector, text = '') {
-      const point = await evaluate(`(() => {
+    /**
+     * Clicks the first element matching the selector whose text or label contains `text`. Waits for
+     * it: a dialog loads the first time it opens, which takes a moment on a busy computer.
+     */
+    async click(selector, text = '', timeout = 10_000) {
+      const find = `(() => {
         const el = [...document.querySelectorAll(${JSON.stringify(selector)})].find((e) =>
           (e.textContent + ' ' + (e.getAttribute('aria-label') ?? '')).includes(${JSON.stringify(text)}))
         if (!el) return null
         el.scrollIntoView({ block: 'nearest' })
         const r = el.getBoundingClientRect()
         return { x: r.x + r.width / 2, y: r.y + r.height / 2 }
-      })()`)
+      })()`
+      const end = Date.now() + timeout
+      let point = await evaluate(find)
+      while (!point && Date.now() < end) {
+        if (closed()) throw gone()
+        await sleep(50)
+        point = await evaluate(find)
+      }
       if (!point) throw new Error(`Nothing to click: ${selector} "${text}"`)
       const base = { ...point, button: 'left', clickCount: 1 }
       await send('Input.dispatchMouseEvent', { ...base, type: 'mouseMoved' })
