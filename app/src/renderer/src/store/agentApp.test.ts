@@ -4,9 +4,16 @@ import { setClient } from '@/api/session'
 import type { AgentAppCall, Chat } from '@/api/types'
 import { actCopy } from '@/lib/agentAct'
 import { defaultPrefs } from '@/lib/prefs'
+import { addChatPicture } from '@/lib/chatPictures'
 import { answerAgentApp } from './agentApp'
 import type { Get, Set } from './slice'
 import type { AppState } from './types'
+
+vi.mock('@/lib/chatPictures', async (original) => ({
+  ...(await original<object>()),
+  loadChatPictures: vi.fn(async () => undefined),
+  addChatPicture: vi.fn(async () => 'photo-new123'),
+}))
 
 let state: AppState
 const set: Set = (partial) => {
@@ -25,6 +32,7 @@ beforeEach(() => {
   vi.stubGlobal('window', {})
   setClient({
     answerAgentApp: answerAgentAppCall,
+    agentAppFile: async (id: string) => new Blob([id]),
     chat: () => Promise.reject(new Error('Not found')),
   } as unknown as AtriumClient)
   state = {
@@ -47,6 +55,20 @@ describe('what an AI agent asks of the window', () => {
     })
     expect(state.prefs.compact).toBe(true)
     expect(state.showToast).toHaveBeenCalledOnce()
+  })
+
+  it('adds a picture and turns it on', async () => {
+    expect(await ask('background.add')).toEqual({ result: { chatBackground: 'photo-new123' } })
+    expect(state.prefs.chatBackground).toBe('photo-new123')
+    const file = vi.mocked(addChatPicture).mock.lastCall?.[0]
+    expect(await file?.text()).toBe('a1')
+  })
+
+  it('keeps the background when the file is not a picture', async () => {
+    vi.mocked(addChatPicture).mockRejectedValueOnce(new Error('This picture could not be read'))
+    expect(await ask('background.add')).toEqual({ error: 'This picture could not be read' })
+    expect(state.prefs).toBe(defaultPrefs)
+    expect(state.showToast).not.toHaveBeenCalled()
   })
 
   it('changes nothing when one of the settings is wrong', async () => {

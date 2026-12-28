@@ -531,6 +531,21 @@ try {
     await agent.tool('save_draft', { chat_id: agent.chat.id, text: '', replace: true })
   })
 
+  await step('the agent adds a chat background and switches back to it', async () => {
+    const path = resolve(import.meta.dirname, '../resources/icon.png')
+    const { chatBackground } = await agent.tool('add_chat_background', { path })
+    await page.waitFor(`document.documentElement.dataset.chatBg === 'photo'`)
+    await agent.tool('change_settings', { settings: { chatBackground: 'dots' } })
+    await page.waitFor(`document.documentElement.dataset.chatBg === 'dots'`)
+    await agent.tool('change_settings', { settings: { chatBackground } })
+    await page.waitFor(`document.documentElement.dataset.chatBg === 'photo'`)
+    const wrong = await agent
+      .tool('add_chat_background', { path: import.meta.filename })
+      .catch((err) => err.message)
+    assert(String(wrong).includes('could not be read'), JSON.stringify(wrong))
+    await agent.tool('change_settings', { settings: { chatBackground: 'none' } })
+  })
+
   await step('the same tools work as commands', async () => {
     const { command } = agent.setup
     const run = (...args) => execFileSync(command, args, { encoding: 'utf8', timeout: 30_000 })

@@ -1,7 +1,12 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { DesktopSettings } from '@shared/ipc'
 import { describeSettings, parseSettings } from './agentSettings'
 import { defaultPrefs } from './prefs'
+
+vi.mock('./chatPictures', async (original) => ({
+  ...(await original<object>()),
+  chatPictures: () => [{ id: 'photo-here123' }],
+}))
 
 const desktop: DesktopSettings = {
   tray: true,
@@ -43,6 +48,14 @@ describe('settings for an AI agent', () => {
     const { app, desktop: system } = change(values)
     expect({ ...defaultPrefs, ...app }).toEqual(defaultPrefs)
     expect({ ...desktop, ...system }).toEqual(desktop)
+  })
+
+  it('switches between pictures that are on this computer', () => {
+    const shown = describeSettings({ ...defaultPrefs, chatBackground: 'photo-there12' }, null)
+    expect(shown.chatBackground?.value).toBe('photo-there12')
+    expect(shown.chatBackground?.values).toBe('one of: none, dots, lines, photo-here123')
+    expect(change({ chatBackground: 'photo-here123' }).app.chatBackground).toBe('photo-here123')
+    expect(() => change({ chatBackground: 'photo-there12' })).toThrow('chatBackground must be')
   })
 
   it('can choose the Zinc look', () => {

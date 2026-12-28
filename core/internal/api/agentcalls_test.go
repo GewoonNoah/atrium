@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -362,6 +363,54 @@ func TestAnAgentReachesTheWindow(t *testing.T) {
 	}
 	if code := call(t, ts, "POST", "/v1/agent-app/nope", map[string]any{}, nil); code != http.StatusNotFound {
 		t.Errorf("an answer nobody waits for: %d", code)
+	}
+}
+
+func TestAnAgentAddsABackground(t *testing.T) {
+	t.Parallel()
+	ts, dir := serveAgent(t)
+	c := startMCP(t, dir)
+	file := filepath.Join(t.TempDir(), "mountains.png")
+	if err := os.WriteFile(file, []byte("a picture"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	args := map[string]any{"path": file}
+	allow(t, ts, "read")
+	if text, failed := c.tool("add_chat_background", args); !failed || !strings.Contains(text, "not allowed") {
+		t.Errorf("while only reading is allowed: %q", text)
+	}
+
+	allow(t, ts, "full")
+	events := listen(t, ts)
+	fetch := func(id string) (int, string) {
+		req, _ := http.NewRequest("GET", ts.URL+"/v1/agent-app/"+id+"/file", nil)
+		req.Header.Set("Authorization", "Bearer "+token)
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			return 0, err.Error()
+		}
+		defer func() { _ = res.Body.Close() }()
+		body, _ := io.ReadAll(res.Body)
+		return res.StatusCode, string(body)
+	}
+	asked := make(chan string, 1)
+	go func() {
+		for e := range events {
+			if e.Type != "agent.app" {
+				continue
+			}
+			var ask struct{ ID, Type string }
+			_ = json.Unmarshal(e.Data, &ask)
+			_, body := fetch(ask.ID)
+			call(t, ts, "POST", "/v1/agent-app/"+ask.ID, map[string]any{"result": map[string]string{"chatBackground": ask.Type + ": " + body}}, nil)
+			asked <- ask.ID
+		}
+	}()
+	if text, failed := c.tool("add_chat_background", args); failed || text != `{"chatBackground":"background.add: a picture"}` {
+		t.Errorf("add_chat_background: %q", text)
+	}
+	if code, _ := fetch(<-asked); code != http.StatusNotFound {
+		t.Errorf("the picture is still there after the answer: %d", code)
 	}
 }
 

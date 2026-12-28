@@ -1,6 +1,7 @@
 import { getClient } from '@/api/session'
 import type { AgentAppCall } from '@/api/types'
 import { describeSettings, parseSettings } from '@/lib/agentSettings'
+import { addChatPicture, loadChatPictures } from '@/lib/chatPictures'
 import { savePrefs, withChatPref, withIncognito, type ChatPrefs } from '@/lib/prefs'
 import { SOUNDS } from '@/lib/sound'
 import { applyTheme } from '@/lib/theme'
@@ -56,9 +57,20 @@ export async function doForAgent(call: AgentAppCall, get: Get, set: Set): Promis
     }
 
     case 'settings.get':
+      await loadChatPictures()
       return describeSettings(get().prefs, (await bridge?.getDesktopSettings?.()) ?? null)
 
+    case 'background.add': {
+      const id = await addChatPicture(await getClient().agentAppFile(call.id))
+      get().setPref('chatBackground', id)
+      get().showToast('Your AI agent added a chat background', {
+        action: { label: 'Settings', run: () => get().openSettings() },
+      })
+      return { chatBackground: id }
+    }
+
     case 'settings.set': {
+      await loadChatPictures()
       const desktop = (await bridge?.getDesktopSettings?.()) ?? null
       const change = parseSettings(data.settings, get().prefs, desktop)
       // The system can refuse these, so they go first: then nothing has changed.

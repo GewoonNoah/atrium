@@ -1074,6 +1074,13 @@ var appTools = []tool{
 		params: []param{need(param{name: "settings", kind: kindObject, help: "The settings to change, such as {\"theme\": \"dark\"}."})}, run: app("settings.set", "settings"),
 	},
 	{
+		group: "App", name: "add_chat_background", title: "Add a chat background", level: LevelAsk, exact: true,
+		help: "Adds a picture of the user to the backgrounds of the chats and turns it on. It stays on this computer. " +
+			"The answer has its id: change_settings with chatBackground goes back to it, or to another one, later.",
+		params: []param{need(text("path", "The full path of a PNG, JPEG, WebP, GIF or AVIF of at most 20 MB. Not an SVG."))},
+		run:    addBackground,
+	},
+	{
 		group: "App", name: "set_chat_options", title: "Set options of a chat", level: LevelAsk,
 		help: "Sets how Atrium treats one chat.",
 		params: []param{

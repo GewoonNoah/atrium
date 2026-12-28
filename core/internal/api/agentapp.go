@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	gosync "sync"
 	"time"
@@ -22,6 +23,9 @@ const appWait = 20 * time.Second
 // transcribeAsk is how long an agent waits for the text of a voice message, below the minute that a
 // client of MCP gives a call.
 const transcribeAsk = 50 * time.Second
+
+// maxBackground is the largest picture that an agent can put behind the chats.
+const maxBackground = 20 << 20
 
 // appCalls is what agents can ask of the window.
 var appCalls = map[string]struct {
@@ -47,13 +51,19 @@ type appAnswer struct {
 	Error  string          `json:"error"`
 }
 
+// appCall is a call that waits for the window. The window can fetch the file that belongs to it.
+type appCall struct {
+	answer chan appAnswer
+	file   []byte
+}
+
 // appCallbox matches the answers of the window to the calls that wait for them.
 type appCallbox struct {
 	mu      gosync.Mutex
-	waiting map[string]chan appAnswer
+	waiting map[string]appCall
 }
 
-func (b *appCallbox) open() (id string, answer chan appAnswer, done func(), err error) {
+func (b *appCallbox) open(file []byte) (id string, answer chan appAnswer, done func(), err error) {
 	raw := make([]byte, 8)
 	if _, err = rand.Read(raw); err != nil {
 		return "", nil, nil, err
@@ -62,9 +72,9 @@ func (b *appCallbox) open() (id string, answer chan appAnswer, done func(), err 
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.waiting == nil {
-		b.waiting = map[string]chan appAnswer{}
+		b.waiting = map[string]appCall{}
 	}
-	b.waiting[id] = answer
+	b.waiting[id] = appCall{answer, file}
 	return id, answer, func() {
 		b.mu.Lock()
 		defer b.mu.Unlock()
@@ -75,21 +85,27 @@ func (b *appCallbox) open() (id string, answer chan appAnswer, done func(), err 
 func (b *appCallbox) answer(id string, a appAnswer) bool {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	ch, ok := b.waiting[id]
+	call, ok := b.waiting[id]
 	if ok {
 		delete(b.waiting, id)
-		ch <- a
+		call.answer <- a
 	}
 	return ok
 }
 
-// askApp lets the window do something and gives its answer.
-func (s *Server) askApp(ctx context.Context, call string, data json.RawMessage) (json.RawMessage, error) {
-	return s.askAppFor(ctx, appWait, call, data)
+func (b *appCallbox) file(id string) []byte {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.waiting[id].file
 }
 
-func (s *Server) askAppFor(ctx context.Context, wait time.Duration, call string, data json.RawMessage) (json.RawMessage, error) {
-	id, answer, done, err := s.appCalls.open()
+// askApp lets the window do something and gives its answer.
+func (s *Server) askApp(ctx context.Context, call string, data json.RawMessage) (json.RawMessage, error) {
+	return s.askAppFor(ctx, appWait, call, data, nil)
+}
+
+func (s *Server) askAppFor(ctx context.Context, wait time.Duration, call string, data json.RawMessage, file []byte) (json.RawMessage, error) {
+	id, answer, done, err := s.appCalls.open(file)
 	if err != nil {
 		return nil, err
 	}
@@ -138,7 +154,7 @@ func (s *Server) agentApp(w http.ResponseWriter, r *http.Request) {
 		if in.Type != "transcribe" {
 			return s.askApp(ctx, in.Type, in.Data)
 		}
-		out, err := s.askAppFor(ctx, transcribeAsk, in.Type, in.Data)
+		out, err := s.askAppFor(ctx, transcribeAsk, in.Type, in.Data, nil)
 		var ae *apiError
 		if errors.As(err, &ae) && ae.code == "no_window" {
 			err = &apiError{http.StatusGatewayTimeout, "no_window",
@@ -157,6 +173,43 @@ func (s *Server) agentApp(w http.ResponseWriter, r *http.Request) {
 		}
 		return out, nil
 	})
+}
+
+// agentBackground gives the window a picture to put behind the chats. It is only in memory, until the
+// window has answered: the window keeps its own pictures.
+func (s *Server) agentBackground(w http.ResponseWriter, r *http.Request) (any, error) {
+	if err := levelError(s.Agent.Level(), agent.LevelAsk); err != nil {
+		return nil, err
+	}
+	file, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBackground))
+	var large *http.MaxBytesError
+	if errors.As(err, &large) {
+		return nil, badRequest("The picture can be 20 MB at most")
+	} else if err != nil {
+		return nil, badRequest("The picture did not arrive completely")
+	}
+	if len(file) == 0 {
+		return nil, badRequest("The file is empty")
+	}
+	out, err := s.askAppFor(r.Context(), appWait, "background.add", nil, file)
+	if err != nil || out == nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// appFile gives the window the file of a call that waits for it.
+func (s *Server) appFile(w http.ResponseWriter, r *http.Request) {
+	file := s.appCalls.file(r.PathValue("id"))
+	if file == nil {
+		writeError(w, http.StatusNotFound, "not_found", "Nobody waits for this any more")
+		return
+	}
+	// Never a type of the file itself: only the window decides that it is a picture.
+	w.Header().Set("Content-Type", "application/octet-stream")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Cache-Control", "no-store")
+	_, _ = w.Write(file)
 }
 
 // answerApp takes the answer of the window.

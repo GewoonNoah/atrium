@@ -84,7 +84,7 @@ Agents work in the chats that the app shows. When you chose an [always-on Atrium
 | Calendar | `connect_calendar` `list_calendars` `list_events` `find_free_time` `create_event` `update_event` `delete_event` `show_calendar` `refresh_calendars` |
 | Agents | `wait_for_message` `list_triggers` `save_trigger` `delete_trigger` |
 | Mail | `mail_overview` `list_mailboxes` `list_mail` `read_mail` `read_mails` `read_mail_conversation` `inspect_mail` `read_mail_invitation` `answer_mail_invitation` `list_mail_folders` `find_mail_people` `find_mail_files` `download_mail_file` `change_mail` `tidy_mail` `create_mail_folder` `rename_mail_folder` `delete_mail_folder` `snooze_mail` `remind_mail` `draft_mail` `send_mail` `schedule_mail` `list_planned_mail` `change_planned_mail` `list_newsletters` `unsubscribe_mail` `list_mail_rules` `try_mail_rule` `save_mail_rule` `remove_mail_rule` `order_mail_rules` `undo_mail_rules` `list_mail_templates` `fill_mail_template` `save_mail_template` `set_mail_signature` `add_mailboxes` `update_mailbox` `reconnect_mailbox` `remove_mailbox` |
-| App | `get_settings` `change_settings` `set_chat_options` `open_chat` `update_atrium` `get_storage` `clean_storage` `get_sync_status` `sync_now` |
+| App | `get_settings` `change_settings` `add_chat_background` `set_chat_options` `open_chat` `update_atrium` `get_storage` `clean_storage` `get_sync_status` `sync_now` |
 
 An agent only sees the tools of the level you chose. When you change the level, it gets the new list at once if it supports that; otherwise start it again.
 
@@ -104,6 +104,12 @@ Your [calendars](calendar.md) have a level of their own, so an agent that may re
 A change also goes to Google, iCloud or another provider, which can tell the other people in the event. An agent cannot invite people. It sees how many guests an event has, but not who they are or what they answered. The calendars are those that the app shows: of the computer that the agent runs on, or [in the cloud](calendar.md#in-the-cloud).
 
 An agent can ask to connect a calendar with `connect_calendar`, also when the level is **Nothing**, as it can for an account or mailbox. You always get the question in Atrium, and you sign in or type the password there; the agent never sees it. It cannot fill in the address of a server or an iCal calendar. Connecting a calendar does not change the level: an agent sees your events only when you allow that.
+
+## Chat backgrounds
+
+`add_chat_background` puts a picture of yours, from a file on this computer, behind the chats and turns it on. `get_settings` lists the ids of your pictures, and `change_settings` with `chatBackground` switches between them and the patterns. As when you add one yourself, a picture stays on this computer. Removing one is up to you, in Settings, Appearance.
+
+Try: "Use ~/Pictures/mountains.png as my chat background."
 
 ## Voice messages
 

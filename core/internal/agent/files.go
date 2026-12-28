@@ -138,6 +138,19 @@ func setGroupPhoto(ctx context.Context, c *client, a args) (any, error) {
 	return c.read(ctx, res)
 }
 
+func addBackground(ctx context.Context, c *client, a args) (any, error) {
+	f, size, err := c.openFile(a.str("path"))
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = f.Close() }()
+	res, err := c.send(ctx, "POST", "/background", f, size)
+	if err != nil {
+		return nil, err
+	}
+	return c.read(ctx, res)
+}
+
 func viewImage(ctx context.Context, c *client, a args) (any, error) {
 	res, err := c.send(ctx, "GET", path("/media/%s", a.str("media_id"))+"?w=512", nil, -1)
 	if err != nil {

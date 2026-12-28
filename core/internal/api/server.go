@@ -372,7 +372,7 @@ func (s *Server) routes() *http.ServeMux {
 	s.syncRoutes(route)
 	s.moveRoutes(route)
 	s.webHostRoutes(route)
-	s.agentRoutes(route)
+	s.agentRoutes(mux, route)
 	s.importRoutes(route)
 	s.handsfreeRoutes(mux, route)
 	s.triggerRoutes(route)

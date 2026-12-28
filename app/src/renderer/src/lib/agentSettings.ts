@@ -2,7 +2,7 @@ import { EVENT_STYLES, LENGTHS } from './calendarLook'
 import type { DesktopSettings } from '@shared/ipc'
 import { languages } from '@shared/languages'
 import { INBOX_WIDTH } from './appearance'
-import { isPictureId } from './chatPictures'
+import { chatPictures } from './chatPictures'
 import { EMOJI_CHOICES } from './emojiStyle'
 import { HOTKEYS } from './hotkeys'
 import { newTxnId } from './id'
@@ -50,6 +50,9 @@ const oneOf = <T extends string | number>(
     return found
   },
 })
+
+/** The pictures have to be loaded (loadChatPictures). */
+const backgrounds = (): string[] => ['none', 'dots', 'lines', ...chatPictures().map((p) => p.id)]
 
 const onOff = (about: string): Setting<boolean> => ({
   about,
@@ -243,13 +246,14 @@ const APP: Record<AppName, Setting<any>> = {
   bubbleWidth: oneOf('Width of the messages.', 'narrow', 'normal', 'wide'),
   corners: oneOf('Corners.', 'soft', 'square'),
   chatBackground: {
-    ...oneOf(
-      'The background of a chat. The user can also add pictures, in Settings, Appearance.',
-      'none',
-      'dots',
-      'lines',
-    ),
-    show: (value) => (isPictureId(value) ? 'a picture of the user' : value),
+    about:
+      'The background of a chat: a pattern, or a picture of the user by its id. add_chat_background adds a picture.',
+    get values() {
+      return `one of: ${backgrounds().join(', ')}`
+    },
+    // One that is on another computer only can stay, but not be chosen here.
+    parse: (value, now) =>
+      value === now ? now : oneOf('', ...backgrounds()).parse(value, now as string),
   },
   showAvatars: onOff('Show pictures of people.'),
   logoSize: oneOf('Size of the network logos.', 'small', 'normal', 'large'),

@@ -371,6 +371,8 @@ export function createHttpClient(
     /** Tells how something went that an agent asked of this window. */
     answerAgentApp: (id: string, body: { result?: unknown; error?: string }) =>
       post<void>(`/v1/agent-app/${enc(id)}`, body),
+    /** The file that belongs to it. */
+    agentAppFile: async (id: string) => (await raw('GET', `/v1/agent-app/${enc(id)}/file`)).blob(),
 
     chats: (query: { filter: ChatFilter; cursor?: string; limit?: number }) =>
       get<{ chats: Chat[]; next_cursor?: string }>('/v1/chats', { ...query }),

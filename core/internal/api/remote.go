@@ -336,7 +336,7 @@ func (s *Server) webRoutes(route func(string, handlerFunc)) {
 		if err := decode(w, r, &in); err != nil {
 			return nil, err
 		}
-		out, err := s.askAppFor(r.Context(), wait, "web."+r.PathValue("call"), in)
+		out, err := s.askAppFor(r.Context(), wait, "web."+r.PathValue("call"), in, nil)
 		if err != nil || out == nil {
 			return nil, err
 		}

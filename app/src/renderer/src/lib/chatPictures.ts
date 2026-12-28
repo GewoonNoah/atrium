@@ -53,7 +53,7 @@ export async function loadChatPictures(): Promise<void> {
 }
 
 /** A copy that is no larger than needed, without the place and camera a photo can carry. */
-async function shrink(file: File): Promise<Blob> {
+async function shrink(file: Blob): Promise<Blob> {
   const bitmap = await createImageBitmap(file).catch(() => {
     throw new Error('This picture could not be read')
   })
@@ -76,7 +76,7 @@ export async function keepChatPicture(picture: ChatPicture): Promise<void> {
   show([...pictures.filter((p) => p.id !== id), picture])
 }
 
-export async function addChatPicture(file: File): Promise<PictureId> {
+export async function addChatPicture(file: Blob): Promise<PictureId> {
   if (pictures.length >= MAX_CHAT_PICTURES) throw new Error('Remove a picture first to add more')
   const blob = await shrink(file)
   const random = Math.random().toString(36).slice(2, 7)

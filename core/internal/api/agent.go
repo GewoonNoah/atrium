@@ -37,6 +37,7 @@ func (s *Server) agentHandler(api *http.ServeMux) http.Handler {
 	})
 	route("POST /v1/agent/tools/{name}", s.agentTool)
 	mux.HandleFunc("POST /v1/agent/app", s.agentApp)
+	route("POST /v1/agent/background", s.agentBackground)
 	for _, call := range agentCalls {
 		mux.HandleFunc(strings.Replace(call.pattern, "/v1/", "/v1/agent/", 1), func(w http.ResponseWriter, r *http.Request) {
 			s.agentServe(w, r, api, call)
@@ -49,7 +50,7 @@ func (s *Server) agentHandler(api *http.ServeMux) http.Handler {
 }
 
 // agentRoutes are for the app: the switch, and answering what an agent asked.
-func (s *Server) agentRoutes(route func(string, handlerFunc)) {
+func (s *Server) agentRoutes(mux *http.ServeMux, route func(string, handlerFunc)) {
 	if s.Agent == nil {
 		return
 	}
@@ -60,6 +61,7 @@ func (s *Server) agentRoutes(route func(string, handlerFunc)) {
 	})
 	route("POST /v1/agent-requests/{id}", s.answerAgent)
 	route("POST /v1/agent-app/{id}", s.answerApp)
+	mux.HandleFunc("GET /v1/agent-app/{id}/file", s.appFile)
 }
 
 // agentStatus tells an agent what it may do, before it tries.

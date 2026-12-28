@@ -139,6 +139,7 @@ How an agent uses this is in [ai-agents.md](ai-agents.md). The app uses these ro
 | `PUT /v1/chats/{id}/trigger` | `{thread? \| project?, task?}` | The `Trigger`. Exactly one of `thread` and `project`. Saving it again ends a pause. |
 | `DELETE /v1/chats/{id}/trigger` | | `204`. |
 | `POST /v1/agent-app/{id}` | `{result}` or `{error}` | `204`. The answer to an `agent.app` event. `404` when nobody waits for it any more. |
+| `GET /v1/agent-app/{id}/file` | | The bytes of the file that belongs to an `agent.app` event, such as `background.add`. `404` when it has none or nobody waits for it any more. |
 
 An `act` says in the terms of the user what will happen: `{kind, network?, chat?, from?, text?, was?, file?, name?, people?, at?, seconds?, report?, event?, event_was?, rule?, work_status?}`. `text` is what will be sent, `was` the message that it changes, removes or answers.
 
@@ -152,6 +153,7 @@ The agent key opens only these, and `403` for everything else. The API token doe
 | `POST /v1/agent/tools/{name}` | The arguments of the tool | What the tool gives. `400` with what went wrong, `404` for an unknown tool. What needs a yes gives `{request_id, status: "waiting"}` after 25 seconds: follow it with the tool `check_request`. Tools that use files on the computer are refused. |
 | `POST /v1/agent/files?name=` | The bytes of a file | `{media_id, name, mime, size}`, to send with `media_id`. |
 | `POST /v1/agent/app` | `{type, data}` | What the window answers. `type` is `settings.get`, `settings.set`, `chat.set`, `drafts.get`, `drafts.set`, `open`, `update.get`, `update.check`, `update.install` or `transcribe` (`{message_id}`, up to 50 seconds). `504 no_window` after 20 seconds without an answer. |
+| `POST /v1/agent/background` | The bytes of a picture, at most 20 MB | `{chatBackground}`, the id of the picture. The window adds it (`agent.app` with type `background.add`) and turns it on. `504 no_window` after 20 seconds without an answer. |
 | `POST /v1/agent/requests` | `{action: "add", network, flow_id?}` `{action: "remove", account_id}` or `{action: "move", source?: "beeper", accounts?: [{network, label?}]}` (1 to 50 accounts, unless there is a source), or `{action: "calendar_add", calendar: {provider, email?}}` | The request, `waiting`. The same question twice gives the open request. At most 10 open, each waits 15 minutes for a first answer. |
 | `GET /v1/agent/requests/{id}` | | The request, when it is finished or after 25 seconds. |
 

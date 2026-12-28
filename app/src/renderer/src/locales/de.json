@@ -2254,6 +2254,7 @@
   "Your AI agent asks to connect {0} {1}. You can change the list first.": "Dein KI-Agent möchte {0} {1} verbinden. Du kannst die Liste vorher ändern.",
   "Your AI agent asks to remove {0}. Atrium signs out and deletes its chats from this computer. Your messages stay on {1} itself.": "Dein KI-Agent möchte {0} entfernen. Atrium meldet sich ab und löscht die Chats von diesem Computer. Bei {1} selbst bleiben deine Nachrichten erhalten.",
   "Your AI agent changed your settings": "Dein KI-Agent hat deine Einstellungen geändert",
+  "Your AI agent added a chat background": "Dein KI-Agent hat einen Chat-Hintergrund hinzugefügt",
   "Your AI agent has a question": "Dein KI-Agent hat eine Frage",
   "Your reactions": "Deine Reaktionen",
   "Your Wrapped": "Dein Wrapped",
