@@ -37,9 +37,11 @@ import {
   readFacts,
   saysSaved,
   saysSent,
+  sentFolder,
   showsInbox,
   signatureAfter,
   signatureIn,
+  stepTo,
   tidy,
   type ComposeFacts,
   type MailRow,
@@ -194,7 +196,7 @@ export class MailJob {
         }
         return this.write(job.mail, job.action, job)
       case 'pictures':
-        return this.pictures(job.key ?? '', job.near)
+        return this.pictures(job.key ?? '', job.near, job.cids)
       case 'file':
         return this.file(job.key ?? '', job.name ?? '', job.near)
       case 'move':
@@ -328,6 +330,38 @@ export class MailJob {
     const rows = await this.settledRows()
     const tabs = await this.tabs()
     return tabs && tabs.selected !== 'focused' ? this.openTab(tabs.focused) : rows
+  }
+
+  /** List Sent Items on an idle Outlook page, without loading Outlook again. */
+  async sentHere(limit: number): Promise<{ messages: MailRow[] } | null> {
+    const facts = await this.page.facts()
+    if (!facts || facts.composing || !showsInbox(this.box, facts) || !inboxKey(facts)) return null
+    const sent = sentFolder(facts)
+    // The idle page can stop drawing after a few rows. Use it only for a full result.
+    if (!sent || (sent.total !== undefined && sent.total < limit)) return null
+    const step = stepTo(facts, sent.key, 'open')
+    if (!step || step === 'there') return null
+    const address = folderUrl(this.box, 'sent', facts.url)
+    this.lang = facts.lang
+    await this.page.call('remember', this.page.kind)
+    this.goOn()
+    if (!(await this.page.call<boolean>('pressFolder', step.press, 'open'))) return null
+    this.state.at = 'browsing'
+    const selected = async (): Promise<boolean> => {
+      this.goOn()
+      const current = await this.page.facts()
+      if (!current || current.searching || current.url !== address) return false
+      const folder = sentFolder(current)
+      return !!folder?.selected && folder.key === sent.key
+    }
+    if (!(await this.page.poll(selected, this.by(1500), 50))) return null
+    const rows = await this.settledRows(
+      async (now) =>
+        (await selected()) &&
+        (!now.length || !!(await this.page.call<boolean>('replaced', this.page.kind))),
+    )
+    const result = await this.upTo(rows, limit)
+    return result.messages.length === limit && (await selected()) ? result : null
   }
 
   /** All folders, also those inside others. What was closed is closed again afterwards. */
@@ -488,6 +522,18 @@ export class MailJob {
     if (first.length === 0 && facts && showsInbox(this.box, facts) && total === 0) {
       const empty = (tab: MailWebRecent['tab']) => ({ tab, complete: true, messages: [] })
       return tabs ? [empty('focused'), empty('other')] : [empty('')]
+    }
+    // Nothing to scroll for when every item in an unsplit inbox is already on screen.
+    if (
+      !tabs &&
+      facts &&
+      this.page.kind === 'outlook' &&
+      first.length < limit &&
+      first.length === total &&
+      showsInbox(this.box, facts) &&
+      (await this.page.call<boolean>('busy')) === false
+    ) {
+      return [{ tab: '', complete: true, messages: first }]
     }
     // A page that does not draw looks empty, and still says how much mail there is.
     const believed = async (parts: Omit<MailWebRecent, 'id'>[]): Promise<typeof parts> => {
@@ -889,25 +935,44 @@ export class MailJob {
   private async pictures(
     key: string,
     near?: MailWebJob['near'],
+    cids?: string[],
   ): Promise<{ pictures: MailWebPicture[] }> {
-    await this.bringNear(key, near)
-    return this.shownPictures()
+    // The helper often still shows the message whose text it just returned.
+    if (this.page.kind === 'gmail') throw this.noFiles()
+    const open = await this.page.call<{ selected: boolean; fresh: boolean }>(
+      'message',
+      this.page.kind,
+      key,
+    )
+    if (!open?.selected || !open.fresh) await this.bringNear(key, near)
+    return this.shownPictures(cids)
   }
 
-  picturesHere(key: string, part?: Part): Promise<{ pictures: MailWebPicture[] } | null> {
-    return this.onHere(key, part, () => this.shownPictures())
+  picturesHere(
+    key: string,
+    part?: Part,
+    cids?: string[],
+  ): Promise<{ pictures: MailWebPicture[] } | null> {
+    return this.onHere(key, part, () => this.shownPictures(cids))
   }
 
-  private async shownPictures(): Promise<{ pictures: MailWebPicture[] }> {
+  private async shownPictures(cids: string[] = []): Promise<{ pictures: MailWebPicture[] }> {
     const { kind } = this.page
     const from = Date.now()
+    const ids = [...new Set(cids.map((cid) => cid.toLowerCase()))]
+    const wanted = JSON.stringify(ids)
     let seen: { cid: string; ready: boolean }[] = []
-    await this.page.poll(async () => {
-      this.goOn()
-      seen = (await this.page.call<typeof seen>('pictures', kind)) ?? seen
-      if (seen.length === 0) return Date.now() - from > NO_PICTURES_MS
-      return seen.every((picture) => picture.ready)
-    }, this.by(PICTURES_MS))
+    await this.page.poll(
+      async () => {
+        this.goOn()
+        seen = (await this.page.call<typeof seen>('pictures', kind, wanted)) ?? seen
+        if (seen.length === 0) return Date.now() - from > NO_PICTURES_MS
+        if (seen.length < ids.length && Date.now() - from < NO_PICTURES_MS) return false
+        return seen.every((picture) => picture.ready)
+      },
+      this.by(PICTURES_MS),
+      75,
+    )
     const pictures: MailWebPicture[] = []
     let left = MAX_PICTURES
     for (const { cid, ready } of seen) {

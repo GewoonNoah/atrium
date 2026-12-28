@@ -108,6 +108,33 @@ func TestPicturesInsideWebMail(t *testing.T) {
 	}
 }
 
+func TestPicturesOfEachMessage(t *testing.T) {
+	s := open(t, t.TempDir())
+	box, ctx := webBox(t, s), t.Context()
+	app := &filesApp{parts: aTalk()}
+	app.parts[0]["html"] = `<img src="cid:old&amp;logo"><img src="cid:old&amp;logo">`
+	app.serve(s)
+	id := WebID(box, "k")
+	check := func(message, cid string, calls int) {
+		t.Helper()
+		if m, err := s.Pictures(ctx, message); err != nil || m.HiddenPictures {
+			t.Fatalf("picture %q still missing: %v", cid, err)
+		}
+		if n, j := app.count(JobPictures); n != calls || len(j.CIDs) != 1 || j.CIDs[0] != cid {
+			t.Fatalf("got %d requests, last for %q", n, j.CIDs)
+		}
+	}
+	check(id, "logo", 1)
+	app.mu.Lock()
+	app.extra = []map[string]any{{"cid": "old&logo", "type": "image/png", "data": "YWJj"}}
+	app.mu.Unlock()
+	check(id+partMark("one"), "old&logo", 2)
+	check(id+partMark("one"), "old&logo", 2)
+	if _, raw, err := s.File(ctx, id, "0.1"); err != nil || string(raw) != "a picture" {
+		t.Fatal("the first picture changed")
+	}
+}
+
 func TestFilesOfWebMail(t *testing.T) {
 	s := open(t, t.TempDir())
 	box, ctx := webBox(t, s), t.Context()

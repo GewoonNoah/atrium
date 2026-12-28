@@ -490,6 +490,7 @@ return {
     const senders = all('[data-message-id] [email]').filter(shown)
     const dates = all('[data-message-id] [title]').filter((el) => shown(el) && /\d[:.]\d\d/.test(el.title))
     return {
+      selected: selected.length === 1 && keyOf(kind, selected[0]) === id,
       here: kind === 'gmail'
         ? (location.hash.includes(id) || (!!title && attr(title, 'data-legacy-thread-id') === id)) && list.length > 0
         : (selected.length === 1 && keyOf(kind, selected[0]) === id) || decodeURIComponent(location.href).includes(id),
@@ -529,8 +530,11 @@ return {
   button: (pattern) => pressNamed(all('button,[role=button],[role=link],[role=menuitem]').filter((el) => !el.closest('[role=option],[role=tree],[role=menu],[role=dialog],[role=document]')), pattern),
   menuCommand: (pattern) => pressNamed(all('[role=menu] [role=menuitem],[role=menu] button'), pattern),
   /** The pictures inside the open mail, and whether the page has got them yet. */
-  pictures(kind) {
-    const list = [...inlinePictures(kind)].slice(0, 100).map(([cid, el]) => ({ cid, el, ready: /^blob:/.test(el.src) }))
+  pictures(kind, wanted) {
+    const ids = new Set(JSON.parse(wanted))
+    const list = [...inlinePictures(kind)]
+      .filter(([cid]) => !ids.size || ids.has(cid.toLowerCase()))
+      .slice(0, 100).map(([cid, el]) => ({ cid, el, ready: /^blob:/.test(el.src) }))
     const next = list.find((p) => !p.ready)
     if (next) next.el.scrollIntoView({ block: 'nearest' })
     return list.map(({ cid, ready }) => ({ cid, ready }))

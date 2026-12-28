@@ -562,8 +562,8 @@ export class MailWeb {
       }
     }
     const awake =
-      job.action === 'search'
-        ? this.searchAwake(box, job)
+      job.action === 'search' || (job.action === 'list' && job.folder === 'sent' && !job.path)
+        ? this.browseAwake(box, job)
         : job.action === 'recent'
           ? this.inAwake(box, Date.now() + RECENT_MS, true, (work) =>
               work.run(job).catch(() => null),
@@ -764,18 +764,20 @@ export class MailWeb {
     return this.inAwake<unknown>(box, until, true, (work) =>
       job.action === 'file'
         ? work.fileHere(key, name, near?.tab)
-        : work.picturesHere(key, near?.tab),
+        : work.picturesHere(key, near?.tab, job.cids),
     )
   }
 
   /**
-   * Searches in the page that is awake and that nobody is looking at, which then goes back to the
+   * Searches or lists sent mail in a page nobody is looking at, which then goes back to the
    * inbox. Much faster than a page that has to load first. No mail opens: that would load pictures,
    * and tell the sender. null when the hidden page has to do it.
    */
-  private async searchAwake(box: MailWebBox, job: MailWebJob): Promise<unknown> {
+  private async browseAwake(box: MailWebBox, job: MailWebJob): Promise<unknown> {
     const page = this.awake.get(box.id)
-    if (!page || page.page.kind === 'gmail' || job.folder) return null
+    const sent = job.action === 'list'
+    if (!page || page.page.kind === 'gmail' || (sent ? box.provider === 'owa' : job.folder))
+      return null
     const taken = (): boolean => this.visible?.id === box.id || this.awake.get(box.id) !== page
     // Reading the inbox stops for a job.
     this.jobsWaiting += 1
@@ -791,13 +793,17 @@ export class MailWeb {
       try {
         if (!(await this.isLeft(page))) return null
         const state: JobPage = {
-          ...{ page: page.page, at: 'browsing', pressedSend: false },
+          ...{ page: page.page, at: sent ? 'inbox' : 'browsing', pressedSend: false },
           stopped: taken,
         }
         const work = new MailJob(box, state, Date.now() + AWAKE_SEARCH_MS)
-        const found = await work.run(job).catch(() => null)
-        const back = new MailJob(box, state, Date.now() + AWAKE_SEARCH_MS)
-        if (this.awake.get(box.id) === page) await back.toInbox().catch(() => undefined)
+        const found = await (sent ? work.sentHere(job.limit ?? 25) : work.run(job)).catch(
+          () => null,
+        )
+        if (state.at !== 'inbox' && this.awake.get(box.id) === page) {
+          const back = new MailJob(box, state, Date.now() + AWAKE_SEARCH_MS)
+          await back.toInbox().catch(() => undefined)
+        }
         return taken() ? null : found
       } finally {
         page.reading = false

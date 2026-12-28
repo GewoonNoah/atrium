@@ -50,13 +50,13 @@ type webTalk struct {
 	dateText string
 	size     int
 	pictures []webPicture // that the page gave later
-	asked    bool         // for those
 }
 
 type webMessage struct {
 	Message
 	mark  string
 	draft bool
+	asked bool // whether the page already looked for the pictures in this message
 }
 
 func (t *webTalk) clone() *webTalk {

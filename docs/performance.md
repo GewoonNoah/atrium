@@ -389,7 +389,9 @@ the folder is still fresh after any changes already queued for that mailbox.
 
 With the desktop app and core built, run `ATRIUM_ONLY=speed node scripts/mail-web.mjs` in `app`.
 It checks the message IDs and order on every read and reports the median of five reads after
-the first one. It covers Outlook with and without list data, a split inbox and Gmail on the web.
+the first one. It covers Outlook with and without list data, a split inbox, a small inbox and
+Gmail on the web. When the rows of an unsplit Outlook inbox match the total and the page has
+finished loading, Atrium can stop without trying to scroll three more times.
 During startup a list request can arrive before the window listens for it. Atrium repeats the
 event with the same job ID so the window can pick it up once. This only applies to lists.
 
@@ -400,6 +402,17 @@ takes 2 s to answer. The real one differs with the connection and the mailbox.
 | --- | --- | --- |
 | Open a mailbox | 2 s and more | 36 ms |
 | Trash one mail from the list | 3.0 s | 0.3 s |
+| List 30 sent messages | 2.9 s | 0.15 s |
+
+For sent mail Atrium checks that Outlook selected Sent Items, changed its address to the standard
+folder and replaced the inbox rows. If the idle page returns fewer messages than requested, the
+hidden page reads the folder again. The test also covers a page that stops after four messages.
+
+With `ATRIUM_ONLY=pictures node scripts/mail-web.mjs`, a broken picture in an older message
+used to hold up a logo in the open message for 12.1 s. Asking Outlook for just the inline
+pictures referenced by the open message brought that down to 0.65 s in the same fixture.
+Opening an older message can still load its own pictures. A broken picture in the open
+message can still take up to 12 s.
 
 - Atrium checks an open page every 1.5 s on screen and every 3 s out of sight. When the list
   changes it checks again after 400 ms. A page with more unread mail than before may draw for 5 s

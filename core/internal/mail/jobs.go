@@ -48,6 +48,8 @@ type Job struct {
 	To        string `json:"to,omitempty"`   // the whole key of a folder
 	Name      string `json:"name,omitempty"` // of a file
 	Key       string `json:"key,omitempty"`  // which message, from an earlier list
+	// Only the pictures in the open message need to be ready.
+	CIDs []string `json:"cids,omitempty"`
 	// Keys are several messages of this mailbox to change at once, instead of Key.
 	Keys []JobKey `json:"keys,omitempty"`
 	// Whole asks for all messages of the conversation, with who wrote them and their HTML.
