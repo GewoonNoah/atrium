@@ -56,7 +56,7 @@ export function RequestsButton() {
     >
       {(close) => (
         <>
-          <h2>Requests</h2>
+          <h2>Requests {n > 0 && <span aria-hidden="true">{n}</span>}</h2>
           {n > 0 ? (
             <ul>
               {requests.map((i) => (
@@ -127,7 +127,7 @@ function Request(props: { invite: MailInvite; reload: () => void; close: () => v
     reload()
   }
   const state: InviteState = {
-    ...{ invite: i, problem: null, offline: false, put: again },
+    ...{ invite: i, problem: null, offline: false, put: reload },
     load: async () => again(),
   }
   const show = (): void => {
@@ -166,7 +166,7 @@ function Request(props: { invite: MailInvite; reload: () => void; close: () => v
       )}
       <AnswerNotes i={i} />
       <div className="cal-request-row">
-        <Answers i={i} state={state} before={close} />
+        <Answers i={i} state={state} />
         <button
           type="button"
           className="icon-btn"

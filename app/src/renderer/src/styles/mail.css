@@ -3027,6 +3027,25 @@ button.mail-file:hover:not(:disabled) {
   margin-top: 5px;
 }
 
+/* The answer and the question whether it is sure lie on each other: the button does not move. */
+.mail-answers .btn {
+  display: inline-grid;
+  gap: 0;
+  justify-items: center;
+}
+
+.mail-answers .btn > span {
+  grid-area: 1 / 1;
+}
+
+.mail-answers .btn > .off {
+  visibility: hidden;
+}
+
+.mail-answers .btn[aria-busy='true'] {
+  opacity: 0.6;
+}
+
 .mail-invite-main > .mail-invite-row:empty {
   display: none;
 }

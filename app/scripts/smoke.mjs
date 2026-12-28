@@ -254,14 +254,20 @@ try {
     await page.click('.mail-row', 'Planning of the launch')
     await page.waitFor(`document.querySelector('.mail-invite')?.innerText.includes('Every week')`)
     await page.click('.mail-invite button', 'Yes')
+    // The first press only asks, and says to whom the answer goes.
     await page.waitFor(
-      `document.querySelector('[role="dialog"]')?.innerText.includes('jonas@example.com')`,
+      `[...document.querySelectorAll('.mail-answers button')].some((e) => e.innerText.includes('Sure?') && e.title.includes('jonas@example.com'))`,
     )
-    await page.click('[role="dialog"] button', 'Send')
+    if (
+      await page.evaluate(
+        `document.querySelector('.mail-invite').innerText.includes('You answered')`,
+      )
+    )
+      throw new Error('The answer went out after one press')
+    await page.click('.mail-invite button', 'Yes')
     await page.waitFor(
       `document.querySelector('.mail-invite')?.innerText.includes('You answered “Yes”')`,
     )
-    await page.waitFor(`!document.querySelector('[role="dialog"]')`)
   })
 
   await step('mail can wait: snoozed and back, planned and taken back', async () => {

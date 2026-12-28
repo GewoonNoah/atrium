@@ -271,6 +271,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- Answering an invitation is much quicker: press **Yes**, **Maybe** or **No** twice, without a window in between. **Requests** stays open for the next one, and its dates have a proper leaf of a calendar again.
 - With no mail open, the space beside the list shows what you can do from there, with the keys you chose: open the first unread mail, go through your mail, search or write one.
 - Outlook web mailboxes open older sent conversations and search results faster. Empty folders finish loading sooner when Outlook confirms there are no messages.
 - Making an event is calmer: the name first, then when it is, where, in which calendar and your notes, in groups with the colour of the calendar beside them. When you open an event you see the hours around it with what else you have then, and a click opens that ([docs/calendar.md](docs/calendar.md#use-it)).

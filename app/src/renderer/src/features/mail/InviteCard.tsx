@@ -27,7 +27,7 @@ import {
 import { formatAddress } from '@/lib/mail'
 import { useStore } from '@/store'
 import { errorMessage } from '../dialogs/kit'
-import { forgetInvite } from './invites'
+import { forgetInvite, keepInvite } from './invites'
 import { saveMailFile } from './openFile'
 import { canOpenEvent, openEvent } from '@/lib/calendar'
 
@@ -163,37 +163,57 @@ export function InviteCard({ state }: { state: InviteState }) {
 const givenTo = (i: MailInvite): MailInvite['answer'] =>
   i.answer && !i.answer.older ? i.answer : undefined
 
-export function Answers({
-  i,
-  state,
-  before,
-}: {
-  i: MailInvite
-  state: InviteState
-  /** Runs before Atrium asks whether to send it. */
-  before?: () => void
-}) {
+/** How long an answer waits for its second press. */
+const SURE_FOR = 5000
+
+/** Yes, maybe and no. The first press asks whether it is sure in the button itself, the second sends. */
+export function Answers({ i, state }: { i: MailInvite; state: InviteState }) {
   const given = givenTo(i)
+  const [asked, setAsked] = useState<MailAnswer | null>(null)
+  const [busy, setBusy] = useState<MailAnswer | null>(null)
+  useEffect(() => {
+    if (!asked) return
+    const timer = setTimeout(() => setAsked(null), SURE_FOR)
+    return () => clearTimeout(timer)
+  }, [asked])
+
+  const press = (said: MailAnswer): void => {
+    // The same answer does not go out twice.
+    if (busy || (given?.said === said && given.state !== 'unsure')) return
+    if (asked !== said) return setAsked(said)
+    setAsked(null)
+    setBusy(said)
+    void sendAnswer(i, said, state).finally(() => setBusy(null))
+  }
   return (
-    <div className="mail-invite-row" role="group" aria-label="Your answer">
+    <div className="mail-invite-row mail-answers" role="group" aria-label="Your answer">
       {ANSWERS.map((a) => {
         const on = given?.said === a.said
+        const sure = asked === a.said
         return (
           <button
             key={a.said}
-            className={`btn${on ? ' primary' : ''}`}
+            type="button"
+            className={`btn${on || sure || busy === a.said ? ' primary' : ''}`}
             aria-pressed={on}
-            onClick={() => {
-              // The same answer does not go out twice.
-              if (on && given?.state !== 'unsure') return
-              before?.()
-              askAnswer(i, a.said, state)
-            }}
+            aria-busy={busy === a.said}
+            aria-disabled={!!busy}
+            title={sure ? whereTo(i) : undefined}
+            onClick={() => press(a.said)}
           >
-            {a.label}
+            {/* Both texts keep their room, so that the button stays as wide as it is. */}
+            <span className={sure ? 'off' : undefined} aria-hidden={sure}>
+              {a.label}
+            </span>
+            <span className={sure ? undefined : 'off'} aria-hidden={!sure}>
+              Sure?
+            </span>
           </button>
         )
       })}
+      <span className="sr-only" role="status">
+        {asked && `Press again to send “${answerLabel(asked)}”`}
+      </span>
     </div>
   )
 }
@@ -225,35 +245,23 @@ export function AnswerNotes({ i }: { i: MailInvite }) {
   )
 }
 
-/** Says to whom the answer goes, and sends it after a yes. */
-function askAnswer(i: MailInvite, said: MailAnswer, state: InviteState): void {
-  const { openDialog, showToast } = useStore.getState()
-  const label = answerLabel(said)
+/** To whom the answer goes, and from which address. */
+const whereTo = (i: MailInvite): string =>
+  `Atrium sends a mail with this answer to ${i.organizer ? formatAddress(i.organizer) : ''}, from ${i.from ?? ''}. Other guests do not get it.`
+
+async function sendAnswer(i: MailInvite, said: MailAnswer, state: InviteState): Promise<void> {
+  const { showToast } = useStore.getState()
   const again = i.answer?.state === 'unsure' && !i.answer.older && i.answer.said === said
-  const to = i.organizer ? formatAddress(i.organizer) : ''
-  openDialog({
-    type: 'confirm',
-    title: again ? `Send “${label}” again?` : `Answer “${label}”?`,
-    text: [
-      `Atrium sends a mail with this answer to ${to}, from ${i.from ?? ''}. Other guests do not get it.`,
-      i.warning ? td(i.warning) : '',
-      again ? 'It may have arrived already.' : '',
-    ]
-      .filter(Boolean)
-      .join(' '),
-    action: 'Send',
-    run: async () => {
-      try {
-        const answered = await getClient().mail.answerInvite(i.message_id, said, uiLanguage, again)
-        forgetInvite(i.message_id)
-        state.put(answered)
-      } catch (error) {
-        void state.load()
-        throw error
-      }
-      showToast('Your answer was sent')
-    },
-  })
+  try {
+    const answered = await getClient().mail.answerInvite(i.message_id, said, uiLanguage, again)
+    keepInvite(answered)
+    state.put(answered)
+    showToast('Your answer was sent')
+  } catch (error) {
+    forgetInvite(i.message_id)
+    void state.load()
+    showToast(errorMessage(error), { tone: 'error' })
+  }
 }
 
 function Keep({ i }: { i: MailInvite }) {

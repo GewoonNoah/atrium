@@ -33,8 +33,9 @@ passwords to other programs.
   opens the list of calendars, and on a phone they are behind the button with the sliders. Click the name of an
   account to fold its calendars in; it then says how many of them you see. Atrium remembers both on this device.
 - **Requests.** The button with the tray has the invitations in your mail of the last three months that still want
-  an answer, and says how many. **Yes**, **Maybe** and **No** send the [answer](mail.md) to the organiser, after
-  Atrium says to whom it goes. Click a request to see that day in your calendar. Did you answer somewhere else?
+  an answer, and says how many. Press **Yes**, **Maybe** or **No** twice to send the [answer](mail.md) to the
+  organiser: after the first press the button asks whether you are sure. The list stays open for the next one.
+  Click a request to see that day in your calendar. Did you answer somewhere else?
   Then hide it with the crossed-out eye.
 - **Scroll the month.** The weeks go on above and below: scroll down for later and up for earlier, or press
   <kbd>↓</kbd> and <kbd>↑</kbd>. A week is as high as what is in it, so every event is there,

@@ -1212,6 +1212,11 @@
     padding-top: calc(var(--titlebar) + var(--safe-top) + 24px);
   }
 
+  /* What went wrong in a sheet that stays open shows above it. */
+  body:has(> .bottom-sheet) .toast.error {
+    z-index: 81;
+  }
+
   .bottom-sheet-scrim {
     position: absolute;
     inset: 0;

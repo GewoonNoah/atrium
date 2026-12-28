@@ -10,8 +10,12 @@ const KEEP = 15 * 60_000
 
 const read = new Map<string, { at: number; invite: Promise<MailInvite | null> }>()
 
-/** After an answer: it is read again when it is needed. */
+/** It is read again when it is needed. */
 export const forgetInvite = (id: string): void => void read.delete(id)
+
+/** After an answer: how the invitation is now, so that it does not have to be read again. */
+export const keepInvite = (invite: MailInvite): void =>
+  void read.set(invite.message_id, { at: Date.now(), invite: Promise.resolve(invite) })
 
 /** What a mail says about an event. Kept, because the file can still be on the mail server. */
 function inviteOf(id: string, now: number): Promise<MailInvite | null> {
