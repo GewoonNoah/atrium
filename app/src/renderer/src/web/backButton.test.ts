@@ -23,7 +23,7 @@ vi.mock('@/store/selectors', () => ({
 
 const { followBackButton } = await import('./backButton')
 
-const NO_MAIL = { beside: false, openId: null, composing: null, page: null }
+const NO_MAIL = { beside: false, openId: null, composing: null, page: null, atBoxes: false }
 
 function set(patch: object): void {
   store.state = { ...store.state, ...patch }
@@ -132,6 +132,24 @@ describe('followBackButton', () => {
     expect(history.at).toBe(2)
     await back()
     expect(store.state.mail).toMatchObject({ beside: false, openId: null })
+    expect(history.at).toBe(1)
+  })
+
+  it('goes from a folder to the overview of the mailboxes, also when a list opened first', async () => {
+    set({ view: 'mail' })
+    await settle()
+    set({ mail: { ...NO_MAIL, atBoxes: true } })
+    await settle()
+    set({ mail: NO_MAIL })
+    await settle()
+    set({ mail: { ...NO_MAIL, openId: 'm1' } })
+    await settle()
+    await back()
+    expect(store.state.mail).toMatchObject({ openId: null, atBoxes: false })
+    await back()
+    expect(store.state).toMatchObject({ view: 'mail', mail: { atBoxes: true } })
+    await back()
+    expect(store.state.view).toBe('inbox')
     expect(history.at).toBe(1)
   })
 

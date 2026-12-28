@@ -48,6 +48,7 @@ import { formatRelative } from '@/lib/time'
 import { td } from '@/lib/i18n'
 import { useStore } from '@/store'
 import { useFolders } from '@/store/mailFolders'
+import { BackToBoxes } from './BackToBoxes'
 import { BoxMark, BoxTag } from './BoxMark'
 import { CodeChip } from './CodeChip'
 import { FolderPicker } from './FolderTree'
@@ -55,7 +56,6 @@ import { toggleUnread } from './keys'
 import { useSwipeActions } from '../SwipeActions'
 import { mailSwipe } from './keys'
 import { askSnooze } from './later'
-import { MailMenu } from './Mailboxes'
 import { MoveMenu } from './MoveMenu'
 import { MailFace } from './MailFace'
 import { signInAtBox } from './signIn'
@@ -168,8 +168,10 @@ export function MailList() {
     <>
       <div className="inbox-head">
         <div className="inbox-title">
-          <MailMenu />
-          {box && compactMail && <FolderPicker key={box.id} box={box} current={view.folder} />}
+          <BackToBoxes />
+          {box && compactMail && !phone && (
+            <FolderPicker key={box.id} box={box} current={view.folder} />
+          )}
           <h1 className="truncate" title={path}>
             {title}
           </h1>

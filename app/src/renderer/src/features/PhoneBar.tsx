@@ -108,6 +108,11 @@ export function PhoneBar() {
     // A second tap goes back to the top of the list, as in other apps.
     if (id === 'chats' && page === 'chats')
       document.querySelector('.inbox-list')?.scrollTo({ top: 0, behavior: 'smooth' })
+    // In mail it goes one up, to all mailboxes.
+    if (id === 'mail' && page === 'mail') {
+      document.querySelector('.mail-overview')?.scrollTo({ top: 0, behavior: 'smooth' })
+      return useStore.getState().openMailboxes()
+    }
     open(id)
   }
 

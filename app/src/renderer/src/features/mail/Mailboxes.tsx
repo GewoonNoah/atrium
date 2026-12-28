@@ -12,7 +12,6 @@ import {
   FolderPlus,
   LogOut,
   Mails,
-  Menu,
   MoreHorizontal,
   Newspaper,
   Pencil,
@@ -35,13 +34,11 @@ import {
   type CSSProperties,
   type DragEvent,
   type MouseEvent,
-  type ReactNode,
 } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { getClient } from '@/api/session'
 import type { Mailbox, MailRole } from '@/api/mail'
-import { Popover } from '@/components/Popover'
-import { useCompactMail, usePhone } from '@/hooks/useNarrow'
+import { useCompactMail } from '@/hooks/useNarrow'
 import { td } from '@/lib/i18n'
 import { ALL_INBOXES, folderName, inAtrium, pageLabel, TOGETHER } from '@/lib/mail'
 import { isReadyAnswer } from '@/lib/mailAnswers'
@@ -60,7 +57,7 @@ import { countText, ROLE_ICONS } from './folderIcons'
 import { Folders, PinnedFolders } from './FolderTree'
 import { useAnswers } from './ready'
 
-function Count({ n }: { n: number }) {
+export function Count({ n }: { n: number }) {
   if (n <= 0) return null
   return (
     <span className="mail-count">
@@ -74,72 +71,17 @@ function Count({ n }: { n: number }) {
 const onChevron = (e: MouseEvent): boolean =>
   e.target instanceof Element && !!e.target.closest('.box-chevron')
 
-/** The side bar of mail. A phone has no room for one: there it is behind the button of MailMenu. */
+export function moveBox(id: string, at: number): void {
+  const { mail, patchMailbox, showToast } = useStore.getState()
+  const from = mail.boxes.findIndex((b) => b.id === id)
+  if (from < 0 || at < 0 || at >= mail.boxes.length || at === from) return
+  patchMailbox(id, { position: at }).catch((e: unknown) =>
+    showToast(errorMessage(e), { tone: 'error' }),
+  )
+}
+
+/** The side bar of mail. A phone has BoxOverview in its place. */
 export function Mailboxes() {
-  const hotkeys = useStore((s) => s.prefs.hotkeys)
-  if (usePhone()) return null
-  return (
-    <nav className="mail-boxes" aria-label="Mailboxes">
-      <header>
-        <h1>Mail</h1>
-        <button
-          className="icon-btn small"
-          aria-label="New mail"
-          title={`New mail (${showMailKey('compose', hotkeys)})`}
-          onClick={() => useStore.getState().startMail({})}
-        >
-          <PenLine size={16} />
-        </button>
-      </header>
-      <BoxList />
-    </nav>
-  )
-}
-
-/** On a phone: the button that opens the mailboxes over the mail. Choosing a place closes them. */
-export function MailMenu() {
-  const phone = usePhone()
-  // Today is also a page outside mail.
-  const inMail = useStore((s) => s.view === 'mail')
-  const trouble = useStore((s) => s.mail.boxes.some((b) => boxProblem(b, s.mail.web[b.id])))
-  if (!phone || !inMail) return null
-  return (
-    <Popover
-      align="start"
-      label="Mailboxes"
-      className="mail-menu"
-      trigger={(p) => (
-        <button className="icon-btn small mail-menu-btn" aria-label="Mailboxes" {...p}>
-          <Menu size={20} aria-hidden="true" />
-          {trouble && <span className="status-dot warn" role="img" aria-label="Needs you" />}
-        </button>
-      )}
-    >
-      {(close) => (
-        <nav
-          aria-label="Mailboxes"
-          onClick={(e) => {
-            // Rows that only open or close something stop the click before it gets here.
-            if (e.target instanceof Element && e.target.closest('.box-row, .menu-item')) close()
-          }}
-        >
-          <BoxList
-            top={
-              <button className="box-row" onClick={() => useStore.getState().startMail({})}>
-                <span className="box-icon">
-                  <PenLine size={16} aria-hidden="true" />
-                </span>
-                <span className="truncate">New mail</span>
-              </button>
-            }
-          />
-        </nav>
-      )}
-    </Popover>
-  )
-}
-
-function BoxList({ top }: { top?: ReactNode }) {
   const boxes = useStore((s) => s.mail.boxes)
   const compact = useCompactMail()
   const place = useStore(
@@ -150,18 +92,12 @@ function BoxList({ top }: { top?: ReactNode }) {
     ),
   )
   const role = useStore((s) => (s.mail.page ? undefined : s.mail.view.role))
-  const { openMail, patchMailbox, showToast } = useStore.getState()
+  const hotkeys = useStore((s) => s.prefs.hotkeys)
+  const { openMail, startMail } = useStore.getState()
   const [drag, setDrag] = useState<{ id: string; at: number } | null>(null)
   const [menu, setMenu] = useState<{ box: Mailbox; x: number; y: number } | null>(null)
   const total = boxes.reduce((n, b) => n + b.unread, 0)
 
-  const move = (id: string, at: number): void => {
-    const from = boxes.findIndex((b) => b.id === id)
-    if (from < 0 || at < 0 || at >= boxes.length || at === from) return
-    patchMailbox(id, { position: at }).catch((e: unknown) =>
-      showToast(errorMessage(e), { tone: 'error' }),
-    )
-  }
   // The open folder has the mark, not its mailbox as well.
   const inPage = useStore((s) => !s.mail.page && !!s.mail.view.inPage)
   const inFolder = useStore((s) => {
@@ -200,25 +136,35 @@ function BoxList({ top }: { top?: ReactNode }) {
   const drop = (): void => {
     if (!drag) return
     const from = boxes.findIndex((b) => b.id === drag.id)
-    move(drag.id, drag.at > from ? drag.at - 1 : drag.at)
+    moveBox(drag.id, drag.at > from ? drag.at - 1 : drag.at)
     setDrag(null)
   }
 
   return (
-    <>
+    <nav className="mail-boxes" aria-label="Mailboxes">
+      <header>
+        <h1>Mail</h1>
+        <button
+          className="icon-btn small"
+          aria-label="New mail"
+          title={`New mail (${showMailKey('compose', hotkeys)})`}
+          onClick={() => startMail({})}
+        >
+          <PenLine size={16} />
+        </button>
+      </header>
       <div className="mail-boxes-list scroll">
-        {top}
         <PlaceRow page="today" icon={CalendarCheck} label="Today" />
         {boxes.length > 0 && (
           <button
             className="box-row"
             aria-current={(here === ALL_TOGETHER && (!role || !allOpen)) || undefined}
             aria-expanded={allOpen}
-            onClick={(e) => {
-              const atInbox = onChevron(e) || (!role && !searching)
-              if (here === ALL_TOGETHER && (atInbox || !allOpen)) e.stopPropagation()
-              press(ALL_TOGETHER, atInbox, () => openMail(ALL_INBOXES))
-            }}
+            onClick={(e) =>
+              press(ALL_TOGETHER, onChevron(e) || (!role && !searching), () =>
+                openMail(ALL_INBOXES),
+              )
+            }
           >
             <span className="box-icon">
               <Mails size={16} aria-hidden="true" />
@@ -289,17 +235,17 @@ function BoxList({ top }: { top?: ReactNode }) {
             box={menu.box}
             at={boxes.findIndex((b) => b.id === menu.box.id)}
             count={boxes.length}
-            onMove={move}
+            onMove={moveBox}
             close={() => setMenu(null)}
           />
         </ContextMenu>
       )}
-    </>
+    </nav>
   )
 }
 
 /** The same folder of all mailboxes in one list. */
-function Together({ current }: { current?: MailRole }) {
+export function Together({ current }: { current?: MailRole }) {
   return (
     <ul className="box-folders together">
       {TOGETHER.map((role) => {
@@ -323,7 +269,7 @@ function Together({ current }: { current?: MailRole }) {
   )
 }
 
-function PlaceRow({
+export function PlaceRow({
   page,
   icon: Icon,
   label,
@@ -362,7 +308,7 @@ function PlaceRow({
 }
 
 /** Answers that wait to be read. Without any there is nothing to go to, unless they come by themselves. */
-function ReadyRow() {
+export function ReadyRow() {
   const count = useStore((s) => s.mail.drafts.filter(isReadyAnswer).length)
   const show = useAnswers((s) => s.ahead || s.busy.length > 0)
   const here = useStore((s) => s.mail.page === 'ready')
@@ -380,9 +326,10 @@ function ReadyRow() {
 
 /**
  * The places over all mailboxes and adding one, behind a row at the bottom that opens them upwards, so
- * it stays under the pointer. The ones with something in them say how much.
+ * it stays under the pointer. The ones with something in them say how much. `all` shows them without
+ * that row.
  */
-function Places({ full }: { full: boolean }) {
+export function Places({ full, all = false }: { full: boolean; all?: boolean }) {
   const [snoozed, planned, stuck, due] = useStore(
     useShallow((s) => {
       const o = s.mail.overview
@@ -398,7 +345,7 @@ function Places({ full }: { full: boolean }) {
   const opened = useFolders((s) => s.places)
   const list = useId()
   // One or two places take no more room than the row that would hide them.
-  const folds = full || !isWebVersion
+  const folds = !all && (full || !isWebVersion)
   const open = opened || !folds
   // The place that is on the screen keeps its row, so the mark is never gone.
   const show = (page: MailPageId): boolean => open || here === page
@@ -460,10 +407,7 @@ function Places({ full }: { full: boolean }) {
           className="box-row mail-place"
           aria-expanded={open}
           aria-controls={list}
-          onClick={(e) => {
-            e.stopPropagation()
-            useFolders.getState().setPlaces(!opened)
-          }}
+          onClick={() => useFolders.getState().setPlaces(!opened)}
         >
           <span className="box-icon">
             <MoreHorizontal size={16} aria-hidden="true" />
@@ -491,7 +435,7 @@ function Places({ full }: { full: boolean }) {
 
 const POINT_MS = 80
 
-function BoxRow({
+export function BoxRow({
   box,
   open,
   current,
@@ -500,11 +444,12 @@ function BoxRow({
   onMenu,
 }: {
   box: Mailbox
-  open: boolean
-  current: boolean
+  /** Without it the row only goes to the inbox, and shows no folders. */
+  open?: boolean
+  current?: boolean
   /** With what brings its mail on the screen. */
-  onPress: (chevron: boolean, go: () => void) => void
-  onDrag: (event: DragEvent) => void
+  onPress?: (chevron: boolean, go: () => void) => void
+  onDrag?: (event: DragEvent) => void
   onMenu: (x: number, y: number) => void
 }) {
   const web = useStore((s) => s.mail.web[box.id])
@@ -512,7 +457,7 @@ function BoxRow({
   const counted = useStore(
     (s) => open && inAtrium(box, s.mail.view) && inboxHasFolders(s.mail.folders[box.id]),
   )
-  const folders = inAtrium(box) || !!web?.folders?.length
+  const folders = open !== undefined && (inAtrium(box) || !!web?.folders?.length)
   const problem = boxProblem(box, web)
   const busy = box.state === 'connecting' || web?.status === 'loading'
   const pointing = useRef<ReturnType<typeof setTimeout>>(undefined)
@@ -521,7 +466,7 @@ function BoxRow({
   return (
     <button
       className="box-row"
-      draggable
+      draggable={!!onDrag}
       aria-current={current || undefined}
       aria-expanded={folders ? open : undefined}
       title={`${box.email} · ${boxStatus(box, web)}`}
@@ -539,7 +484,7 @@ function BoxRow({
             ? useStore.getState().openMailboxPage(box.id)
             : useStore.getState().openMail({ mailbox: box.id, folder: null })
         const chevron = onChevron(e)
-        if (folders && (chevron || !signedOut)) onPress(chevron, go)
+        if (onPress && folders && (chevron || !signedOut)) onPress(chevron, go)
         else go()
       }}
       onContextMenu={(e) => {
@@ -673,7 +618,7 @@ function WebFolders({ box }: { box: Mailbox }) {
 }
 
 /** Mail that was started here and is not sent, and mail that can still be taken back. */
-function Unfinished() {
+export function Unfinished() {
   // As one text, so typing in the composer does not render this for every letter.
   const raw = useStore((s) =>
     JSON.stringify(
@@ -714,7 +659,7 @@ function Unfinished() {
   )
 }
 
-function BoxMenu({
+export function BoxMenu({
   box,
   at,
   count,

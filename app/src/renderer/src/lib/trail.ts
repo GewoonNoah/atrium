@@ -13,6 +13,8 @@ export interface Place {
   section?: AppState['settingsSection']
   /** A page of mail, such as the files. */
   page?: AppState['mail']['page']
+  /** The overview of the mailboxes. */
+  boxes?: boolean
   /** What is open there. Which mail does not count: the next one is no other page. */
   mail?: 'read' | 'write'
 }
@@ -26,6 +28,7 @@ export function placeOf(s: AppState): Place {
   }
   if (s.view === 'settings')
     return { view: 'settings', section: s.settingsPage ? s.settingsSection : undefined }
+  if (s.view === 'mail' && s.mail.atBoxes && !mail) return { view: 'mail', boxes: true }
   if (s.view === 'mail') return { view: 'mail', page: s.mail.page, mail }
   return { view: s.view }
 }
@@ -36,6 +39,7 @@ const same = (a: Place, b: Place): boolean =>
   a.community === b.community &&
   a.section === b.section &&
   a.page === b.page &&
+  a.boxes === b.boxes &&
   a.mail === b.mail
 
 const HOME: Place = { view: 'inbox' }
@@ -46,7 +50,10 @@ export function follow(trail: Place[], last: Place, now: Place): Place[] {
   if (same(last, now)) return trail
   if (isHome(now)) return []
   const known = trail.findIndex((p) => same(p, now))
+  // The overview of the mailboxes is above every list of mail, also one that opened first.
+  if (last.boxes) return [...(known >= 0 ? trail.slice(0, known) : trail), last]
   if (known >= 0) return trail.slice(0, known)
+  if (now.boxes && last.view === 'mail') return trail
   // An open mail between the chats closes when a chat opens, so there is no way back to it.
   const gone = last.view === 'inbox' && !!last.mail
   return gone ? trail : [...trail, last]
@@ -80,8 +87,9 @@ export function returnTo(place: Place): boolean {
   if (place.view === 'mail') {
     if (s.mail.composing && place.mail !== 'write') s.closeComposer()
     if (s.mail.openId && !place.mail) s.closeMessageMail()
-    if (s.mail.page !== place.page)
-      useStore.setState((x) => ({ mail: { ...x.mail, page: place.page ?? null } }))
+    const [page, atBoxes] = [place.page ?? null, !!place.boxes]
+    if (s.mail.page !== page || s.mail.atBoxes !== atBoxes)
+      useStore.setState((x) => ({ mail: { ...x.mail, page, atBoxes } }))
   }
   s.setView(place.view)
   return true

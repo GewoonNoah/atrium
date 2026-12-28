@@ -312,10 +312,13 @@ function useFolderMenu() {
 export function Folders({
   mailbox,
   current,
+  whole = false,
   onChoose,
 }: {
   mailbox: string
   current: string | null
+  /** With the inbox, also when no row above the folders stands for it. */
+  whole?: boolean
   onChoose?: () => void
 }) {
   const folders = useStore((s) => s.mail.folders[mailbox])
@@ -329,10 +332,10 @@ export function Folders({
   const tree = useMemo(() => {
     const roots = folderTree(folders ?? [])
     // Without folders in it, the inbox is the row of the mailbox itself.
-    return onChoose || dragging || inboxHasFolders(folders)
+    return whole || onChoose || dragging || inboxHasFolders(folders)
       ? roots
       : roots.filter((n) => n.folder?.role !== 'inbox')
-  }, [folders, onChoose, dragging])
+  }, [folders, whole, onChoose, dragging])
 
   // A folder that was opened from another place shows where it is.
   useEffect(() => {

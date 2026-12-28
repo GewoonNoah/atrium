@@ -7,10 +7,10 @@ import { personName } from '@/lib/mail'
 import { formatRelative } from '@/lib/time'
 import { useStore } from '@/store'
 import { errorMessage } from '../../dialogs/kit'
+import { BackToBoxes } from '../BackToBoxes'
 import { BoxTag } from '../BoxMark'
 import { CodeChip } from '../CodeChip'
 import { MailFace } from '../MailFace'
-import { MailMenu } from '../Mailboxes'
 
 export interface MailData<T> {
   data: T | null
@@ -67,7 +67,7 @@ export function Page({
     <section className={`mail-page scroll${className ? ` ${className}` : ''}`} aria-label={title}>
       <div className="mail-page-in">
         <header className="mail-page-head">
-          <MailMenu />
+          <BackToBoxes />
           <div>
             <h1>{title}</h1>
             {sub && <p>{sub}</p>}

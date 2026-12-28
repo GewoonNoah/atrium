@@ -9,6 +9,7 @@ import {
 } from 'lucide-react'
 import type { ComponentType } from 'react'
 import { LoadFailed } from '@/components/LoadFailed'
+import { usePhone } from '@/hooks/useNarrow'
 import { later } from '@/lib/later'
 import { useHome, type MailState } from '@/lib/home'
 import { inAtrium } from '@/lib/mail'
@@ -17,6 +18,7 @@ import { isWebVersion } from '@/lib/web'
 import { useStore } from '@/store'
 import type { MailPageId } from '@/store/mail'
 import { AskForMail } from './AskForMail'
+import { BoxOverview } from './BoxOverview'
 import { Composer } from './Composer'
 import { mailActions } from './keys'
 import { Mailboxes } from './Mailboxes'
@@ -47,16 +49,24 @@ export function MailPage() {
   const page = useStore((s) => s.mail.page)
   const openId = useStore((s) => s.mail.openId)
   const composing = useStore((s) => s.mail.composing)
+  const phone = usePhone()
+  const atBoxes = useStore((s) => s.mail.atBoxes) && phone
 
   const at = useHome((s) => s.mail)
 
   if (at === 'off' || (at !== 'here' && none)) return <Elsewhere at={at} />
   if (loaded && none) return <Welcome />
+  if (atBoxes && !composing && !openId)
+    return (
+      <main className="mail">
+        <BoxOverview />
+      </main>
+    )
   if (page) {
     const Current = PAGES[page]
     return (
       <main className="mail on-page">
-        <Mailboxes />
+        {!phone && <Mailboxes />}
         {composing ? (
           <Composer key={composing} id={composing} />
         ) : openId ? (
@@ -69,7 +79,7 @@ export function MailPage() {
   }
   return (
     <main className={`mail${openId || composing ? ' reading' : ''}${web ? ' has-web' : ''}`}>
-      <Mailboxes />
+      {!phone && <Mailboxes />}
       {web && !composing ? (
         <WebMail key={web.id} box={web} />
       ) : (

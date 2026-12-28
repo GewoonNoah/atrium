@@ -89,6 +89,8 @@ export interface MailState {
   view: MailView
   /** The page in the place of the list, or null for the list. */
   page: MailPageId | null
+  /** On a phone: the overview of all mailboxes is on the screen, in the place of a list or page. */
+  atBoxes: boolean
   /** Goes up when something changed that a page may show, so that it reads its own part again. */
   version: number
   overview: MailOverview | null
@@ -140,6 +142,8 @@ export interface MailActions {
   /** Shows the mail screen, or one place in it. */
   openMail(place?: MailPlace): void
   openMailPage(page: MailPageId): void
+  /** The overview of all mailboxes, which a phone has in the place of the side bar. */
+  openMailboxes(): void
   /** Reads what needs attention again, for the start page and the counts beside the places. */
   loadMailOverview(): Promise<void>
   /** Makes messages of a page known, so that everything that works on mail works on them. */
@@ -240,6 +244,7 @@ export function initialMail(): MailState {
     problems: {},
     view,
     page: null,
+    atBoxes: false,
     version: 0,
     overview: null,
     held: [],
@@ -1040,6 +1045,7 @@ export function createMailActions(set: SetState, get: Get): MailActions {
     openMail(place) {
       if (get().soloKey) return // A window for one chat has no other screens.
       if (mail().beside) patch({ beside: false, openId: null })
+      if (place && mail().atBoxes) patch({ atBoxes: false })
       get().setView('mail')
       void get().loadMailOverview()
       const { view, page } = mail()
@@ -1066,12 +1072,21 @@ export function createMailActions(set: SetState, get: Get): MailActions {
       if (mail().composing) get().closeComposer()
       patch({
         page,
+        atBoxes: false,
         openId: null,
         beside: false,
         cursorId: null,
         selected: NONE,
         leaving: NONE,
       })
+      get().setView('mail')
+      void get().loadMailOverview()
+    },
+
+    openMailboxes() {
+      if (get().soloKey) return
+      if (mail().composing) get().closeComposer()
+      patch({ atBoxes: true, openId: null, beside: false, selected: NONE })
       get().setView('mail')
       void get().loadMailOverview()
     },
@@ -1198,7 +1213,7 @@ export function createMailActions(set: SetState, get: Get): MailActions {
       if (inAtrium(box) && view.mailbox === mailbox && !page && !beside) {
         // Keep the search, filter and folder for the way back.
         get().setView('mail')
-        patch({ view: { ...view, inPage: true }, selected: NONE })
+        patch({ view: { ...view, inPage: true }, atBoxes: false, selected: NONE })
       } else {
         get().openMail({ mailbox, folder: null, inPage: inAtrium(box) })
       }

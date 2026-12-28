@@ -3096,50 +3096,168 @@ button.mail-file:hover:not(:disabled) {
 
 /* ---- One thing at a time (PHONE_QUERY in lib/screen.ts): an open mail gets the whole width ---- */
 @media (max-width: 720px) {
-  /* The mailboxes are behind a button here, and open from the bottom with their names. */
-  .mail-menu-btn {
+  /* The side bar is a page of its own here (BoxOverview), one step back from a list. */
+  .mail-to-boxes {
     position: relative;
     flex-shrink: 0;
-    margin-left: -6px;
+    margin-left: -8px;
   }
 
-  .mail-menu-btn > .status-dot {
+  .mail-to-boxes > .status-dot {
     position: absolute;
     top: 3px;
     right: 3px;
   }
 
-  .mail-page-head > .popover + div {
+  .mail-page-head > .mail-to-boxes + div {
     flex: 1 1 60%;
     min-width: 0;
   }
 
-  /* The sheet scrolls as one. */
-  .mail-menu :is(.mail-boxes-list, .box-places, .box-places-list) {
-    max-height: none;
-    overflow: visible;
+  /* A row that gets the focus does not stay under the bar with the pages. */
+  .mail-overview {
+    scroll-padding-bottom: calc(var(--rail-bar) + 8px);
   }
 
-  .mail-menu :is(.mail-boxes-list, .box-places) {
-    padding: 0 0 8px;
+  .mail-overview .mail-page-in {
+    gap: 22px;
   }
 
-  .mail-menu .box-places {
-    padding-top: 8px;
+  .mail-overview .mail-page-head {
+    align-items: center;
   }
 
-  .mail-menu .box-row {
-    min-height: 46px;
+  .mail-card,
+  .mail-overview .box-pins > .box-folders {
+    margin: 0;
+    overflow: hidden;
+    border-radius: var(--r-xl);
+    background: var(--field);
+  }
+
+  .mail-overview h2 {
+    font: inherit;
+  }
+
+  .mail-overview .mail-fold {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    min-height: 44px;
+    padding: 0 14px;
+    font-size: var(--fs-xl);
+    font-weight: var(--fw-semibold);
+    text-align: left;
+  }
+
+  .mail-fold > svg {
+    flex-shrink: 0;
+    color: var(--muted);
+    transition: rotate var(--dur-fast) var(--ease);
+  }
+
+  .mail-fold > svg.open {
+    rotate: 90deg;
+  }
+
+  .mail-overview .box-row {
+    position: relative;
+    gap: 14px;
+    min-height: 50px;
+    padding-inline: 14px;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+    color: var(--text);
     font-size: var(--fs-lg);
+    font-weight: var(--fw-regular);
   }
 
-  .mail-menu .box-chevron {
+  .mail-overview .box-row:active {
+    background: var(--hover);
+  }
+
+  /* A hairline from where the names start. */
+  .mail-overview .box-row::after {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 52px;
+    height: 1px;
+    background: var(--border);
+    content: '';
+  }
+
+  .mail-card > .box-row:last-child::after,
+  .mail-card > .box-places .box-row:last-child::after,
+  .mail-overview .box-fold:last-child > .box-row::after {
+    display: none;
+  }
+
+  .mail-overview .box-row:not(.mail-place) > .truncate {
+    flex: 1;
+  }
+
+  .mail-overview .box-folders {
+    margin: 0;
+  }
+
+  .mail-overview .box-row.folder {
+    gap: 17px;
+    padding-inline-start: calc(17px + var(--depth, 0) * 18px);
+    padding-inline-end: 14px;
+  }
+
+  .mail-overview .box-row.folder > svg {
+    width: 18px;
+    height: 18px;
+  }
+
+  /* No lines of a tree, and the arrow is at the end, where a thumb can press it. */
+  .mail-overview .box-fold::before {
+    display: none;
+  }
+
+  .mail-overview .box-fold-toggle {
+    inset-inline: auto 46px;
+    top: 5px;
+    width: 40px;
+    height: 40px;
+  }
+
+  .mail-overview .box-fold-more {
+    top: 5px;
+    inset-inline-end: 4px;
+    width: 40px;
+    height: 40px;
     opacity: 1;
   }
 
-  /* The folders of a mailbox are behind the button above its list. */
-  .mail-menu .box-item .box-chevron {
-    display: none;
+  .mail-overview .box-fold:has(> .box-fold-more) > .box-row.folder {
+    padding-inline-end: 50px;
+  }
+
+  .mail-overview .box-fold:has(> .box-fold-toggle) > .box-row.folder {
+    padding-inline-end: 92px;
+  }
+
+  .mail-overview .box-fold:has(> .box-fold-more) .mail-count {
+    visibility: visible;
+  }
+
+  .mail-overview .box-places {
+    max-height: none;
+    padding: 0;
+    border: 0;
+  }
+
+  .mail-overview .box-places-list {
+    overflow: visible;
+  }
+
+  .mail-overview .box-unfinished {
+    margin: 0;
   }
 
   .mail-who {
