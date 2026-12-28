@@ -17,7 +17,7 @@ func (s *Server) isWebBox(ctx context.Context, id string) bool {
 
 // writeWeb sends a mail that somebody wrote in Atrium from the page of a web mailbox, or leaves it with
 // the drafts there. False when the mail is of another kind of mailbox. The page takes plain text, and
-// puts its own signature under it. For an answer the page fills in the people and the subject; it
+// puts its own signature under it, unless the person saw another one in the editor. For an answer the page fills in the people and the subject; it
 // only goes out when those are the people of out.
 func (s *Server) writeWeb(ctx context.Context, out mail.Outgoing, all bool, action string) (bool, error) {
 	forward := out.ReplyTo == "" && out.Forward != ""
@@ -38,6 +38,15 @@ func (s *Server) writeWeb(ctx context.Context, out mail.Outgoing, all bool, acti
 	if out.ReplyTo != "" && out.Forward != "" {
 		return true, badRequest("Answer a mail or forward it, not both")
 	}
+	var written *mail.Written
+	if out.Signed && out.HTML != "" {
+		w, err := mail.ReadWritten(out.HTML)
+		if err != nil {
+			return true, err
+		}
+		written, out.Text, out.HTML = &w, w.Text, "" // the signature alone is no answer
+		out.Signed = false
+	}
 	if answer {
 		if err := s.onlyOutlook(ctx, []string{about}); err != nil {
 			return true, err
@@ -54,6 +63,10 @@ func (s *Server) writeWeb(ctx context.Context, out mail.Outgoing, all bool, acti
 	j := mail.Job{MailboxID: boxID, Action: action, Mail: &out}
 	if box, err := s.Mail.Mailbox(ctx, boxID); err != nil {
 		return true, err
+	} else if written != nil && box.Provider != mail.ProviderGmailWeb {
+		if err = s.ownSign(ctx, &j, written, out.SignEdited); err != nil {
+			return true, err
+		}
 	} else if box.Provider != mail.ProviderGmailWeb && out.HTML != "" {
 		if j.Body, j.BodyPictures, err = mail.BodyNodes(out.HTML); err != nil {
 			return true, err
@@ -78,8 +91,26 @@ func (s *Server) writeWeb(ctx context.Context, out mail.Outgoing, all bool, acti
 		}
 		j.Key, j.Near, j.ReplyAll, j.Forward = key, s.near(ctx, boxID, key), all && !forward, forward
 	}
-	if _, err = s.signedJob(ctx, j); err == nil && answer {
+	if j.OwnSign {
+		_, err = s.webJob(ctx, j)
+	} else {
+		_, err = s.signedJob(ctx, j)
+	}
+	if err == nil && answer {
 		s.Mail.ForgetTalk(boxID, key)
 	}
 	return true, err
+}
+
+// ownSign gives a job the mail as the person saw it, with that signature or without one.
+func (s *Server) ownSign(ctx context.Context, j *mail.Job, w *mail.Written, edited bool) error {
+	known, err := s.Mail.Signature(ctx, j.MailboxID)
+	if err != nil {
+		return err
+	}
+	j.OwnSign, j.Body, j.BodyPictures = true, w.Body, w.Pictures
+	j.KeepSign = !edited && !w.Beyond && w.Signature.HTML != "" && (known.HTML == "" || w.Signature.SamePictures(known))
+	j.Signature = w.Signature.Text
+	j.Formatted, j.Pictures = w.Signature.Nodes()
+	return nil
 }

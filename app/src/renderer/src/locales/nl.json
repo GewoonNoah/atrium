@@ -5183,5 +5183,9 @@
   "A change only goes to those that you can change.": "Een wijziging gaat alleen naar de afspraken die je kunt wijzigen.",
   "The same event": "Dezelfde afspraak",
   "Also at this time in {0}.": "Staat op dit moment ook in {0}.",
-  "Delete this event? It goes from every calendar where you can change it.": "Deze afspraak verwijderen? Hij verdwijnt uit elke agenda waarin je hem kunt wijzigen."
+  "Delete this event? It goes from every calendar where you can change it.": "Deze afspraak verwijderen? Hij verdwijnt uit elke agenda waarin je hem kunt wijzigen.",
+  "Show my signature here": "Toon mijn handtekening hier",
+  "Atrium could not get your signature": "Atrium kon je handtekening niet ophalen",
+  "Earlier mail": "Eerdere mail",
+  "Comes under the mail that you write in Atrium. Without one here, Outlook puts its own under it.": "Komt onder de mail die je in Atrium schrijft. Zonder een handtekening hier zet Outlook de eigen eronder."
 }

@@ -105,6 +105,8 @@ async function write(id: string, asked: boolean): Promise<Outcome> {
   const answer = readAnswer(raw)
   if (!answer) return 'none'
   const signature = await useStore.getState().mailSignature(box.id)
+  // The page of a web mailbox puts the old mail under an answer by itself.
+  const quote = box.kind === 'web' ? '' : quoteMail(m, mailWhen(m.date))
   // Somebody can have started an answer in the meantime. That one counts.
   if (answerTo(id)) return 'had'
   useStore.getState().keepDraft({
@@ -113,7 +115,7 @@ async function write(id: string, asked: boolean): Promise<Outcome> {
     ...people,
     bcc: [],
     subject: replySubject(m.subject),
-    text: addSignature(answer + quoteMail(m, mailWhen(m.date)), signature),
+    text: addSignature(answer + quote, signature),
     signature,
     replyTo: id,
     files: [],

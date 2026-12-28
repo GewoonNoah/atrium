@@ -78,6 +78,10 @@ type Job struct {
 	// in there.
 	Formatted []any        `json:"formatted,omitempty"`
 	Pictures  []JobPicture `json:"pictures,omitempty"`
+	// OwnSign says that the mail has to go out with this signature, or without one, whatever the page
+	// puts under it. With KeepSign the one of the page may stay when it says the same.
+	OwnSign  bool `json:"own_sign,omitempty"`
+	KeepSign bool `json:"keep_sign,omitempty"`
 }
 
 // JobKey is one of several messages.

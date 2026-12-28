@@ -100,14 +100,32 @@ function bodyEditor() {
     list.filter((el) => el.clientHeight > 100).sort((a, b) => size(b) - size(a))[0]
   )
 }
+/** Where the old mail in an answer can start. */
+const OLD = '#appendonsend,#divRplyFwdMsg,[id*=reference-message],.gmail_quote,blockquote,hr'
 /** The text above the old mail in an answer. null when nothing says where that starts. */
 function ownPart(body) {
-  const old = body.querySelector('#appendonsend,#divRplyFwdMsg,[id*=reference-message],.gmail_quote,blockquote,hr')
+  const old = body.querySelector(OLD)
   if (!old) return null
   const range = document.createRange()
   range.setStart(body, 0)
   range.setEndBefore(old)
   return range.toString()
+}
+const filled = (n) => !!clean(n.textContent) || n.nodeType === 1 && (n.tagName === 'IMG' || !!n.querySelector('img'))
+/**
+ * What the page put above the old mail by itself, while nothing was written there yet. sure is false
+ * when nothing says what of it is the signature.
+ */
+function pageSign(body, answer) {
+  const old = all(OLD, body).find((el) => !el.closest('[id^=Signature]'))
+  const above = (n) => !old || !n.contains(old) && !old.contains(n) && !!(n.compareDocumentPosition(old) & 4)
+  // Without a start of the old mail this can be the signature in there. Outlook puts x_ before those.
+  const marked = all('[id^=Signature],[id*=_Signature],.gmail_signature', body).filter((el) => above(el) && (old || !answer || /^Signature/.test(el.id)))
+  const parts = marked.filter((el) => !marked.some((other) => other !== el && other.contains(el)))
+  if (parts.length) return { parts, sure: true }
+  // The names above a quote are no signature.
+  const sure = !answer || !!old && !old.matches('blockquote,.gmail_quote')
+  return { parts: [...body.childNodes].filter((n) => filled(n) && (!sure || above(n))), sure }
 }
 /** Where a text is at the start of the body, whatever its line breaks became. Collapsed: not there. */
 function rangeOf(body, text) {
@@ -628,6 +646,26 @@ return {
       signed: !!body && !!body.querySelector('[id^=Signature],[id*=_Signature],.gmail_signature'),
     }
   },
+  /** The signature of the page, or null when there is none (yet). Only before anything is written. */
+  sign(answer) {
+    const body = bodyEditor()
+    const { parts, sure } = body ? pageSign(body, answer) : { parts: [] }
+    if (!parts.length) return null
+    return {
+      text: parts.map((n) => n.nodeType === 1 ? n.innerText : n.data).join('\n').slice(0, 1100000),
+      pictures: parts.reduce((n, el) => n + (el.tagName === 'IMG' ? 1 : el.nodeType === 1 ? all('img', el).length : 0), 0),
+      sure,
+    }
+  },
+  /** Takes that signature out, for the one that the person saw. */
+  dropSign(answer) {
+    const body = bodyEditor()
+    const { parts, sure } = body ? pageSign(body, answer) : { parts: [] }
+    if (!parts.length || !sure) return false
+    parts.forEach((n) => n.remove())
+    body.dispatchEvent(new InputEvent('input', { bubbles: true }))
+    return true
+  },
   setSubject(text) {
     const field = subjectField()
     if (!field) return false
@@ -856,6 +894,8 @@ export type MailCall =
   | 'escape'
   | 'search'
   | 'compose'
+  | 'sign'
+  | 'dropSign'
   | 'setSubject'
   | 'setBody'
   | 'addBelow'

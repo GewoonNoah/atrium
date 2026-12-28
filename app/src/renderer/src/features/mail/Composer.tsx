@@ -25,6 +25,7 @@ import { useStore } from '@/store'
 import { ErrorLine, errorMessage } from '../dialogs/kit'
 import { AddressField } from './AddressField'
 import { SuggestList } from '../thread-parts/SuggestList'
+import { OldMail } from './OldMail'
 import { LaterMenu, TemplateMenu, WriteHelp } from './ComposerTools'
 import { MAX_FILES_SIZE, oldMail, planMail, savePlanned, saveToServer, sendMail } from './compose'
 import { goesOut } from './later'
@@ -97,6 +98,7 @@ function Form({ draft: d }: { draft: MailDraft }) {
   const web = boxes.find((b) => b.id === d.mailboxId)?.kind === 'web'
   const fixed = web && !!d.replyTo
   const kept = web && !!d.forward
+  const old = d.replyTo ?? d.forward
 
   const change = (patch: Partial<MailDraft>): void => {
     setError(null)
@@ -139,8 +141,11 @@ function Form({ draft: d }: { draft: MailDraft }) {
 
   const current = (): MailDraft => useStore.getState().mail.drafts.find((x) => x.id === d.id) ?? d
 
-  const took = ({ html, text, words, own }: RichChange): void => {
+  // The signature as Atrium put it there, to see whether somebody changes it.
+  const signWas = useRef<string | null>(null)
+  const took = ({ html, text, words, sign, own }: RichChange): void => {
     const now = current()
+    if (own || signWas.current === null) signWas.current = sign
     const next = { ...now, html, text, words }
     if (own) {
       patchDraft(d.id, {
@@ -151,10 +156,40 @@ function Form({ draft: d }: { draft: MailDraft }) {
     }
     // Only the formatting is different: nothing else says that this draft was changed.
     const looks = now.html !== undefined && !!words && draftText(next) === now.start
-    change({ html, text, words, ...(looks && { start: '' }) })
+    const signEdited = sign !== signWas.current && { signEdited: true }
+    change({ html, text, words, ...signEdited, ...(looks && { start: '' }) })
+  }
+
+  // A mail from a web mailbox that has no signature yet, such as one from before Atrium knew it.
+  const [begins, setBegins] = useState(false)
+  const unsigned = web && d.signature === '' && !d.replaces
+  const { id, mailboxId: from } = d
+  const stored = useStore((s) => s.mail.signatures[from])
+  useEffect(() => {
+    if (unsigned) void useStore.getState().mailSignature(from)
+  }, [unsigned, from])
+  useEffect(() => {
+    if (!begins || !unsigned || !stored) return
+    // What was typed a moment ago is of the person.
+    editor.current?.flush()
+    editor.current?.setPart(SIGN_ID, signHtml)
+    useStore.getState().patchDraft(id, { signature: stored })
+  }, [begins, unsigned, id, stored, signHtml])
+  const [looking, setLooking] = useState(false)
+  const findSignature = async (): Promise<void> => {
+    setError(null)
+    setLooking(true)
+    try {
+      const now = await getClient().mail.signatureFromSent(from)
+      useStore.getState().tookSignature(from, now)
+    } catch (e) {
+      setError(errorMessage(e, 'Atrium could not get your signature'))
+    }
+    setLooking(false)
   }
 
   const begun = (h: RichHandle): void => {
+    setBegins(true)
     if (!toFirst) {
       // Of an answer that was written ahead, first what is still missing.
       const gap = d.ai && gapIn(d)
@@ -438,10 +473,16 @@ function Form({ draft: d }: { draft: MailDraft }) {
           />
         </div>
       </div>
-      {web && (
-        <p className="mail-notice">
-          Your computer sends this from the page of the mailbox, with the signature you have there.
-        </p>
+      {web && !d.signature && !d.replaces && (
+        <div className="mail-notice">
+          <span>
+            Your computer sends this from the page of the mailbox, with the signature you have
+            there.
+          </span>
+          <button className="btn" disabled={looking} onClick={() => void findSignature()}>
+            {looking ? 'One moment…' : 'Show my signature here'}
+          </button>
+        </div>
       )}
       {textOnly && !web && (
         <p className="mail-notice">
@@ -482,6 +523,7 @@ function Form({ draft: d }: { draft: MailDraft }) {
           />
         </div>
       )}
+      {web && old && <OldMail key={old} id={old} />}
       {(d.files.length > 0 || !!d.forwardFiles?.length || !!planned?.keep.length) && (
         <ul className="mail-files" aria-label="Files">
           {planned?.keep.map((n) => {

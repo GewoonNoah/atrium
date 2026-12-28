@@ -40,10 +40,12 @@ import {
   sentFolder,
   showsInbox,
   signatureAfter,
+  sameSign,
   signatureIn,
   stepTo,
   tidy,
   type ComposeFacts,
+  type PageSign,
   type MailRow,
   type MoveRow,
   type Notices,
@@ -129,7 +131,10 @@ type MovePlace = 'inbox' | 'junk'
 type Several = NonNullable<MailWebJob['keys']>
 export type Part = NonNullable<MailWebNear['tab']>
 type Mail = NonNullable<MailWebJob['mail']>
-type Signature = Pick<MailWebJob, 'signature' | 'picture' | 'formatted' | 'pictures'>
+type Signature = Pick<
+  MailWebJob,
+  'signature' | 'picture' | 'formatted' | 'pictures' | 'own_sign' | 'keep_sign'
+>
 type Formatted = Pick<MailWebJob, 'body' | 'body_pictures'>
 type Answer = Signature & Formatted & Pick<MailWebJob, 'reply_all' | 'forward' | 'with' | 'near'>
 /**
@@ -1407,6 +1412,19 @@ export class MailJob {
     return new Set(same.map((row) => row.key))
   }
 
+  /** The last step of the text: the signature that the person saw, or else any. */
+  private async finish(
+    text: string,
+    more: Signature,
+    answer: boolean,
+    kept: boolean,
+  ): Promise<Signed> {
+    if (!more.own_sign) return this.sign(text, more, answer)
+    if (kept) return 'page'
+    if (!more.formatted?.length) return 'none'
+    return this.addFormatted(text, more.formatted, more.pictures ?? [])
+  }
+
   /**
    * Makes sure there is a signature under the text: that of the page, and when it puts none there the
    * one from Atrium. Not every mailbox has one in Outlook for new mail.
@@ -1434,6 +1452,33 @@ export class MailJob {
       throw new Error(`The page of ${this.box.name} did not take the signature. Nothing was sent.`)
     }
     return !picture || (await this.addPicture(picture)) ? 'atrium' : 'text'
+  }
+
+  /**
+   * Looks at the signature of the page before anything is written, for a mail of which the person saw
+   * the signature in Atrium. That of the page stays when it is the same one: its pictures are there
+   * already. True when it stays. Otherwise there is none left, and `sign` puts the right one there.
+   */
+  private async ownSign(
+    { formatted = [], pictures = [], keep_sign: keep }: Signature,
+    answer: boolean,
+  ): Promise<boolean> {
+    const look = (): Promise<PageSign | null> => this.page.call<PageSign>('sign', answer)
+    const there = await this.page.poll(async () => {
+      const now = await look()
+      return now?.sure ? now : null
+    }, this.by(SIGN_MS))
+    const page = there ?? (await look())
+    if (!page) return false
+    if (keep && sameSign(page, formatted, pictures)) return true
+    if (!page.sure) return false
+    await this.page.call('dropSign', answer)
+    // A page that is still busy can put it back.
+    await wait(300)
+    if (await this.page.poll(async () => !(await look())?.sure, this.by(3000))) return false
+    throw new Error(
+      `The page of ${this.box.name} keeps its own signature under this mail. Nothing was sent.`,
+    )
   }
 
   /** The signature with its fonts, links and pictures, as somebody had it in another program. */
@@ -1485,9 +1530,10 @@ export class MailJob {
     await this.leave()
     await this.ready()
     await this.fill(plain, action === 'draft')
+    const kept = !!more.own_sign && (await this.ownSign(more, false))
     const text = await this.putText(mail.text, more)
     await this.attachAll(mail.files ?? [])
-    const signed = await this.sign(text, more, false)
+    const signed = await this.finish(text, more, false, kept)
     if (action === 'send') await this.sameFiles((mail.files ?? []).map(({ name }) => name))
     const done = { done: true, signature: signed } as const
 
@@ -1662,6 +1708,7 @@ export class MailJob {
         )
       }
     }
+    const kept = !!more.own_sign && (await this.ownSign(more, true))
     if (!more.body && mail.text.trim()) await this.page.call('setBody', mail.text)
     const text = await this.putText(mail.text, more)
     const holds = (body: string): boolean =>
@@ -1674,7 +1721,7 @@ export class MailJob {
       throw new Error(`The page of ${this.box.name} did not take the text of the answer.`)
     }
     await this.attachAll(mail.files ?? [])
-    const signed = await this.sign(text, more, true)
+    const signed = await this.finish(text, more, true, kept)
     const to = [...new Set([...filled.to.emails, ...filled.cc.emails])]
     if (action === 'send') {
       const last = await look()

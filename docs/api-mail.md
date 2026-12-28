@@ -296,9 +296,9 @@ When a SOCKS proxy is set, the proxy looks up the name of the server. A name tha
 
 | Route | Body | Answer |
 | --- | --- | --- |
-| `GET /v1/mail/mailboxes/{id}/signature` | | `{text, full, picture?, formatted?, html?, rich, editable}`, empty for none |
+| `GET /v1/mail/mailboxes/{id}/signature` | | `{text, full, picture?, formatted?, html?, rich, editable, signs}`, empty for none |
 | `PUT /v1/mail/mailboxes/{id}/signature` | `{text?, picture?, formatted?}` or `{html}` | the same |
-| `POST /v1/mail/mailboxes/{id}/signature/sent` | | the same, after taking over the signature of the newest sent mail that has one |
+| `POST /v1/mail/mailboxes/{id}/signature/sent` | | the same, after taking over the signature of the newest sent mail that has one. Also for Outlook on the web, not for Gmail there |
 | `GET /v1/mail/mailboxes/{id}/signature/frame` | | How a signature with formatting looks, as HTML for a frame |
 | `GET /v1/mail/templates` | | A list of `{id, name, subject, text}` |
 | `POST /v1/mail/templates` | `{name, subject, text}` | The template |
@@ -309,6 +309,8 @@ When a SOCKS proxy is set, the proxy looks up the name of the server. A name tha
 `picture` is `{name, type, width, data}`: a PNG, JPEG or GIF of at most 700 kB in base64, and the width in pixels as it is shown. Left out it stays, `null` takes it away. `full` is the text with the line `[image: name]` where the picture goes. A mail with that line is sent with the picture in it, and without the line it goes without.
 
 With `formatted` the signature has formatting and pictures of its own, and `text` is what it says. In a mail where that text is unchanged, the formatted one goes in its place. `formatted: false`, another text or a picture takes the formatting away. `html` is that signature for an editor. `rich: true` says that this core takes `html` in an `Outgoing`, and `editable: true` that it takes `html` here. That goes alone: the core cleans it, makes `text` from it, and refuses more than 2 MB or a picture that is not a PNG, JPEG or GIF of at most 700 kB. Nothing in it is no signature.
+
+In a web mailbox the page puts its own signature under a mail. `signs: true` says that this core can send the one in `html` in its place: give `signed: true` in the `Outgoing`, with the signature in `<div id="Signature">`. Without that part the mail goes out without one. `sign_edited: true` says that the person changed it for this mail; else the one of the page stays when it is the same.
 
 The core does not add a signature by itself: put `full` in the text of the mail. Only the routes for agents add it. They answer with the name of the picture alone and refuse to change it.
 

@@ -242,10 +242,15 @@ type Outgoing struct {
 	Text      string    `json:"text"`
 	// HTML is the same with formatting, as the editor of the app has it: with the signature and the
 	// old mail in it, and pictures as data: addresses. Without it the text gets simple formatting.
-	HTML    string       `json:"html,omitempty"`
-	ReplyTo string       `json:"reply_to_id"` // the message this answers
-	Forward string       `json:"forward_id"`  // the message whose files go along
-	Files   []OutputFile `json:"files"`
+	HTML string `json:"html,omitempty"`
+	// Signed says that the person saw the signature in HTML, or took it away there. In a web mailbox it
+	// then goes out like that, and else the page puts its own under the mail. SignEdited says that they
+	// changed it for this mail.
+	Signed     bool         `json:"signed,omitempty"`
+	SignEdited bool         `json:"sign_edited,omitempty"`
+	ReplyTo    string       `json:"reply_to_id"` // the message this answers
+	Forward    string       `json:"forward_id"`  // the message whose files go along
+	Files      []OutputFile `json:"files"`
 	// DraftID is the draft that this goes on with, so that it stays in the same conversation.
 	DraftID string `json:"draft_id,omitempty"`
 	// RemindDays asks for a reminder when nobody answers in so many days. 0 is none.

@@ -3,7 +3,7 @@
 // provider and the app needs no switch to test it. Needs a build (npm run build), the core
 // (make core) and openssl. Exit code 1 on any failure.
 //   node scripts/mail-web.mjs            ATRIUM_OUT=out-x for a build in another folder,
-//   ATRIUM_ONLY=pages,ahead,lists,archive,data,pictures,gmail,inbox,other,send,files,silent,refuse,lost,memory to run a part
+//   ATRIUM_ONLY=pages,ahead,lists,archive,data,pictures,gmail,inbox,other,send,files,signs,silent,refuse,lost,memory to run a part
 import { execFileSync, spawnSync } from 'node:child_process'
 import {
   chmodSync,
@@ -1804,6 +1804,58 @@ const testSend = jobPart(
   },
 )
 
+const testSigns = jobPart(
+  'signs',
+  9372,
+  { en: {}, marked: { marked: true }, deep: { unsigned: true } },
+  [],
+  async ({ page, server, step }) => {
+    const sign = (words) => ({
+      own_sign: true,
+      keep_sign: true,
+      signature: words,
+      formatted: [['p', { style: 'color:red' }, words]],
+      pictures: [],
+    })
+    // The signature that somebody saw in Atrium, what the page then says, and the end of the mail.
+    const cases = [
+      ['the same as on the page', sign('Kind regards, Me'), 'page', 'Kind regards, Me'],
+      ['another one', sign('Best wishes, Alex'), 'atrium', 'Best wishes, Alex'],
+      [
+        'one that was changed for this mail',
+        { ...sign('Kind regards, Me'), keep_sign: false },
+        'atrium',
+        'Kind regards, Me',
+      ],
+      ['none', { own_sign: true }, 'none', ''],
+    ]
+    for (const [what, signed, from, end] of cases) {
+      await step(`the mail goes out with the signature in the editor: ${what}`, async () => {
+        for (const [who, answer] of [
+          ['en', false],
+          ['marked', false],
+          ['marked', true],
+          ['deep', true],
+        ]) {
+          const { inbox, drafts } = server.user(who)
+          const written = { body: [['div', {}, 'Dear Jan']], ...signed }
+          const text = { text: 'Dear Jan' }
+          const job = answer
+            ? { key: inbox[3].key, ...mail(0, { to: [], subject: '', ...text }) }
+            : mail(40, text)
+          const { signature } = await page.run(who, 'draft', { ...job, ...written })
+          const wanted = who === 'deep' && from === 'page' ? 'atrium' : from
+          same(signature, wanted, `${who}, ${answer ? 'answer' : 'new'}: signature`)
+          const words = ['Dear Jan', end, answer && 'Old'].filter(Boolean).join(' ')
+          const now = () => drafts[0].body.replace(/\s+/g, ' ').trim()
+          await page.poll(async () => now() === words, 'the draft').catch(() => undefined)
+          same(now(), words, `${who}, ${answer ? 'answer' : 'new'}: text`)
+        }
+      })
+    }
+  },
+)
+
 const testFiles = jobPart(
   'files',
   9371,
@@ -2037,7 +2089,7 @@ const only = process.env.ATRIUM_ONLY?.split(',')
 const parts = Object.entries({
   ...(only?.includes('speed') && { speed: testSpeed }),
   pictures: testPictures,
-  ...{ memory: testMemory, silent: testSilent, send: testSend, files: testFiles },
+  ...{ memory: testMemory, silent: testSilent, send: testSend, files: testFiles, signs: testSigns },
   ...{
     pages: testPages,
     ahead: testAhead,

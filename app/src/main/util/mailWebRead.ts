@@ -794,6 +794,31 @@ export const nodeWords = (nodes: MailWebNode[]): string =>
 /** What stands in a text for a picture. */
 export const pictureLine = (name: string): string => `[image: ${name}]`
 
+const bareText = (value: string): string => value.replace(/[\s\u200b\ufeff]+/g, '').toLowerCase()
+
+/** The signature that the page put in a mail in which nothing was written yet. */
+export interface PageSign {
+  text: string
+  pictures: number
+  /** False below an answer when nothing says where the old mail starts: then this is all there is. */
+  sure: boolean
+}
+
+/** Whether the signature of the page is the one that the person saw. */
+export function sameSign(
+  page: PageSign,
+  formatted: MailWebNode[],
+  pictures: { name: string }[],
+): boolean {
+  const words = pictures.reduce(
+    (left, { name }) => left.replace(pictureLine(name), ''),
+    nodeWords(formatted),
+  )
+  const [shown, wanted] = [bareText(page.text), bareText(words)]
+  if (!page.sure) return !!wanted && shown.startsWith(wanted)
+  return shown === wanted && page.pictures === pictures.length
+}
+
 type Mail = NonNullable<MailWebJob['mail']>
 
 function missingPeople(field: FieldFact, wanted: { email: string }[]): boolean {

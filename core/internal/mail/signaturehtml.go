@@ -38,7 +38,7 @@ func (s *Service) SignatureFromSent(ctx context.Context, mailboxID string) error
 		return err
 	}
 	if box.Kind == KindWeb {
-		return ErrWeb
+		return s.webSignature(ctx, box)
 	}
 	ids, err := s.db.signed(ctx, box)
 	if err != nil {

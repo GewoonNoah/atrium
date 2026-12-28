@@ -14,7 +14,7 @@ import {
   writesHere,
 } from '@/lib/mail'
 import type { MailDraft } from '@/lib/mailDrafts'
-import { quoteHtml, wrapMail } from '@/lib/mailRich'
+import { draftHtml, quoteHtml, wrapMail } from '@/lib/mailRich'
 import { quoteStart } from '@/lib/mailText'
 import { formatClock, formatWake } from '@/lib/time'
 import { useStore } from '@/store'
@@ -79,8 +79,8 @@ export async function answerMail(id: string, kind: AnswerKind): Promise<void> {
 }
 
 /**
- * An answer that goes out through the page of the mailbox. That page puts the old
- * mail and the signature under it, and answers the newest mail of the conversation.
+ * An answer that goes out through the page of the mailbox. That page puts the old mail under it, and
+ * answers the newest mail of the conversation.
  */
 async function answerWeb(id: string, kind: AnswerKind): Promise<void> {
   const s = useStore.getState()
@@ -183,6 +183,23 @@ const base64 = (file: File): Promise<string> =>
     reader.readAsDataURL(file)
   })
 
+/**
+ * For a mail from a web mailbox: with this it goes out with the signature that is in it, or without
+ * one when somebody took it away. Else the page puts its own under it.
+ */
+async function signedHere(d: MailDraft): Promise<Partial<OutgoingMail>> {
+  const s = useStore.getState()
+  if (!d.signature || s.mail.boxes.find((b) => b.id === d.mailboxId)?.kind !== 'web') return {}
+  await s.mailSignature(d.mailboxId)
+  const signHtml = useStore.getState().mail.signs[d.mailboxId] ?? ''
+  return {
+    // One that was never open in the editor is still only text.
+    html: wrapMail(d.html ?? draftHtml(d.text, d.signature, signHtml)),
+    signed: true,
+    sign_edited: d.signEdited,
+  }
+}
+
 async function outgoing(d: MailDraft): Promise<OutgoingMail> {
   return {
     mailbox_id: d.mailboxId,
@@ -192,6 +209,7 @@ async function outgoing(d: MailDraft): Promise<OutgoingMail> {
     subject: d.subject,
     text: d.text,
     ...(d.html !== undefined && { html: wrapMail(d.html) }),
+    ...(await signedHere(d)),
     reply_to_id: d.replyTo,
     reply_all: d.replyAll,
     forward_id: d.forward,

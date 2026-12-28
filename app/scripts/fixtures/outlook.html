@@ -322,8 +322,10 @@
         // Not every mailbox has a signature. Below an answer is the old mail.
         body.innerHTML = settings.unsigned
           ? '<div><br></div>'
-          : '<div><br></div><div>Kind regards, Me</div>'
-        if (answer && settings.unsigned)
+          : settings.marked
+            ? '<div><br></div><div id="Signature">Kind regards, Me</div>'
+            : '<div><br></div><div>Kind regards, Me</div>'
+        if (answer && (settings.unsigned || settings.marked))
           body.insertAdjacentHTML('beforeend', '<div id="appendonsend"></div><hr><div>Old</div>')
         // Like the real one: a picture that is pasted goes where the cursor is.
         body.onpaste = (event) => {

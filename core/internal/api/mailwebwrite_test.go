@@ -108,3 +108,41 @@ func TestFilesFromAWebMailbox(t *testing.T) {
 		t.Errorf("the file is still there: %d", status)
 	}
 }
+
+func TestTheSignatureOfTheEditorFromAWebMailbox(t *testing.T) {
+	t.Parallel()
+	ts, _, hub := serveMail(t)
+	box := addWebBox(t, ts, "outlook", "org")
+	jobs := webPage(t, ts, hub, func(mail.Job) map[string]any {
+		return map[string]any{"data": map[string]any{"done": true, "signature": "atrium"}}
+	})
+	if status := call(t, ts, "PUT", "/v1/mail/mailboxes/"+box+"/signature", map[string]any{"html": "<p>Kind regards,</p><p><b>Org</b></p>"}, nil); status >= 300 {
+		t.Fatalf("signature: %d", status)
+	}
+	const sign = `<div id="Signature"><p>Kind regards,</p><p><b>Org</b></p></div>`
+	send := func(words, sign string, more map[string]any) (int, []mail.Job) {
+		body := map[string]any{"mailbox_id": box, "to": []map[string]string{{"email": "ann@example.com"}}, "subject": "Re: Plan", "text": "x", "signed": true,
+			"html": "<div>" + words + sign + "</div>", "reply_to_id": mail.WebID(box, "k")}
+		for k, v := range more {
+			body[k] = v
+		}
+		status := call(t, ts, "POST", "/v1/mail/send", body, nil)
+		return status, jobs()
+	}
+	status, seen := send("<div>Yes</div>", sign, nil)
+	if status >= 300 || len(seen) != 1 {
+		t.Fatalf("send: %d, %d jobs", status, len(seen))
+	}
+	if j := seen[0]; !j.OwnSign || !j.KeepSign || j.Mail.Text != "Yes" || j.Mail.HTML != "" || len(j.Body) != 1 || len(j.Formatted) != 2 || j.Signature == "" {
+		t.Errorf("as it is: %+v %+v", j, j.Mail)
+	}
+	if _, seen = send("<div>Yes</div>", sign, map[string]any{"sign_edited": true}); len(seen) != 1 || !seen[0].OwnSign || seen[0].KeepSign {
+		t.Errorf("changed: %+v", seen)
+	}
+	if _, seen = send("<div>Yes</div>", "", nil); len(seen) != 1 || !seen[0].OwnSign || seen[0].KeepSign || seen[0].Signature != "" || len(seen[0].Formatted) != 0 {
+		t.Errorf("taken away: %+v", seen)
+	}
+	if status, seen = send("<div><br></div>", sign, nil); status != http.StatusBadRequest || len(seen) != 0 {
+		t.Errorf("only a signature: %d %+v", status, seen)
+	}
+}

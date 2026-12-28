@@ -268,6 +268,11 @@ export function parseJob(value: unknown): MailWebJob | null {
       const pictures = parsePictures(value.body_pictures ?? [])
       if (!body || !pictures) return null
       Object.assign(job, { body, body_pictures: pictures })
+      if (value.own_sign === true) {
+        // Without its formatting there is nothing to put in the place of the one of the page.
+        if (job.signature && !job.formatted) return null
+        Object.assign(job, { own_sign: true, keep_sign: value.keep_sign === true })
+      }
     }
     if (value.key && value.forward === true) {
       const names = (value.with ?? []) as unknown[]

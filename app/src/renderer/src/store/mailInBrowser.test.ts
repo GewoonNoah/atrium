@@ -43,6 +43,7 @@ describe('web mailboxes in a browser', () => {
         ...{ list, refresh, folders: async () => [], overview: async () => null },
         get: async () => body,
         peek: async () => body,
+        signature: async () => ({ text: '', signs: true }),
       },
     } as unknown as AtriumClient)
     const boxes = [box('w1'), box('g1', { provider: 'gmail-web' })]

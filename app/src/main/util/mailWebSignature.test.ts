@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import type { MailWebNode } from '../../shared/ipc'
 import { parseJob } from './mailWebArgs'
-import { nodeWords, signatureAfter, signatureIn, type ComposeFacts } from './mailWebRead'
+import { nodeWords, sameSign, signatureAfter, signatureIn, type ComposeFacts } from './mailWebRead'
 import { asksAccount, pickScript } from './passwordFill'
 
 const field = { found: true, emails: [], people: 0 }
@@ -65,6 +66,28 @@ describe('a signature with formatting', () => {
       expect(parseJob({ ...job, formatted: [node] })).toBeNull()
     const pictures = [{ ...picture, link: 'javascript:x()' }]
     expect(parseJob({ ...job, formatted: ['Alex'], pictures })).toBeNull()
+  })
+})
+
+describe('the signature that somebody saw in Atrium', () => {
+  const formatted: MailWebNode[] = [['p', {}, 'Kind regards, '], '[image: signature-1]']
+  const pictures = [{ name: 'signature-1' }]
+  it('is that of the page when it says the same', () => {
+    const page = { text: 'Kind regards,\n\u200b', pictures: 1, sure: true }
+    expect(sameSign(page, formatted, pictures)).toBe(true)
+    expect(sameSign({ ...page, pictures: 0 }, formatted, pictures)).toBe(false)
+    expect(sameSign({ ...page, text: 'Kind regards, Alex' }, formatted, pictures)).toBe(false)
+    // Below it is the old mail, and nothing says where that starts.
+    const all = { text: 'Kind regards,\nFrom: Noor', pictures: 3, sure: false }
+    expect(sameSign(all, formatted, pictures)).toBe(true)
+    expect(sameSign({ ...all, text: 'From: Noor' }, formatted, pictures)).toBe(false)
+  })
+  it('only comes with the text and with its formatting', () => {
+    const mail = { to: [], cc: [], bcc: [], subject: 'Hi', text: 'Hi' }
+    const job = { id: '1', mailbox_id: 'a', action: 'draft', mail, own_sign: true, body: ['Hi'] }
+    expect(parseJob(job)).toMatchObject({ own_sign: true, keep_sign: false })
+    expect(parseJob({ ...job, signature: 'Alex' })).toBeNull()
+    expect(parseJob({ ...job, body: undefined })).not.toHaveProperty('own_sign')
   })
 })
 

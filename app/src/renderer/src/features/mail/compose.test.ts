@@ -158,6 +158,28 @@ it('writes and answers from Outlook on the web in Atrium itself', async () => {
   vi.stubGlobal('atrium', undefined)
 })
 
+it('sends the signature that is in the editor from Outlook on the web', async () => {
+  const web = { ...box, id: 'w1', kind: 'web', provider: 'outlook' } as Mailbox
+  useStore.setState((s) => ({ mail: { ...s.mail, boxes: [web] } }))
+  get().setPref('undoSend', 0)
+  const known = { text: 'Alex', formatted: true, html: '<b>Alex</b>' }
+  const write = async (): Promise<OutgoingMail | undefined> => {
+    const id = get().startMail({ to: [{ email: 'noor@example.com' }], text: 'Hi' }) ?? ''
+    await vi.waitFor(() => expect(get().mail.drafts[0]?.signature).toBeDefined())
+    sendMail(id)
+    await vi.waitFor(() => expect(get().mail.drafts).toEqual([]))
+    return api.send.mock.calls.at(-1)?.[0]
+  }
+  // An older core lets the page put its own there.
+  api.signature.mockResolvedValueOnce(known)
+  expect(await write()).toMatchObject({ text: 'Hi' })
+  expect(api.send.mock.calls[0]?.[0]).not.toHaveProperty('signed')
+  get().tookSignature('w1', { ...known, signs: true })
+  const sent = await write()
+  expect(sent).toMatchObject({ signed: true, text: 'Hi\n\nAlex' })
+  expect(sent?.html).toContain('<div id="Signature"><b>Alex</b></div>')
+})
+
 describe('sending', () => {
   const write = (): string => get().startMail({ to: [{ email: 'noor@example.com' }], text: 'Hi' })!
   const draft = () => get().mail.drafts[0]

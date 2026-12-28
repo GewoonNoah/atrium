@@ -2,6 +2,7 @@ import { ImagePlus, MailCheck, Pencil, Plus, Trash2, Type } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { getClient } from '@/api/session'
 import type { Mailbox, MailPicture, MailSignature, MailTemplate } from '@/api/mail'
+import { writesHere } from '@/lib/mail'
 import { signatureHtml } from '@/lib/mailRich'
 import { PICTURE_WIDTHS, fitPictures, readPicture } from '@/lib/signaturePicture'
 import { useStore } from '@/store'
@@ -196,7 +197,7 @@ function Signature({ box }: { box: Mailbox }) {
             <SignatureFrame key={saved.html ?? saved.text} mailboxId={box.id} html={saved.html} />
             <div className="mail-sign-picture">
               {edit}
-              {box.kind === 'imap' && (
+              {writesHere(box) && (
                 <button className="btn" disabled={busy} onClick={fromSent}>
                   <MailCheck size={15} aria-hidden="true" /> Use the one from my sent mail
                 </button>
@@ -253,7 +254,7 @@ function Signature({ box }: { box: Mailbox }) {
                 </>
               )}
               {edit}
-              {box.kind === 'imap' && (
+              {writesHere(box) && (
                 <button className="btn" disabled={saved === null || busy} onClick={fromSent}>
                   <MailCheck size={15} aria-hidden="true" /> Use the one from my sent mail
                 </button>
@@ -273,7 +274,9 @@ function Signature({ box }: { box: Mailbox }) {
         )}
         {box.kind === 'web' && (
           <p className="mail-page-note">
-            For drafts that an AI agent writes here, when the web mail adds no signature itself.
+            {writesHere(box)
+              ? 'Comes under the mail that you write in Atrium. Without one here, Outlook puts its own under it.'
+              : 'For drafts that an AI agent writes here, when the web mail adds no signature itself.'}
           </p>
         )}
         {error && (

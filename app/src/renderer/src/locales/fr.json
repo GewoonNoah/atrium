@@ -5183,5 +5183,9 @@
   "A change only goes to those that you can change.": "Une modification ne s’applique qu’à ceux que vous pouvez modifier.",
   "The same event": "Le même événement",
   "Also at this time in {0}.": "Aussi à cette heure dans {0}.",
-  "Delete this event? It goes from every calendar where you can change it.": "Supprimer cet événement ? Il disparaît de chaque agenda où vous pouvez le modifier."
+  "Delete this event? It goes from every calendar where you can change it.": "Supprimer cet événement ? Il disparaît de chaque agenda où vous pouvez le modifier.",
+  "Show my signature here": "Afficher ma signature ici",
+  "Atrium could not get your signature": "Atrium n’a pas pu récupérer votre signature",
+  "Earlier mail": "Mail précédent",
+  "Comes under the mail that you write in Atrium. Without one here, Outlook puts its own under it.": "Apparaît sous les mails que vous écrivez dans Atrium. Sans signature ici, Outlook ajoute la sienne."
 }

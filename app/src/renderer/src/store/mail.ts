@@ -1524,8 +1524,7 @@ export function createMailActions(set: SetState, get: Get): MailActions {
       }
       // What was written before has its signature already.
       const sign = !draft.replaces && !draft.planned && draft.signature === undefined
-      // The page of a web mailbox puts its own signature under a mail.
-      const signature = sign && from.kind !== 'web' ? mail().signatures[from.id] : ''
+      const signature = sign ? mail().signatures[from.id] : ''
       if (sign && signature !== undefined)
         Object.assign(draft, { signature, text: addSignature(draft.text, signature) })
       draft.start = draftText(draft)
@@ -1563,7 +1562,6 @@ export function createMailActions(set: SetState, get: Get): MailActions {
     },
 
     async mailSignature(mailbox) {
-      if (mail().boxes.find((b) => b.id === mailbox)?.kind === 'web') return ''
       const known = mail().signatures[mailbox]
       if (known !== undefined) return known
       // Who asks at the same time gets the same answer, in the order in which they asked.
@@ -1577,13 +1575,16 @@ export function createMailActions(set: SetState, get: Get): MailActions {
       const now = await asking
       if (now === null) return ''
       get().tookSignature(mailbox, now)
-      return now.full ?? now.text
+      return mail().signatures[mailbox] ?? ''
     },
 
     tookSignature(mailbox, now) {
+      // With an older core the page of a web mailbox always puts its own signature under a mail.
+      const web = mail().boxes.find((b) => b.id === mailbox)?.kind === 'web'
+      const shown = !web || !!now.signs
       patch((m) => ({
-        signatures: { ...m.signatures, [mailbox]: now.full ?? now.text },
-        signs: { ...m.signs, [mailbox]: signatureHtml(now) },
+        signatures: { ...m.signatures, [mailbox]: shown ? (now.full ?? now.text) : '' },
+        signs: { ...m.signs, [mailbox]: shown ? signatureHtml(now) : '' },
         textOnly: !now.rich,
       }))
     },

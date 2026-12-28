@@ -31,6 +31,8 @@ export interface MailDraft {
   remindDays?: number
   /** The signature that was put in the text, to know what to change with another sender. */
   signature?: string
+  /** They changed it for this mail. */
+  signEdited?: boolean
   /** The mail in the outbox that this one changes, and which of its files stay. */
   planned?: {
     id: string

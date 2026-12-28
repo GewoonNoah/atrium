@@ -2143,6 +2143,62 @@ button.mail-file:hover:not(:disabled) {
   height: 13px;
 }
 
+/* ---- The mail that is answered, below the text ---- */
+.mail-old {
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--border);
+}
+
+.mail-composer > .mail-old.open {
+  flex: 1 0 200px;
+}
+
+.mail-old-head {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-height: 36px;
+  padding: 4px 24px;
+  font-size: var(--fs-sm);
+  text-align: left;
+}
+
+.mail-old-head:hover {
+  background: var(--hover);
+}
+
+.mail-old-head:focus-visible {
+  outline-offset: -2px;
+}
+
+.mail-old-head > :is(svg, time, span) {
+  flex-shrink: 0;
+  color: var(--muted);
+}
+
+.mail-old-head > svg.open {
+  rotate: 90deg;
+}
+
+.mail-old-head b {
+  font-weight: var(--fw-medium);
+}
+
+.mail-old > .mail-text {
+  height: 0;
+  padding: 4px 24px 16px;
+}
+
+.mail-old-wait {
+  margin: 0;
+  padding: 4px 24px 16px;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
 /* ---- The conversation above the mail ---- */
 .mail-talk {
   flex-shrink: 0;

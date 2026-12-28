@@ -263,6 +263,10 @@ export interface MailWebJob {
    */
   formatted?: MailWebNode[]
   pictures?: { name: string; type: string; width: number; data: string; link?: string }[]
+  /** The mail has to go out with this signature, or without one, whatever the page puts there. */
+  own_sign?: boolean
+  /** The signature of the page may stay when it says the same. */
+  keep_sign?: boolean
   /** Nobody waits for it: a whole folder for the archive. It stops when somebody needs a page. */
   quiet?: boolean
   /** A person is waiting for the top of a folder, including whether it is complete. */

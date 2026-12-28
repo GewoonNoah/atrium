@@ -217,6 +217,10 @@ export interface OutgoingMail {
   text: string
   /** The same with formatting: all of the mail, with its pictures as data: addresses. */
   html?: string
+  /** From a web mailbox: with the signature that is in `html`, or without one when it is not there. */
+  signed?: boolean
+  /** That signature was changed for this mail. */
+  sign_edited?: boolean
   /** The message this answers. */
   reply_to_id?: string
   /** For an answer from a web mailbox, where the page fills in the people. */
@@ -502,6 +506,8 @@ export interface MailSignature {
   rich?: boolean
   /** This core takes a signature with formatting from the editor. */
   editable?: boolean
+  /** From a web mailbox this core sends the signature as it is in the editor. */
+  signs?: boolean
 }
 
 export interface MailTemplate {

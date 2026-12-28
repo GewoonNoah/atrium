@@ -261,6 +261,7 @@ func (s *Server) signatureNow(ctx context.Context, id string, forAgent bool) (an
 	if !forAgent {
 		out["rich"] = true     // this core sends mail with formatting, see Outgoing.HTML
 		out["editable"] = true // it takes html for the signature too
+		out["signs"] = true    // it sends the signature of the editor from a web mailbox, see Outgoing.Signed
 	}
 	if signature.HTML != "" {
 		out["formatted"] = true

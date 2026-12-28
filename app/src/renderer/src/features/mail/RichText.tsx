@@ -45,6 +45,7 @@ export interface RichChange {
   html: string
   text: string
   words: string
+  sign: string
   /** Atrium changed it, and not the person. */
   own: boolean
 }

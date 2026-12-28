@@ -147,14 +147,18 @@ export function elementText(root: Node): string {
   return out
 }
 
-/** The text of a mail in the editor, and apart from that what somebody wrote themselves. */
-export function partsOf(root: ParentNode & Node): { text: string; words: string } {
+/**
+ * The text of a mail in the editor, and apart from that what somebody wrote themselves. `sign` is the
+ * signature as it is there, only to see whether it changes.
+ */
+export function partsOf(root: ParentNode & Node): { text: string; words: string; sign: string } {
   const own = document.createElement('div')
   for (const child of root.childNodes) {
     if (child instanceof Element && (child.id === SIGN_ID || child.id === QUOTE_ID)) break
     own.append(child.cloneNode(true))
   }
-  return { text: elementText(root).trimEnd(), words: elementText(own).trim() }
+  const sign = [...root.children].find((el) => el.id === SIGN_ID)?.innerHTML ?? ''
+  return { text: elementText(root).trimEnd(), words: elementText(own).trim(), sign }
 }
 
 /**

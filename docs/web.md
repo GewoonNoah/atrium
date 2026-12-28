@@ -106,7 +106,7 @@ switch keeps working as well, and a computer with an older Atrium only has the s
   without signing in to Microsoft on your phone. The desktop app has to be open to do this.
   - **Open in Outlook** opens the site in a new tab, where Microsoft may ask you to sign in separately.
     Only the desktop app can show the Outlook page you signed in to there. Its cookies stay on that computer.
-  - Mail you write keeps its formatting and gets the signature of Outlook. Up to 10 files, 25 MB
+  - Mail you write keeps its formatting and goes out with the signature that you see under it. Up to 10 files, 25 MB
     together, can go along, and a mail that you forward keeps its files. Nothing is sent when the page does
     not show every file, or addresses an answer to other people than you see.
   - A folder shows what Atrium has read of it, and its newest 100 conversations are read again when you open

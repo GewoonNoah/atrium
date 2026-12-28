@@ -56,9 +56,8 @@ import { RemindMenu } from './RemindMenu'
 import { Sender } from './Sender'
 import { shareMail, shareMailFile } from './share'
 import { attempt } from './pages/kit'
-import { isWebVersion } from '@/lib/web'
-import { HtmlFrame } from '@/components/HtmlFrame'
 import { MailFace } from './MailFace'
+import { MailFrame } from './MailFrame'
 
 export function Reader({ id }: { id: string }) {
   const row = useStore((s) => s.mail.messages[id])
@@ -183,22 +182,13 @@ export function Reader({ id }: { id: string }) {
           </div>
         )}
         {body ? (
-          body.has_html && isWebVersion ? (
-            <WebMailBody
+          body.has_html ? (
+            // A new frame for every address: changing it would add to the history of the window.
+            <MailFrame
               key={`${images} ${pictures.version}`}
               id={id}
               title={m.subject || 'Mail'}
               images={images}
-            />
-          ) : body.has_html ? (
-            // A new frame for every address: changing it would add to the history of the window.
-            <iframe
-              key={`${images} ${pictures.version}`}
-              className="mail-frame"
-              title={m.subject || 'Mail'}
-              src={getClient().mail.frameUrl(id, images)}
-              sandbox="allow-popups allow-popups-to-escape-sandbox"
-              referrerPolicy="no-referrer"
             />
           ) : (
             <div className="mail-text scroll" tabIndex={0} dir="auto">
@@ -554,48 +544,6 @@ function People({ to, cc, own }: { to: MailAddress[]; cc: MailAddress[]; own: st
     <button className="mail-to truncate" title="Show all addresses" onClick={() => setOpen(true)}>
       {more > 0 ? `To ${first} and ${more} more` : `To ${first}`}
     </button>
-  )
-}
-
-/** The mail itself in the browser version, where the frame cannot get it from the computer. */
-function WebMailBody({ id, title, images }: { id: string; title: string; images: boolean }) {
-  const [html, setHtml] = useState<string | null>(null)
-  const [problem, setProblem] = useState<string | null>(null)
-  const [attempt, setAttempt] = useState(0)
-  useEffect(() => {
-    let live = true
-    import('@/lib/mailFrame')
-      .then(({ mailHtml }) => mailHtml(getClient(), id))
-      .then(
-        (text) => live && setHtml(text),
-        (e: unknown) => live && setProblem(e instanceof Error ? e.message : ''),
-      )
-    return () => {
-      live = false
-    }
-  }, [id, attempt])
-  if (html !== null)
-    return <HtmlFrame className="mail-frame" html={html} title={title} images={images} />
-  return (
-    <div className="empty">
-      {problem !== null ? (
-        <>
-          <h2>This mail could not be opened</h2>
-          <p>{problem}</p>
-          <button
-            className="btn"
-            onClick={() => {
-              setProblem(null)
-              setAttempt((n) => n + 1)
-            }}
-          >
-            Try again
-          </button>
-        </>
-      ) : (
-        <span className="spinner" role="status" aria-label="Opening" />
-      )}
-    </div>
   )
 }
 

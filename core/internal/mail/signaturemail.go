@@ -377,12 +377,14 @@ func (s Signature) Nodes() ([]any, []JobPicture) {
 	return nodes, pictures
 }
 
+var errPicture = invalid("A picture in the text is too large to send from here, or there are too many. Add it as a file")
+
 // BodyNodes does the same for a mail that somebody wrote. Nil without an error is a mail that is no more
 // than its text, which goes into the page as a person types it.
 func BodyNodes(page string) ([]any, []JobPicture, error) {
 	nodes, pictures, missed := nodesOf(page, "picture")
 	if missed {
-		return nil, nil, invalid("A picture in the text is too large to send from here, or there are too many. Add it as a file")
+		return nil, nil, errPicture
 	}
 	if len(pictures) == 0 && !hasLooks(nodes, 0) {
 		return nil, nil, nil
