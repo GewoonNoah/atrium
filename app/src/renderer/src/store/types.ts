@@ -178,8 +178,18 @@ export type DialogState =
       danger?: boolean
       /** An extra choice; `run` hears whether it was ticked. */
       also?: string
-      run: (also?: boolean) => Promise<void> | void
+      /** One of these has to be picked, the first unless the person takes another; `run` hears which. */
+      choices?: ConfirmChoice[]
+      run: (also?: boolean, choice?: string) => Promise<void> | void
     }
+
+export interface ConfirmChoice {
+  id: string
+  label: string
+  text: string
+  /** An extra choice that only comes with this one. */
+  also?: string
+}
 
 /** What the side panel shows instead of the details of the chat. */
 export type SidePanel = { type: 'thread'; root: Message } | { type: 'find' } | { type: 'files' }

@@ -67,6 +67,9 @@ type Connector struct {
 	// HistoryHere is set when the network hands over all there is while linking. What was not imported
 	// then is on this computer.
 	HistoryHere bool
+	// ForgetHistory removes the messages of one chat that the connector keeps on this computer until
+	// they are imported. Only for networks that have those.
+	ForgetHistory func(ctx context.Context, nb *netBridge, portal *bridgev2.Portal) error
 	// HistoryPause is set when the network has the older messages itself: how long the import of all of
 	// them waits between two pages, see slowhistory.go.
 	HistoryPause time.Duration

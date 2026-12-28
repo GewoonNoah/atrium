@@ -421,7 +421,8 @@ func (n NewMessage) extraJSON() string {
 }
 
 // InsertMessage stores a message (idempotent on ID), bumps the chat and
-// emits message.upserted and chat.updated.
+// emits message.upserted and chat.updated. It gives ErrRemoved for an old
+// message of a chat that was removed here.
 func (s *Store) InsertMessage(ctx context.Context, n NewMessage) (*model.Message, error) {
 	if n.Kind == "" {
 		n.Kind = "text"
@@ -441,6 +442,15 @@ func (s *Store) InsertMessage(ctx context.Context, n NewMessage) (*model.Message
 		return nil, err
 	}
 	defer func() { _ = tx.Rollback() }()
+	until, err := removedUntil(ctx, tx, n.ChatID)
+	if err != nil {
+		return nil, err
+	}
+	if n.staysAway(until) {
+		_ = tx.Rollback()
+		s.dropped(n.files())
+		return nil, ErrRemoved
+	}
 	res, err := tx.ExecContext(ctx, `
 		INSERT INTO messages (id, chat_id, sender_id, sender_name, is_me, ts, kind, text, html, attachments,
 			reply_to_id, status, client_txn_id, thread_root, extra)
@@ -467,6 +477,9 @@ func (s *Store) InsertMessage(ctx context.Context, n NewMessage) (*model.Message
 	}
 	if n.IsMe {
 		unread = ", unread_count = 0, mentions = 0"
+	}
+	if until > 0 {
+		unread += ", hidden = 0" // it was removed here, and is back with this message
 	}
 	_, err = tx.ExecContext(ctx, `UPDATE chats SET last_activity_at = MAX(last_activity_at, ?)`+unread+` WHERE id = ?`,
 		append(args, n.ChatID)...)

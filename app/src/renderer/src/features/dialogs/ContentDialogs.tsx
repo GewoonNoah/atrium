@@ -6,6 +6,7 @@ import { isComposing } from '@/lib/keys'
 import { mapUrl, parseLocation } from '@/lib/location'
 import { mergeTimeline } from '@/store/selectors'
 import { useStore } from '@/store'
+import type { ConfirmChoice } from '@/store/types'
 import { useConversationByKey, Buttons, Empty, Loading, Modal, closeDialog, useAction } from './kit'
 import { useAiUrl, useHasAi } from '@/lib/helper'
 
@@ -460,6 +461,7 @@ export function ConfirmDialog({
   action,
   danger,
   also,
+  choices,
   run,
 }: {
   title: string
@@ -467,13 +469,16 @@ export function ConfirmDialog({
   action: string
   danger?: boolean
   also?: string
-  run: (also?: boolean) => Promise<void> | void
+  choices?: ConfirmChoice[]
+  run: (also?: boolean, choice?: string) => Promise<void> | void
 }) {
   const [ticked, setTicked] = useState(false)
+  const [picked, setPicked] = useState(choices?.[0]?.id)
   const { busy, error, run: go } = useAction()
+  const extra = also ?? choices?.find((x) => x.id === picked)?.also
   const confirm = (): void =>
     void go(async () => {
-      await run(ticked)
+      await run(ticked && !!extra, picked)
       if (useStore.getState().dialog?.type === 'confirm') closeDialog()
     })
   return (
@@ -507,10 +512,28 @@ export function ConfirmDialog({
         </>
       }
     >
-      {also ? (
+      {choices ? (
+        <div className="dlg-choices" role="radiogroup" aria-label={title}>
+          {choices.map((x) => (
+            <label key={x.id} className="dlg-check">
+              <input
+                type="radio"
+                name="confirm-choice"
+                checked={picked === x.id}
+                onChange={() => setPicked(x.id)}
+              />
+              <span>
+                {x.label}
+                <small>{x.text}</small>
+              </span>
+            </label>
+          ))}
+        </div>
+      ) : null}
+      {extra ? (
         <label className="dlg-check">
           <input type="checkbox" checked={ticked} onChange={(e) => setTicked(e.target.checked)} />
-          <span>{also}</span>
+          <span>{extra}</span>
         </label>
       ) : null}
     </Modal>

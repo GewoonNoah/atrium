@@ -56,6 +56,7 @@ import {
   askAbout,
   can,
   confirmBlock,
+  canDelete,
   confirmDelete,
   confirmLeave,
   exportConversation,
@@ -348,16 +349,16 @@ export function ChatMenu({
       )}
       <Separator />
       <Item icon={MoreHorizontal} label="More" more onClick={() => setView('more')} />
-      {((!dm && can(c, 'leave')) ||
-        (dm && !blocked && can(c, 'block')) ||
-        can(c, 'delete_chat')) && <Separator />}
+      {((!dm && can(c, 'leave')) || (dm && !blocked && can(c, 'block')) || canDelete(c)) && (
+        <Separator />
+      )}
       {!dm && can(c, 'leave') && (
         <Item icon={LogOut} label="Leave group" danger onClick={done(() => confirmLeave(c))} />
       )}
       {dm && !blocked && can(c, 'block') && (
         <Item icon={UserX} label="Block" danger onClick={done(() => confirmBlock(c, false))} />
       )}
-      {can(c, 'delete_chat') && (
+      {canDelete(c) && (
         <Item icon={Trash2} label="Delete chat" danger onClick={done(() => confirmDelete(c))} />
       )}
     </div>

@@ -9,6 +9,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"maunium.net/go/mautrix/bridgev2"
 	"maunium.net/go/mautrix/bridgev2/database"
 	"maunium.net/go/mautrix/bridgev2/networkid"
 
@@ -572,6 +573,13 @@ func (nb *netBridge) waitingHere(ctx context.Context, room string) (map[string]i
 		}
 	}
 	return out, errors.Join(rows.Err(), rows.Close())
+}
+
+// forgetWaiting removes what waitingHere counts for a chat, and all else that is kept of it there.
+func forgetWaiting(ctx context.Context, nb *netBridge, portal *bridgev2.Portal) error {
+	_, err := nb.db.Exec(ctx, `DELETE FROM whatsapp_history_sync_message WHERE bridge_id = $1 AND user_login_id = $2 AND chat_jid = $3`,
+		nb.br.ID, portal.Receiver, portal.ID)
+	return err
 }
 
 func (nb *netBridge) waitingIn(ctx context.Context, chat *model.Chat) int {

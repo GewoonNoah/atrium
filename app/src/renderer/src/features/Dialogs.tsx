@@ -122,6 +122,7 @@ export function Dialogs() {
           action={dialog.action}
           danger={dialog.danger}
           also={dialog.also}
+          choices={dialog.choices}
           run={dialog.run}
         />
       )

@@ -199,6 +199,32 @@
   accent-color: var(--accent);
 }
 
+.dlg-choices {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.dlg-choices .dlg-check {
+  align-items: flex-start;
+}
+
+.dlg-choices .dlg-check input {
+  flex: none;
+  margin-top: 2px;
+}
+
+.dlg-choices .dlg-check span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.dlg-choices small {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
 .dlg-quote {
   display: flex;
   flex-direction: column;

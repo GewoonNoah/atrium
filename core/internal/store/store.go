@@ -223,7 +223,8 @@ func (s *Store) Close() error {
 //
 // deliveries says when a message of the user reached each member of a group.
 //
-// history_ends lists the chats whose very first message is here. core_state holds what the core
+// history_ends lists the chats whose very first message is here. removed_chats has the ones that the
+// person removed only here, see removed.go. core_state holds what the core
 // itself has to remember, such as an import that goes on after a restart. transcripts is what is
 // said in voice messages, with a search index like that of the messages. deleted_messages is what
 // messages said that are gone, encrypted (see deleted.go); media lists the IDs of their files.
@@ -251,6 +252,10 @@ CREATE TABLE IF NOT EXISTS deliveries (
 ) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS history_ends (
 	chat_id TEXT PRIMARY KEY REFERENCES chats(id) ON DELETE CASCADE
+) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS removed_chats (
+	chat_id  TEXT PRIMARY KEY REFERENCES chats(id) ON DELETE CASCADE,
+	until_ts INTEGER NOT NULL
 ) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS core_state (
 	name  TEXT PRIMARY KEY,

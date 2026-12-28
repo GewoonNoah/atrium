@@ -58,7 +58,7 @@ var OnServer bool
 func init() {
 	Register(Connector{
 		Network: "whatsapp", Pace: chatPace,
-		Later: true, HistoryOnPhone: true, TypingNeedsViewer: true, StandIn: whatsAppStandIn, ReadsOnSend: true,
+		Later: true, HistoryOnPhone: true, ForgetHistory: forgetWaiting, TypingNeedsViewer: true, StandIn: whatsAppStandIn, ReadsOnSend: true,
 		Flows: []string{"qr", "phone"},
 		New: configured(func() bridgev2.NetworkConnector { return &whatsapp.WhatsAppConnector{} }, `
 os_name: Atrium

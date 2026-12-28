@@ -997,7 +997,15 @@ var groupTools = []tool{
 	},
 	{
 		group: "Groups", name: "delete_chat", title: "Delete a chat", level: LevelAsk, public: true, destroys: true,
-		help: "Deletes a chat on the network and here. To only put it away use update_chats with archived.", params: []param{chatID}, run: simple("DELETE", "/chats/%s", []string{"chat_id"}),
+		help: "Deletes a chat with its messages, on the network and here, or with only_here just in Atrium. It cannot be undone. " +
+			"When the user did not say which of the two they want, ask. To only put a chat away use update_chats with archived.",
+		params: []param{chatID, yesNo("only_here", "Remove it from Atrium only. The network and the other people keep it, and it comes back, without the old messages, when there is a new one.")},
+		run: func(ctx context.Context, c *client, a args) (any, error) {
+			if a.flag("only_here") {
+				return c.call(ctx, "POST", path("/chats/%s/remove", a.str("chat_id")), nil)
+			}
+			return c.call(ctx, "DELETE", path("/chats/%s", a.str("chat_id")), nil)
+		},
 	},
 }
 

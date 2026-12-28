@@ -134,7 +134,11 @@ func (m *Manager) StartChat(ctx context.Context, accountID, personID string) (*m
 func (m *Manager) openRoom(ctx context.Context, nb *netBridge, roomID id.RoomID) (*model.Chat, error) {
 	for range 40 {
 		if nb.mx.resolve(roomID) {
-			return m.store.GetChat(ctx, store.ChatIDFromRoom(string(roomID)))
+			chatID := store.ChatIDFromRoom(string(roomID))
+			if err := m.store.ShowChat(ctx, chatID); err != nil { // the person may have removed it here before
+				return nil, err
+			}
+			return m.store.GetChat(ctx, chatID)
 		}
 		select {
 		case <-ctx.Done():

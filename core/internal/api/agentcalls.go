@@ -133,6 +133,7 @@ var agentCalls = []agentCall{
 	{"POST /v1/chats/{id}/block", agent.LevelAsk, "block"},
 	{"POST /v1/chats/{id}/disappearing", agent.LevelAsk, "disappearing"},
 	{"DELETE /v1/chats/{id}", agent.LevelAsk, "delete_chat"},
+	{"POST /v1/chats/{id}/remove", agent.LevelAsk, "remove_chat"},
 }
 
 // levelError tells an agent, and through it the person, which setting is in the way.

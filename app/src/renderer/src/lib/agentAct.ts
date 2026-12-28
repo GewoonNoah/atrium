@@ -108,7 +108,17 @@ export function actCopy(act: AgentAct): ActCopy {
         ? { title: `Turn on disappearing messages in ${chat}?`, button: 'Turn on' }
         : { title: `Turn off disappearing messages in ${chat}?`, button: 'Turn off' }
     case 'delete_chat':
-      return { title: `Delete the chat ${chat}?`, button: 'Delete chat', danger: true }
+      return {
+        title: `Delete the chat ${chat}, also on the network?`,
+        button: 'Delete chat',
+        danger: true,
+      }
+    case 'remove_chat':
+      return {
+        title: `Delete the chat ${chat} only from Atrium?`,
+        button: 'Delete chat',
+        danger: true,
+      }
     case 'import_history':
       return { title: 'Get all your older messages?', button: 'Get them' }
     case 'install_update':

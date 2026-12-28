@@ -260,7 +260,8 @@ How people use this is in [hands-free.md](hands-free.md). The app uses these rou
 | `POST /v1/chats/{id}/accept` | | The `Chat`. Accepts a message request (`request: true`). |
 | `POST /v1/chats/{id}/block` | `{block: bool, report: bool}` | The `Chat`. Needs `capabilities.block`, and `report` needs `capabilities.report`. With `capabilities.no_unblock` a block can only be undone in the network's own app. |
 | `POST /v1/chats/{id}/disappearing` | `{seconds}` | The `Chat`. `0` turns it off, other values must be in `capabilities.disappearing`. |
-| `DELETE /v1/chats/{id}` | | `204`. Needs `capabilities.delete_chat`, otherwise archive the chat. With `?both=true` it also goes away for the other person of a direct chat, which needs `capabilities.delete_for_both`. |
+| `DELETE /v1/chats/{id}` | | `204`. Needs `capabilities.delete_chat`, otherwise remove it only here or archive it. With `?both=true` it also goes away for the other person of a direct chat, which needs `capabilities.delete_for_both`. |
+| `POST /v1/chats/{id}/remove` | | `204`. Removes the chat with its messages and files from this core only, on any network; the network is not told. It sends `chat.removed`. Older messages do not come back, also not with an import. A new message shows the chat again, with only what came after, and so does `POST /v1/accounts/{id}/chats`. |
 
 The `export` route writes headers first. If it fails halfway the connection is aborted, so a client never mistakes half a file for a whole one.
 

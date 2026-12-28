@@ -316,7 +316,7 @@ type ChatMeta struct {
 }
 
 // ResolveChat fills a placeholder chat with bridge metadata and makes it
-// visible (spaces stay hidden).
+// visible (spaces stay hidden, and so does a chat that was removed here).
 func (s *Store) ResolveChat(ctx context.Context, roomID string, m ChatMeta) (*model.Chat, error) {
 	id, err := s.EnsureChat(ctx, roomID)
 	if err != nil {
@@ -334,7 +334,7 @@ func (s *Store) ResolveChat(ctx context.Context, roomID string, m ChatMeta) (*mo
 	_, err = s.w.ExecContext(ctx, `
 		UPDATE chats SET account_id = ?, network = ?, kind = ?,
 			title = COALESCE(NULLIF(?, ''), title), avatar = COALESCE(NULLIF(?, ''), avatar),
-			other_remote_id = ?, hidden = ?, request = ?, blocked = ?, disappearing = ?, read_only = ?, community = ?, community_id = ?, topic = ?,
+			other_remote_id = ?, hidden = CASE WHEN `+isRemoved+` THEN 1 ELSE ? END, request = ?, blocked = ?, disappearing = ?, read_only = ?, community = ?, community_id = ?, topic = ?,
 			caps = COALESCE(NULLIF(?, ''), caps),
 			low_priority = CASE WHEN ? AND account_id = '' THEN 1 ELSE low_priority END
 		WHERE id = ?`, m.AccountID, m.Network, m.Kind, m.Title, m.AvatarID, m.OtherRemoteID, hidden,
@@ -378,6 +378,13 @@ func (s *Store) emitChat(ctx context.Context, id string) (*model.Chat, error) {
 	c, err := s.getChatW(ctx, id)
 	if err != nil {
 		return nil, err
+	}
+	var removed bool
+	if err = s.w.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM chats WHERE id = ? AND `+isRemoved+`)`, id).Scan(&removed); err != nil {
+		return nil, err
+	}
+	if removed {
+		return c, nil // for the app it is gone
 	}
 	if c.AccountID != "" && s.hub != nil {
 		// A burst of messages in one chat updates it over and over: send the latest state.

@@ -668,7 +668,6 @@
   "Delete chat…": "Chat verwijderen…",
   "Delete reminder": "Herinnering verwijderen",
   "Delete scheduled message": "Gepland bericht verwijderen",
-  "Delete the chat {0}?": "De chat {0} verwijderen?",
   "Delete this label? Chats keep everything else.": "Dit label verwijderen? De chats zelf veranderen niet.",
   "Delete this message in {0}?": "Dit bericht in {0} verwijderen?",
   "Delete this message?": "Dit bericht verwijderen?",
@@ -1769,7 +1768,6 @@
   "The backup has no photos and files, so the ones here stay.": "In de back-up zitten geen foto’s en bestanden, dus die van nu blijven staan.",
   "The change was cancelled.": "De wijziging is geannuleerd.",
   "The chat": "De chat",
-  "The chat and its messages are removed from Atrium and from the network where it allows.": "De chat en de berichten worden verwijderd uit Atrium, en van het netwerk als dat kan.",
   "The chat leaves your inbox and comes back at that time.": "De chat verdwijnt uit je inbox en komt op dat moment terug.",
   "The code ran out.": "De code is verlopen.",
   "The connection was cut off.": "De verbinding werd verbroken.",
@@ -4989,5 +4987,16 @@
   "Next event": "Volgende afspraak",
   "With a link to a meeting": "Met een link naar een vergadering",
   "agenda events colour soft solid outline hour height weekend week number start monday": "agenda afspraken kleur vol omlijnd uur hoogte weekend weeknummer begin maandag werktijden",
-  "Tinted": "Zacht"
+  "Tinted": "Zacht",
+  "Only from Atrium": "Alleen uit Atrium",
+  "Everywhere": "Overal",
+  "You cannot undo this.": "Je kunt dit niet ongedaan maken.",
+  "The network keeps the chat, so it stays on your phone. Old messages do not come back.": "Het netwerk houdt de chat, dus op je telefoon blijft hij staan. Oude berichten komen niet terug.",
+  "The chat and its messages are removed from Atrium. The network keeps the chat, so it stays on your phone. Old messages do not come back.": "De chat en de berichten worden verwijderd uit Atrium. Het netwerk houdt de chat, dus op je telefoon blijft hij staan. Oude berichten komen niet terug.",
+  "From Atrium and from your account on the network, so also from your phone.": "Uit Atrium en uit je account op het netwerk, dus ook van je telefoon.",
+  "From Atrium, and from your account on the networks that allow it, so also from your phone.": "Uit Atrium, en uit je account op de netwerken die dat toestaan, dus ook van je telefoon.",
+  "Update Atrium on your computer to remove a chat only there": "Werk Atrium op je computer bij om een chat alleen daar te verwijderen",
+  "Delete the chat {0}, also on the network?": "De chat {0} verwijderen, ook op het netwerk?",
+  "Delete the chat {0} only from Atrium?": "De chat {0} alleen uit Atrium verwijderen?",
+  "Status updates cannot be removed": "Statusupdates kun je niet verwijderen"
 }

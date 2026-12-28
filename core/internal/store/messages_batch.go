@@ -43,9 +43,11 @@ func (s *Store) InsertMessages(ctx context.Context, batch []NewMessage) (int, er
 		// newest is the last message that was here before. Older ones are history: they change
 		// no counters, and an open chat reads them when someone scrolls up to them.
 		newest int64
+		until  int64 // see removedUntil
 	}
 	bumps := map[string]*bump{}
 	var stored []NewMessage
+	var away []string // the files of messages that do not come in
 	total := 0
 	for _, n := range batch {
 		if bumps[n.ChatID] == nil {
@@ -53,7 +55,14 @@ func (s *Store) InsertMessages(ctx context.Context, batch []NewMessage) (int, er
 			if err = tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(ts), 0) FROM messages WHERE chat_id = ?`, n.ChatID).Scan(&b.newest); err != nil {
 				return 0, err
 			}
+			if b.until, err = removedUntil(ctx, tx, n.ChatID); err != nil {
+				return 0, err
+			}
 			bumps[n.ChatID] = b
+		}
+		if n.staysAway(bumps[n.ChatID].until) {
+			away = append(away, n.files()...)
+			continue
 		}
 		if n.Kind == "" {
 			n.Kind = "text"
@@ -108,12 +117,18 @@ func (s *Store) InsertMessages(ctx context.Context, batch []NewMessage) (int, er
 				archived = CASE WHEN muted_until = -1 OR muted_until > ? THEN archived ELSE 0 END`
 			args = append(args, b.unread, b.mentions, now())
 		}
+		if b.until > 0 {
+			q += `, hidden = 0`
+		}
 		if _, err = tx.ExecContext(ctx, q+` WHERE id = ?`, append(args, chatID)...); err != nil {
 			return 0, err
 		}
 	}
 	if err = tx.Commit(); err != nil {
 		return 0, err
+	}
+	if len(away) > 0 {
+		s.dropped(away)
 	}
 	var errs []error
 	for chatID, b := range bumps {

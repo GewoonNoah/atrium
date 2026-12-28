@@ -665,7 +665,6 @@
   "Delete chat…": "Eliminar chat…",
   "Delete reminder": "Eliminar recordatorio",
   "Delete scheduled message": "Eliminar mensaje programado",
-  "Delete the chat {0}?": "¿Eliminar el chat {0}?",
   "Delete this label? Chats keep everything else.": "¿Eliminar esta etiqueta? Los chats conservan todo lo demás.",
   "Delete this message in {0}?": "¿Eliminar este mensaje en {0}?",
   "Delete this message?": "¿Eliminar este mensaje?",
@@ -1766,7 +1765,6 @@
   "The backup has no photos and files, so the ones here stay.": "La copia de seguridad no tiene fotos ni archivos, así que los de aquí se quedan.",
   "The change was cancelled.": "El cambio se ha cancelado.",
   "The chat": "El chat",
-  "The chat and its messages are removed from Atrium and from the network where it allows.": "El chat y sus mensajes se eliminan de Atrium, y de la red si esta lo permite.",
   "The chat leaves your inbox and comes back at that time.": "El chat sale de tu bandeja de entrada y vuelve en ese momento.",
   "The code ran out.": "El código ha caducado.",
   "The connection was cut off.": "La conexión se ha cortado.",
@@ -4989,5 +4987,16 @@
   "Next event": "Próximo evento",
   "With a link to a meeting": "Con un enlace a una reunión",
   "agenda events colour soft solid outline hour height weekend week number start monday": "calendario eventos color contorno hora altura fin de semana número lunes horario",
-  "Tinted": "Suave"
+  "Tinted": "Suave",
+  "Only from Atrium": "Solo de Atrium",
+  "Everywhere": "En todas partes",
+  "You cannot undo this.": "Esto no se puede deshacer.",
+  "The network keeps the chat, so it stays on your phone. Old messages do not come back.": "La red conserva el chat, así que sigue en tu teléfono. Los mensajes antiguos no vuelven.",
+  "The chat and its messages are removed from Atrium. The network keeps the chat, so it stays on your phone. Old messages do not come back.": "El chat y sus mensajes se eliminan de Atrium. La red conserva el chat, así que sigue en tu teléfono. Los mensajes antiguos no vuelven.",
+  "From Atrium and from your account on the network, so also from your phone.": "De Atrium y de tu cuenta en la red, así que también de tu teléfono.",
+  "From Atrium, and from your account on the networks that allow it, so also from your phone.": "De Atrium, y de tu cuenta en las redes que lo permiten, así que también de tu teléfono.",
+  "Update Atrium on your computer to remove a chat only there": "Actualiza Atrium en tu ordenador para eliminar un chat solo ahí",
+  "Delete the chat {0}, also on the network?": "¿Eliminar el chat {0}, también en la red?",
+  "Delete the chat {0} only from Atrium?": "¿Eliminar el chat {0} solo de Atrium?",
+  "Status updates cannot be removed": "Los estados no se pueden eliminar"
 }

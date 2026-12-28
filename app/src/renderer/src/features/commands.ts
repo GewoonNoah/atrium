@@ -28,6 +28,7 @@ import {
   askAbout,
   can,
   confirmBlock,
+  canDelete,
   confirmDelete,
   confirmLeave,
   exportConversation,
@@ -499,7 +500,7 @@ export function conversationCommands(
   if (c.kind === 'dm' && can(c, 'report')) {
     commands.push({ id: 'report', label: 'Report and block…', run: () => confirmBlock(c, true) })
   }
-  if (can(c, 'delete_chat')) {
+  if (canDelete(c)) {
     commands.push({ id: 'delete', label: 'Delete chat…', run: () => confirmDelete(c) })
   }
   const own = new Set(commands.map((c) => c.id))

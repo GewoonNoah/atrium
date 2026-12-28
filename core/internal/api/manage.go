@@ -423,6 +423,19 @@ func (s *Server) disappearing(w http.ResponseWriter, r *http.Request) (any, erro
 	return s.chatAction(r, allowed, func(c *model.Chat) error { return s.Backend.SetDisappearing(r.Context(), c, in.Seconds) })
 }
 
+// removeChat has a route of its own: a core that does not know it must not delete the chat on the
+// network instead.
+func (s *Server) removeChat(_ http.ResponseWriter, r *http.Request) (any, error) {
+	chat, err := s.chat(r)
+	if err != nil {
+		return nil, err
+	}
+	if chat.Kind == model.KindStatus {
+		return nil, badRequest("Status updates cannot be removed")
+	}
+	return nil, s.Backend.RemoveChat(r.Context(), chat)
+}
+
 func (s *Server) deleteChat(_ http.ResponseWriter, r *http.Request) (any, error) {
 	chat, err := s.chat(r)
 	if err != nil {

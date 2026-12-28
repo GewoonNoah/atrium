@@ -378,6 +378,8 @@ export function createHttpClient(
     leaveChat: (id: string) => post<void>(chat(id, '/leave')),
     /** With `both` it also goes away for the other person. */
     deleteChat: (id: string, both = false) => del(`${chat(id)}${both ? '?both=true' : ''}`),
+    /** Takes a chat away in Atrium only; the network keeps it. */
+    removeChatHere: (id: string) => post<void>(chat(id, '/remove')),
     joinRequests: (id: string) => get<Person[]>(chat(id, '/join-requests')),
     answerJoinRequest: (id: string, personId: string, accept: boolean) =>
       put<Chat>(chat(id, `/join-requests/${enc(personId)}`), { accept }),

@@ -8,9 +8,11 @@ import (
 	"github.com/IAMichan/atrium/core/internal/model"
 )
 
-// HistoryEnded says whether the very first message of a chat is here.
+// HistoryEnded says whether the very first message of a chat is here. Of a chat that was removed here
+// nothing older may come in, so that counts too.
 func (s *Store) HistoryEnded(ctx context.Context, chatID string) (ended bool, err error) {
-	err = s.r.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM history_ends WHERE chat_id = ?)`, chatID).Scan(&ended)
+	err = s.r.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM history_ends WHERE chat_id = ?1)
+		OR EXISTS (SELECT 1 FROM removed_chats WHERE chat_id = ?1)`, chatID).Scan(&ended)
 	return ended, err
 }
 
@@ -37,7 +39,7 @@ type HistoryChat struct {
 func (s *Store) HistoryChats(ctx context.Context, network string) ([]HistoryChat, error) {
 	rows, err := s.r.QueryContext(ctx, `
 		SELECT c.id, c.room_id, h.chat_id IS NOT NULL FROM chats c LEFT JOIN history_ends h ON h.chat_id = c.id
-		WHERE c.network = ? AND c.kind IN ('dm', 'group')
+		WHERE c.network = ? AND c.kind IN ('dm', 'group') AND c.id NOT IN (SELECT chat_id FROM removed_chats)
 		ORDER BY c.kind = 'group', c.last_activity_at DESC`, network)
 	if err != nil {
 		return nil, err

@@ -3,6 +3,7 @@ package bridges
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"slices"
 	"strconv"
 	"strings"
@@ -528,6 +529,9 @@ func (mx *localMX) insertMessage(ctx context.Context, n store.NewMessage) error 
 	}
 	_, err := mx.m.store.InsertMessage(ctx, n)
 	mx.later.kick("")
+	if errors.Is(err, store.ErrRemoved) {
+		return nil
+	}
 	return err
 }
 

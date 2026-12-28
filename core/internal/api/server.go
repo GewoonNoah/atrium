@@ -126,6 +126,8 @@ type Backend interface {
 	SetDisappearing(ctx context.Context, chat *model.Chat, seconds int64) error
 	// DeleteChat deletes a chat, with both also for the other person.
 	DeleteChat(ctx context.Context, chat *model.Chat, both bool) error
+	// RemoveChat removes a chat only here; the network keeps it.
+	RemoveChat(ctx context.Context, chat *model.Chat) error
 
 	// Calls has the calls that ring or are going on.
 	Calls() *calls.Book
@@ -265,6 +267,7 @@ func (s *Server) routes() *http.ServeMux {
 	route("POST /v1/chats/{id}/members", s.addMember)
 	route("DELETE /v1/chats/{id}/members/{person}", s.removeMember)
 	route("DELETE /v1/chats/{id}", s.deleteChat)
+	route("POST /v1/chats/{id}/remove", s.removeChat)
 	route("POST /v1/chats/{id}/rename", s.renameGroup)
 	route("PUT /v1/chats/{id}/topic", s.setTopic)
 	route("PUT /v1/chats/{id}/members/{person}/admin", s.setAdmin)

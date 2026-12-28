@@ -11,6 +11,7 @@ import {
   PinOff,
   type LucideIcon,
 } from 'lucide-react'
+import { ApiError } from '@/api/client'
 import { getClient } from '@/api/session'
 import type { Chat, Message } from '@/api/types'
 import { downloadBlob, displayName, fileName } from '@/lib/files'
@@ -30,7 +31,7 @@ import { isViewOnce } from './thread-parts/ViewOnce'
 const HOUR = 3_600_000
 
 /** What one conversation can do depends on what its networks allow. */
-export function can(c: Conversation, cap: 'leave' | 'block' | 'report' | 'delete_chat'): boolean {
+export function can(c: Conversation, cap: 'leave' | 'block' | 'report'): boolean {
   return c.chats.some((chat) => chat.capabilities[cap])
 }
 
@@ -238,24 +239,59 @@ export function confirmLeave(c: Conversation): void {
   })
 }
 
+/** Any chat can go from Atrium. The status updates of everyone together are no chat of their own. */
+export const canDelete = (c: Conversation): boolean => c.kind !== 'status'
+
+/** Takes a chat away in Atrium only. */
+async function removeHere(id: string): Promise<void> {
+  try {
+    await getClient().removeChatHere(id)
+  } catch (e) {
+    // In the browser the computer behind it can have an older version. It must not fall back to
+    // deleting: that would also take the chat from the network.
+    if (e instanceof ApiError && (e.status === 403 || e.status === 404 || e.status === 405))
+      throw new Error('Update Atrium on your computer to remove a chat only there', { cause: e })
+    throw e
+  }
+}
+
 export function confirmDelete(c: Conversation): void {
   const { openDialog, removeChat } = useStore.getState()
+  const onNetwork = eachChat(c, 'delete_chat')
+  const here =
+    'The network keeps the chat, so it stays on your phone. Old messages do not come back.'
   openDialog({
     type: 'confirm',
     title: `Delete ${c.title}?`,
-    text: 'The chat and its messages are removed from Atrium and from the network where it allows.',
+    text: onNetwork.length
+      ? 'You cannot undo this.'
+      : 'The chat and its messages are removed from Atrium. The network keeps the chat, so it stays on your phone. Old messages do not come back.',
     action: 'Delete chat',
     danger: true,
-    also: eachChat(c, 'delete_chat').some((x) => x.capabilities.delete_for_both)
-      ? `Also delete it for ${c.title}, where the network can`
+    choices: onNetwork.length
+      ? [
+          { id: 'here', label: 'Only from Atrium', text: here },
+          {
+            id: 'everywhere',
+            label: 'Everywhere',
+            text:
+              onNetwork.length < c.chats.length
+                ? 'From Atrium, and from your account on the networks that allow it, so also from your phone.'
+                : 'From Atrium and from your account on the network, so also from your phone.',
+            also: onNetwork.some((x) => x.capabilities.delete_for_both)
+              ? `Also delete it for ${c.title}, where the network can`
+              : undefined,
+          },
+        ]
       : undefined,
-    run: async (both) => {
-      for (const chat of eachChat(c, 'delete_chat'))
-        await removeChat(
-          getClient().deleteChat(chat.id, !!both && !!chat.capabilities.delete_for_both),
-          chat.id,
-          `Deleted ${c.title}`,
-        )
+    run: async (both, choice) => {
+      for (const chat of c.chats) {
+        const run =
+          choice === 'everywhere' && chat.capabilities.delete_chat
+            ? getClient().deleteChat(chat.id, !!both && !!chat.capabilities.delete_for_both)
+            : removeHere(chat.id)
+        await removeChat(run, chat.id, `Deleted ${c.title}`)
+      }
     },
   })
 }

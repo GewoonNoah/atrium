@@ -211,6 +211,10 @@ func (s *Sim) DeleteChat(ctx context.Context, ch *model.Chat, _ bool) error {
 	return s.store.DeleteChatByRoom(ctx, ch.RoomID)
 }
 
+func (s *Sim) RemoveChat(ctx context.Context, ch *model.Chat) error {
+	return s.store.RemoveChat(ctx, ch.ID)
+}
+
 // JoinRequests has one person who waits, until somebody answers.
 func (s *Sim) JoinRequests(_ context.Context, ch *model.Chat) ([]model.Person, error) {
 	if _, done := s.answered.Load(ch.ID); done {

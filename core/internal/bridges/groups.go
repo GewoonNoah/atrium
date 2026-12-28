@@ -149,6 +149,40 @@ func (m *Manager) DeleteChat(ctx context.Context, chat *model.Chat, both bool) e
 	})
 }
 
+// RemoveChat removes a chat only here: the network keeps it, and is not told.
+func (m *Manager) RemoveChat(ctx context.Context, chat *model.Chat) error {
+	if nb, err := m.net(chat.Network); err == nil {
+		if err = nb.forgetHistory(ctx, id.RoomID(chat.RoomID)); err != nil {
+			return err
+		}
+	}
+	return m.store.RemoveChat(ctx, chat.ID)
+}
+
+// forgetHistory ends the import of older messages of a chat, and removes those that the connector
+// already keeps on this computer.
+func (nb *netBridge) forgetHistory(ctx context.Context, roomID id.RoomID) error {
+	portal, err := nb.br.GetPortalByMXID(ctx, roomID)
+	if err != nil || portal == nil {
+		return err
+	}
+	tasks := nb.br.DB.BackfillTask
+	task, err := tasks.GetNextForPortal(ctx, portal.PortalKey, true)
+	if err != nil {
+		return err
+	}
+	if task != nil {
+		task.IsDone, task.QueueDone = true, true
+		if err = tasks.Update(ctx, task); err != nil {
+			return err
+		}
+	}
+	if nb.conn.ForgetHistory == nil {
+		return nil
+	}
+	return nb.conn.ForgetHistory(ctx, nb, portal)
+}
+
 func memberEvent(user id.UserID, from, to event.Membership) *event.Event {
 	evt := stateEvent(event.StateMember, string(user), &event.MemberEventContent{Membership: to})
 	evt.Unsigned.PrevContent = &event.Content{Parsed: &event.MemberEventContent{Membership: from}}
