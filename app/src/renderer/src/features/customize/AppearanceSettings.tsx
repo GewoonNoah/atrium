@@ -36,6 +36,7 @@ import {
 import { defaultPrefs, type ChatBackground, type Prefs } from '@/lib/prefs'
 import { formatClock } from '@/lib/time'
 import { useStore } from '@/store'
+import { CalendarOptions } from '../calendar/CalendarOptions'
 import { Group, Problem, Row, Segmented, Switch } from '../settings-parts/kit'
 import {
   chooseAccent,
@@ -917,6 +918,10 @@ export function AppearanceSettings() {
                 onChange={set('clock')}
               />
             </Row>
+          </Group>
+
+          <Group title="Calendar">
+            <CalendarOptions />
           </Group>
 
           <Group title="Layout">

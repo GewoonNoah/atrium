@@ -25,6 +25,7 @@ describe('settings for an AI agent', () => {
     // A new setting has to be added to the table, or to this list with a reason.
     expect(missing.sort()).toEqual([
       'aiUrl',
+      'calendarColors',
       'chats',
       'hiddenAccounts',
       'panelOpen',

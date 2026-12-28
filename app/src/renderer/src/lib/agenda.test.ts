@@ -1,0 +1,154 @@
+import { describe, expect, it } from 'vitest'
+import type { Calendar, CalendarItem } from '@/api/calendar'
+import {
+  dayKey,
+  daysOf,
+  isOn,
+  monthsOf,
+  movedBy,
+  placeBars,
+  placeDay,
+  shownItems,
+  startOfWeek,
+  weekNumber,
+} from './agenda'
+
+const at = (day: number, hour = 0, minute = 0): number =>
+  new Date(2026, 11, day, hour, minute).getTime()
+const event = (id: string, start: number, end: number, more: Partial<CalendarItem> = {}) =>
+  ({ id, calendar_id: 'c', title: id, start, end, can_edit: true, ...more }) as CalendarItem
+const whole = (id: string, day: string, last_day = day): CalendarItem =>
+  event(id, 0, 0, { day, last_day })
+
+describe('the days on the screen', () => {
+  it('starts a week on Monday', () => {
+    expect(dayKey(startOfWeek(at(28, 15)))).toBe('2026-12-28')
+    expect(dayKey(startOfWeek(at(27)))).toBe('2026-12-21')
+  })
+
+  it('starts on another day and leaves out the weekend', () => {
+    expect(dayKey(startOfWeek(at(28, 15), 0))).toBe('2026-12-27')
+    expect(dayKey(startOfWeek(at(28), 6))).toBe('2026-12-26')
+    const work = daysOf('week', at(28), { first: 0, weekends: false }).map(dayKey)
+    expect([work.length, work[0], work[4]]).toEqual([5, '2026-12-28', '2027-01-01'])
+    expect(daysOf('month', at(15), { first: 1, weekends: false })).toHaveLength(25)
+  })
+
+  it('knows the number of a week', () => {
+    const number = (day: number): number => weekNumber(daysOf('week', day))
+    expect([at(28), new Date(2027, 0, 4).getTime(), at(15)].map(number)).toEqual([53, 1, 51])
+    expect(weekNumber(daysOf('week', at(28), { first: 0, weekends: true }))).toBe(53)
+  })
+
+  it('shows whole weeks around a month', () => {
+    const days = daysOf('month', at(15))
+    expect([days.length, dayKey(days[0]!), dayKey(days.at(-1)!)]).toEqual([
+      35,
+      '2026-11-30',
+      '2027-01-03',
+    ])
+  })
+
+  it('goes from the 31st to the last day of a shorter month', () => {
+    expect(dayKey(movedBy('month', new Date(2026, 0, 31).getTime(), 1))).toBe('2026-02-28')
+    expect(dayKey(movedBy('week', at(28), 1))).toBe('2027-01-04')
+  })
+
+  it('knows the months of a week over new year', () => {
+    expect(monthsOf(at(28), at(35))).toEqual(['2026-12', '2027-01'])
+    expect(monthsOf(at(1), at(32))).toEqual(['2026-12'])
+    expect(monthsOf(at(1), at(2), 1)).toEqual(['2026-11', '2026-12', '2027-01'])
+  })
+})
+
+describe('placeDay', () => {
+  it('puts what overlaps beside each other, and the next one over the whole width', () => {
+    const placed = placeDay(
+      [
+        event('a', at(28, 9), at(28, 11)),
+        event('b', at(28, 10), at(28, 12)),
+        event('c', at(28, 11), at(28, 11, 30)),
+        event('d', at(28, 13), at(28, 14)),
+      ],
+      at(28),
+    )
+    expect(placed.map((p) => [p.event.id, p.top, p.column, p.columns])).toEqual([
+      ['a', 540, 0, 2],
+      ['b', 600, 1, 2],
+      ['c', 660, 0, 2],
+      ['d', 780, 0, 1],
+    ])
+  })
+
+  it('cuts an event over midnight in two', () => {
+    const night = [event('n', at(28, 23), at(29, 2))]
+    expect(placeDay(night, at(28))[0]).toMatchObject({ top: 1380, height: 60 })
+    expect(placeDay(night, at(29))[0]).toMatchObject({ top: 0, height: 120 })
+    expect(placeDay(night, at(30))).toEqual([])
+  })
+})
+
+describe('placeBars', () => {
+  const week = daysOf('week', at(28))
+
+  it('keeps bars out of each other', () => {
+    const bars = placeBars(
+      [whole('x', '2026-12-26', '2026-12-29'), whole('y', '2026-12-29'), whole('z', '2026-12-30')],
+      week,
+    )
+    expect(bars.map((b) => [b.event.id, b.from, b.days, b.row, b.before])).toEqual([
+      ['x', 0, 2, 0, true],
+      ['y', 1, 1, 1, false],
+      ['z', 2, 1, 0, false],
+    ])
+  })
+
+  it('leaves no empty row above a day before a long one', () => {
+    const bars = placeBars(
+      [whole('x', '2027-01-01', '2027-01-03'), event('a', at(28, 9), at(28, 10))],
+      week,
+      true,
+    )
+    expect(bars.map((b) => [b.event.id, b.row])).toEqual([
+      ['x', 0],
+      ['a', 0],
+    ])
+  })
+
+  it('has what has a time once in a month', () => {
+    const night = [event('n', at(28, 23), at(29, 2))]
+    expect(placeBars(night, week)).toEqual([])
+    expect(placeBars(night, week, true).map((b) => [b.from, b.days])).toEqual([[0, 1]])
+  })
+})
+
+describe('shownItems', () => {
+  const calendars = [
+    { id: 'c', visible: true },
+    { id: 'off', visible: false },
+  ] as Calendar[]
+
+  it('shows an event of two months once, and what was just changed', () => {
+    const long = event('long', at(30), at(34))
+    const list = shownItems(
+      {
+        '2026-12': [long, event('old', at(28, 9), at(28, 10)), event('gone', at(28), at(29))],
+        '2027-01': [long, event('no', at(33), at(34), { calendar_id: 'off' })],
+      },
+      { old: event('old', at(28, 11), at(28, 12)), gone: null },
+      calendars,
+      at(28),
+      at(35),
+    )
+    expect(list.map((e) => [e.id, e.start])).toEqual([
+      ['long', at(30)],
+      ['old', at(28, 11)],
+    ])
+  })
+
+  it('has whole days on their day', () => {
+    expect(isOn(whole('w', '2026-12-28'), at(28))).toBe(true)
+    expect(isOn(whole('w', '2026-12-28'), at(29))).toBe(false)
+    expect(isOn(event('moment', at(28), at(28)), at(28))).toBe(true)
+  })
+})

@@ -37,6 +37,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- Your calendars in Atrium. Sign in once to Calendar by Infaris and everything you connected there comes along, or connect Google, iCloud, Microsoft, a CalDAV server or an iCal address. See a day, week, month or list, make, change and delete events, and find them on Today. Drag an event to move it, choose a colour for each calendar, and set how the calendar looks: tinted, solid or outlined events, the height of an hour, working hours, weekends and week numbers. The page opens at once because the events are on your computer. **Mailboxes from Calendar** fills in the addresses of your mailboxes. It works in the browser too; connecting a calendar happens in the app ([docs/calendar.md](docs/calendar.md)).
 - Your status on Microsoft Teams: available, busy, away and the others, a status message, and automatic replies while you are away. It is behind **Status** next to the account in Settings, Accounts. The plus in a Teams chat puts the link to a new meeting in your message.
 - Old messages of encrypted Messenger chats: **Old encrypted messages** next to the account asks for your PIN or recovery code of Messenger and then gets them.
 - Sticker packs of WhatsApp, Signal and Telegram: paste the link of a pack in the stickers, and send from it. Moving stickers that Atrium cannot send are left out, and it says how many.
@@ -242,6 +243,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- The side bar starts with your chats, then Mail, and then Today and Calendar.
 - Notifications show the messages of a chat in the order they were written, with the newest at the bottom, in the app and in the browser.
 - The chat list opens sooner on computers with a long message history, even while the networks are starting.
 - A file in a chat no longer has a separate save button next to it. Open the file to save it, or use **Save file** in the menu of the message.

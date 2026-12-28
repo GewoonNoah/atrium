@@ -31,6 +31,7 @@ import (
 	"github.com/zalando/go-keyring"
 
 	"github.com/IAMichan/atrium/core/internal/events"
+	"github.com/IAMichan/atrium/core/internal/keychain"
 )
 
 const (
@@ -580,7 +581,7 @@ func TestAddingChecksThePassword(t *testing.T) {
 	if _, err = s.Add(t.Context(), New{Provider: ProviderIMAP, Email: "ME@example.com", Password: password, IMAP: p.in, SMTP: p.out}); !errors.Is(err, ErrDuplicate) {
 		t.Errorf("twice: %v", err)
 	}
-	if m.SecretIn != inKeychain {
+	if m.SecretIn != keychain.InKeychain {
 		t.Errorf("the password is in %q", m.SecretIn)
 	}
 	if err = s.Remove(t.Context(), m.ID); err != nil {
@@ -601,15 +602,15 @@ func TestAPasswordWithoutKeychainGoesInAPrivateFile(t *testing.T) {
 	dir := t.TempDir()
 	s := open(t, dir)
 	m := p.add(t, s)
-	st, err := os.Stat(s.secrets.file)
-	if m.SecretIn != inFile || err != nil || runtime.GOOS != "windows" && st.Mode().Perm()&0o077 != 0 {
+	st, err := os.Stat(s.secrets.File)
+	if m.SecretIn != keychain.InFile || err != nil || runtime.GOOS != "windows" && st.Mode().Perm()&0o077 != 0 {
 		t.Fatalf("%q %v %v", m.SecretIn, st, err)
 	}
 	eventually(t, "the connection", func() bool { b, _ := s.Mailbox(t.Context(), m.ID); return b.State == StateConnected })
 	if err = s.Remove(t.Context(), m.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = os.Stat(s.secrets.file); !os.IsNotExist(err) {
+	if _, err = os.Stat(s.secrets.File); !os.IsNotExist(err) {
 		t.Errorf("the file is still there: %v", err)
 	}
 }

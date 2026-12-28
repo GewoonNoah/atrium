@@ -11,7 +11,7 @@ import (
 // connects through the sync server (internal/webaccess): reading, writing and organising
 // chats. A route that is not here is closed, so a new one has to be added on purpose.
 //
-// Left out: connecting and removing networks, AI agents, importing, backups, cleaning up
+// Left out: connecting and removing networks and calendars, AI agents, importing, backups, cleaning up
 // files, and everything about the account itself. Somebody who gets into a browser that was
 // left open must not be able to take the account or the computer over.
 var remoteRoutes = map[string]bool{
@@ -155,6 +155,14 @@ var remoteRoutes = map[string]bool{
 	"GET /v1/storage":                            true,
 	"GET /v1/media/{id}":                         true,
 	"PUT /v1/media/{id}/poster":                  true,
+	"GET /v1/calendar":                           true,
+	"GET /v1/calendar/events":                    true,
+	"POST /v1/calendar/refresh":                  true,
+	"PATCH /v1/calendar/calendars/{id}":          true,
+	"POST /v1/calendar/events":                   true,
+	"PUT /v1/calendar/events/{id}":               true,
+	"DELETE /v1/calendar/events/{id}":            true,
+	"POST /v1/calendar/accounts/{id}/reconnect":  true,
 	"GET /v1/sync/status":                        true,
 	"POST /v1/sync/now":                          true,
 	"GET /v1/sync/chat-keys":                     true,
@@ -283,7 +291,7 @@ func (s *Server) canAskForMail() bool { return s.Mail != nil && s.Sync != nil &&
 
 func (s *Server) webRoutes(route func(string, handlerFunc)) {
 	route("GET /v1/web", func(http.ResponseWriter, *http.Request) (any, error) {
-		out := map[string]any{"window": !s.AlwaysOn, "has_mail": s.Mail != nil, "mail": s.webMail()}
+		out := map[string]any{"window": !s.AlwaysOn, "has_mail": s.Mail != nil, "has_calendar": s.Calendar != nil, "mail": s.webMail()}
 		if s.canAskForMail() {
 			out["mail_ask"] = s.Sync.WebMailAsk()
 		}

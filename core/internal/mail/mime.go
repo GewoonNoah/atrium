@@ -20,6 +20,8 @@ import (
 	"github.com/emersion/go-message"
 	"github.com/emersion/go-message/charset"
 	gomail "github.com/emersion/go-message/mail"
+
+	"github.com/IAMichan/atrium/core/internal/ical"
 )
 
 const (
@@ -105,7 +107,7 @@ func (p *parsed) walk(e *message.Entity, at []int, depth int, left *int, version
 	}
 	a := attachment(at, kind, disposition, name, e.Header.Get("Content-Id"), 0)
 	if p.calendar == nil && calendarFile([]Attachment{a}) != nil {
-		p.calendar, _ = io.ReadAll(io.LimitReader(e.Body, icalMax))
+		p.calendar, _ = io.ReadAll(io.LimitReader(e.Body, ical.MaxSize))
 		a.Size = int64(len(p.calendar))
 	}
 	rest, _ := io.Copy(io.Discard, e.Body)

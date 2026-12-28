@@ -24,6 +24,7 @@ import type {
   StreamEvent,
 } from '@/api/types'
 import type { MailRule, MailTemplate, NewMailRule } from '@/api/mail'
+import type { CalendarAccount, CalendarDraft, CalendarItem } from '@/api/calendar'
 import type { InboxTab } from '@/lib/merge'
 import type { ChatPrefs, Draft, Prefs } from '@/lib/prefs'
 import type { ShownDeleted } from '@/lib/shownDeleted'
@@ -36,6 +37,7 @@ export type View =
   | 'inbox'
   | 'mail'
   | 'today'
+  | 'calendar'
   | 'files'
   | 'calls'
   | 'communities'
@@ -141,7 +143,7 @@ export type DialogState =
   | { type: 'work-status'; accountId: string }
   | { type: 'summary'; key: string }
   /** With `ask` it is an AI agent that wants this mailbox. `instead` is a web mailbox to replace. */
-  | { type: 'mail-add'; ask?: AgentRequest; instead?: string }
+  | { type: 'mail-add'; ask?: AgentRequest; instead?: string; email?: string }
   | { type: 'mail-edit'; id: string }
   | { type: 'mail-signin'; id: string }
   | {
@@ -157,6 +159,13 @@ export type DialogState =
   | { type: 'mail-template'; start: Partial<MailTemplate> }
   | { type: 'mail-folder'; mailbox: string; parent?: string }
   | { type: 'mail-share'; share: MailShare }
+  | { type: 'calendar-event'; event: CalendarItem }
+  /** Without an event a new one; `start` is what is filled in already. */
+  | { type: 'calendar-edit'; event?: CalendarItem; start?: Partial<CalendarDraft> }
+  /** With an account a new sign-in or password for it. */
+  | { type: 'calendar-add'; account?: CalendarAccount }
+  /** The mailboxes that somebody has in Calendar by Infaris, to add them here. */
+  | { type: 'calendar-mail'; accountId: string }
   /** Atrium in the browser on an iPhone, see web/shared.ts. */
   | { type: 'mail-paste' }
   | { type: 'mail-document'; load: () => Promise<Blob>; name: string; save: () => void }

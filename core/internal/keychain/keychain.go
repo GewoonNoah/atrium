@@ -1,4 +1,5 @@
-package mail
+// Package keychain keeps the passwords and sign-ins of mailboxes and calendars.
+package keychain
 
 import (
 	"encoding/json"
@@ -12,24 +13,26 @@ import (
 	"github.com/IAMichan/atrium/core/internal/atrest"
 )
 
-const keyringService = "Atrium mail"
-
 // Where a password is.
 const (
-	inKeychain = "keychain"
-	inFile     = "file"
+	InKeychain = "keychain"
+	InFile     = "file"
 )
 
-// secrets keeps the passwords of the mailboxes in the keychain of the system. A computer without
+// ErrNotFound means that there is no password under that name.
+var ErrNotFound = keyring.ErrNotFound
+
+// Store keeps passwords in the keychain of the system. A computer without
 // one (a Linux server, some window managers) gets a file that only this user can read, the way the
 // networks keep their sessions. The app says which of the two it is.
-type secrets struct {
-	file string
-	mu   sync.Mutex
+type Store struct {
+	Service string // the name in the keychain
+	File    string // for a computer without one
+	mu      sync.Mutex
 }
 
-// keychain runs a call to the keychain. It can hang: on Linux it waits for a person to unlock it.
-func keychain[T any](fn func() (T, error)) (T, error) {
+// ask runs a call to the keychain. It can hang: on Linux it waits for a person to unlock it.
+func ask[T any](fn func() (T, error)) (T, error) {
 	type result struct {
 		value T
 		err   error
@@ -49,10 +52,10 @@ func keychain[T any](fn func() (T, error)) (T, error) {
 }
 
 // read gives an error when the file is there and cannot be read now, such as while another program
-// holds it: writing after that would throw away the passwords of the other mailboxes.
-func (s *secrets) read() (map[string]string, error) {
+// holds it: writing after that would throw away the passwords of the others.
+func (s *Store) read() (map[string]string, error) {
 	out := map[string]string{}
-	raw, err := os.ReadFile(s.file)
+	raw, err := os.ReadFile(s.File)
 	if errors.Is(err, os.ErrNotExist) {
 		return out, nil
 	}
@@ -63,9 +66,9 @@ func (s *secrets) read() (map[string]string, error) {
 	return out, nil
 }
 
-func (s *secrets) write(all map[string]string) error {
+func (s *Store) write(all map[string]string) error {
 	if len(all) == 0 {
-		if err := os.Remove(s.file); err != nil && !errors.Is(err, os.ErrNotExist) {
+		if err := os.Remove(s.File); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
 		}
 		return nil
@@ -74,31 +77,31 @@ func (s *secrets) write(all map[string]string) error {
 	if err != nil {
 		return err
 	}
-	return atrest.Replace(s.file, raw)
+	return atrest.Replace(s.File, raw)
 }
 
-// set stores a password and says where it went.
-func (s *secrets) set(id, password string) (string, error) {
-	_, err := keychain(func() (struct{}, error) { return struct{}{}, keyring.Set(keyringService, id, password) })
+// Set stores a password and says where it went.
+func (s *Store) Set(id, password string) (string, error) {
+	_, err := ask(func() (struct{}, error) { return struct{}{}, keyring.Set(s.Service, id, password) })
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	all, rerr := s.read()
 	if err == nil {
 		if _, had := all[id]; had {
 			delete(all, id)
-			return inKeychain, s.write(all)
+			return InKeychain, s.write(all)
 		}
-		return inKeychain, nil
+		return InKeychain, nil
 	}
 	if rerr != nil {
 		return "", rerr
 	}
 	all[id] = password
-	return inFile, s.write(all)
+	return InFile, s.write(all)
 }
 
-func (s *secrets) get(id, where string) (string, error) {
-	if where == inFile {
+func (s *Store) Get(id, where string) (string, error) {
+	if where == InFile {
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		all, err := s.read()
@@ -110,11 +113,11 @@ func (s *secrets) get(id, where string) (string, error) {
 		}
 		return "", keyring.ErrNotFound
 	}
-	return keychain(func() (string, error) { return keyring.Get(keyringService, id) })
+	return ask(func() (string, error) { return keyring.Get(s.Service, id) })
 }
 
-func (s *secrets) remove(id, where string) error {
-	if where == inFile {
+func (s *Store) Remove(id, where string) error {
+	if where == InFile {
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		all, err := s.read()
@@ -127,7 +130,7 @@ func (s *secrets) remove(id, where string) error {
 	if where == "" {
 		return nil
 	}
-	_, err := keychain(func() (struct{}, error) { return struct{}{}, keyring.Delete(keyringService, id) })
+	_, err := ask(func() (struct{}, error) { return struct{}{}, keyring.Delete(s.Service, id) })
 	if errors.Is(err, keyring.ErrNotFound) {
 		return nil
 	}

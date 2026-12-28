@@ -51,6 +51,12 @@ const ENTRIES: SettingEntry[] = [
     words: 'mail email outlook gmail imap add password',
   },
   {
+    id: 'add-calendar',
+    section: 'accounts',
+    title: 'Calendars',
+    words: 'agenda appointments google icloud outlook caldav ical infaris nextcloud events connect',
+  },
+  {
     id: 'mail-in-inbox',
     section: 'accounts',
     title: 'Mail among your chats',
@@ -177,6 +183,12 @@ const ENTRIES: SettingEntry[] = [
     words: 'avatar profile picture letter badge side bar',
   },
   { id: 'clock', section: 'appearance', title: 'Clock', words: 'time 12 24 hour am pm' },
+  {
+    id: 'calendar-style',
+    section: 'appearance',
+    title: 'Calendar',
+    words: 'agenda events colour soft solid outline hour height weekend week number start monday',
+  },
   { id: 'inbox-width', section: 'appearance', title: 'Inbox width', words: 'list sidebar wider' },
   {
     id: 'panel-side',

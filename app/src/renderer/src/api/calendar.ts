@@ -1,0 +1,138 @@
+/** The calendar part of the core API. Times are Unix milliseconds, days are "2026-12-28". */
+
+import type { Http } from './mail'
+
+export type CalendarProvider = 'infaris' | 'google' | 'icloud' | 'caldav' | 'microsoft' | 'feed'
+
+export interface CalendarAccount {
+  id: string
+  provider: CalendarProvider
+  name: string
+  email?: string
+  /** The server, without what could be secret in the address. */
+  host?: string
+  state: 'connecting' | 'connected' | 'offline' | 'needs_sign_in'
+  error?: string
+  synced_at?: number
+  secret_in?: 'keychain' | 'file'
+}
+
+export interface Calendar {
+  id: string
+  account_id: string
+  name: string
+  color: string
+  /** Where a calendar of Calendar by Infaris comes from: "Google · me@example.com". */
+  group?: string
+  visible: boolean
+  read_only: boolean
+  primary?: boolean
+}
+
+export interface CalendarOverview {
+  accounts: CalendarAccount[]
+  calendars: Calendar[]
+  /** The time of which the events are on this computer. */
+  from: number
+  to: number
+}
+
+/** One event, or one time of an event that repeats. */
+export interface CalendarItem {
+  id: string
+  calendar_id: string
+  title: string
+  start: number
+  end: number
+  /** For whole days, both included. */
+  day?: string
+  last_day?: string
+  place?: string
+  /** To join a meeting. */
+  link?: string
+  notes?: string
+  /** When it is not the one of its calendar. */
+  color?: string
+  repeats?: boolean
+  guests?: number
+  can_edit: boolean
+}
+
+export type CalendarRepeat = '' | 'day' | 'week' | 'month' | 'year'
+
+export interface CalendarDraft {
+  calendar_id: string
+  title: string
+  start: number
+  end: number
+  day?: string
+  last_day?: string
+  place?: string
+  notes?: string
+  link?: string
+  repeat?: CalendarRepeat
+  /** Such as Europe/Amsterdam. */
+  zone: string
+}
+
+export interface NewCalendarAccount {
+  provider: CalendarProvider
+  email?: string
+  username?: string
+  password?: string
+  url?: string
+  name?: string
+}
+
+export interface CalendarSignIn {
+  id: string
+  url: string
+  state: 'waiting' | 'done' | 'failed'
+  error?: string
+  account?: CalendarAccount
+}
+
+export interface CalendarMailbox {
+  email: string
+  name?: string
+}
+
+const enc = encodeURIComponent
+
+export function calendarClient({
+  get,
+  post,
+  put,
+  patch,
+  del,
+}: Pick<Http, 'get' | 'post' | 'put' | 'patch' | 'del'>) {
+  const account = (id: string, rest = ''): string => `/v1/calendar/accounts/${enc(id)}${rest}`
+  const event = (id: string): string => `/v1/calendar/events/${enc(id)}`
+  return {
+    overview: () => get<CalendarOverview>('/v1/calendar'),
+    /** From this computer, so at once. */
+    events: (from: number, to: number) => get<CalendarItem[]>('/v1/calendar/events', { from, to }),
+    /** Looks at the servers now; `calendar.changed` tells when something is different. */
+    refresh: () => post<void>('/v1/calendar/refresh'),
+    show: (id: string, visible: boolean) =>
+      patch<Calendar>(`/v1/calendar/calendars/${enc(id)}`, { visible }),
+    /** The same key makes the event once, also when it is sent again. */
+    create: (draft: CalendarDraft, key: string) =>
+      post<void>('/v1/calendar/events', { ...draft, key }),
+    /** Of an event that repeats only this time. */
+    change: (id: string, draft: CalendarDraft) => put<void>(event(id), draft),
+    remove: (id: string, series: boolean) => del(`${event(id)}${series ? '?series=1' : ''}`),
+
+    add: (body: NewCalendarAccount) => post<CalendarAccount>('/v1/calendar/accounts', body),
+    changeAccount: (id: string, body: { name?: string; password?: string }) =>
+      patch<CalendarAccount>(account(id), body),
+    removeAccount: (id: string) => del(account(id)),
+    reconnect: (id: string) => post<CalendarAccount>(account(id, '/reconnect')),
+    /** The mailboxes that somebody has in Calendar by Infaris. Only their addresses. */
+    mailboxes: (id: string) => get<CalendarMailbox[]>(account(id, '/mailboxes')),
+    startSignIn: (ask: { provider?: CalendarProvider; account_id?: string; email?: string }) =>
+      post<CalendarSignIn>('/v1/calendar/sign-ins', ask),
+    signInState: (id: string) => get<CalendarSignIn>(`/v1/calendar/sign-ins/${enc(id)}`),
+    cancelSignIn: (id: string) => del(`/v1/calendar/sign-ins/${enc(id)}`),
+  }
+}

@@ -2,15 +2,16 @@ import type { Transport } from '@/api/http'
 import { openReconnectingStream } from '@/api/stream'
 import type { StreamHandle } from '@/api/client'
 import type { Health } from '@/api/types'
-import { useHome, type MailAsk, type MailState } from '@/lib/home'
+import { mailHere, useHome, type MailAsk, type MailState } from '@/lib/home'
 import { useStore } from '@/store'
+import { useCalendar } from '@/store/calendar'
 import { computers } from './account'
 import { sessionEnded } from './runtime'
 import type { WebSession } from './session'
 import { Tunnel } from './tunnel'
 
 /**
- * Mail and the window of the app (with the keys for AI and GIFs) are only on a computer. When the
+ * Mail, calendars and the window of the app (with the keys for AI and GIFs) are only on a computer. When the
  * chats come from an always-on Atrium, this page keeps a second connection to a computer for those.
  */
 
@@ -44,7 +45,7 @@ export const best = <T extends { mail: MailState }>(list: readonly T[]): T | nul
   list.reduce<T | null>((a, b) => (a && RANK[a.mail] >= RANK[b.mail] ? a : b), null)
 
 /** These paths go to the computer; everything else to where the chats are. */
-export const isForHome = (path: string): boolean => /^\/v1\/(mail|web)(\/|\?|$)/.test(path)
+export const isForHome = (path: string): boolean => /^\/v1\/(mail|calendar|web)(\/|\?|$)/.test(path)
 
 export class Home {
   private at: Tunnel | null = null
@@ -150,7 +151,7 @@ export class Home {
       this.stream = null
     }
     // The changes of the main connection come in with those of the chats.
-    if (next && next !== this.main && mail === 'here') this.stream ??= this.follow(next)
+    if (next && next !== this.main && found) this.stream ??= this.follow(next)
     else {
       this.stream?.close()
       this.stream = null
@@ -166,15 +167,21 @@ export class Home {
       window: next && found?.window ? next.host : null,
     })
     if (mail === 'here' && (moved || before.mail !== 'here')) void useStore.getState().loadMail()
+    // Calendars do not wait for the switch of mail.
+    if (moved && next && next !== this.main) void useCalendar.getState().load()
   }
 
   private follow(tunnel: Tunnel): StreamHandle {
     const store = useStore.getState
     return openReconnectingStream((since) => tunnel.listen(since), {
       onEvent: (event) => {
-        if (event.type.startsWith('mail.')) store().mailEvent(event)
-        else if (event.type === 'hello' && (event.data as { resync?: boolean }).resync)
-          void store().loadMail()
+        if (event.type === 'calendar.changed') useCalendar.getState().changed()
+        else if (event.type.startsWith('mail.')) {
+          if (mailHere()) store().mailEvent(event)
+        } else if (event.type === 'hello' && (event.data as { resync?: boolean }).resync) {
+          useCalendar.getState().changed()
+          if (mailHere()) void store().loadMail()
+        }
       },
       onStatus: () => undefined,
     })

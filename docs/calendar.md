@@ -1,0 +1,72 @@
+# Calendar
+
+Your appointments next to your chats and mail. Open **Calendar** in the side bar, or press
+<kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>A</kbd> (<kbd>⌘</kbd> <kbd>Shift</kbd> <kbd>A</kbd> on a Mac).
+
+## Connect a calendar
+
+Settings, Accounts, **Connect a calendar**.
+
+| Calendar                           | How you sign in                                                                                                | What Atrium can do                                                                                         |
+| ---------------------------------- | -------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| **Calendar by Infaris**            | In your own browser, on infaris.com. For people who may use [Calendar](https://calendar.infaris.com).          | Every calendar you connected there comes along: Google, iCloud, Outlook, CalDAV and iCal. Read and change. |
+| **Google**                         | Your address and an [app password](https://myaccount.google.com/apppasswords), which needs 2-step verification | Read and change                                                                                            |
+| **iCloud**                         | Your address and an [app password](https://account.apple.com/account/manage)                                   | Read and change                                                                                            |
+| **Microsoft 365**, **Outlook.com** | In your own browser. Some organisations have to approve Atrium first.                                          | Read and change                                                                                            |
+| **CalDAV**                         | The address of the server, your name and password. For Nextcloud, Fastmail, your own server and others.        | Read and change                                                                                            |
+| **iCal address**                   | An `https://` or `webcal://` address that ends in `.ics`                                                       | Only read                                                                                                  |
+
+Use Calendar by Infaris when you have it: you sign in once and type nothing again. Do not connect the
+same calendar directly as well, or you see its events twice.
+
+**Mailboxes from Calendar**, next to that account in Settings, lists the mailboxes you have there. Atrium
+fills in the address. You still sign in once or type the password, because Calendar does not give
+passwords to other programs.
+
+## Use it
+
+- **Day, week, month and list.** On a phone it starts with the list. The small month and the list of
+  calendars at the side choose what you see. Hiding a calendar only counts in Atrium.
+- **New event.** Click a free time, or press <kbd>N</kbd>. An event can last whole days, have a place, notes
+  and a link to a meeting, and repeat every day, week, month or year.
+- **Move.** Drag an event to another time or day, or drag its lower edge to make it longer or shorter.
+  <kbd>Esc</kbd> lets go, and **Undo** puts it back. An event with guests opens first, so that nobody gets a
+  message by accident.
+- **What comes next** is at the side, with a button to join the meeting.
+- **Change or delete.** Click an event. The change goes to the calendar where the event belongs, so you see it
+  on your phone too.
+- **Today** shows the events of today and the coming week with your reminders and mail. An invitation in your
+  mail that is in your calendar too is there once.
+
+## Make it yours
+
+The button with the sliders above the calendar, or Settings, Appearance, More options, **Calendar**:
+
+- events in a light tint, a solid colour or with an outline
+- the height of an hour, your working hours, and how long a new event takes
+- the day the week starts on, weekends, week numbers, and whether what is over fades
+
+The palette next to a calendar at the side gives it another colour. That is only in Atrium. These choices go
+along with your [account](sync.md).
+
+## Fast, also without internet
+
+Atrium keeps your events from 3 months back to about a year ahead on your computer, and shows them from
+there. It never waits for a server to open a page. In the background it asks Calendar by Infaris every
+3 minutes what is new, iCal addresses every 15 minutes and the others every 5 minutes. It also looks when you
+open the calendar or come back to Atrium.
+
+## Limits
+
+- Of an event that repeats you can change or delete one time, or delete the whole series. To change the whole
+  series, use the calendar itself.
+- One time of a series with guests in Calendar by Infaris can only be changed there, so that the guests hear
+  about it.
+- An event stays in its calendar. To move it, make it again in the other one.
+- Atrium shows how many people are invited, but does not invite people.
+- Your calendars stay on the computer where you connected them. They do not sync to your other computers, and
+  an [always-on Atrium](always-on.md) or the [cloud](cloud.md) does not have them. In the
+  [browser](web.md#calendar) you see them through that computer.
+- AI agents cannot read your calendar.
+
+What is stored where is in [Privacy](privacy.md).

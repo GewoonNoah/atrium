@@ -20,6 +20,7 @@ Atrium is a desktop app with a separate local daemon. This page explains the par
 |  internal/bridges   one bridgev2 connector per network + localMX adapter           |
 |  internal/events    numbered events with a replay buffer                           |
 |  internal/mail      mailboxes: IMAP, SMTP, and jobs for web mailboxes             |
+|  internal/calendar  calendars: Infaris, CalDAV, Microsoft and iCal                |
 |  internal/media     files stored by content hash                                   |
 |  internal/schedule  scheduled messages, reminders, snooze wake-ups                 |
 |  internal/handsfree understands and answers by voice, page for a phone, T3 Code    |

@@ -1,5 +1,7 @@
 import type { MailInvite, MailMessage, PlannedMail } from '@/api/mail'
+import type { CalendarItem } from '@/api/calendar'
 import type { Message, Reminder, Scheduled } from '@/api/types'
+import { sameKey, spanOf } from './agenda'
 import { factsIn } from './facts'
 import { dayOf } from './invite'
 import { waitsForAnswer, type Conversation, type SentLast } from './merge'
@@ -78,6 +80,7 @@ export type DayItem = { id: string; at: number } & (
   | { type: 'planned'; mail: PlannedMail }
   | { type: 'mail'; mail: MailMessage }
   | { type: 'event'; event: Appointment }
+  | { type: 'calendar'; item: CalendarItem }
   | { type: 'said'; said: Said }
 )
 
@@ -97,9 +100,16 @@ export function agendaOf(
     snoozed: readonly MailMessage[]
     events: readonly Appointment[]
     said: readonly Said[]
+    /** What is in the calendars that show. */
+    calendar?: readonly CalendarItem[]
   },
   now: number,
 ): Agenda {
+  const calendar = (data.calendar ?? []).filter((e) => {
+    const [start, end] = spanOf(e)
+    return Math.max(end, start + 1) > now
+  })
+  const known = new Set(calendar.map((e) => sameKey(e.title, spanOf(e)[0])))
   const reminded = new Set(data.reminders.map((r) => r.message_id))
   const items: DayItem[] = [
     ...data.reminders.map((r) => ({
@@ -125,12 +135,21 @@ export function agendaOf(
       at: m.snoozed_until ?? now,
       mail: m,
     })),
-    ...data.events.map((e) => ({
-      type: 'event' as const,
-      id: `e:${e.invite.message_id}:${e.at}`,
-      at: e.at,
-      event: e,
+    ...calendar.map((e) => ({
+      type: 'calendar' as const,
+      id: `k:${e.id}`,
+      at: Math.max(spanOf(e)[0], startOfDay(now)),
+      item: e,
     })),
+    // An invitation that is in the calendar as well shows once.
+    ...data.events
+      .filter((e) => !known.has(sameKey(e.invite.title, e.at)))
+      .map((e) => ({
+        type: 'event' as const,
+        id: `e:${e.invite.message_id}:${e.at}`,
+        at: e.at,
+        event: e,
+      })),
     ...data.said
       .filter((s) => !reminded.has(s.message.id))
       .map((s) => ({ type: 'said' as const, id: `t:${s.message.id}:${s.at}`, at: s.at, said: s })),

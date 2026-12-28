@@ -509,7 +509,7 @@ export interface MailTemplate {
 
 type Query = Record<string, string | number | undefined>
 
-interface Http {
+export interface Http {
   get<T>(path: string, query?: Query): Promise<T>
   post<T>(path: string, body?: unknown): Promise<T>
   put<T>(path: string, body?: unknown): Promise<T>

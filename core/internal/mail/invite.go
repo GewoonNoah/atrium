@@ -11,7 +11,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode/utf8"
+
+	"github.com/IAMichan/atrium/core/internal/ical"
 )
 
 // Invitations in a mail (RFC 5546 and 6047). Reading one changes nothing and asks nobody. An answer
@@ -95,13 +96,13 @@ type Invite struct {
 	From      string  `json:"from,omitempty"`
 	Answer    *Answer `json:"answer,omitempty"`
 
-	event          *icalPart
-	start, end     *icalTime
-	instance       *icalTime
+	event          *ical.Part
+	start, end     *ical.Time
+	instance       *ical.Time
 	uid, id        string // as written, and what the answer is remembered by
 	version        string
 	seq            int
-	own, organizer *icalProp
+	own, organizer *ical.Prop
 }
 
 // Answer is what the person answered.
@@ -156,7 +157,7 @@ func (s *Service) Invite(ctx context.Context, id string) (*Invite, error) {
 		return nil, ErrNotFound
 	}
 	unreadable := invalid("The invitation in this mail could not be read. The file is with the mail")
-	if a.Size > icalMax {
+	if a.Size > ical.MaxSize {
 		return nil, unreadable
 	}
 	_, raw, err := s.File(ctx, m.ID, a.Part)
@@ -181,27 +182,27 @@ func (s *Service) Invite(ctx context.Context, id string) (*Invite, error) {
 
 // readInvite makes an Invite of a calendar file, or nil when there is no event in it.
 func readInvite(raw []byte) *Invite {
-	cal := readICal(raw)
+	cal := ical.Read(raw)
 	if cal == nil {
 		return nil
 	}
-	var event *icalPart
-	for _, p := range cal.parts {
+	var event *ical.Part
+	for _, p := range cal.Parts {
 		// The event itself goes before the changes of single times of it.
-		if p.name == "VEVENT" && (event == nil || event.get("RECURRENCE-ID") != nil && p.get("RECURRENCE-ID") == nil) {
+		if p.Name == "VEVENT" && (event == nil || event.Get("RECURRENCE-ID") != nil && p.Get("RECURRENCE-ID") == nil) {
 			event = p
 		}
 	}
 	if event == nil {
 		return nil
 	}
-	inv := &Invite{event: event, Title: event.text("SUMMARY", 300), Place: event.text("LOCATION", 300), organizer: event.get("ORGANIZER")}
-	if v := event.get("UID"); v != nil && len(v.value) <= 1000 {
-		inv.uid = strings.TrimSpace(v.value)
+	inv := &Invite{event: event, Title: event.Text("SUMMARY", 300), Place: event.Text("LOCATION", 300), organizer: event.Get("ORGANIZER")}
+	if v := event.Get("UID"); v != nil && len(v.Value) <= 1000 {
+		inv.uid = strings.TrimSpace(v.Value)
 		inv.id = inv.uid
 	}
-	if v := event.get("SEQUENCE"); v != nil {
-		if n, err := strconv.Atoi(strings.TrimSpace(v.value)); err == nil && n > 0 && n < 1<<31 {
+	if v := event.Get("SEQUENCE"); v != nil {
+		if n, err := strconv.Atoi(strings.TrimSpace(v.Value)); err == nil && n > 0 && n < 1<<31 {
 			inv.seq = n
 		}
 	}
@@ -209,10 +210,10 @@ func readInvite(raw []byte) *Invite {
 	inv.readKind(cal)
 	inv.readLink()
 	if inv.organizer != nil {
-		inv.Organizer = inv.organizer.address()
+		inv.Organizer = personOf(inv.organizer)
 	}
-	for _, p := range event.props {
-		if p.name == "ATTENDEE" && inv.Guests < maxGuests {
+	for _, p := range event.Props {
+		if p.Name == "ATTENDEE" && inv.Guests < maxGuests {
 			inv.Guests++
 		}
 	}
@@ -243,52 +244,52 @@ func (inv *Invite) line() string {
 	return clip(oneLine(strings.Join(slices.DeleteFunc([]string{when, inv.Place}, func(s string) bool { return s == "" }), " · ")), 160)
 }
 
-func (inv *Invite) readTimes(cal *icalPart) {
+func (inv *Invite) readTimes(cal *ical.Part) {
 	e := inv.event
-	inv.start, inv.end = cal.moment(e.get("DTSTART")), cal.moment(e.get("DTEND"))
-	inv.instance = cal.moment(e.get("RECURRENCE-ID"))
-	inv.OneOfSeries = e.get("RECURRENCE-ID") != nil
+	inv.start, inv.end = cal.Moment(e.Get("DTSTART")), cal.Moment(e.Get("DTEND"))
+	inv.instance = cal.Moment(e.Get("RECURRENCE-ID"))
+	inv.OneOfSeries = e.Get("RECURRENCE-ID") != nil
 	if inv.start == nil {
 		return
 	}
 	start := inv.start
 	// Outlook writes some events of whole days as midnight to midnight.
-	if e.word("X-MICROSOFT-CDO-ALLDAYEVENT") == "TRUE" && !start.day {
+	if e.Word("X-MICROSOFT-CDO-ALLDAYEVENT") == "TRUE" && !start.AllDay {
 		for _, side := range []struct {
 			name string
-			at   **icalTime
+			at   **ical.Time
 		}{{"DTSTART", &inv.start}, {"DTEND", &inv.end}} {
-			if p := e.get(side.name); p != nil && *side.at != nil {
-				if t, _, utc, ok := wall(p.value); ok && !utc {
-					*side.at = &icalTime{Time: time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC), day: true}
+			if p := e.Get(side.name); p != nil && *side.at != nil {
+				if t, _, utc, ok := ical.Wall(p.Value); ok && !utc {
+					*side.at = &ical.Time{Time: time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC), AllDay: true}
 				}
 			}
 		}
-		if start = inv.start; inv.end != nil && inv.end.day != start.day {
+		if start = inv.start; inv.end != nil && inv.end.AllDay != start.AllDay {
 			inv.end = nil
 		}
 	}
 	if inv.end == nil {
-		if v := e.get("DURATION"); v != nil {
-			if days, rest, ok := span(v.value); ok && (!start.day || rest == 0) {
+		if v := e.Get("DURATION"); v != nil {
+			if days, rest, ok := ical.Span(v.Value); ok && (!start.AllDay || rest == 0) {
 				end := *start
 				end.Time = start.AddDate(0, 0, days).Add(rest)
 				inv.end = &end
 			}
 		}
 	}
-	if inv.end != nil && (inv.end.day != start.day || inv.end.Before(start.Time)) {
+	if inv.end != nil && (inv.end.AllDay != start.AllDay || inv.end.Before(start.Time)) {
 		inv.end = nil
 	}
 	const day = "2006-01-02"
-	if start.day {
+	if start.AllDay {
 		inv.Day, inv.LastDay = start.Format(day), start.Format(day)
 		// The end is the first day after it, except in files that got it wrong.
 		if inv.end != nil && inv.end.After(start.Time) {
 			inv.LastDay = inv.end.AddDate(0, 0, -1).Format(day)
 		}
 	} else {
-		inv.Start, inv.Floating, inv.UnknownZone = start.UnixMilli(), start.floating, start.unknown
+		inv.Start, inv.Floating, inv.UnknownZone = start.UnixMilli(), start.Floating, start.Unknown
 		if inv.end != nil && inv.end.After(start.Time) {
 			inv.End = inv.end.UnixMilli()
 		}
@@ -296,15 +297,15 @@ func (inv *Invite) readTimes(cal *icalPart) {
 	inv.Repeats = readRepeats(cal, e, start)
 }
 
-func readRepeats(cal, e *icalPart, start *icalTime) *Repeats {
-	rule := e.get("RRULE")
+func readRepeats(cal, e *ical.Part, start *ical.Time) *Repeats {
+	rule := e.Get("RRULE")
 	if rule == nil {
-		if e.get("RDATE") != nil {
+		if e.Get("RDATE") != nil {
 			return &Repeats{Every: "other", Interval: 1}
 		}
 		return nil
 	}
-	r := readRule(rule.value)
+	r := ical.ReadRule(rule.Value)
 	number := func(key string, most int) int {
 		if n, err := strconv.Atoi(r[key]); err == nil && n > 0 && n <= most {
 			return n
@@ -317,7 +318,7 @@ func readRepeats(cal, e *icalPart, start *icalTime) *Repeats {
 	nth := map[int]bool{}
 	if r["BYDAY"] != "" {
 		for v := range strings.SplitSeq(r["BYDAY"], ",") {
-			m := ruleDay.FindStringSubmatch(strings.TrimSpace(v))
+			m := ical.RuleDay.FindStringSubmatch(strings.TrimSpace(v))
 			if m == nil || len(out.Days) >= 7 {
 				other = true
 				break
@@ -366,14 +367,14 @@ func readRepeats(cal, e *icalPart, start *icalTime) *Repeats {
 	}
 	if out.Every == "week" {
 		slices.SortFunc(out.Days, func(a, b string) int {
-			return (slices.Index(weekdays, a)+6)%7 - (slices.Index(weekdays, b)+6)%7
+			return (slices.Index(ical.Weekdays, a)+6)%7 - (slices.Index(ical.Weekdays, b)+6)%7
 		})
 	}
 	if other {
 		out.Every, out.Interval, out.Days, out.Nth, out.MonthDay = "other", 1, nil, 0, 0
 	}
-	if t, day, utc, ok := wall(r["UNTIL"]); ok && t.Year() >= 1900 && t.Year() <= 2200 {
-		if utc && !day && !start.day {
+	if t, day, utc, ok := ical.Wall(r["UNTIL"]); ok && t.Year() >= 1900 && t.Year() <= 2200 {
+		if utc && !day && !start.AllDay {
 			t = t.In(start.Location())
 			if start.Location() == time.UTC {
 				t = t.In(time.Local)
@@ -381,18 +382,18 @@ func readRepeats(cal, e *icalPart, start *icalTime) *Repeats {
 		}
 		out.Until = t.Format("2006-01-02")
 	}
-	for _, p := range e.props {
-		if p.name == "EXDATE" {
-			out.Except += 1 + strings.Count(p.value, ",")
+	for _, p := range e.Props {
+		if p.Name == "EXDATE" {
+			out.Except += 1 + strings.Count(p.Value, ",")
 		}
 	}
 	return out
 }
 
-func (inv *Invite) readKind(cal *icalPart) {
+func (inv *Invite) readKind(cal *ical.Part) {
 	e := inv.event
-	cancelled := e.word("STATUS") == "CANCELLED"
-	switch cal.word("METHOD") {
+	cancelled := e.Word("STATUS") == "CANCELLED"
+	switch cal.Word("METHOD") {
 	case "REQUEST":
 		inv.Kind = InviteNew
 		if inv.seq > 0 {
@@ -402,13 +403,13 @@ func (inv *Invite) readKind(cal *icalPart) {
 		cancelled = true
 	case "REPLY", "COUNTER":
 		inv.Kind = InviteAnswer
-		if cal.word("METHOD") == "COUNTER" {
+		if cal.Word("METHOD") == "COUNTER" {
 			inv.Kind = InviteProposal
 		}
-		if p := e.get("ATTENDEE"); p != nil {
-			inv.Who = p.address()
+		if p := e.Get("ATTENDEE"); p != nil {
+			inv.Who = personOf(p)
 			for said, stat := range partstat {
-				if strings.EqualFold(p.params["PARTSTAT"], stat) {
+				if strings.EqualFold(p.Params["PARTSTAT"], stat) {
 					inv.Said = said
 				}
 			}
@@ -425,11 +426,11 @@ func (inv *Invite) readKind(cal *icalPart) {
 // readLink takes the first address that is safe to show as a link. A meeting to join goes first.
 func (inv *Invite) readLink() {
 	for _, name := range []string{"X-GOOGLE-CONFERENCE", "X-MICROSOFT-SKYPETEAMSMEETINGURL", "X-MICROSOFT-ONLINEMEETINGCONFLINK", "CONFERENCE", "LOCATION", "URL"} {
-		p := inv.event.get(name)
+		p := inv.event.Get(name)
 		if p == nil {
 			continue
 		}
-		raw := strings.TrimSpace(unescapeText(p.value))
+		raw := strings.TrimSpace(ical.Unescape(p.Value))
 		u, err := url.Parse(raw)
 		if err != nil || len(raw) > 2000 || !strings.EqualFold(u.Scheme, "https") || u.User != nil || u.Opaque != "" || !strings.Contains(u.Hostname(), ".") || strings.ContainsAny(raw, " \n\t\\") {
 			continue
@@ -448,9 +449,9 @@ func (inv *Invite) readLink() {
 
 // address is the person in an ORGANIZER or ATTENDEE. The address is where mail to them goes: iCloud
 // puts the address that people know in EMAIL, and wants the answer somewhere else.
-func (p *icalProp) address() *Address {
-	out := &Address{Name: shownText(p.params["CN"], 100)}
-	value := strings.TrimSpace(p.value)
+func personOf(p *ical.Prop) *Address {
+	out := &Address{Name: ical.ShownText(p.Params["CN"], 100)}
+	value := strings.TrimSpace(p.Value)
 	if len(value) > 7 && strings.EqualFold(value[:7], "mailto:") {
 		to, _, _ := strings.Cut(value[7:], "?")
 		if plain, err := url.PathUnescape(to); err == nil {
@@ -459,7 +460,7 @@ func (p *icalProp) address() *Address {
 		out.Email, _ = cleanAddress(to)
 	}
 	if out.Email == "" {
-		out.Email, _ = cleanAddress(p.params["EMAIL"])
+		out.Email, _ = cleanAddress(p.Params["EMAIL"])
 	}
 	if strings.EqualFold(out.Name, out.Email) {
 		out.Name = ""
@@ -471,11 +472,11 @@ func (p *icalProp) address() *Address {
 }
 
 // is says whether a person in an invitation has an address.
-func (p *icalProp) is(email string) bool {
-	if a := p.address(); a != nil && sameAddress(a.Email, email) {
+func isPerson(p *ical.Prop, email string) bool {
+	if a := personOf(p); a != nil && sameAddress(a.Email, email) {
 		return true
 	}
-	return sameAddress(p.params["EMAIL"], email)
+	return sameAddress(p.Params["EMAIL"], email)
 }
 
 // sameAddress compares addresses. For Gmail dots and what is after a plus do not count.
@@ -508,7 +509,7 @@ func (inv *Invite) look(box *Mailbox, m *Message, auth *authResult) {
 	// Only the address that an answer goes to counts, not another one that is written beside it.
 	case sameAddress(inv.Organizer.Email, from):
 	// Apple takes answers on an address of its own, for the person beside it.
-	case strings.HasSuffix(strings.ToLower(inv.Organizer.Email), "@imip.me.com") && inv.organizer.is(from):
+	case strings.HasSuffix(strings.ToLower(inv.Organizer.Email), "@imip.me.com") && isPerson(inv.organizer, from):
 	case inv.Kind == InviteNew || inv.Kind == InviteChange:
 		inv.Warning = fmt.Sprintf("The organiser is %s, but this mail comes from %s. An answer goes to the organiser.", inv.Organizer.Email, from)
 	default:
@@ -517,28 +518,28 @@ func (inv *Invite) look(box *Mailbox, m *Message, auth *authResult) {
 	if inv.Kind != InviteNew && inv.Kind != InviteChange {
 		return
 	}
-	for i := range inv.event.props {
-		if p := &inv.event.props[i]; p.name == "ATTENDEE" && (p.is(box.Email) || p.is(box.Username)) {
+	for i := range inv.event.Props {
+		if p := &inv.event.Props[i]; p.Name == "ATTENDEE" && (isPerson(p, box.Email) || isPerson(p, box.Username)) {
 			inv.own = p
 			break
 		}
 	}
 	switch {
-	case inv.organizer != nil && inv.organizer.is(box.Email):
+	case inv.organizer != nil && isPerson(inv.organizer, box.Email):
 		inv.WhyNot = "You are the organiser yourself."
 	case inv.Organizer == nil || inv.Organizer.Email == "":
 		inv.WhyNot = "There is no address of an organiser in it, so an answer cannot go anywhere."
 	case inv.own == nil:
 		inv.WhyNot = fmt.Sprintf("%s is not on the list of guests, so you can only answer with a mail.", box.Email)
-	case inv.uid == "" || inv.start == nil || inv.OneOfSeries && (inv.instance == nil || inv.instance.unknown != ""):
+	case inv.uid == "" || inv.start == nil || inv.OneOfSeries && (inv.instance == nil || inv.instance.Unknown != ""):
 		inv.WhyNot = "Something is missing in this invitation, so you can only answer with a mail."
 	default:
 		inv.CanAnswer, inv.From = true, box.Email
 	}
 	version := []string{strconv.Itoa(inv.seq)}
 	for _, name := range []string{"DTSTART", "DTEND", "DURATION"} {
-		if p := inv.event.get(name); p != nil {
-			version = append(version, p.params["TZID"]+" "+p.value)
+		if p := inv.event.Get(name); p != nil {
+			version = append(version, p.Params["TZID"]+" "+p.Value)
 		}
 	}
 	inv.version = hash(strings.Join(version, "\n"))
@@ -548,7 +549,7 @@ func (inv *Invite) instanceKey() string {
 	if inv.instance == nil {
 		return ""
 	}
-	return inv.instance.stamp()
+	return stampOf(inv.instance)
 }
 
 // priorAnswer adds what the person said before.
@@ -711,7 +712,7 @@ func (inv *Invite) reply(said, lang string, now time.Time) Outgoing {
 		words = answerWords["en"][said]
 	}
 	who := inv.From
-	if a := inv.own.address(); a != nil && a.Name != "" {
+	if a := personOf(inv.own); a != nil && a.Name != "" {
 		who = a.Name
 	}
 	title := inv.Title
@@ -727,29 +728,29 @@ func (inv *Invite) reply(said, lang string, now time.Time) Outgoing {
 func (inv *Invite) answerFile(said string, now time.Time) []byte {
 	lines := []string{"BEGIN:VCALENDAR", "PRODID:-//Atrium//Atrium//EN", "VERSION:2.0", "METHOD:REPLY", "BEGIN:VEVENT", "UID:" + inv.uid}
 	if inv.instance != nil {
-		lines = append(lines, "RECURRENCE-ID"+inv.instance.property())
+		lines = append(lines, "RECURRENCE-ID"+timeProperty(inv.instance))
 	}
 	lines = append(lines, "SEQUENCE:"+strconv.Itoa(inv.seq), "DTSTAMP:"+now.UTC().Format("20060102T150405Z"))
 	// Times go as UTC, so that the zone does not have to come along.
-	if inv.start.unknown == "" {
-		lines = append(lines, "DTSTART"+inv.start.property())
-		if inv.end != nil && inv.end.unknown == "" {
-			lines = append(lines, "DTEND"+inv.end.property())
+	if inv.start.Unknown == "" {
+		lines = append(lines, "DTSTART"+timeProperty(inv.start))
+		if inv.end != nil && inv.end.Unknown == "" {
+			lines = append(lines, "DTEND"+timeProperty(inv.end))
 		}
 	}
-	lines = append(lines, "ORGANIZER"+inv.organizer.person("")+":"+strings.TrimSpace(inv.organizer.value), "ATTENDEE"+inv.own.person(partstat[said])+":"+strings.TrimSpace(inv.own.value))
-	if v := inv.event.get("SUMMARY"); v != nil && len(v.value) <= 2000 {
-		lines = append(lines, "SUMMARY:"+v.value)
+	lines = append(lines, "ORGANIZER"+personParams(inv.organizer, "")+":"+strings.TrimSpace(inv.organizer.Value), "ATTENDEE"+personParams(inv.own, partstat[said])+":"+strings.TrimSpace(inv.own.Value))
+	if v := inv.event.Get("SUMMARY"); v != nil && len(v.Value) <= 2000 {
+		lines = append(lines, "SUMMARY:"+v.Value)
 	}
 	lines = append(lines, "END:VEVENT", "END:VCALENDAR", "")
 	for i := range lines {
-		lines[i] = foldLine(lines[i])
+		lines[i] = ical.Fold(lines[i])
 	}
 	return []byte(strings.Join(lines, "\r\n"))
 }
 
 // person gives the parameters of somebody that have to come along.
-func (p *icalProp) person(stat string) string {
+func personParams(p *ical.Prop, stat string) string {
 	out := ""
 	if stat != "" {
 		out += ";PARTSTAT=" + stat
@@ -760,42 +761,26 @@ func (p *icalProp) person(stat string) string {
 				return '\''
 			}
 			return r
-		}, shownText(p.params[k], 200)); v != "" {
+		}, ical.ShownText(p.Params[k], 200)); v != "" {
 			out += ";" + k + `="` + v + `"`
 		}
 	}
 	return out
 }
 
-func (t *icalTime) stamp() string {
+func stampOf(t *ical.Time) string {
 	switch {
-	case t.day:
+	case t.AllDay:
 		return t.Format("20060102")
-	case t.floating:
+	case t.Floating:
 		return t.Format("20060102T150405")
 	}
 	return t.UTC().Format("20060102T150405Z")
 }
 
-func (t *icalTime) property() string {
-	if t.day {
-		return ";VALUE=DATE:" + t.stamp()
+func timeProperty(t *ical.Time) string {
+	if t.AllDay {
+		return ";VALUE=DATE:" + stampOf(t)
 	}
-	return ":" + t.stamp()
-}
-
-// foldLine cuts a line in pieces of at most 75 bytes, never in the middle of a letter.
-func foldLine(line string) string {
-	var b strings.Builder
-	size := 0
-	for _, r := range line {
-		n := utf8.RuneLen(r)
-		if size+n > 74 {
-			b.WriteString("\r\n ")
-			size = 0
-		}
-		b.WriteRune(r)
-		size += n
-	}
-	return b.String()
+	return ":" + stampOf(t)
 }

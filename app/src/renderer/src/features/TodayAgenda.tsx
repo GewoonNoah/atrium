@@ -8,8 +8,10 @@ import {
   ExternalLink,
   SendHorizontal,
   TriangleAlert,
+  Video,
 } from 'lucide-react'
 import { getClient } from '@/api/session'
+import type { CalendarItem } from '@/api/calendar'
 import type { Reminder, Scheduled } from '@/api/types'
 import { Avatar } from '@/components/Avatar'
 import { useNow } from '@/hooks/useNow'
@@ -21,6 +23,8 @@ import { formatAddress } from '@/lib/mail'
 import { dayDiff, formatClock, formatMoment } from '@/lib/time'
 import type { Agenda, Appointment, DayItem, Said } from '@/lib/today'
 import { useStore } from '@/store'
+import { useCalendar } from '@/store/calendar'
+import { useCalendarColor } from './calendar/colors'
 import { conversationKeyOfChat } from '@/store/selectors'
 import { attempt, Line, LineTool, MailLine, Section } from './mail/pages/kit'
 import { PlannedLine } from './mail/pages/lines'
@@ -87,6 +91,8 @@ function DayLine({ item }: { item: DayItem }) {
       return <MailLine m={item.mail} at={at} />
     case 'event':
       return <EventLine e={item.event} />
+    case 'calendar':
+      return <CalendarLine e={item.item} />
     case 'said':
       return <SaidLine s={item.said} />
     case 'chat':
@@ -203,6 +209,50 @@ function EventLine({ e: { at, end, allDay, invite: i } }: { e: Appointment }) {
           aria-label={`Open ${i.host}`}
         >
           <ExternalLink size={16} aria-hidden="true" />
+        </a>
+      )}
+    </Line>
+  )
+}
+
+/** An event of one of your calendars. */
+function CalendarLine({ e }: { e: CalendarItem }) {
+  const now = useNow()
+  const calendar = useCalendar((s) => s.overview?.calendars.find((c) => c.id === e.calendar_id))
+  const color = useCalendarColor(calendar)
+  const busy = !e.day && e.start <= now
+  const until =
+    !e.day && e.end > e.start
+      ? busy
+        ? `Now, until ${formatClock(e.end)}`
+        : `Until ${formatClock(e.end)}`
+      : ''
+  return (
+    <Line
+      at={e.day ? 'All day' : formatClock(e.start)}
+      mark={
+        <span
+          className={`mail-mark${busy ? ' now' : ''}`}
+          style={{ color: e.color ?? color }}
+          aria-hidden="true"
+        >
+          <CalendarDays size={17} />
+        </span>
+      }
+      title={<bdi>{e.title || 'Without a title'}</bdi>}
+      sub={[until, e.place, calendar?.name].filter(Boolean).join(' · ')}
+      onOpen={() => useStore.getState().openDialog({ type: 'calendar-event', event: e })}
+    >
+      {e.link && (
+        <a
+          className="icon-btn small"
+          href={e.link}
+          target="_blank"
+          rel="noreferrer noopener"
+          title={e.link}
+          aria-label="Join the meeting"
+        >
+          <Video size={16} aria-hidden="true" />
         </a>
       )}
     </Line>

@@ -1,0 +1,224 @@
+import { create } from 'zustand'
+import type { CalendarDraft, CalendarItem, CalendarOverview } from '@/api/calendar'
+import { ApiError } from '@/api/client'
+import { getClient } from '@/api/session'
+import { CALENDAR_VIEWS, monthsOf, monthSpan, type CalendarView } from '@/lib/agenda'
+import { td } from '@/lib/i18n'
+import { addDays, startOfDay } from '@/lib/time'
+import { useStore } from '.'
+
+/**
+ * The calendars. The core has everything on the computer, so a month is read in a few milliseconds;
+ * the months around it are read before somebody goes there. A change shows at once, also while the
+ * server of the calendar still has to say yes.
+ */
+interface CalendarState {
+  overview: CalendarOverview | null
+  /** This Atrium has no calendars: it is on a server, or from before they were there. */
+  missing: boolean
+  error: string | null
+  /** The events per month, "2026-12". */
+  months: Record<string, CalendarItem[]>
+  /** Changes that are on their way; null is an event that goes away. */
+  waiting: Record<string, CalendarItem | null>
+  view: CalendarView | null
+  /** The day that the page is about. */
+  at: number
+
+  load(): Promise<void>
+  /** Makes sure that this time is there, and then what is around it. */
+  need(from: number, to: number): Promise<void>
+  /** Something is different in the core. */
+  changed(): void
+  go(at: number, view?: CalendarView): void
+  toggle(id: string, visible: boolean): Promise<void>
+  /** Gives whether it was saved. */
+  save(draft: CalendarDraft, event?: CalendarItem): Promise<boolean>
+  remove(event: CalendarItem, series: boolean): void
+}
+
+const errorMessage = (error: unknown, fallback: string): string =>
+  error instanceof ApiError && !/ failed \(\d{3}\)$/.test(error.message)
+    ? td(error.message)
+    : fallback
+
+const VIEW_KEY = 'atrium.calendarView'
+const storedView = (): CalendarView | null => {
+  const v = globalThis.localStorage?.getItem(VIEW_KEY)
+  return CALENDAR_VIEWS.find((known) => known === v) ?? null
+}
+
+/** The months that are being read. An older answer that comes after a newer one does not count. */
+const asked = new Map<string, number>()
+let asks = 0
+let timer: ReturnType<typeof setTimeout> | undefined
+let last: [from: number, to: number] | null = null
+
+const itemOf = (draft: CalendarDraft, id: string, from?: CalendarItem): CalendarItem => ({
+  ...from,
+  id,
+  calendar_id: draft.calendar_id,
+  title: draft.title,
+  start: draft.start,
+  end: draft.end,
+  day: draft.day,
+  last_day: draft.last_day,
+  place: draft.place,
+  notes: draft.notes,
+  link: draft.link,
+  repeats: from?.repeats ?? !!draft.repeat,
+  can_edit: true,
+})
+
+export const useCalendar = create<CalendarState>((set, get) => {
+  const read = async (keys: string[]): Promise<void> => {
+    await Promise.all(
+      keys.map(async (key) => {
+        const n = ++asks
+        asked.set(key, n)
+        try {
+          const list = await getClient().calendar.events(...monthSpan(key))
+          if (asked.get(key) === n) set((s) => ({ months: { ...s.months, [key]: list } }))
+        } finally {
+          if (asked.get(key) === n) asked.delete(key)
+        }
+      }),
+    )
+  }
+
+  /** Reads again what is there. What is on the screen stays until the new answer comes. */
+  const again = async (): Promise<void> => {
+    const overview = await getClient().calendar.overview()
+    set({ overview, missing: false, error: null })
+    // The months around the page, and today with what comes next.
+    const now = Date.now()
+    const near = [
+      ...new Set([...monthsOf(now, addDays(now, 7)), ...monthsOf(...(last ?? [now, now + 1]), 1)]),
+    ]
+    const keep = near.filter((key) => key in get().months)
+    set((s) => ({ months: Object.fromEntries(keep.map((key) => [key, s.months[key]!])) }))
+    await read(keep)
+  }
+
+  /** Shows a change at once and takes it back when the server says no. */
+  const during = async (
+    id: string,
+    item: CalendarItem | null,
+    run: () => Promise<void>,
+    failed: { text: string; label?: string; retry?: () => void },
+  ): Promise<boolean> => {
+    let ok = true
+    set((s) => ({ waiting: { ...s.waiting, [id]: item } }))
+    const { showToast } = useStore.getState()
+    try {
+      await run()
+    } catch (error) {
+      ok = false
+      showToast(errorMessage(error, failed.text), {
+        tone: 'error',
+        ...(failed.retry && {
+          action: { label: failed.label ?? 'Try again', run: failed.retry },
+        }),
+      })
+    }
+    await again().catch(() => undefined)
+    set((s) => {
+      const { [id]: _done, ...waiting } = s.waiting
+      return { waiting }
+    })
+    return ok
+  }
+
+  return {
+    overview: null,
+    missing: false,
+    error: null,
+    months: {},
+    waiting: {},
+    view: storedView(),
+    at: startOfDay(Date.now()),
+
+    async load() {
+      const now = startOfDay(Date.now())
+      last ??= [now, now + 1]
+      try {
+        await again()
+        await get().need(...last)
+      } catch (error) {
+        if (error instanceof ApiError && (error.status === 404 || error.status === 403))
+          set({ overview: null, missing: true, error: null, months: {} })
+        else set({ error: errorMessage(error, 'Your calendars could not be loaded') })
+      }
+    },
+
+    async need(from, to) {
+      last = [from, to]
+      if (!get().overview) return
+      const lacks = (around: number): string[] =>
+        monthsOf(from, to, around).filter((key) => !(key in get().months) && !asked.has(key))
+      try {
+        await read(lacks(0))
+        await read(lacks(1))
+        set({ error: null })
+      } catch (error) {
+        set({ error: errorMessage(error, 'Your calendars could not be loaded') })
+      }
+    },
+
+    changed() {
+      clearTimeout(timer)
+      timer = setTimeout(() => void get().load(), 40)
+    },
+
+    go(at, view) {
+      if (view) globalThis.localStorage?.setItem(VIEW_KEY, view)
+      set((s) => ({ at: startOfDay(at), view: view ?? s.view }))
+    },
+
+    async toggle(id, visible) {
+      const put = (v: boolean): void =>
+        set((s) => ({
+          overview: s.overview && {
+            ...s.overview,
+            calendars: s.overview.calendars.map((c) => (c.id === id ? { ...c, visible: v } : c)),
+          },
+        }))
+      put(visible)
+      try {
+        await getClient().calendar.show(id, visible)
+      } catch (error) {
+        put(!visible)
+        useStore
+          .getState()
+          .showToast(errorMessage(error, 'That did not work. Try again.'), { tone: 'error' })
+      }
+    },
+
+    save(draft, event) {
+      const calendar = getClient().calendar
+      const key = crypto.randomUUID()
+      const id = event?.id ?? `new-${key}`
+      return during(
+        id,
+        itemOf(draft, id, event),
+        () => (event ? calendar.change(event.id, draft) : calendar.create(draft, key)),
+        {
+          text: 'The event could not be saved',
+          label: 'Open again',
+          retry: () =>
+            useStore.getState().openDialog({ type: 'calendar-edit', event, start: draft }),
+        },
+      )
+    },
+
+    remove(event, series) {
+      void during(event.id, null, () => getClient().calendar.remove(event.id, series), {
+        text: 'The event could not be deleted',
+      })
+    },
+  }
+})
+
+/** Whether there is a calendar that an event can go in. */
+export const canWrite = (): boolean =>
+  !!useCalendar.getState().overview?.calendars.some((c) => !c.read_only)

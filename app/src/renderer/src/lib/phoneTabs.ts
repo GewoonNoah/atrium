@@ -7,6 +7,7 @@ export const PHONE_TABS = [
   'communities',
   'status',
   'today',
+  'calendar',
   'calls',
   'channels',
   'files',

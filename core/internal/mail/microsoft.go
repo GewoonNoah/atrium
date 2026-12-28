@@ -218,7 +218,7 @@ func (s *Service) access(ctx context.Context, m *Mailbox, scope string) (string,
 	if now, err := s.db.mailbox(ctx, owner.ID); err == nil {
 		owner = now
 	}
-	raw, err := s.secrets.get(owner.ID, owner.SecretIn)
+	raw, err := s.secrets.Get(owner.ID, owner.SecretIn)
 	if err != nil {
 		return "", err
 	}
@@ -246,7 +246,7 @@ func (s *Service) keepGrant(ctx context.Context, id string, g grant) error {
 	if err != nil {
 		return err
 	}
-	where, err := s.secrets.set(id, string(raw))
+	where, err := s.secrets.Set(id, string(raw))
 	if err != nil {
 		return err
 	}
@@ -259,7 +259,7 @@ func (s *Service) credential(ctx context.Context, m *Mailbox, scope string) (str
 	if m.Provider == ProviderMicrosoft {
 		return s.access(ctx, m, scope)
 	}
-	return s.secrets.get(m.ID, m.SecretIn)
+	return s.secrets.Get(m.ID, m.SecretIn)
 }
 
 // xoauth2 is the way in with a token (https://developers.google.com/workspace/gmail/imap/xoauth2-protocol).
@@ -548,11 +548,11 @@ func (s *Service) finishSignIn(ctx context.Context, in *SignIn, q url.Values) (*
 	if err != nil {
 		return nil, err
 	}
-	if m.SecretIn, err = s.secrets.set(m.ID, string(raw)); err != nil {
+	if m.SecretIn, err = s.secrets.Set(m.ID, string(raw)); err != nil {
 		return nil, err
 	}
 	if err = s.keep(ctx, &m); err != nil {
-		_ = s.secrets.remove(m.ID, m.SecretIn)
+		_ = s.secrets.Remove(m.ID, m.SecretIn)
 		return nil, err
 	}
 	s.tokens.put(m.ID+" "+scopeIMAP, token)

@@ -32,7 +32,7 @@ export function MailDialogs() {
             <SampleOnly />
           </Dialog>
         )
-      return <AddMailbox ask={dialog.ask} insteadId={dialog.instead} />
+      return <AddMailbox ask={dialog.ask} insteadId={dialog.instead} email={dialog.email} />
     case 'mail-edit':
       return <EditMailbox id={dialog.id} />
     case 'mail-signin':

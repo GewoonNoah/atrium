@@ -83,7 +83,7 @@ function onKeyDown(event: KeyboardEvent): void {
   if (id) {
     if (typing && !hasModifier(combo)) return
     if (overlay && !ALWAYS.has(id)) return
-    if (!ALWAYS.has(id) && id !== 'mail' && s.view !== 'inbox') return
+    if (!ALWAYS.has(id) && id !== 'mail' && id !== 'calendar' && s.view !== 'inbox') return
     const row = pointedRow()
     if (id.startsWith('msg') && !row) return
     // While writing, undo and (on a Mac) the start and end of the text keep their own meaning.

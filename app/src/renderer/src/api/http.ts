@@ -2,6 +2,7 @@ import type { MailAsk } from '@/lib/home'
 import type { AiChatParams, CoreConnection, Gif } from '@shared/ipc'
 import { td } from '@/lib/i18n'
 import { ApiError, type StreamHandle, type StreamHandlers } from './client'
+import { calendarClient } from './calendar'
 import { mailClient } from './mail'
 import { openReconnectingStream, type StreamSocket } from './stream'
 import type {
@@ -188,6 +189,7 @@ export function createHttpClient(
     `${baseUrl}${withQuery(path, { token: mediaToken ?? token, ...query })}`
 
   return {
+    calendar: calendarClient({ get, post, put, patch, del }),
     mail: mailClient({
       get,
       post,

@@ -174,6 +174,7 @@ export const hotkeyActions: Record<HotkeyId, (s: AppState) => void> = {
   },
   back: (s) => goOnWriting(() => s.goBack()),
   forward: (s) => goOnWriting(() => s.goForward()),
+  calendar: (s) => s.setView(s.view === 'calendar' ? 'inbox' : 'calendar'),
   mail: (s) => (s.view === 'mail' ? s.setView('inbox') : s.openMail(ALL_INBOXES)),
   newChat: (s) => s.openDialog({ type: 'new-chat' }),
   reply: focusComposer,
@@ -844,6 +845,13 @@ export function appCommands(s: AppState, now = Date.now()): Command[] {
       label: 'Today',
       keywords: 'overview agenda reminders unanswered waiting planned',
       run: () => s.setView('today'),
+    },
+    {
+      id: 'calendar',
+      label: 'Calendar',
+      keywords: 'agenda week month appointments meetings events google outlook icloud infaris',
+      shortcut: hk('calendar'),
+      run: () => s.setView('calendar'),
     },
     {
       id: 'calls',

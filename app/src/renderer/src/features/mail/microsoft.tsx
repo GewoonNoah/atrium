@@ -1,53 +1,22 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useState } from 'react'
 import type { Mailbox, MicrosoftAsk } from '@/api/mail'
 import { getClient } from '@/api/session'
-import { td } from '@/lib/i18n'
 import { errorMessage } from '../dialogs/kit'
+import { useBrowserSignIn } from '../useBrowserSignIn'
 
-const LOOK_MS = 1000
+const calls = {
+  start: (ask: MicrosoftAsk) => getClient().mail.startMicrosoft(ask),
+  look: (id: string) => getClient().mail.microsoftState(id),
+  cancel: (id: string) => getClient().mail.cancelMicrosoft(id),
+}
 
-/**
- * Lets a person sign in at Microsoft in their own browser and waits until that is done. Gives null
- * when they stopped waiting.
- */
+/** Lets a person sign in at Microsoft. Gives null when they stopped waiting. */
 export function useMicrosoftSignIn() {
-  const [waiting, setWaiting] = useState(false)
-  const current = useRef<string | null>(null)
-
-  const stop = useCallback((): void => {
-    const id = current.current
-    current.current = null
-    setWaiting(false)
-    if (id)
-      void getClient()
-        .mail.cancelMicrosoft(id)
-        .catch(() => undefined)
-  }, [])
-  useEffect(() => stop, [stop])
-
-  const signIn = useCallback(async (ask: MicrosoftAsk): Promise<Mailbox | null> => {
-    const mail = getClient().mail
-    const { id, url } = await mail.startMicrosoft(ask)
-    current.current = id
-    setWaiting(true)
-    window.open(url, '_blank', 'noopener')
-    try {
-      while (current.current === id) {
-        await new Promise((resolve) => setTimeout(resolve, LOOK_MS))
-        if (current.current !== id) return null
-        const now = await mail.microsoftState(id)
-        if (now.state === 'failed') throw new Error(td(now.error ?? 'That did not work'))
-        if (now.state === 'done') return now.mailbox ?? null
-      }
-      return null
-    } finally {
-      if (current.current === id) {
-        current.current = null
-        setWaiting(false)
-      }
-    }
-  }, [])
-
+  const { waiting, signIn: ask, stop } = useBrowserSignIn(calls)
+  const signIn = useCallback(
+    async (who: MicrosoftAsk): Promise<Mailbox | null> => (await ask(who))?.mailbox ?? null,
+    [ask],
+  )
   return { waiting, signIn, stop }
 }
 

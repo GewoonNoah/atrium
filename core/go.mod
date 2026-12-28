@@ -10,6 +10,7 @@ require (
 	github.com/emersion/go-smtp v0.26.0
 	github.com/purpshell/meowcaller v0.0.0-00010101000000-000000000000
 	github.com/rs/zerolog v1.35.1
+	github.com/teambition/rrule-go v1.8.2
 	github.com/zalando/go-keyring v0.2.9
 	go.mau.fi/mautrix-bluesky v0.2510.1-0.20261205211552-36d9fa307712
 	go.mau.fi/mautrix-discord v0.7.6-0.20261223172739-23e9c327e2b1

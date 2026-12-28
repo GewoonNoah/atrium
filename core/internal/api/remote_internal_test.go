@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/IAMichan/atrium/core/internal/calendar"
 	"github.com/IAMichan/atrium/core/internal/mail"
 	"github.com/IAMichan/atrium/core/internal/sync"
 )
@@ -14,7 +15,7 @@ import (
 // Every open route exists, so a renamed one does not stay behind in the list.
 func TestRemoteRoutesExist(t *testing.T) {
 	t.Parallel()
-	s := &Server{Options: Options{Sync: &sync.Engine{}, Mail: &mail.Service{}}}
+	s := &Server{Options: Options{Sync: &sync.Engine{}, Mail: &mail.Service{}, Calendar: &calendar.Service{}}}
 	mux := s.routes()
 	all := map[string]bool{}
 	for _, list := range []map[string]bool{remoteRoutes, webRoutes, mailRoutes} {
@@ -31,13 +32,14 @@ func TestRemoteRoutesExist(t *testing.T) {
 
 func TestRemoteKeepsTheComputerClosed(t *testing.T) {
 	t.Parallel()
-	s := &Server{Options: Options{Sync: &sync.Engine{}}}
+	s := &Server{Options: Options{Sync: &sync.Engine{}, Calendar: &calendar.Service{}}}
 	h := s.Remote()
 	for _, c := range []string{
 		"POST /v1/logins", "DELETE /v1/accounts/a", "POST /v1/backup", "POST /v1/restore", "POST /v1/storage/clean", "PUT /v1/keep", "PUT /v1/typed",
 		"GET /v1/agent-access", "PUT /v1/agent-access", "POST /v1/agent-app/x", "POST /v1/webhost/poll", "GET /v1/stream", "POST /v1/stream/ticket", "PUT /v1/sync/options",
 		"POST /v1/sync/signout", "POST /v1/sync/password", "POST /v1/sync/recovery-key", "DELETE /v1/sync/account",
 		"GET /v1/sync/devices", "DELETE /v1/sync/devices/x", "GET /v1/sync/passkeys", "DELETE /v1/sync/passkeys/x", "GET /v1/sync/approvals", "POST /v1/sync/approvals/x/approve",
+		"POST /v1/calendar/accounts", "PATCH /v1/calendar/accounts/x", "DELETE /v1/calendar/accounts/x", "GET /v1/calendar/accounts/x/mailboxes", "POST /v1/calendar/sign-ins", "GET /v1/calendar/sign-ins/x",
 		"GET /v1/nothing", "GET /",
 	} {
 		method, path, _ := strings.Cut(c, " ")

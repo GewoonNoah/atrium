@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/zalando/go-keyring"
+
+	"github.com/IAMichan/atrium/core/internal/keychain"
 )
 
 // 25 MB of files is about 34 MB of mail. At 512 kbit/s that takes nine minutes: with a fixed limit
@@ -24,30 +26,30 @@ func TestALargeMailHasTimeOnASlowLine(t *testing.T) {
 func TestPasswordsThatCannotBeReadAreNotThrownAway(t *testing.T) {
 	keyring.MockInitWithError(errors.New("no keychain"))
 	t.Cleanup(keyring.MockInit)
-	s := &secrets{file: filepath.Join(t.TempDir(), "mail-passwords.json")}
-	if _, err := s.set("one", "a"); err != nil {
+	s := &keychain.Store{Service: keyringService, File: filepath.Join(t.TempDir(), "mail-passwords.json")}
+	if _, err := s.Set("one", "a"); err != nil {
 		t.Fatal(err)
 	}
 	// A folder in its place is something that is there and cannot be read, on every system.
-	if err := os.Rename(s.file, s.file+".kept"); err != nil {
+	if err := os.Rename(s.File, s.File+".kept"); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Mkdir(s.file, 0o700); err != nil {
+	if err := os.Mkdir(s.File, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.set("two", "b"); err == nil {
+	if _, err := s.Set("two", "b"); err == nil {
 		t.Error("a password was written over a list that could not be read")
 	}
-	if _, err := s.get("one", inFile); err == nil || isMissingSecret(err) {
+	if _, err := s.Get("one", keychain.InFile); err == nil || isMissingSecret(err) {
 		t.Errorf("a list that cannot be read counts as a password that is not there: %v", err)
 	}
-	if err := os.Remove(s.file); err != nil {
+	if err := os.Remove(s.File); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Rename(s.file+".kept", s.file); err != nil {
+	if err := os.Rename(s.File+".kept", s.File); err != nil {
 		t.Fatal(err)
 	}
-	if v, err := s.get("one", inFile); err != nil || v != "a" {
+	if v, err := s.Get("one", keychain.InFile); err != nil || v != "a" {
 		t.Errorf("the first password: %q, %v", v, err)
 	}
 }
