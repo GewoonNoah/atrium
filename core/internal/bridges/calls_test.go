@@ -250,7 +250,7 @@ func TestTelegramCallGivenUp(t *testing.T) {
 // TestTelegramCallTampered is about a server that gives the two different keys.
 func TestTelegramCallTampered(t *testing.T) {
 	for name, bend := range map[string]func(*tg.PhoneCall){
-		"another half": func(p *tg.PhoneCall) { p.GAOrB = append([]byte{1}, p.GAOrB[1:]...) },
+		"another half": func(p *tg.PhoneCall) { p.GAOrB = append([]byte{p.GAOrB[0] ^ 1}, p.GAOrB[1:]...) },
 		"other print":  func(p *tg.PhoneCall) { p.KeyFingerprint++ },
 		"new version":  func(p *tg.PhoneCall) { p.Protocol.LibraryVersions = []string{"13.0.0"} },
 	} {
