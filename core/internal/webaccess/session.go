@@ -312,6 +312,9 @@ func (s *session) serve(ctx context.Context, id uint32, x *exchange, in request,
 		_ = w.end()
 		return
 	}
+	if in.Body {
+		r.ContentLength = -1 // not known; 0 would say that there is no body
+	}
 	if in.ContentType != "" {
 		r.Header.Set("Content-Type", in.ContentType)
 	}

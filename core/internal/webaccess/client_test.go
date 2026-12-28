@@ -145,6 +145,32 @@ func TestFollowing(t *testing.T) {
 	_ = res.Body.Close()
 }
 
+// The routes with an optional body look at its length. When a body came without one, "receipt": false
+// was not seen, and a chat that was read privately told the network after all.
+func TestFollowingSaysThatThereIsABody(t *testing.T) {
+	t.Parallel()
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /read", func(w http.ResponseWriter, r *http.Request) {
+		if r.ContentLength == 0 {
+			_, _ = fmt.Fprint(w, "nothing")
+			return
+		}
+		_, _ = io.Copy(w, r.Body)
+	})
+	_, _, _, url := follow(t, mux)
+	for body, want := range map[string]string{`{"receipt":false}`: `{"receipt":false}`, "": "nothing"} {
+		res, err := http.Post(url+"/read", "application/json", strings.NewReader(body)) // #nosec G107 -- a test server
+		if err != nil {
+			t.Fatal(err)
+		}
+		out, _ := io.ReadAll(res.Body)
+		_ = res.Body.Close()
+		if string(out) != want {
+			t.Errorf("%q arrived as %q", body, out)
+		}
+	}
+}
+
 // The chats of an ordinary computer: they come while it is open to others, and stop with that. How
 // networks sign in there stays there.
 func TestFollowingAComputer(t *testing.T) {
