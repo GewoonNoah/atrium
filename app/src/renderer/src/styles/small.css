@@ -276,35 +276,6 @@
     font-weight: var(--fw-regular);
   }
 
-  /* The title of the mail, at the height of the button for a new mail beside it. */
-  :root .mail-list .inbox-head {
-    padding-top: 6px;
-  }
-
-  :root .mail-boxes > header {
-    padding-top: 4px;
-  }
-
-  /*
-   * One surface with the list and the room around the clock: a colour of its own would stop right
-   * under the clock. The line beside it fades out at both ends.
-   */
-  .mail-boxes {
-    border-image: linear-gradient(
-        to bottom,
-        transparent,
-        var(--border) 64px calc(100% - var(--rail-bar) - 32px),
-        transparent calc(100% - var(--rail-bar) / 2)
-      )
-      1;
-    background: transparent;
-  }
-
-  /* The list has this colour there. */
-  :root[data-variant='infaris'] .mail-boxes {
-    background: var(--rail);
-  }
-
   /* From edge to edge, as it was above the list. */
   .mail-list-top {
     margin-inline: -8px;
@@ -1313,11 +1284,6 @@
     max-width: none;
   }
 
-  /* Above More at the bottom of the side bar of Mail. */
-  .app:has(.mail:not(.reading) > .mail-boxes) :is(.toast, .update-notice) {
-    bottom: calc(var(--rail-bar) + 56px);
-  }
-
   /* Over the messages, not over the field you write in. */
   .app:has(.shell:is(.chat-open, .solo)) .toast,
   .app:has(.shell:is(.chat-open, .solo)) .update-notice {
@@ -1521,12 +1487,8 @@
     padding-bottom: calc(var(--rail-bar) + 8px);
   }
 
-  .shell:not(.solo, .chat-open) > .mail > .mail-boxes {
-    padding-bottom: var(--rail-bar);
-  }
-
   /* An open mail, a new one and a page of a provider keep their last line and buttons above it. */
-  .shell:not(.solo, .chat-open) > .mail > :not(.mail-boxes, .mail-list, .mail-page) {
+  .shell:not(.solo, .chat-open) > .mail > :not(.mail-list, .mail-page) {
     margin-bottom: var(--rail-bar);
   }
 

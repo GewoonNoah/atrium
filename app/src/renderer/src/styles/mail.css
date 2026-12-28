@@ -3096,21 +3096,50 @@ button.mail-file:hover:not(:disabled) {
 
 /* ---- One thing at a time (PHONE_QUERY in lib/screen.ts): an open mail gets the whole width ---- */
 @media (max-width: 720px) {
-  .mail.reading:not(.has-web) > .mail-boxes,
-  .mail.on-page:has(> :is(.mail-reader, .mail-composer)) > .mail-boxes {
+  /* The mailboxes are behind a button here, and open from the bottom with their names. */
+  .mail-menu-btn {
+    position: relative;
+    flex-shrink: 0;
+    margin-left: -6px;
+  }
+
+  .mail-menu-btn > .status-dot {
+    position: absolute;
+    top: 3px;
+    right: 3px;
+  }
+
+  .mail-page-head > .popover + div {
+    flex: 1 1 60%;
+    min-width: 0;
+  }
+
+  /* The sheet scrolls as one. */
+  .mail-menu :is(.mail-boxes-list, .box-places, .box-places-list) {
+    max-height: none;
+    overflow: visible;
+  }
+
+  .mail-menu :is(.mail-boxes-list, .box-places) {
+    padding: 0 0 8px;
+  }
+
+  .mail-menu .box-places {
+    padding-top: 8px;
+  }
+
+  .mail-menu .box-row {
+    min-height: 46px;
+    font-size: var(--fs-lg);
+  }
+
+  .mail-menu .box-chevron {
+    opacity: 1;
+  }
+
+  /* The folders of a mailbox are behind the button above its list. */
+  .mail-menu .box-item .box-chevron {
     display: none;
-  }
-
-  .mail-boxes {
-    width: 56px;
-  }
-
-  .mail-boxes-list {
-    padding: 0 4px 8px;
-  }
-
-  .box-places {
-    padding: 8px 4px;
   }
 
   .mail-who {

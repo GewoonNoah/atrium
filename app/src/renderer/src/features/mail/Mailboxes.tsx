@@ -12,6 +12,7 @@ import {
   FolderPlus,
   LogOut,
   Mails,
+  Menu,
   MoreHorizontal,
   Newspaper,
   Pencil,
@@ -34,11 +35,13 @@ import {
   type CSSProperties,
   type DragEvent,
   type MouseEvent,
+  type ReactNode,
 } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { getClient } from '@/api/session'
 import type { Mailbox, MailRole } from '@/api/mail'
-import { useCompactMail } from '@/hooks/useNarrow'
+import { Popover } from '@/components/Popover'
+import { useCompactMail, usePhone } from '@/hooks/useNarrow'
 import { td } from '@/lib/i18n'
 import { ALL_INBOXES, folderName, inAtrium, pageLabel, TOGETHER } from '@/lib/mail'
 import { isReadyAnswer } from '@/lib/mailAnswers'
@@ -71,7 +74,72 @@ function Count({ n }: { n: number }) {
 const onChevron = (e: MouseEvent): boolean =>
   e.target instanceof Element && !!e.target.closest('.box-chevron')
 
+/** The side bar of mail. A phone has no room for one: there it is behind the button of MailMenu. */
 export function Mailboxes() {
+  const hotkeys = useStore((s) => s.prefs.hotkeys)
+  if (usePhone()) return null
+  return (
+    <nav className="mail-boxes" aria-label="Mailboxes">
+      <header>
+        <h1>Mail</h1>
+        <button
+          className="icon-btn small"
+          aria-label="New mail"
+          title={`New mail (${showMailKey('compose', hotkeys)})`}
+          onClick={() => useStore.getState().startMail({})}
+        >
+          <PenLine size={16} />
+        </button>
+      </header>
+      <BoxList />
+    </nav>
+  )
+}
+
+/** On a phone: the button that opens the mailboxes over the mail. Choosing a place closes them. */
+export function MailMenu() {
+  const phone = usePhone()
+  // Today is also a page outside mail.
+  const inMail = useStore((s) => s.view === 'mail')
+  const trouble = useStore((s) => s.mail.boxes.some((b) => boxProblem(b, s.mail.web[b.id])))
+  if (!phone || !inMail) return null
+  return (
+    <Popover
+      align="start"
+      label="Mailboxes"
+      className="mail-menu"
+      trigger={(p) => (
+        <button className="icon-btn small mail-menu-btn" aria-label="Mailboxes" {...p}>
+          <Menu size={20} aria-hidden="true" />
+          {trouble && <span className="status-dot warn" role="img" aria-label="Needs you" />}
+        </button>
+      )}
+    >
+      {(close) => (
+        <nav
+          aria-label="Mailboxes"
+          onClick={(e) => {
+            // Rows that only open or close something stop the click before it gets here.
+            if (e.target instanceof Element && e.target.closest('.box-row, .menu-item')) close()
+          }}
+        >
+          <BoxList
+            top={
+              <button className="box-row" onClick={() => useStore.getState().startMail({})}>
+                <span className="box-icon">
+                  <PenLine size={16} aria-hidden="true" />
+                </span>
+                <span className="truncate">New mail</span>
+              </button>
+            }
+          />
+        </nav>
+      )}
+    </Popover>
+  )
+}
+
+function BoxList({ top }: { top?: ReactNode }) {
   const boxes = useStore((s) => s.mail.boxes)
   const compact = useCompactMail()
   const place = useStore(
@@ -82,8 +150,7 @@ export function Mailboxes() {
     ),
   )
   const role = useStore((s) => (s.mail.page ? undefined : s.mail.view.role))
-  const hotkeys = useStore((s) => s.prefs.hotkeys)
-  const { openMail, startMail, patchMailbox, showToast } = useStore.getState()
+  const { openMail, patchMailbox, showToast } = useStore.getState()
   const [drag, setDrag] = useState<{ id: string; at: number } | null>(null)
   const [menu, setMenu] = useState<{ box: Mailbox; x: number; y: number } | null>(null)
   const total = boxes.reduce((n, b) => n + b.unread, 0)
@@ -138,30 +205,20 @@ export function Mailboxes() {
   }
 
   return (
-    <nav className="mail-boxes" aria-label="Mailboxes">
-      <header>
-        <h1>Mail</h1>
-        <button
-          className="icon-btn small"
-          aria-label="New mail"
-          title={`New mail (${showMailKey('compose', hotkeys)})`}
-          onClick={() => startMail({})}
-        >
-          <PenLine size={16} />
-        </button>
-      </header>
+    <>
       <div className="mail-boxes-list scroll">
+        {top}
         <PlaceRow page="today" icon={CalendarCheck} label="Today" />
         {boxes.length > 0 && (
           <button
             className="box-row"
             aria-current={(here === ALL_TOGETHER && (!role || !allOpen)) || undefined}
             aria-expanded={allOpen}
-            onClick={(e) =>
-              press(ALL_TOGETHER, onChevron(e) || (!role && !searching), () =>
-                openMail(ALL_INBOXES),
-              )
-            }
+            onClick={(e) => {
+              const atInbox = onChevron(e) || (!role && !searching)
+              if (here === ALL_TOGETHER && (atInbox || !allOpen)) e.stopPropagation()
+              press(ALL_TOGETHER, atInbox, () => openMail(ALL_INBOXES))
+            }}
           >
             <span className="box-icon">
               <Mails size={16} aria-hidden="true" />
@@ -237,7 +294,7 @@ export function Mailboxes() {
           />
         </ContextMenu>
       )}
-    </nav>
+    </>
   )
 }
 
@@ -403,7 +460,10 @@ function Places({ full }: { full: boolean }) {
           className="box-row mail-place"
           aria-expanded={open}
           aria-controls={list}
-          onClick={() => useFolders.getState().setPlaces(!opened)}
+          onClick={(e) => {
+            e.stopPropagation()
+            useFolders.getState().setPlaces(!opened)
+          }}
         >
           <span className="box-icon">
             <MoreHorizontal size={16} aria-hidden="true" />

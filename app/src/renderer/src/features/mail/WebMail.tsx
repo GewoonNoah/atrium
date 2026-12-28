@@ -7,6 +7,7 @@ import { isWebVersion } from '@/lib/web'
 import { useStore } from '@/store'
 import { BoxMark, boxStatus } from './BoxMark'
 import { fasterWay } from './faster'
+import { MailMenu } from './Mailboxes'
 import { useOneWebPage } from './oneWebPage'
 import { SignInMenu } from './SignInMenu'
 
@@ -114,6 +115,7 @@ export function WebMail({ box }: { box: Mailbox }) {
   return (
     <section className="mail-web" aria-label={box.name}>
       <header>
+        <MailMenu />
         {inAtrium(box) && (
           <button
             className="btn mail-web-return"

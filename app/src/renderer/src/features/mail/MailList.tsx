@@ -7,6 +7,7 @@ import {
   Mail,
   MailOpen,
   Paperclip,
+  PenLine,
   RefreshCw,
   Reply,
   Search,
@@ -54,6 +55,7 @@ import { toggleUnread } from './keys'
 import { useSwipeActions } from '../SwipeActions'
 import { mailSwipe } from './keys'
 import { askSnooze } from './later'
+import { MailMenu } from './Mailboxes'
 import { MoveMenu } from './MoveMenu'
 import { MailFace } from './MailFace'
 import { signInAtBox } from './signIn'
@@ -166,6 +168,7 @@ export function MailList() {
     <>
       <div className="inbox-head">
         <div className="inbox-title">
+          <MailMenu />
           {box && compactMail && <FolderPicker key={box.id} box={box} current={view.folder} />}
           <h1 className="truncate" title={path}>
             {title}
@@ -190,6 +193,15 @@ export function MailList() {
           >
             {checking ? <span className="spinner" aria-hidden="true" /> : <RefreshCw size={15} />}
           </button>
+          {phone && (
+            <button
+              className="icon-btn small"
+              aria-label="New mail"
+              onClick={() => useStore.getState().startMail({})}
+            >
+              <PenLine size={17} aria-hidden="true" />
+            </button>
+          )}
         </div>
         <SearchField />
         {selecting ? (
