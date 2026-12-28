@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { ownZone, type CalendarDraft, type CalendarItem } from '@/api/calendar'
+import { ownZone, type Calendar, type CalendarDraft, type CalendarItem } from '@/api/calendar'
 import type { AtriumClient } from '@/api/http'
 import { setClient } from '@/api/session'
 import { timesOn } from '@/features/calendar/text'
@@ -10,6 +10,7 @@ vi.stubGlobal('window', globalThis)
 vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {}, removeItem: () => {} })
 vi.stubGlobal('document', { hasFocus: () => true })
 const { useCalendar } = await import('./calendar')
+const { withColor } = await import('@/features/calendar/colors')
 
 const at = (day: number, hour: number): number => new Date(2026, 11, day, hour).getTime()
 const event = (more: Partial<CalendarItem> = {}): CalendarItem => ({
@@ -205,4 +206,29 @@ it('says when an event of the day before ends', () => {
   expect(timesOn(night, at(28, 0))).toHaveLength(2)
   expect(timesOn(night, at(29, 0))[0]).toMatch(/^Until /)
   expect(timesOn(event({ start: at(27, 9), end: at(30, 9) }), at(28, 0))).toEqual(['All day'])
+})
+
+describe('a whole group of calendars', () => {
+  it('shows and hides them together, and takes back only what failed', async () => {
+    const calendar = (id: string): Calendar => ({ id, visible: true }) as Calendar
+    const overview = { accounts: [], calendars: ['a', 'b', 'c'].map(calendar), from: 0, to: 0 }
+    const show = vi.fn(async (id: string) => {
+      if (id === 'b') throw new Error('no')
+    })
+    setClient({ calendar: { show } } as unknown as AtriumClient)
+    useCalendar.setState({ overview })
+    const shown = (): boolean[] => useCalendar.getState().overview!.calendars.map((c) => c.visible)
+    const done = useCalendar.getState().toggle(['a', 'b'], false)
+    expect(shown()).toEqual([false, false, true])
+    await done
+    expect(shown()).toEqual([false, true, true])
+  })
+
+  it('gets one color, or goes back to the original, without touching the others', () => {
+    const own = { a: '#111111', z: '#222222' }
+    expect(withColor(own, ['a', 'b'], '#333333')).toEqual({
+      ...{ a: '#333333', b: '#333333', z: '#222222' },
+    })
+    expect(withColor(own, ['a', 'b'], null)).toEqual({ z: '#222222' })
+  })
 })

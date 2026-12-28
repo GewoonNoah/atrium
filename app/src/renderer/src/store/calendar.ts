@@ -45,7 +45,7 @@ interface CalendarState {
   go(at: number, view?: CalendarView): void
   /** The month was scrolled to this day. */
   passed(at: number): void
-  toggle(id: string, visible: boolean): Promise<void>
+  toggle(ids: readonly string[], visible: boolean): Promise<void>
   /** Gives whether it was saved. A merged event changes in every calendar that allows it. */
   save(draft: CalendarDraft, event?: CalendarItem): Promise<boolean>
   remove(event: CalendarItem, series: boolean): void
@@ -283,23 +283,32 @@ export const useCalendar = create<CalendarState>((set, get) => {
       set({ at: startOfDay(at) })
     },
 
-    async toggle(id, visible) {
-      const put = (v: boolean): void =>
+    async toggle(ids, visible) {
+      const put = (which: readonly string[], v: boolean): void =>
         set((s) => ({
           overview: s.overview && {
             ...s.overview,
-            calendars: s.overview.calendars.map((c) => (c.id === id ? { ...c, visible: v } : c)),
+            calendars: s.overview.calendars.map((c) =>
+              which.includes(c.id) ? { ...c, visible: v } : c,
+            ),
           },
         }))
-      put(visible)
-      try {
-        await getClient().calendar.show(id, visible)
-      } catch (error) {
-        put(!visible)
-        useStore
-          .getState()
-          .showToast(errorMessage(error, 'That did not work. Try again.'), { tone: 'error' })
-      }
+      put(ids, visible)
+      const { show } = getClient().calendar
+      const done = await Promise.allSettled(ids.map((id) => show(id, visible)))
+      const failed = done.flatMap((r, i) =>
+        r.status === 'rejected' ? [{ id: ids[i]!, error: r.reason as unknown }] : [],
+      )
+      if (!failed.length) return
+      put(
+        failed.map((f) => f.id),
+        !visible,
+      )
+      useStore
+        .getState()
+        .showToast(errorMessage(failed[0]!.error, 'That did not work. Try again.'), {
+          tone: 'error',
+        })
     },
 
     async save(draft, event) {

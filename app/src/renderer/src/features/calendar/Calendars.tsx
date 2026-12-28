@@ -1,12 +1,13 @@
-import { ChevronLeft, ChevronRight, Palette, Plus, RotateCcw } from 'lucide-react'
-import { useEffect, useId, useMemo, useState } from 'react'
+import { ChevronLeft, ChevronRight, Eye, EyeOff, Palette, Plus, RotateCcw } from 'lucide-react'
+import { useEffect, useId, useMemo, useState, type ReactNode } from 'react'
 import type { Calendar, CalendarAccount, CalendarOverview } from '@/api/calendar'
 import { dayKey, daysOf, isOn, monthKey, movedBy } from '@/lib/agenda'
+import { colorOfCalendar } from '@/lib/eventColor'
 import { useStore } from '@/store'
 import { canSignInHere, useCalendar, useCanConnect } from '@/store/calendar'
 import { usePanels } from '@/store/calendarPanels'
 import { updatePrefs } from '../customize/actions'
-import { CALENDAR_COLORS, colorStyle, useCalendarColor } from './colors'
+import { CALENDAR_COLORS, colorStyle, useCalendarColor, withColor } from './colors'
 
 const month = new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric' })
 const letter = new Intl.DateTimeFormat('en-GB', { weekday: 'narrow' })
@@ -83,22 +84,65 @@ export function MiniMonth(props: {
   )
 }
 
+/** The colors to choose from, for one calendar or for a whole group. */
+function ColorPicker(props: {
+  label: string
+  calendars: Calendar[]
+  onDone: () => void
+  children?: ReactNode
+}) {
+  const { label, calendars, onDone, children } = props
+  const own = useStore((s) => s.prefs.calendarColors)
+  const ids = calendars.map((c) => c.id)
+  const colors = new Set(calendars.map((c) => colorOfCalendar(c, own)?.toLowerCase()))
+  const chosen = Object.entries(own).filter(([id]) => ids.includes(id))
+  const choose = (next: string | null): void => {
+    updatePrefs({ calendarColors: withColor(own, ids, next) })
+    onDone()
+    // One click on a group can replace what somebody chose calendar by calendar.
+    if (ids.length > 1 && chosen.length > 0)
+      useStore.getState().showToast('The colours you chose here are replaced.', {
+        undo: () => {
+          const now = useStore.getState().prefs.calendarColors
+          updatePrefs({
+            calendarColors: { ...withColor(now, ids, null), ...Object.fromEntries(chosen) },
+          })
+        },
+      })
+  }
+  return (
+    <div className="cal-colors" role="group" aria-label={label}>
+      {CALENDAR_COLORS.map((o) => (
+        <button
+          key={o.color}
+          type="button"
+          style={{ background: o.color }}
+          aria-label={o.name}
+          title={o.name}
+          aria-pressed={colors.size === 1 && colors.has(o.color)}
+          onClick={() => choose(o.color)}
+        />
+      ))}
+      {chosen.length > 0 && (
+        <button type="button" className="link-btn" onClick={() => choose(null)}>
+          <RotateCcw size={12} aria-hidden="true" /> Back to the original
+        </button>
+      )}
+      {children}
+    </div>
+  )
+}
+
 function CalendarRow({ calendar: c }: { calendar: Calendar }) {
   const [picking, setPicking] = useState(false)
   const color = useCalendarColor(c)
-  const own = useStore((s) => s.prefs.calendarColors)
-  const choose = (next: string | null): void => {
-    const { [c.id]: _old, ...rest } = own
-    updatePrefs({ calendarColors: next ? { ...rest, [c.id]: next } : rest })
-    setPicking(false)
-  }
   return (
     <div className="cal-row" style={colorStyle(color)}>
       <label title={c.name}>
         <input
           type="checkbox"
           checked={c.visible}
-          onChange={(e) => void useCalendar.getState().toggle(c.id, e.target.checked)}
+          onChange={(e) => void useCalendar.getState().toggle([c.id], e.target.checked)}
         />
         <span className="truncate">
           <bdi>{c.name}</bdi>
@@ -115,49 +159,82 @@ function CalendarRow({ calendar: c }: { calendar: Calendar }) {
         <Palette size={14} aria-hidden="true" />
       </button>
       {picking && (
-        <div className="cal-colors" role="group" aria-label={`Colour of ${c.name}`}>
-          {CALENDAR_COLORS.map((o) => (
-            <button
-              key={o.color}
-              type="button"
-              style={{ background: o.color }}
-              aria-label={o.name}
-              title={o.name}
-              aria-pressed={o.color === color?.toLowerCase()}
-              onClick={() => choose(o.color)}
-            />
-          ))}
-          {c.id in own && (
-            <button type="button" className="link-btn" onClick={() => choose(null)}>
-              <RotateCcw size={12} aria-hidden="true" /> Back to the original
-            </button>
-          )}
-        </div>
+        <ColorPicker
+          label={`Colour of ${c.name}`}
+          calendars={[c]}
+          onDone={() => setPicking(false)}
+        />
       )}
     </div>
   )
 }
 
-/** The calendars from one place, under a name that folds them in. */
+/** The calendars from one place, under a name that folds them in and a button that changes them all. */
 function CalendarGroup({ name, calendars }: { name: string; calendars: Calendar[] }) {
   const id = calendars[0]!.id
   const list = useId()
+  const [picking, setPicking] = useState(false)
   const folded = usePanels((s) => s.folded.includes(id))
   const shown = calendars.filter((c) => c.visible).length
+  const several = calendars.length > 1
+  const showAll = (visible: boolean): void => {
+    const ids = calendars.filter((c) => c.visible !== visible).map((c) => c.id)
+    void useCalendar.getState().toggle(ids, visible)
+  }
   return (
     <section className="cal-group">
-      <button
-        type="button"
-        className="cal-group-name"
-        aria-expanded={!folded}
-        aria-controls={list}
-        title={name}
-        onClick={() => usePanels.getState().fold(id, !folded)}
-      >
-        <ChevronRight size={13} aria-hidden="true" />
-        <bdi className="truncate">{name}</bdi>
-        {folded && <small>{`${shown} of ${calendars.length}`}</small>}
-      </button>
+      <div className="cal-group-head">
+        <button
+          type="button"
+          className="cal-group-name"
+          aria-expanded={!folded}
+          aria-controls={list}
+          title={name}
+          onClick={() => usePanels.getState().fold(id, !folded)}
+        >
+          <ChevronRight size={13} aria-hidden="true" />
+          <bdi className="truncate">{name}</bdi>
+          {folded && <small>{`${shown} of ${calendars.length}`}</small>}
+        </button>
+        {several && (
+          <button
+            type="button"
+            className="icon-btn small"
+            aria-label={`Change all calendars of ${name}`}
+            title="Change all at once"
+            aria-expanded={picking}
+            onClick={() => setPicking(!picking)}
+          >
+            <Palette size={14} aria-hidden="true" />
+          </button>
+        )}
+        {several && picking && (
+          <ColorPicker
+            label={`Change all calendars of ${name}`}
+            calendars={calendars}
+            onDone={() => setPicking(false)}
+          >
+            <div className="cal-colors-all">
+              <button
+                type="button"
+                className="link-btn"
+                disabled={shown === calendars.length}
+                onClick={() => showAll(true)}
+              >
+                <Eye size={12} aria-hidden="true" /> Show all
+              </button>
+              <button
+                type="button"
+                className="link-btn"
+                disabled={shown === 0}
+                onClick={() => showAll(false)}
+              >
+                <EyeOff size={12} aria-hidden="true" /> Hide all
+              </button>
+            </div>
+          </ColorPicker>
+        )}
+      </div>
       <div id={list} role="group" aria-label={name} hidden={folded}>
         {calendars.map((c) => (
           <CalendarRow key={c.id} calendar={c} />

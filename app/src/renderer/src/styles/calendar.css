@@ -235,12 +235,24 @@
   min-width: 0;
 }
 
+.cal-group-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  border-radius: var(--r-md);
+}
+
+.cal-group-head:hover {
+  background: var(--hover);
+}
+
 /* The chevron stands above the boxes, and the name above the names. */
 .cal-group-name {
   display: flex;
   align-items: center;
+  flex: 1;
   gap: 12px;
-  width: 100%;
+  min-width: 0;
   min-height: 28px;
   padding: 0 9px 0 11px;
   border-radius: var(--r-md);
@@ -250,7 +262,6 @@
 }
 
 .cal-group-name:hover {
-  background: var(--hover);
   color: var(--text);
 }
 
@@ -328,13 +339,13 @@
   opacity: 1;
 }
 
-.cal-row > .icon-btn {
+:is(.cal-row, .cal-group-head) > .icon-btn {
   margin-right: 2px;
   color: var(--muted);
 }
 
 @media (hover: hover) {
-  .cal-row:not(:hover, :focus-within) > .icon-btn {
+  :is(.cal-row, .cal-group-head):not(:hover, :focus-within) > .icon-btn {
     opacity: 0;
   }
 }
@@ -369,6 +380,19 @@
   grid-column: 1 / -1;
   justify-self: start;
   font-size: var(--fs-sm);
+}
+
+.cal-colors-all {
+  display: flex;
+  grid-column: 1 / -1;
+  gap: var(--space-4);
+  justify-self: start;
+}
+
+.cal-colors-all button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
 }
 
 .cal-list-foot {

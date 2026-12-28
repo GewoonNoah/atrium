@@ -24,6 +24,16 @@ export const CALENDAR_COLORS = [
   { color: '#64748b', name: 'Grey' },
 ] as const
 
+/** Your own colors with these calendars in one color, or back in the ones they came with. */
+export function withColor(
+  own: Record<string, string>,
+  ids: readonly string[],
+  color: string | null,
+): Record<string, string> {
+  const rest = Object.entries(own).filter(([id]) => !ids.includes(id))
+  return Object.fromEntries(color ? [...rest, ...ids.map((id) => [id, color])] : rest)
+}
+
 export const useCalendarColor = (c: Calendar | undefined): string | undefined =>
   colorOfCalendar(
     c,
