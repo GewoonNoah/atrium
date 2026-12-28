@@ -1457,6 +1457,11 @@ button.mail-file:hover:not(:disabled) {
   min-height: 34px;
 }
 
+/* Without it nothing says that there is more to see. */
+.mail-place .box-chevron {
+  opacity: 1;
+}
+
 .box-row .box-icon {
   flex-shrink: 0;
 }

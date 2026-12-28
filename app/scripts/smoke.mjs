@@ -270,6 +270,7 @@ try {
     await page.key('h')
     await page.click('.when .menu-item', 'Tomorrow')
     await page.waitFor(`!${row}`)
+    await page.click('.mail-boxes .box-row', 'More')
     await page.click('.mail-boxes .box-row', 'Snoozed')
     await page.waitFor(
       `[...document.querySelectorAll('.mail-line')].find((e) => e.innerText.includes('Offer for the new'))`,

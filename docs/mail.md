@@ -95,6 +95,8 @@ All of this is for Microsoft, Gmail and IMAP mailboxes. A web mailbox has the fu
 - **AI**, only after you added your own AI service in Settings, AI and speech, and only when you click, unless you turn on the preparing below: a summary, a translation, a first version of an answer, or your text shorter or friendlier. The text of that mail then goes to that service. What comes back is only text; Atrium never sends it by itself.
 - **Answers ready.** Your AI service writes a first answer to mail that seems to want one, for one mail or for a few at once with **Prepare answers**. They wait on a page of their own, where you send, change or throw them away. What only you know is a gap such as `[which day]`, and Atrium does not send while a gap is left. For the tone it also gets up to three mails you sent that person before. Newsletters and automatic mail stay out, and so does mail with a sign-in code or a warning about the sender, unless you ask for it on that mail. With **Prepare answers to new mail** in Settings, AI and speech (off by default) this happens by itself for new mail, at most 40 a day.
 
+The pages for snoozed mail, the outbox, mail without an answer, files, newsletters, rules and templates are in the side bar behind **More**. It stays open or closed as you leave it, on that computer or in that browser. While it is closed it shows how many mails still have no answer, and a mark when a mail in the outbox needs you. With only web mailboxes there is no **More**, because there are one or two pages.
+
 G and then a letter goes to a page: T today, I inbox, S snoozed, O outbox, W waiting for an answer, F files, N newsletters, R rules.
 
 ## Good to know

@@ -12,6 +12,7 @@ import {
   FolderPlus,
   LogOut,
   Mails,
+  MoreHorizontal,
   Newspaper,
   Pencil,
   PenLine,
@@ -282,7 +283,10 @@ function ReadyRow() {
   )
 }
 
-/** The places over all mailboxes. The ones with something in them say how much. */
+/**
+ * The places over all mailboxes, behind one row that opens them. The ones with something in them say
+ * how much.
+ */
 function Places({ full }: { full: boolean }) {
   const [snoozed, planned, stuck, due] = useStore(
     useShallow((s) => {
@@ -295,16 +299,52 @@ function Places({ full }: { full: boolean }) {
       ] as const
     }),
   )
+  const here = useStore((s) => s.mail.page)
+  const opened = useFolders((s) => s.places)
+  const list = useRef<HTMLDivElement>(null)
+  // One or two places take no more room than the row that would hide them.
+  const open = opened || !full
+  // The place that is on the screen keeps its row, so the mark is never gone.
+  const show = (page: MailPageId): boolean => open || here === page
+  const toggle = (): void => {
+    useFolders.getState().setPlaces(!opened)
+    // They open at the bottom of the list, where there is often no room to see them.
+    if (!opened) requestAnimationFrame(() => list.current?.scrollIntoView({ block: 'nearest' }))
+  }
   return (
-    <div className="box-places">
-      <PlaceRow
-        page="snoozed"
-        icon={Clock}
-        label="Snoozed"
-        count={snoozed}
-        counted={snoozed === 1 ? '1 mail' : `${snoozed} mails`}
-      />
-      {(full || planned > 0) && (
+    <div className="box-places" ref={list}>
+      {full && (
+        <button className="box-row mail-place" aria-expanded={open} onClick={toggle}>
+          <span className="box-icon">
+            <MoreHorizontal size={16} aria-hidden="true" />
+          </span>
+          <span className="truncate">More</span>
+          {!open && stuck && here !== 'outbox' && (
+            <span className="status-dot warn" role="img" aria-label="Needs you" />
+          )}
+          <ChevronRight
+            className={`box-chevron${open ? ' open' : ''}`}
+            size={13}
+            aria-hidden="true"
+          />
+          {!open && due > 0 && here !== 'waiting' && (
+            <span className="mail-count" title={`${due} without an answer`}>
+              <span aria-hidden="true">{countText(due)}</span>
+              <span className="sr-only">{`${due} without an answer`}</span>
+            </span>
+          )}
+        </button>
+      )}
+      {show('snoozed') && (
+        <PlaceRow
+          page="snoozed"
+          icon={Clock}
+          label="Snoozed"
+          count={snoozed}
+          counted={snoozed === 1 ? '1 mail' : `${snoozed} mails`}
+        />
+      )}
+      {(full || planned > 0) && show('outbox') && (
         <PlaceRow
           page="outbox"
           icon={SendHorizontal}
@@ -316,17 +356,21 @@ function Places({ full }: { full: boolean }) {
       )}
       {full && (
         <>
-          <PlaceRow
-            page="waiting"
-            icon={BellRing}
-            label="No answer yet"
-            count={due}
-            counted={`${due} without an answer`}
-          />
-          <PlaceRow page="files" icon={Files} label="Files" />
-          <PlaceRow page="newsletters" icon={Newspaper} label="Newsletters" />
-          <PlaceRow page="rules" icon={Filter} label="Rules" />
-          <PlaceRow page="texts" icon={Signature} label="Templates" />
+          {show('waiting') && (
+            <PlaceRow
+              page="waiting"
+              icon={BellRing}
+              label="No answer yet"
+              count={due}
+              counted={`${due} without an answer`}
+            />
+          )}
+          {show('files') && <PlaceRow page="files" icon={Files} label="Files" />}
+          {show('newsletters') && (
+            <PlaceRow page="newsletters" icon={Newspaper} label="Newsletters" />
+          )}
+          {show('rules') && <PlaceRow page="rules" icon={Filter} label="Rules" />}
+          {show('texts') && <PlaceRow page="texts" icon={Signature} label="Templates" />}
         </>
       )}
     </div>

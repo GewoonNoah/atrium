@@ -254,6 +254,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- The side bar of Mail is shorter: Snoozed, Outbox, No answer yet, Files, Newsletters, Rules and Templates are behind **More**, which stays open or closed as you leave it. Closed, it still shows when mail did not go out or an answer did not come ([docs/mail.md](docs/mail.md#what-you-can-do-with-it)).
 - Updates now install by themselves: once nobody touched the computer for five minutes and nothing is going on, such as a call or a file that is not sent, Atrium restarts into the new version and comes back as it was, in the tray or with the same windows. Turn it off with **Update automatically**. Atrium in the browser does the same when nobody touched the page.
 - Refreshing Sent Items in Outlook can use an idle mailbox page. If the list stays blank, Atrium tries a fresh page sooner.
 - Forwarding a message takes two clicks: **Forward** is one of the buttons that show when you point at a message, and every chat in the list has a **Forward** button that sends at once. To forward to more chats, click their names first, as before. If you chose your own buttons in Settings, they stay as they are.
