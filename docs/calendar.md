@@ -104,7 +104,8 @@ title and calendar, not the title itself.
 Atrium keeps your events from 3 months back to about a year ahead on your computer, and shows them from
 there. Calendars in the cloud are kept there instead, and need a connection to it. It never waits for a server to open a page. In the background it asks Calendar by Infaris every
 3 minutes what is new, iCal addresses every 15 minutes and the others every 5 minutes. It also looks when you
-open the calendar or come back to Atrium.
+open the calendar or come back to Atrium. Calendar by Infaris then looks at Google, iCloud and the others
+right away, so a calendar or event that you removed there goes away here too.
 
 ## In the cloud
 

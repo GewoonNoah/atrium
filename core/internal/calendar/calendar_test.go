@@ -316,6 +316,8 @@ type fakeInfaris struct {
 	restored  int
 	give      Give // where a sign-in goes; nil is the service that asks for it
 	revoked   int
+	removed   bool // the team calendar is gone at its provider, which Calendar sees when it looks there
+	looked    bool
 }
 
 func token(email string) string {
@@ -367,12 +369,16 @@ func (f *fakeInfaris) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch r.Method + " " + r.URL.Path {
+	case "POST /api/sync/refresh":
+		f.looked = true
+		answer(map[string]int{"synced": 1})
 	case "GET /api/calendars":
+		calendars := []any{map[string]any{"id": "work", "name": "Work", "color": "#112233", "isVisible": true, "isPrimary": true, "accessRole": "owner"}}
+		if !f.removed || !f.looked {
+			calendars = append(calendars, map[string]any{"id": "team", "name": "Team", "color": "#445566", "isVisible": false, "accessRole": "reader"})
+		}
 		answer([]any{
-			map[string]any{"provider": "google", "email": "alex@example.com", "isActive": true, "calendars": []any{
-				map[string]any{"id": "work", "name": "Work", "color": "#112233", "isVisible": true, "isPrimary": true, "accessRole": "owner"},
-				map[string]any{"id": "team", "name": "Team", "color": "#445566", "isVisible": false, "accessRole": "reader"},
-			}},
+			map[string]any{"provider": "google", "email": "alex@example.com", "isActive": true, "calendars": calendars},
 			map[string]any{"provider": "caldav", "email": "old@example.com", "isActive": false, "calendars": []any{map[string]any{"id": "gone", "name": "Gone"}}},
 		})
 	case "GET /api/mail/mailboxes":
@@ -570,6 +576,36 @@ func TestInfaris(t *testing.T) {
 	if _, err = keyring.Get("Atrium calendar", id); !errors.Is(err, keyring.ErrNotFound) {
 		t.Error("the sign-in stays behind")
 	}
+}
+
+// A calendar that was removed at Google or iCloud goes away when the person looks, not minutes later.
+func TestInfarisLooksAtTheProviders(t *testing.T) {
+	f := fake(t)
+	s := open(t, Options{})
+	s.infaris.base, s.infaris.issuer, s.infaris.port = f.URL, f.URL, 0
+	start(t, s)
+	id := f.signIn(t, s, SignInAsk{Provider: ProviderInfaris}).Account.ID
+	connected(t, s, id)
+	count := func() int {
+		o, err := s.Overview(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(o.Calendars)
+	}
+	f.mu.Lock()
+	f.removed = true
+	looked := f.looked
+	f.mu.Unlock()
+	if looked || count() != 2 {
+		t.Fatalf("looked %v, %d calendars", looked, count())
+	}
+	w := s.worker(id)
+	w.mu.Lock()
+	w.last = time.Time{}
+	w.mu.Unlock()
+	s.Refresh(t.Context(), "")
+	eventually(t, "the removed calendar goes away", func() bool { return count() == 1 })
 }
 
 // --- CalDAV -------------------------------------------------------------------

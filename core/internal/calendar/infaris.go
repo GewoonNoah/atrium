@@ -264,6 +264,23 @@ type infarisEvent struct {
 
 var providerNames = map[string]string{"google": "Google", "icloud": "iCloud", "caldav": "CalDAV", "microsoft": "Outlook", "local": "Infaris"}
 
+// fresh lets Calendar look at Google, iCloud and the others now, and says whether it did. By itself it
+// does that every few minutes, and what Atrium reads is its copy. Without an answer that copy will do.
+func (p *infaris) fresh(ctx context.Context, id string) bool {
+	a, err := p.s.db.account(ctx, id)
+	if err != nil || a.Provider != ProviderInfaris {
+		return false
+	}
+	answer, err := p.do(ctx, &a, http.MethodPost, "/api/sync/refresh", nil, "", nil)
+	if err != nil {
+		return false
+	}
+	var did struct {
+		Synced int `json:"synced"`
+	}
+	return json.Unmarshal(answer.body, &did) == nil && did.Synced > 0
+}
+
 func (p *infaris) sync(ctx context.Context, a *Account, from, to time.Time) (bool, error) {
 	path := "/api/events?" + url.Values{"start": {from.UTC().Format(time.RFC3339)}, "end": {to.UTC().Format(time.RFC3339)}, "expand": {"1"}}.Encode()
 	answer, err := p.do(ctx, a, http.MethodGet, "/api/calendars", nil, "", nil)

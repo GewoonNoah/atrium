@@ -157,7 +157,8 @@ type worker struct {
 	nudge  chan struct{}
 	done   chan struct{}
 	cancel context.CancelFunc
-	turn   sync.Mutex // one sync at a time
+	turn   sync.Mutex  // one sync at a time
+	asked  atomic.Bool // the person looks at the calendar now, see infaris.fresh
 
 	mu    sync.Mutex
 	state string
@@ -210,7 +211,11 @@ func (s *Service) run(ctx context.Context, w *worker, pause time.Duration) {
 	defer close(w.done)
 	failed := 0
 	for {
+		asked := w.asked.Swap(false)
 		err := s.syncNow(ctx, w)
+		if err == nil && asked && s.infaris.fresh(ctx, w.id) {
+			err = s.syncNow(ctx, w)
+		}
 		if ctx.Err() != nil {
 			return
 		}
@@ -348,6 +353,7 @@ func (s *Service) Refresh(ctx context.Context, zone string) {
 		old := time.Since(w.last) > freshFor
 		w.mu.Unlock()
 		if old || moved {
+			w.asked.Store(true)
 			select {
 			case w.nudge <- struct{}{}:
 			default:
