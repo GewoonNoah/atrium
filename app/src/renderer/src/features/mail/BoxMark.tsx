@@ -3,29 +3,32 @@ import type { Mailbox } from '@/api/mail'
 import type { MailWebState } from '@shared/ipc'
 import { boxColor, boxLetters } from '@/lib/mail'
 
+/** A logo, with another picture for dark themes when it has one. */
+export function LogoPicture({ logo, dark, size }: { logo: string; dark?: string; size: number }) {
+  const picture = (src: string, theme?: string): ReactNode => (
+    <img
+      className={theme ? `box-mark ${theme}` : 'box-mark'}
+      src={src}
+      alt=""
+      width={size}
+      height={size}
+      // The row around it is what people drag.
+      draggable={false}
+    />
+  )
+  if (!dark) return picture(logo)
+  // The styles show the one of the theme, so that a change of theme needs no drawing again.
+  return (
+    <>
+      {picture(logo, 'in-light')}
+      {picture(dark, 'in-dark')}
+    </>
+  )
+}
+
 /** The logo of a mailbox, or its letters on a tint of its colour, readable in light and dark. */
 export function BoxMark({ box, size = 24 }: { box: Mailbox; size?: number }) {
-  if (box.logo) {
-    const picture = (src: string, theme?: string): ReactNode => (
-      <img
-        className={theme ? `box-mark ${theme}` : 'box-mark'}
-        src={src}
-        alt=""
-        width={size}
-        height={size}
-        // The row around it is what people drag.
-        draggable={false}
-      />
-    )
-    if (!box.logo_dark) return picture(box.logo)
-    // The styles show the one of the theme, so that a change of theme needs no drawing again.
-    return (
-      <>
-        {picture(box.logo, 'in-light')}
-        {picture(box.logo_dark, 'in-dark')}
-      </>
-    )
-  }
+  if (box.logo) return <LogoPicture logo={box.logo} dark={box.logo_dark} size={size} />
   return (
     <span
       className="box-mark"

@@ -106,7 +106,7 @@ export const InboxMailRow = memo(function InboxMailRow({ id, tabbable, onMenu }:
       >
         <span className="row-face">
           {m.unread && <span className="mail-dot" role="img" aria-label="Unread" />}
-          <MailFace who={m.from} size={face} />
+          <MailFace who={m.from} size={face} mail={m} />
         </span>
         <span className="row-text">
           <span className="row-line">

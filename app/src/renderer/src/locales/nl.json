@@ -79,6 +79,8 @@
   "Account": "Account",
   "Account and sync": "Account en sync",
   "Cloud and browser": "Cloud en browser",
+  "Logos of senders": "Logo’s van afzenders",
+  "Atrium gets the icon of an organisation from its own website and keeps it here. That site sees your IP address, but not your address or that you got mail. Not for junk.": "Atrium haalt het icoon van een organisatie van haar eigen website en bewaart het hier. Die site ziet je IP-adres, maar niet je mailadres of dat je mail hebt gekregen. Niet bij ongewenste mail.",
   "The mail server did not move this mail. Try again later. It said: {0}": "De mailserver heeft deze mail niet verplaatst. Probeer het later opnieuw. De server zei: {0}",
   "Connect a calendar from {0}?": "Agenda koppelen van {0}?",
   "a CalDAV server": "een CalDAV-server",

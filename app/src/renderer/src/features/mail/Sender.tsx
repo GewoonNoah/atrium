@@ -70,6 +70,7 @@ function Panel({
       live = false
     }
   }, [who.email, version])
+  const mail = useStore((s) => s.mail.messages[current])
   const { startMail, adoptMail, openMessageMail } = useStore.getState()
   const name = personName(who)
   const others = person?.messages.filter((m) => m.id !== current).slice(0, MAILS) ?? []
@@ -84,7 +85,7 @@ function Panel({
         <X size={16} />
       </button>
       <div className="mail-sender-who">
-        <MailFace who={who} size={56} />
+        <MailFace who={who} size={56} mail={mail} />
         <h2 dir="auto">{name}</h2>
         <span className="mail-sender-email">{who.email}</span>
         {verified && (

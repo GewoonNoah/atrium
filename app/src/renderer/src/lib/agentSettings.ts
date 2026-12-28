@@ -266,6 +266,9 @@ const APP: Record<AppName, Setting<any>> = {
   mailImages: onOff(
     'Load pictures from the internet when a mail opens, except in junk. They tell the sender that it was opened.',
   ),
+  mailLogos: onOff(
+    'Show the logo of the organisation of a sender in mail. Atrium gets it from the website of their mail domain.',
+  ),
   calendarStyle: oneOf('How events look in the calendar.', ...EVENT_STYLES),
   calendarHour: oneOf('Height of an hour in the calendar.', 'compact', 'normal', 'roomy'),
   calendarWeekStart: oneOf(

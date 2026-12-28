@@ -32,6 +32,8 @@ func sites(t *testing.T, pages map[string]string) logoFinder {
 			http.NotFound(w, r)
 		case page == "icon":
 			_, _ = w.Write(icon)
+		case page == "ico":
+			_, _ = w.Write(icoOf(32, 32))
 		case page == "small":
 			_, _ = w.Write(small)
 		case strings.HasPrefix(page, "https://"):
@@ -68,6 +70,9 @@ func TestTheLogoOnASite(t *testing.T) {
 		"too small":             {"shop.nl", map[string]string{"shop.nl/": named, "shop.nl/i/touch.png": "small"}, false},
 		"on the own network":    {"shop.nl", map[string]string{"shop.nl/": `<link rel="icon" href="https://192.168.1.1/x.png">`, "192.168.1.1/x.png": "icon"}, false},
 		"no picture":            {"shop.nl", map[string]string{"shop.nl/": named, "shop.nl/i/touch.png": "<p>Hi"}, false},
+		"only a favicon":        {"shop.nl", map[string]string{"shop.nl/": "<p>Hi", "shop.nl/favicon.ico": "ico"}, true},
+		"refuses its page":      {"shop.nl", map[string]string{"shop.nl/favicon.ico": "ico"}, true},
+		"refuses, and leaves":   {"shop.nl", map[string]string{"shop.nl/favicon.ico": "https://parking.example/i", "parking.example/i": "icon"}, false},
 		"no site":               {"shop.nl", nil, false},
 		"everybody has address": {"gmail.com", map[string]string{"gmail.com/": named, "gmail.com/i/touch.png": "icon"}, false},
 	} {
@@ -89,7 +94,7 @@ func TestTheIconsOfAPage(t *testing.T) {
 		<body><link rel="icon" href="body.png" sizes="512x512">`), at) {
 		got = append(got, u.Path)
 	}
-	if want := []string{"/files/192.png", "/files/touch.png", "/files/unknown.png", "/apple-touch-icon.png"}; !slices.Equal(got, want) {
+	if want := []string{"/files/192.png", "/files/touch.png", "/files/unknown.png", "/apple-touch-icon.png", "/favicon.ico"}; !slices.Equal(got, want) {
 		t.Errorf("%v", got)
 	}
 }

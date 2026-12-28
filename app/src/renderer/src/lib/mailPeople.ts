@@ -124,7 +124,8 @@ function indexOf(contacts: Readonly<Record<string, Contact>>): Known {
   return known
 }
 
-const domainOf = (email: string): string => email.slice(email.lastIndexOf('@') + 1).toLowerCase()
+export const domainOf = (email: string): string =>
+  email.slice(email.lastIndexOf('@') + 1).toLowerCase()
 
 /** The same name on several networks is one person; twice on one network it is two. */
 function onePerson(list: Contact[]): boolean {
@@ -134,8 +135,8 @@ function onePerson(list: Contact[]): boolean {
 
 /**
  * The picture of who a mail is from, out of what is on this computer already: the logo of an own
- * mailbox, or the photo of a contact. Nothing is asked on the internet, which would tell others who
- * writes to you. Anyone can write any name in a mail, so a name only counts for a colleague: an
+ * mailbox, or the photo of a contact. The logo of an organisation is apart from this, see MailFace.
+ * Anyone can write any name in a mail, so a name only counts for a colleague: an
  * address at the domain of one of the mailboxes.
  */
 export function faceOf(

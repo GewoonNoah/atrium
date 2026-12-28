@@ -37,6 +37,7 @@ export function MailSettings() {
           <>
             <AmongChats />
             <Pictures />
+            <Logos />
           </>
         )}
         {at === 'here' && boxes.some((b) => b.kind === 'imap') && canTakeMailLinks() && (
@@ -84,6 +85,7 @@ export function MailSettings() {
         <>
           <AmongChats />
           <Pictures />
+          <Logos />
         </>
       )}
       {boxes.some((b) => b.kind === 'imap') && (
@@ -150,6 +152,19 @@ function Pictures() {
       hint="Pictures from the internet show when you open a mail. They tell the sender that you opened it. In junk they always wait for a click."
       checked={on}
       onChange={(v) => useStore.getState().setPref('mailImages', v)}
+    />
+  )
+}
+
+function Logos() {
+  const on = useStore((s) => s.prefs.mailLogos)
+  return (
+    <Switch
+      id="mail-logos"
+      title="Logos of senders"
+      hint="Atrium gets the icon of an organisation from its own website and keeps it here. That site sees your IP address, but not your address or that you got mail. Not for junk."
+      checked={on}
+      onChange={(v) => useStore.getState().setPref('mailLogos', v)}
     />
   )
 }

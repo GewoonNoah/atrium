@@ -130,7 +130,7 @@ export function Reader({ id }: { id: string }) {
               aria-expanded={about}
               onClick={() => setAbout(!about)}
             >
-              <MailFace who={m.from} size={36} />
+              <MailFace who={m.from} size={36} mail={m} />
             </button>
             <div>
               <div className="mail-from">

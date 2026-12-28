@@ -17,8 +17,8 @@ import (
 
 const (
 	logoPage    = 2 << 20 // how much of a page is read; the icons are in its head
-	logoTries   = 4       // how many icons of one site are tried
-	logoLeast   = 48      // a smaller icon is a blur in the place of a logo
+	logoTries   = 5       // how many icons of one site are tried
+	logoLeast   = 32      // a smaller icon is a blur in the place of a logo
 	logoTimeout = 45 * time.Second
 	touchSize   = 180 // of an icon for the home screen of a phone that does not say its size
 )
@@ -58,7 +58,11 @@ func (f logoFinder) find(ctx context.Context, domain string) (light, dark string
 func (f logoFinder) on(ctx context.Context, home *url.URL) (light, dark string, err error) {
 	res, err := GetPublic(ctx, f.client, f.allowed, home, "text/html,application/xhtml+xml")
 	if err != nil {
-		return "", "", err
+		if noAnswer(err) || ctx.Err() != nil {
+			return "", "", err
+		}
+		// Some sites refuse their page to a program, and still give their icon.
+		return f.best(ctx, usualIcons(home), siteName(home.Hostname()))
 	}
 	at := res.Request.URL
 	icons := siteIcons(io.LimitReader(res.Body, logoPage), at)
@@ -68,29 +72,54 @@ func (f logoFinder) on(ctx context.Context, home *url.URL) (light, dark string, 
 	if siteName(at.Hostname()) != siteName(home.Hostname()) {
 		return "", "", errors.New("the site leads to another one")
 	}
-	err = errors.New("the site has no icon that can be used")
-	for _, icon := range icons[:min(len(icons), logoTries)] {
-		data, failed := f.picture(ctx, icon)
+	return f.best(ctx, icons, "")
+}
+
+// best makes the logo from the first icon that is sharp, or else from the largest one. With a name
+// an icon only counts when it is still on a site with that name.
+func (f logoFinder) best(ctx context.Context, icons []*url.URL, name string) (light, dark string, err error) {
+	largest := 0
+	for _, icon := range icons {
+		data, failed := f.picture(ctx, icon, name)
 		if failed != nil {
 			continue
 		}
-		if w, h := pictureSize(data); min(w, h) < logoLeast {
+		w, h := pictureSize(data)
+		if min(w, h) < logoLeast || min(w, h) <= largest {
 			continue
 		}
-		if light, dark, failed = makeLogo(data); failed == nil {
-			return light, dark, nil
+		if l, d, failed := makeLogo(data); failed == nil {
+			light, dark, largest = l, d, min(w, h)
+		}
+		if largest >= logoSize {
+			break
 		}
 	}
-	return "", "", err
+	if light == "" {
+		return "", "", errors.New("the site has no icon that can be used")
+	}
+	return light, dark, nil
 }
 
-func (f logoFinder) picture(ctx context.Context, at *url.URL) ([]byte, error) {
-	res, err := GetPublic(ctx, f.client, f.allowed, at, "image/png,image/jpeg,image/gif")
+func (f logoFinder) picture(ctx context.Context, at *url.URL, name string) ([]byte, error) {
+	res, err := GetPublic(ctx, f.client, f.allowed, at, "image/png,image/jpeg,image/gif,image/x-icon")
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = res.Body.Close() }()
-	return io.ReadAll(io.LimitReader(res.Body, maxLogo+1)) // makeLogo refuses what is too much
+	if name != "" && siteName(res.Request.URL.Hostname()) != name {
+		return nil, errors.New("the icon is of another site")
+	}
+	data, err := io.ReadAll(io.LimitReader(res.Body, maxLogo+1)) // makeLogo refuses what is too much
+	if ico := icoPicture(data); ico != nil {
+		data = ico
+	}
+	return data, err
+}
+
+// usualIcons are the places where phones and browsers look when a page names no icon.
+func usualIcons(at *url.URL) []*url.URL {
+	return []*url.URL{at.ResolveReference(&url.URL{Path: "/apple-touch-icon.png"}), at.ResolveReference(&url.URL{Path: "/favicon.ico"})}
 }
 
 // siteName is the name that somebody registered, without its ending.
@@ -99,8 +128,7 @@ func siteName(host string) string {
 	return name
 }
 
-// siteIcons gives the icons that a page names, the largest first, and then the place where phones
-// look when a page names none.
+// siteIcons gives the icons that a page names, the largest first, and then the usual places.
 func siteIcons(page io.Reader, at *url.URL) []*url.URL {
 	type icon struct {
 		at   *url.URL
@@ -133,7 +161,7 @@ read:
 				if size == 0 || err != nil || attr["href"] == "" || strings.Contains(attr["type"], "svg") {
 					continue
 				}
-				if p := strings.ToLower(to.Path); strings.HasSuffix(p, ".svg") || strings.HasSuffix(p, ".ico") {
+				if to.Scheme != "https" && to.Scheme != "http" || strings.HasSuffix(strings.ToLower(to.Path), ".svg") {
 					continue
 				}
 				found = append(found, icon{to, size})
@@ -142,11 +170,21 @@ read:
 	}
 	slices.SortStableFunc(found, func(a, b icon) int { return cmp.Compare(b.size, a.size) })
 	out := []*url.URL{}
-	for _, i := range found {
-		out = append(out, i.at)
+	usual := usualIcons(at)
+	add := func(to *url.URL) {
+		if !slices.ContainsFunc(out, func(o *url.URL) bool { return o.String() == to.String() }) {
+			out = append(out, to)
+		}
 	}
-	out = out[:min(len(out), logoTries-1)]
-	return append(out, at.ResolveReference(&url.URL{Path: "/apple-touch-icon.png"}))
+	for _, i := range found {
+		if len(out) < logoTries-len(usual) {
+			add(i.at)
+		}
+	}
+	for _, to := range usual {
+		add(to)
+	}
+	return out
 }
 
 // iconSize is how large an icon says it is, and 0 for what is no icon or too small.

@@ -137,6 +137,8 @@ export interface Prefs {
   mailInInbox: boolean
   /** Pictures from the internet show when a mail opens, except in junk. */
   mailImages: boolean
+  /** Senders have the logo of their organisation, which the core gets from its site. */
+  mailLogos: boolean
 
   /** The calendar. Damaged values fall back in lib/calendarLook.ts. */
   calendarStyle: string
@@ -267,6 +269,7 @@ export const defaultPrefs: Prefs = {
   channelsInInbox: false,
   mailInInbox: false,
   mailImages: true,
+  mailLogos: true,
   calendarStyle: 'soft',
   calendarHour: 'normal',
   calendarWeekStart: 'monday',

@@ -100,6 +100,15 @@ func (s *Server) mailRoutes(mux *http.ServeMux, route func(string, handlerFunc))
 		}
 		return s.Mail.NewFolder(r.Context(), r.PathValue("id"), in.ParentID, in.Name)
 	})
+	route("POST /v1/mail/logos", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		var in struct {
+			Domains []string `json:"domains"`
+		}
+		if err := decode(w, r, &in); err != nil {
+			return nil, err
+		}
+		return s.Mail.SenderLogos(r.Context(), in.Domains)
+	})
 	route("GET /v1/mail/guess", func(_ http.ResponseWriter, r *http.Request) (any, error) {
 		return s.Mail.Guess(r.Context(), r.URL.Query().Get("email"))
 	})

@@ -82,6 +82,20 @@ export interface MailAddress {
   email: string
 }
 
+/** The logo of the organisation behind a mail domain, from its own site. */
+export interface MailSenderLogo {
+  site: string
+  logo: string
+  /** For dark themes. Without one `logo` is good there too. */
+  logo_dark?: string
+}
+
+export interface MailSenderLogos {
+  /** The site of each domain that was asked for. */
+  sites: Record<string, string>
+  logos: MailSenderLogo[]
+}
+
 export interface MailAttachment {
   part: string
   name: string
@@ -646,6 +660,8 @@ export function mailClient(http: Http) {
     conversation: (id: string, server = false) =>
       get<MailPart[]>(message(id, '/conversation'), server ? { server: 1 } : undefined),
     person: (email: string) => get<MailPerson>(`/v1/mail/people/${enc(email)}`),
+    /** What is known now; the rest follows with mail.logo events. */
+    logos: (domains: string[]) => post<MailSenderLogos>('/v1/mail/logos', { domains }),
     files: (query: MailFileQuery) =>
       get<{ files: MailFile[]; more: boolean }>('/v1/mail/files', { ...query }),
 

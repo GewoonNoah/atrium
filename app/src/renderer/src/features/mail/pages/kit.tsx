@@ -206,7 +206,7 @@ export function MailLine({
       mark={
         <span className="row-face">
           {unread && <span className="mail-dot" role="img" aria-label="Unread" />}
-          <MailFace who={m.from} size={34} />
+          <MailFace who={m.from} size={34} mail={m} />
         </span>
       }
       title={<bdi>{personName(m.from)}</bdi>}

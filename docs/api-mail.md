@@ -288,6 +288,7 @@ When a SOCKS proxy is set, the proxy looks up the name of the server. A name tha
 | --- | --- | --- |
 | `GET /v1/mail/people` | `q, limit` | Suggestions: `{name, email, received, sent, last}`, ranked by how often and how recent. Every word of `q` has to start a word of the name or address. |
 | `GET /v1/mail/people/{email}` | | `{name, email, received, sent, first, last, unread, mailboxes, files, messages}`. `messages` are the newest 20, `files` the newest 50. |
+| `POST /v1/mail/logos` | body `{domains}`, at most 200 | `{sites, logos}`. `sites` gives the site of each mail domain, without those where everybody can have an address; `logos` is a list of `{site, logo, logo_dark?}` with what is here already. The core looks for the others on the sites themselves, and each that it finds follows with a `mail.logo` event. |
 | `GET /v1/mail/files` | `q, kind, from, mailbox, after, until, before, before_id, limit` | `{files, more}`, newest first |
 
 - A file is `{message_id, mailbox_id, part, name, type, kind, size, subject, from, date}`. Get it with `/v1/mail/messages/{message_id}/files/{part}`.
@@ -330,6 +331,7 @@ The fields are `{first name}`, `{last name}`, `{name}`, `{email}`, `{date}`, `{d
 | `mail.job` | Something to do in the page of a web mailbox |
 | `mail.outbox` | `Planned`, or `{id, mailbox_id, state}` with `sent` or `cancelled` when it is gone |
 | `mail.followup` | `FollowUp`; `state` can also be `answered` (with `answer_id`) or `removed` |
+| `mail.logo` | `{site, logo, logo_dark?}`: the logo of a sender was found |
 | `mail.rules` | `{}`: the rules or their log changed |
 
 ## For agents

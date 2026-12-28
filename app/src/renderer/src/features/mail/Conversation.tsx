@@ -86,7 +86,7 @@ function Part({ p }: { p: MailPart }) {
           if (!open) void loadMailBody(p.id, true)
         }}
       >
-        <MailFace who={p.from} size={22} />
+        <MailFace who={p.from} size={22} mail={p} />
         <b className="truncate">{name}</b>
         <span className="truncate">{open ? '' : p.snippet}</span>
         {p.has_files && <Paperclip size={12} aria-label="Has files" />}

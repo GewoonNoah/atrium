@@ -47,7 +47,7 @@ type Options struct {
 	Demo bool
 	// Rich gives the demo planned mail, rules, newsletters and so on too, so that no page is empty.
 	Rich bool
-	// Logos gets the logo of a new mailbox from the site of its organisation.
+	// Logos gets the logos of new mailboxes and of senders from the sites of their organisations.
 	Logos bool
 }
 
@@ -63,20 +63,23 @@ type Service struct {
 	rich    bool
 	logos   bool
 	finder  logoFinder
-	jobs    *Jobs
-	talks   webTalks
-	left    webLeft
+	// logoTurn holds back how many sites are looked at together.
+	logoTurn chan struct{}
+	jobs     *Jobs
+	talks    webTalks
+	left     webLeft
 
 	// adding is held from the look whether a mailbox is there already until it is.
 	adding sync.Mutex
 
-	mu      sync.Mutex
-	ctx     context.Context
-	workers map[string]*worker
-	web     map[string]string // state of web mailboxes, as the app reports it
-	busy    map[string]bool   // mail of the outbox and reminders that something happens to
-	looked  map[string]bool   // unsure mail that was looked for in the sent mail
-	stop    context.CancelFunc
+	mu       sync.Mutex
+	ctx      context.Context
+	workers  map[string]*worker
+	web      map[string]string // state of web mailboxes, as the app reports it
+	busy     map[string]bool   // mail of the outbox and reminders that something happens to
+	looked   map[string]bool   // unsure mail that was looked for in the sent mail
+	logosNow map[string]bool   // sites that are looked at for a logo
+	stop     context.CancelFunc
 
 	found  foundMail
 	nudged chan struct{}
@@ -101,6 +104,7 @@ func Open(ctx context.Context, o Options) (*Service, error) {
 	s := &Service{
 		log: o.Log.With().Str("part", "mail").Logger(), hub: o.Hub, db: d, demo: o.Demo, rich: o.Rich,
 		logos: o.Logos, finder: logoFinder{publicClient(), PublicPage},
+		logoTurn: make(chan struct{}, logosAtOnce), logosNow: map[string]bool{},
 		secrets: &keychain.Store{Service: keyringService, File: filepath.Join(o.Dir, "mail-passwords.json")},
 		workers: map[string]*worker{}, web: map[string]string{},
 		microsoft: microsoftNow,
@@ -681,6 +685,10 @@ func (s *Service) Drop(ctx context.Context, id string) error {
 		s.log.Warn().Err(err).Msg("A password stayed in the keychain")
 	}
 	if _, err = s.db.w.ExecContext(ctx, `DELETE FROM mailboxes WHERE id = ?`, id); err != nil {
+		return err
+	}
+	// They say who wrote to that mailbox. Those of the other mailboxes come back by themselves.
+	if _, err = s.db.w.ExecContext(ctx, `DELETE FROM sender_logos`); err != nil {
 		return err
 	}
 	s.talks.forget(id)

@@ -270,6 +270,7 @@ var mailRoutes = map[string]bool{
 	"GET /v1/mail/newsletters":                    true,
 	"GET /v1/mail/people":                         true,
 	"GET /v1/mail/people/{email}":                 true,
+	"POST /v1/mail/logos":                         true,
 	"GET /v1/mail/files":                          true,
 	"GET /v1/mail/templates":                      true,
 	"POST /v1/mail/templates":                     true,

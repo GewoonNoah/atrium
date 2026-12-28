@@ -70,6 +70,12 @@ const ENTRIES: SettingEntry[] = [
     words: 'images photos internet remote external tracking tracker pixel privacy sender',
   },
   {
+    id: 'mail-logos',
+    section: 'accounts',
+    title: 'Logos of senders',
+    words: 'mail icons favicon pictures company organisation website privacy sender',
+  },
+  {
     id: 'mail-awake',
     section: 'accounts',
     title: 'Web mailboxes that stay awake',

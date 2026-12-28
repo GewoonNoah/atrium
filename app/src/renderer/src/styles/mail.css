@@ -111,6 +111,16 @@ img.box-mark {
   display: none;
 }
 
+/* The logo of a sender, in the place of their photo. */
+.sender-logo > img {
+  display: block;
+  border-radius: 28%;
+}
+
+:root[data-corners='square'] .sender-logo > img {
+  border-radius: var(--r-md);
+}
+
 .mail-logo {
   display: flex;
   flex-wrap: wrap;

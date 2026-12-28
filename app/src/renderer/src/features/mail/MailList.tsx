@@ -657,7 +657,11 @@ const Row = memo(function Row({ id, tabbable, mixed }: RowProps) {
               <Check size={compact ? 15 : 18} aria-hidden="true" />
             </span>
           ) : (
-            <MailFace who={(isOwn(m, box) && m.to?.[0]) || m.from} size={compact ? 26 : 34} />
+            <MailFace
+              who={(isOwn(m, box) && m.to?.[0]) || m.from}
+              size={compact ? 26 : 34}
+              mail={m}
+            />
           )}
         </span>
         <span className="row-text">
