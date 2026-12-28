@@ -3,7 +3,7 @@ import type { CalendarItem } from '@/api/calendar'
 import type { Message, Reminder, Scheduled } from '@/api/types'
 import { sameKey, spanOf } from './agenda'
 import { factsIn } from './facts'
-import { dayOf } from './invite'
+import { dayOf, isOver } from './invite'
 import { waitsForAnswer, type Conversation, type SentLast } from './merge'
 import { dayDiff, startOfDay } from './time'
 
@@ -246,19 +246,18 @@ function timesOf(i: MailInvite, now: number): Omit<Appointment, 'invite'>[] {
 const OFF = /^(?:cancell?ed|geannuleerd|abgesagt|annulé|cancelad[oa]):\s*/i
 
 /**
- * The events of these invitations, the newest mail first: a later mail about the same event wins,
- * and one that is off or that the user said no to is left out.
+ * The invitations that still count, from the newest mail to the oldest: a later mail about the same
+ * event wins, and one that is off is left out. `known` gets the times that were seen.
  */
-export function appointmentsOf(invites: readonly MailInvite[], now: number): Appointment[] {
-  const out: Appointment[] = []
-  const known = new Set<string>()
+function* standing(
+  invites: readonly MailInvite[],
+  known: Set<string>,
+): Generator<{ i: MailInvite; event: string; own: string }> {
   const changed = new Set<string>()
-  const moved = new Set<string>()
   for (const i of invites) {
     if (i.kind === 'answer' || i.kind === 'proposal') continue
     const event = `${i.title.replace(OFF, '')}\n${i.organizer?.email.toLowerCase() ?? ''}`
-    const slot = (at: number | string | undefined): string => `${event}\n${at}`
-    const own = slot(i.start || i.day)
+    const own = `${event}\n${i.start || i.day}`
     if (changed.has(event) || known.has(own)) continue
     known.add(own)
     if (i.kind === 'cancelled') {
@@ -266,12 +265,22 @@ export function appointmentsOf(invites: readonly MailInvite[], now: number): App
       if (i.repeats && !i.one_of_series) changed.add(event)
       continue
     }
+    if (i.kind === 'change' && !i.one_of_series) changed.add(event)
+    yield { i, event, own }
+  }
+}
+
+/** The events of these invitations, the newest mail first, without what the user said no to. */
+export function appointmentsOf(invites: readonly MailInvite[], now: number): Appointment[] {
+  const out: Appointment[] = []
+  const known = new Set<string>()
+  const moved = new Set<string>()
+  for (const { i, event, own } of standing(invites, known)) {
     // Where one time of a series was before is not known, so the series is quiet in that week.
     if (i.one_of_series && i.start) moved.add(`${event}\n${weekNumber(i.start)}`)
-    if (i.kind === 'change' && !i.one_of_series) changed.add(event)
     if (i.answer?.said === 'no' && !i.answer.older) continue
     for (const time of timesOf(i, now)) {
-      const place = slot(time.at)
+      const place = `${event}\n${time.at}`
       if (place !== own && known.has(place)) continue
       if (i.repeats?.every === 'week' && moved.has(`${event}\n${weekNumber(time.at)}`)) continue
       known.add(place)
@@ -279,6 +288,21 @@ export function appointmentsOf(invites: readonly MailInvite[], now: number): App
     }
   }
   return out
+}
+
+/** The invitations that still want an answer, what is first on top. */
+export function requestsOf(invites: readonly MailInvite[], now: number): MailInvite[] {
+  const asks = (i: MailInvite): boolean =>
+    i.can_answer &&
+    (i.kind === 'invitation' || i.kind === 'change') &&
+    // It may not have been sent, or it was about how the event was before.
+    (!i.answer || !!i.answer.older || i.answer.state === 'unsure') &&
+    !isOver(i, now)
+  const when = (i: MailInvite): number => (i.day ? dayOf(i.day) : (i.start ?? Infinity))
+  return [...standing(invites, new Set())]
+    .map(({ i }) => i)
+    .filter(asks)
+    .sort((a, b) => (when(a) < when(b) ? -1 : when(a) > when(b) ? 1 : 0))
 }
 
 /** Missed calls that nobody dealt with, the newest of each chat with how many there were. */

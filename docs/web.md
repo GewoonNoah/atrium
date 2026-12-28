@@ -124,7 +124,8 @@ switch keeps working as well, and a computer with an older Atrium only has the s
 Your [calendars](calendar.md) are there too, without a switch of their own: you see them, make, change and
 delete events, and choose what to show. They stay on the computer, which has to be on. When your chats are in
 the cloud or on an always-on Atrium, the browser connects to that computer as well, as it does for mail.
-Connecting, signing in to and removing a calendar only works in the app.
+Connecting, signing in to and removing a calendar only works in the app. The requests come from your mail, so
+the browser has them once you allow mail there.
 
 ## What your computer does for the browser
 

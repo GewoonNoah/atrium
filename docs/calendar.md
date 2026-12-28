@@ -25,8 +25,17 @@ passwords to other programs.
 
 ## Use it
 
-- **Day, week, month and list.** On a phone it starts with the list. The small month and the list of
-  calendars at the side choose what you see. Hiding a calendar only counts in Atrium.
+- **Day, week, month and list.** The button with the name of what you see now, such as **Week**, has the others.
+  Or press <kbd>D</kbd>, <kbd>W</kbd>, <kbd>M</kbd> or <kbd>L</kbd>. On a phone they are behind the button with
+  the sliders, and it starts with the list. The small month and the list of calendars at the side choose what
+  you see. Hiding a calendar only counts in Atrium.
+- **Calendars.** The button with the calendar above the page shows or hides the side. In a narrow window it
+  opens the list of calendars, and on a phone they are behind the button with the sliders. Click the name of an
+  account to fold its calendars in; it then says how many of them you see. Atrium remembers both on this device.
+- **Requests.** The button with the tray has the invitations in your mail of the last three months that still want
+  an answer, and says how many. **Yes**, **Maybe** and **No** send the [answer](mail.md) to the organiser, after
+  Atrium says to whom it goes. Click a request to see that day in your calendar. Did you answer somewhere else?
+  Then hide it with the crossed-out eye.
 - **Scroll the month.** The weeks go on above and below: scroll down for later and up for earlier, or press
   <kbd>↓</kbd> and <kbd>↑</kbd>. A week is as high as what is in it, so every event is there,
   with its time where there is room. On a phone a title takes up to three lines and the time is always there.
@@ -73,6 +82,8 @@ open the calendar or come back to Atrium.
 - One time of a series with guests in Calendar by Infaris can only be changed there, so that the guests hear
   about it.
 - AI agents see the events as they are in the calendars, not merged.
+- Requests come from mailboxes that you connected to Atrium (Microsoft, Gmail or IMAP). An invitation that is
+  only in a calendar is not among them, and Atrium does not know what you answered in another program.
 - An event stays in its calendar. To move it, make it again in the other one.
 - Atrium shows how many people are invited, but does not invite people.
 - Your calendars stay on the computer where you connected them. They do not sync to your other computers, and

@@ -163,7 +163,16 @@ export function InviteCard({ state }: { state: InviteState }) {
 const givenTo = (i: MailInvite): MailInvite['answer'] =>
   i.answer && !i.answer.older ? i.answer : undefined
 
-function Answers({ i, state }: { i: MailInvite; state: InviteState }) {
+export function Answers({
+  i,
+  state,
+  before,
+}: {
+  i: MailInvite
+  state: InviteState
+  /** Runs before Atrium asks whether to send it. */
+  before?: () => void
+}) {
   const given = givenTo(i)
   return (
     <div className="mail-invite-row" role="group" aria-label="Your answer">
@@ -176,7 +185,9 @@ function Answers({ i, state }: { i: MailInvite; state: InviteState }) {
             aria-pressed={on}
             onClick={() => {
               // The same answer does not go out twice.
-              if (!on || given?.state === 'unsure') askAnswer(i, a.said, state)
+              if (on && given?.state !== 'unsure') return
+              before?.()
+              askAnswer(i, a.said, state)
             }}
           >
             {a.label}
@@ -187,7 +198,7 @@ function Answers({ i, state }: { i: MailInvite; state: InviteState }) {
   )
 }
 
-function AnswerNotes({ i }: { i: MailInvite }) {
+export function AnswerNotes({ i }: { i: MailInvite }) {
   const given = givenTo(i)
   return (
     <>
@@ -233,8 +244,9 @@ function askAnswer(i: MailInvite, said: MailAnswer, state: InviteState): void {
     action: 'Send',
     run: async () => {
       try {
-        state.put(await getClient().mail.answerInvite(i.message_id, said, uiLanguage, again))
+        const answered = await getClient().mail.answerInvite(i.message_id, said, uiLanguage, again)
         forgetInvite(i.message_id)
+        state.put(answered)
       } catch (error) {
         void state.load()
         throw error

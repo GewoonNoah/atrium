@@ -1,10 +1,11 @@
 import { ChevronLeft, ChevronRight, Palette, Plus, RotateCcw } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
-import type { Calendar, CalendarOverview } from '@/api/calendar'
+import { useEffect, useId, useMemo, useState } from 'react'
+import type { Calendar, CalendarAccount, CalendarOverview } from '@/api/calendar'
 import { dayKey, daysOf, isOn, monthKey, movedBy } from '@/lib/agenda'
 import { isWebVersion } from '@/lib/web'
 import { useStore } from '@/store'
 import { useCalendar } from '@/store/calendar'
+import { usePanels } from '@/store/calendarPanels'
 import { updatePrefs } from '../customize/actions'
 import { CALENDAR_COLORS, colorStyle, useCalendarColor } from './colors'
 
@@ -138,21 +139,59 @@ function CalendarRow({ calendar: c }: { calendar: Calendar }) {
   )
 }
 
+/** The calendars from one place, under a name that folds them in. */
+function CalendarGroup({ name, calendars }: { name: string; calendars: Calendar[] }) {
+  const id = calendars[0]!.id
+  const list = useId()
+  const folded = usePanels((s) => s.folded.includes(id))
+  const shown = calendars.filter((c) => c.visible).length
+  return (
+    <section className="cal-group">
+      <button
+        type="button"
+        className="cal-group-name"
+        aria-expanded={!folded}
+        aria-controls={list}
+        title={name}
+        onClick={() => usePanels.getState().fold(id, !folded)}
+      >
+        <ChevronRight size={13} aria-hidden="true" />
+        <bdi className="truncate">{name}</bdi>
+        {folded && <small>{`${shown} of ${calendars.length}`}</small>}
+      </button>
+      <div id={list} role="group" aria-label={name} hidden={folded}>
+        {calendars.map((c) => (
+          <CalendarRow key={c.id} calendar={c} />
+        ))}
+      </div>
+    </section>
+  )
+}
+
 /** Which calendars there are, by where they come from, and which of them show. */
-export function Calendars({ overview }: { overview: CalendarOverview }) {
+export function Calendars(props: {
+  overview: CalendarOverview
+  /** Closes the menu that they are in. A dialog would open behind it on a phone. */
+  close?: () => void
+}) {
+  const { overview, close } = props
   const groups = useMemo(() => {
-    const out: { key: string; name: string; problem: boolean; calendars: Calendar[] }[] = []
+    const out: { key: string; name: string; calendars: Calendar[] }[] = []
     for (const account of overview.accounts)
       for (const c of overview.calendars.filter((c) => c.account_id === account.id)) {
         const name = c.group || account.email || account.name
         const key = `${account.id} ${name}`
         const group = out.find((g) => g.key === key)
         if (group) group.calendars.push(c)
-        else out.push({ key, name, problem: account.state === 'needs_sign_in', calendars: [c] })
+        else out.push({ key, name, calendars: [c] })
       }
     return out
   }, [overview])
   const { openDialog, openSettings } = useStore.getState()
+  const connect = (account?: CalendarAccount): void => {
+    close?.()
+    openDialog({ type: 'calendar-add', account })
+  }
   const signIn = overview.accounts.filter((a) => a.state === 'needs_sign_in')
   return (
     <div className="cal-list">
@@ -160,28 +199,18 @@ export function Calendars({ overview }: { overview: CalendarOverview }) {
         <div key={account.id} className="cal-problem" role="alert">
           <span>{`${account.name} wants you to sign in again.`}</span>
           {!isWebVersion && (
-            <button
-              className="link-btn"
-              onClick={() => openDialog({ type: 'calendar-add', account })}
-            >
+            <button className="link-btn" onClick={() => connect(account)}>
               Sign in
             </button>
           )}
         </div>
       ))}
       {groups.map((g) => (
-        <fieldset key={g.key}>
-          <legend className="truncate" title={g.name}>
-            <bdi>{g.name}</bdi>
-          </legend>
-          {g.calendars.map((c) => (
-            <CalendarRow key={c.id} calendar={c} />
-          ))}
-        </fieldset>
+        <CalendarGroup key={g.key} name={g.name} calendars={g.calendars} />
       ))}
       {!isWebVersion && (
         <div className="cal-list-foot">
-          <button className="link-btn" onClick={() => openDialog({ type: 'calendar-add' })}>
+          <button className="link-btn" onClick={() => connect()}>
             <Plus size={14} aria-hidden="true" /> Connect a calendar
           </button>
           <button className="link-btn" onClick={() => openSettings('accounts', 'add-calendar')}>

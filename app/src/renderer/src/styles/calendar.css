@@ -20,6 +20,7 @@
 .cal-event,
 .cal-bar,
 .cal-next,
+.cal-request,
 .cal-when-card {
   --own: var(--event, var(--accent));
   --fill: color-mix(in srgb, var(--own) 14%, var(--bg));
@@ -231,19 +232,46 @@
   padding: var(--space-3);
 }
 
-.cal-list fieldset {
+.cal-group {
   min-width: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
 }
 
-.cal-list legend {
-  max-width: 100%;
-  margin-bottom: 4px;
-  padding: 0 9px;
+/* The chevron stands above the boxes, and the name above the names. */
+.cal-group-name {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 28px;
+  padding: 0 9px 0 11px;
+  border-radius: var(--r-md);
   color: var(--muted);
   font-size: var(--fs-xs);
+  text-align: start;
+}
+
+.cal-group-name:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.cal-group-name svg {
+  flex-shrink: 0;
+  transition: rotate var(--dur-fast) var(--ease);
+}
+
+.cal-group-name[aria-expanded='true'] svg {
+  rotate: 90deg;
+}
+
+.cal-group-name bdi {
+  flex: 1;
+}
+
+.cal-group-name small {
+  flex-shrink: 0;
+  font-size: inherit;
+  font-variant-numeric: tabular-nums;
 }
 
 .cal-row {
@@ -403,6 +431,162 @@
   color: var(--muted);
   font-weight: var(--fw-regular);
   white-space: nowrap;
+}
+
+/* What is shown, and what still wants an answer: two buttons that belong together. */
+.cal-tools {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--r-md);
+  background: var(--field);
+}
+
+.cal-tools .icon-btn {
+  width: 34px;
+  height: 32px;
+  border-radius: var(--r-sm);
+}
+
+.cal-tools .icon-btn:hover {
+  color: var(--text);
+}
+
+.cal-tools .icon-btn:is([aria-pressed='true'], [aria-expanded='true']) {
+  background: var(--bg);
+  box-shadow: 0 1px 2px rgba(15, 17, 23, 0.14);
+}
+
+/* The number on the button of the requests, which stands on its own on a phone. */
+.cal-head .icon-btn:has(> .count) {
+  position: relative;
+}
+
+.cal-head .icon-btn > .count {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border-radius: var(--r-pill);
+  box-shadow: 0 0 0 2px var(--bg);
+  pointer-events: none;
+}
+
+.menu.cal-requests {
+  width: 380px;
+  max-height: min(560px, 70vh);
+  overflow-y: auto;
+}
+
+.cal-requests h2 {
+  padding: 8px 10px 4px;
+  font-size: var(--fs-md);
+  font-weight: var(--fw-semibold);
+}
+
+.cal-requests > p {
+  margin: 0;
+  padding: 2px 10px 12px;
+  color: var(--soft);
+  font-size: var(--fs-base);
+}
+
+.cal-requests > .spinner {
+  display: block;
+  margin: 16px auto;
+}
+
+.cal-requests ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cal-request {
+  padding: 4px 0 10px;
+}
+
+.cal-request + .cal-request {
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.cal-request > button {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: var(--r-md);
+  text-align: start;
+}
+
+.cal-request > button:hover {
+  background: var(--hover);
+}
+
+.cal-request .cal-tile {
+  border: 1px solid var(--border);
+}
+
+.cal-request > button > span:last-child {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  color: var(--soft);
+  font-size: var(--fs-sm);
+}
+
+.cal-request > button > span:last-child > b {
+  overflow-wrap: anywhere;
+  color: var(--text);
+  font-size: var(--fs-md);
+  font-weight: var(--fw-semibold);
+}
+
+.cal-request > p {
+  display: flex;
+  gap: 8px;
+  margin: 0;
+  padding: 2px 10px 6px;
+  overflow-wrap: anywhere;
+  color: var(--soft);
+  font-size: var(--fs-sm);
+}
+
+.cal-request > p > svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--warn);
+}
+
+.cal-request-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 10px 0;
+}
+
+/* The answers are as wide as each other. */
+.cal-request-row > [role='group'] {
+  display: grid;
+  flex: 1;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin-right: 6px;
+}
+
+.cal-request-row .btn {
+  justify-content: center;
+  padding-inline: 6px;
+}
+
+.cal-view svg {
+  color: var(--muted);
 }
 
 .cal-nav {
@@ -1433,6 +1617,13 @@
   max-width: none;
 }
 
+/* In a narrow window the plus alone keeps the header in one row. */
+@media (max-width: 860px) {
+  .cal-new span {
+    display: none;
+  }
+}
+
 @media (max-width: 720px) {
   .cal-page {
     --cal-times: 46px;
@@ -1450,16 +1641,24 @@
     margin-inline: var(--space-4);
   }
 
+  /* A long title takes two small lines beside the buttons, so that no date is cut off. */
   .cal-head h1 {
+    display: -webkit-box;
     flex: 1 1 0;
     overflow: hidden;
-    font-size: var(--fs-xl);
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    font-size: var(--fs-lg);
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+
+  .cal-group-name {
+    min-height: 40px;
+    font-size: var(--fs-sm);
   }
 
   .cal-options .menu,
   .menu.cal-options,
+  .menu.cal-requests,
   .cal-pick .cal-list {
     width: 100%;
   }
@@ -1470,10 +1669,6 @@
     margin-left: 6px;
     padding: 0;
     border-radius: 50%;
-  }
-
-  .cal-new span {
-    display: none;
   }
 
   .cal-ask p {

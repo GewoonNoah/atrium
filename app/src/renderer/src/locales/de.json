@@ -5192,5 +5192,15 @@
   "Atrium could not get your signature": "Atrium konnte deine Signatur nicht abrufen",
   "Earlier mail": "Frühere Mail",
   "Comes under the mail that you write in Atrium. Without one here, Outlook puts its own under it.": "Kommt unter die Mails, die du in Atrium schreibst. Ohne eine Signatur hier setzt Outlook die eigene darunter.",
-  "View and calendars": "Ansicht und Kalender"
+  "View and calendars": "Ansicht und Kalender",
+  "1 open request": "1 offene Anfrage",
+  "{0} open requests": "{0} offene Anfragen",
+  "Calendars and requests": "Kalender und Anfragen",
+  "Hide the calendars": "Kalender ausblenden",
+  "Show the calendars": "Kalender anzeigen",
+  "Invitations in your mail show up here, so that you can answer them.": "Einladungen in deinen E-Mails erscheinen hier, damit du sie beantworten kannst.",
+  "Nothing waits for your answer. New invitations in your mail show up here.": "Nichts wartet auf deine Antwort. Neue Einladungen in deinen E-Mails erscheinen hier.",
+  "Show this day in the calendar": "Diesen Tag im Kalender anzeigen",
+  "Hide without an answer": "Ohne Antwort ausblenden",
+  "Hidden without an answer": "Ohne Antwort ausgeblendet"
 }

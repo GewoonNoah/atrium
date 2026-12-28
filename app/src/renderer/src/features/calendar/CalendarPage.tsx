@@ -1,10 +1,10 @@
 import {
   CalendarDays,
+  Check,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
   ChevronUp,
-  ListChecks,
   Plus,
   SlidersHorizontal,
 } from 'lucide-react'
@@ -31,6 +31,7 @@ import { hasMod, isTypingTarget } from '@/lib/keys'
 import { isWebVersion } from '@/lib/web'
 import { useStore } from '@/store'
 import { useCalendar } from '@/store/calendar'
+import { usePanels } from '@/store/calendarPanels'
 import { Segmented } from '../settings-parts/kit'
 import { CalendarOptions } from './CalendarOptions'
 import { Calendars, MiniMonth } from './Calendars'
@@ -40,13 +41,14 @@ import { HourGrid } from './HourGrid'
 import { MergeQuestion } from './merge'
 import { MonthGrid } from './MonthGrid'
 import { NextUp } from './NextUp'
+import { RequestsButton } from './Requests'
 import { useCalendarLook } from './useLook'
 
-const VIEWS: { value: CalendarView; label: string }[] = [
-  { value: 'day', label: 'Day' },
-  { value: 'week', label: 'Week' },
-  { value: 'month', label: 'Month' },
-  { value: 'list', label: 'List' },
+const VIEWS: { value: CalendarView; label: string; key: string }[] = [
+  { value: 'day', label: 'Day', key: 'd' },
+  { value: 'week', label: 'Week', key: 'w' },
+  { value: 'month', label: 'Month', key: 'm' },
+  { value: 'list', label: 'List', key: 'l' },
 ]
 /** The picture of a week for who has no calendar yet: color, day, first row and rows. */
 const SKETCH: [color: string, day: number, from: number, rows: number][] = [
@@ -61,7 +63,7 @@ const SKETCH: [color: string, day: number, from: number, rows: number][] = [
 ]
 /** The days after a month that can be on the page with it. */
 const AHEAD = 70
-const KEYS: Record<string, CalendarView> = { d: 'day', w: 'week', m: 'month', l: 'list' }
+const KEYS = Object.fromEntries(VIEWS.map((v) => [v.key, v.value]))
 
 const month = new Intl.DateTimeFormat('en-GB', { month: 'long' })
 const oneDay = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })
@@ -100,6 +102,7 @@ export function newEvent(day: number): void {
 export function CalendarPage() {
   const phone = usePhone()
   const compact = useCompactMail()
+  const side = usePanels((s) => s.side)
   const chosen = useCalendar((s) => s.view)
   const at = useCalendar((s) => s.at)
   const overview = useCalendar((s) => s.overview)
@@ -189,12 +192,12 @@ export function CalendarPage() {
 
   const outside = to <= overview.from || from >= overview.to
   const writable = overview.calendars.some((c) => !c.read_only)
-  const [main, side] = titleFor(view, at, days)
+  const [main, beside] = titleFor(view, at, days)
   const down = view === 'month'
   const [Earlier, Later] = down ? [ChevronUp, ChevronDown] : [ChevronLeft, ChevronRight]
   return (
     <main className="page cal-page" data-events={look.style}>
-      {!compact && (
+      {!compact && side && (
         <aside className="cal-side scroll" aria-label="Calendars">
           <MiniMonth
             at={at}
@@ -210,7 +213,7 @@ export function CalendarPage() {
       <section className="cal-main" aria-label="Calendar">
         <header className="cal-head">
           <h1 aria-live="polite">
-            {main} {(!phone || down) && <span>{side}</span>}
+            {main} {(!phone || down) && <span>{beside}</span>}
           </h1>
           {phone ? (
             <>
@@ -243,6 +246,7 @@ export function CalendarPage() {
               >
                 <span className="cal-today">{new Date(today).getDate()}</span>
               </button>
+              <RequestsButton />
               <Popover
                 label="Calendar"
                 className="cal-options cal-pick"
@@ -265,7 +269,7 @@ export function CalendarPage() {
                         }}
                       />
                     </div>
-                    <Calendars overview={overview} />
+                    <Calendars overview={overview} close={close} />
                     <CalendarOptions stacked />
                   </>
                 )}
@@ -273,6 +277,39 @@ export function CalendarPage() {
             </>
           ) : (
             <>
+              <div className="cal-tools" role="group" aria-label="Calendars and requests">
+                {compact ? (
+                  <Popover
+                    label="Calendars"
+                    className="cal-pick"
+                    trigger={(p) => (
+                      <button
+                        type="button"
+                        className="icon-btn"
+                        aria-label="Calendars"
+                        title="Calendars"
+                        {...p}
+                      >
+                        <CalendarDays size={18} aria-hidden="true" />
+                      </button>
+                    )}
+                  >
+                    {(close) => <Calendars overview={overview} close={close} />}
+                  </Popover>
+                ) : (
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    aria-label="Calendars"
+                    aria-pressed={side}
+                    title={side ? 'Hide the calendars' : 'Show the calendars'}
+                    onClick={() => usePanels.getState().setSide(!side)}
+                  >
+                    <CalendarDays size={18} aria-hidden="true" />
+                  </button>
+                )}
+                <RequestsButton />
+              </div>
               <div className="cal-nav">
                 <button
                   type="button"
@@ -301,25 +338,37 @@ export function CalendarPage() {
                   <Later size={18} aria-hidden="true" />
                 </button>
               </div>
-              <Segmented
+              <Popover
                 label="What to show"
-                value={view}
-                options={VIEWS}
-                onChange={(v) => go(at, v)}
-              />
-              {compact && (
-                <Popover
-                  label="Calendars"
-                  className="cal-pick"
-                  trigger={(p) => (
-                    <button type="button" className="icon-btn" aria-label="Calendars" {...p}>
-                      <ListChecks size={18} aria-hidden="true" />
+                trigger={(p) => (
+                  <button type="button" className="btn cal-view" title="What to show" {...p}>
+                    <span>{VIEWS.find((v) => v.value === view)?.label}</span>
+                    <ChevronDown size={14} aria-hidden="true" />
+                  </button>
+                )}
+              >
+                {(close) =>
+                  VIEWS.map(({ value, label, key }) => (
+                    <button
+                      key={value}
+                      type="button"
+                      className="menu-item"
+                      aria-pressed={value === view}
+                      onClick={() => {
+                        close()
+                        go(at, value)
+                      }}
+                    >
+                      <span>{label}</span>
+                      {value === view ? (
+                        <Check size={14} className="menu-check" aria-hidden="true" />
+                      ) : (
+                        <span className="hint">{key.toUpperCase()}</span>
+                      )}
                     </button>
-                  )}
-                >
-                  {() => <Calendars overview={overview} />}
-                </Popover>
-              )}
+                  ))
+                }
+              </Popover>
               <Popover
                 label="How the calendar looks"
                 className="cal-options"

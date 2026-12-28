@@ -3,7 +3,7 @@ import type { MailInvite, PlannedMail } from '@/api/mail'
 import type { Chat, MessagePreview, Reminder, Scheduled } from '@/api/types'
 import { chat, message } from '@/testing/fixtures'
 import { buildConversations } from './merge'
-import { agendaOf, appointmentsOf, missedOf, nothingIn, saidIn, todayOf } from './today'
+import { agendaOf, appointmentsOf, missedOf, nothingIn, requestsOf, saidIn, todayOf } from './today'
 
 const HOUR = 3_600_000
 const DAY = 24 * HOUR
@@ -143,17 +143,49 @@ describe('saidIn', () => {
   })
 })
 
-describe('appointmentsOf', () => {
-  const invite = (patch: Partial<MailInvite>): MailInvite => ({
-    message_id: 'm',
-    mailbox_id: 'b',
-    part: '1',
-    kind: 'invitation',
-    title: 'Planning',
-    organizer: { email: 'jonas@example.com' },
-    can_answer: true,
-    ...patch,
+const invite = (patch: Partial<MailInvite>): MailInvite => ({
+  message_id: 'm',
+  mailbox_id: 'b',
+  part: '1',
+  kind: 'invitation',
+  title: 'Planning',
+  organizer: { email: 'jonas@example.com' },
+  can_answer: true,
+  ...patch,
+})
+
+describe('requestsOf', () => {
+  const asked = (...invites: MailInvite[]) => requestsOf(invites, now).map((i) => i.start ?? i.day)
+  const answer = { said: 'yes', at: 1, state: 'sent' } as const
+
+  it('has what can still be answered, the first event on top', () => {
+    const later = invite({ title: 'Later', start: on(28, 9) })
+    const soon = invite({ title: 'Soon', day: '2026-06-11' })
+    const over = invite({ title: 'Over', start: on(9, 9), end: on(9, 10) })
+    const mine = invite({ title: 'Mine', start: on(12, 9), can_answer: false })
+    const event = invite({ title: 'Ticket', start: on(12, 9), kind: 'event' })
+    expect(asked(later, soon, over, mine, event)).toEqual(['2026-06-11', on(28, 9)])
   })
+
+  it('leaves out what was answered, unless that does not count any more', () => {
+    const start = on(12, 9)
+    expect(asked(invite({ start, answer }))).toEqual([])
+    expect(asked(invite({ start, answer: { ...answer, older: true } }))).toEqual([start])
+    expect(asked(invite({ start, answer: { ...answer, state: 'unsure' } }))).toEqual([start])
+  })
+
+  it('asks once about an event, and not when it is off', () => {
+    const old = invite({ start: on(11, 9) })
+    expect(asked(old, old)).toEqual([on(11, 9)])
+    expect(asked(invite({ kind: 'change', start: on(12, 9) }), old)).toEqual([on(12, 9)])
+    // The answer to the newest mail counts, not the open question in the one before it.
+    expect(asked(invite({ kind: 'change', start: on(12, 9), answer }), old)).toEqual([])
+    const off = invite({ kind: 'cancelled', title: 'Canceled: Planning', start: on(11, 9) })
+    expect(asked(off, old)).toEqual([])
+  })
+})
+
+describe('appointmentsOf', () => {
   const times = (...invites: MailInvite[]) => appointmentsOf(invites, now).map((a) => a.at)
 
   it('leaves out what is over, far away or refused, and keeps what is going on', () => {

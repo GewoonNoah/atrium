@@ -5192,5 +5192,15 @@
   "Atrium could not get your signature": "Atrium kon je handtekening niet ophalen",
   "Earlier mail": "Eerdere mail",
   "Comes under the mail that you write in Atrium. Without one here, Outlook puts its own under it.": "Komt onder de mail die je in Atrium schrijft. Zonder een handtekening hier zet Outlook de eigen eronder.",
-  "View and calendars": "Weergave en agenda's"
+  "View and calendars": "Weergave en agenda's",
+  "1 open request": "1 open verzoek",
+  "{0} open requests": "{0} open verzoeken",
+  "Calendars and requests": "Agenda's en verzoeken",
+  "Hide the calendars": "Agenda's verbergen",
+  "Show the calendars": "Agenda's tonen",
+  "Invitations in your mail show up here, so that you can answer them.": "Uitnodigingen in je mail komen hier te staan, zodat je ze kunt beantwoorden.",
+  "Nothing waits for your answer. New invitations in your mail show up here.": "Er wacht niets op je antwoord. Nieuwe uitnodigingen in je mail komen hier te staan.",
+  "Show this day in the calendar": "Deze dag in de agenda tonen",
+  "Hide without an answer": "Verbergen zonder antwoord",
+  "Hidden without an answer": "Verborgen zonder antwoord"
 }
