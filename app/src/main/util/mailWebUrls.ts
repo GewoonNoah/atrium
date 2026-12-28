@@ -138,6 +138,12 @@ export function folderUrl(box: Box, folder: MailWebPlace, current = ''): string 
   return box.provider === 'owa' ? `${url.href}?path=/mail/${name}` : `${url.href}${name}`
 }
 
+/** The standard folder itself and a conversation opened inside it. */
+export function atSentItems(box: Box, url: string): boolean {
+  const sent = folderUrl(box, 'sent', url)
+  return url === sent || url.startsWith(sent + '/id/')
+}
+
 /** Opens one message by its key; null where the page has no address for it. */
 export function messageUrl(box: Box, key: string, current = ''): string | null {
   const url = base(box, current)

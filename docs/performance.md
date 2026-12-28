@@ -419,6 +419,15 @@ list has a gap or stops early. The test covers a blank list, one that stops afte
 and a refresh of the first 100 messages with older mail still in the archive. With the two-second
 delay in this fixture, recovering from a blank list took 4.9 s, down from 10.1 s.
 
+The hidden Outlook page can also switch from the inbox to Sent Items and stay there for the
+next click. When a list, search or read finishes, background checks leave the page free for
+two seconds. A check waits at most ten seconds for a gap between clicks. Reading an older
+conversation still requires its exact key in the rows on screen. Run
+`ATRIUM_ONLY=data,lists node scripts/mail-web.mjs` to check two older conversations after a
+100-message list, a competing background job, and an empty folder opened by name. Atrium
+accepts an empty folder early only when Outlook shows a stable zero total for that folder.
+The unread count alone says nothing about the total.
+
 With `ATRIUM_ONLY=pictures node scripts/mail-web.mjs`, a broken picture in an older message
 used to hold up a logo in the open message for 12.1 s. Asking Outlook for just the inline
 pictures referenced by the open message brought that down to 0.65 s in the same fixture.

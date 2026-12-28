@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  atSentItems,
   composeUrl,
   folderUrl,
   gmailSearchUrl,
@@ -24,6 +25,17 @@ const live = { provider: 'outlook-live', url: 'https://outlook.live.com/mail/' }
 const gmail = { provider: 'gmail-web', url: 'https://mail.google.com/mail/' } as const
 const owa = { provider: 'owa', url: 'https://mail.example.com/owa/' } as const
 const at = 'https://outlook.office.com/mail/inbox'
+
+describe('atSentItems', () => {
+  it('only accepts the sent folder of this mailbox and conversations inside it', () => {
+    const url = 'https://outlook.cloud.microsoft/mail/info@example.com/sentitems'
+    expect(atSentItems(shared, url)).toBe(true)
+    expect(atSentItems(shared, url + '/id/123')).toBe(true)
+    expect(atSentItems(outlook, url)).toBe(false)
+    expect(atSentItems(shared, url + '-old')).toBe(false)
+    expect(atSentItems(shared, url.replace('outlook.cloud.microsoft', 'example.com'))).toBe(false)
+  })
+})
 
 describe('onProvider', () => {
   it('knows the hosts of each provider, over https only', () => {

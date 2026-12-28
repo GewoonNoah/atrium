@@ -31,6 +31,7 @@ import {
   inboxName,
   inboxTabs,
   inboxTotal,
+  inSentItems,
   isSentIn,
   moveStep,
   nodeWords,
@@ -55,6 +56,7 @@ import {
   type Wanted,
 } from './util/mailWebRead'
 import {
+  atSentItems,
   composeUrl,
   folderUrl,
   gmailSearchUrl,
@@ -69,6 +71,8 @@ const ROWS_MS = 40
 /** Draw the next rows sooner while scrolling. The helper slows down again after the job. */
 const SCROLL_FPS = 24
 const FIND_MS = 12_000
+/** Give a stalled Sent Items list a fresh page promptly. */
+export const SENT_PAGE_MS = 2000
 /** How long a page may take to start searching, and then to find something. */
 const SEARCH_MS = 15_000
 /** Nothing found, once the page no longer says that it is searching. */
@@ -306,7 +310,7 @@ export class MailJob {
   /** The rows once they stay the same for a moment. */
   private async settledRows(
     accept?: (rows: MailRow[]) => Promise<boolean>,
-    inbox = false,
+    empty?: 'inbox' | { key: string },
     until = this.by(this.patience),
   ): Promise<MailRow[]> {
     let emptySince = 0
@@ -325,9 +329,17 @@ export class MailJob {
         }
         emptySince ||= Date.now()
         // A zero total is for both tabs. An absent count or zero unread says nothing.
-        if (inbox && this.page.kind === 'outlook') {
+        if (empty && this.page.kind === 'outlook') {
           const facts = await this.page.facts()
-          if (facts && showsInbox(this.box, facts) && inboxTotal(facts) === 0) {
+          const zero =
+            facts &&
+            !facts.searching &&
+            (empty === 'inbox'
+              ? showsInbox(this.box, facts) && inboxTotal(facts) === 0
+              : foldersOf(this.box, facts).some(
+                  (f) => f.selected && f.key === empty.key && f.total === 0,
+                ))
+          if (zero) {
             zeroSince ||= Date.now()
             if (Date.now() - zeroSince >= 400) return now
           } else zeroSince = 0
@@ -438,24 +450,35 @@ export class MailJob {
     limit: number,
     path?: string,
   ): Promise<{ messages: MailRow[]; complete: false } | null> {
+    if (this.state.helper && this.page.alive) this.page.contents.setFrameRate(SCROLL_FPS)
     const selected = await this.openSent(path, limit)
     if (!selected) return null
     const rows = await this.settledRows(
       async (now) =>
         (await selected()) &&
         (!now.length || !!(await this.page.call<boolean>('replaced', this.page.kind))),
+      undefined,
+      this.by(SENT_PAGE_MS),
     )
-    // Outlook shows recipients here. Do not mix in senders from the data behind the page.
+    const list = await this.sentFromTop(rows, limit)
+    return list && (await selected()) ? list : null
+  }
+
+  /** Outlook shows recipients here. Do not mix in senders from the data behind the page. */
+  private async sentFromTop(
+    rows: MailRow[],
+    limit: number,
+  ): Promise<{ messages: MailRow[]; complete: false } | null> {
     if (!(await this.page.call<boolean>('atTop', this.page.kind))) return null
     const { rows: shown } = await this.collect(
       rows,
       (found) => found.size >= limit,
-      this.until,
+      this.by(SENT_PAGE_MS),
       0,
       'sent',
     )
     await this.page.call('scroll', this.page.kind, true)
-    if (shown.length < limit || !(await selected())) return null
+    if (shown.length < limit) return null
     // A full page says nothing about older mail in the archive.
     return { messages: shown.slice(0, limit), complete: false }
   }
@@ -500,16 +523,19 @@ export class MailJob {
       const facts = await this.page.facts()
       return !!facts && foldersOf(this.box, facts).some((f) => f.key === key && f.selected)
     }
-    if (await selected()) return this.settledRows()
+    if (await selected()) return this.settledRows(undefined, { key })
     await this.page.call('remember', this.page.kind)
     this.state.at = 'browsing'
     await toFolder(this.page, key, 'open', this.by(FIND_MS))
     if (!(await this.page.poll(selected, this.by(FIND_MS)))) {
       throw new Error(`The page of ${this.box.name} did not open that folder.`)
     }
-    return this.settledRows(async (now) => {
-      return now.length === 0 || !!(await this.page.call<boolean>('renewed', this.page.kind))
-    })
+    return this.settledRows(
+      async (now) => {
+        return now.length === 0 || !!(await this.page.call<boolean>('renewed', this.page.kind))
+      },
+      { key },
+    )
   }
 
   private async tabs(): Promise<ReturnType<typeof inboxTabs>> {
@@ -611,7 +637,7 @@ export class MailJob {
     }
     await this.toInbox()
     await this.page.call('scroll', this.page.kind, true)
-    const first = await this.settledRows(undefined, true)
+    const first = await this.settledRows(undefined, 'inbox')
     const facts = await this.page.facts()
     const tabs = facts && inboxTabs(facts)
     const total = facts && inboxTotal(facts)
@@ -702,8 +728,9 @@ export class MailJob {
           : await this.page.call<boolean>('toEnd', kind)
       const patient = total !== null || patience > 1000
       if (!moved && patient && stuck > 0) await this.page.call('nudge', kind)
-      if (!moved && source === 'sent') break
-      if (!moved) await wait(400)
+      // A hidden page can reach the last loaded row before Outlook adds the next batch.
+      if (!moved && source === 'sent' && !this.state.helper) break
+      if (!moved) await wait(source === 'sent' ? 150 : 400)
       else if (total !== null) await wait(200)
       const size = found.size
       const next = (await this.rows()) ?? []
@@ -717,9 +744,35 @@ export class MailJob {
   }
 
   private async upTo(first: MailRow[], limit: number): Promise<{ messages: MailRow[] }> {
+    // A settled empty list has no row to scroll from.
+    if (!first.length) return { messages: [] }
     const { rows } = await this.collect(first, (found) => found.size >= limit, this.by(FIND_MS))
     await this.page.call('scroll', this.page.kind, true)
     return { messages: rows.slice(0, limit) }
+  }
+
+  /** A hidden page can still be in the folder we just listed. Always start at its top. */
+  private async resumeFolder(folder?: MailWebPlace, path?: string): Promise<MailRow[] | null> {
+    if (!this.state.helper || this.state.at !== 'browsing' || this.page.kind !== 'outlook')
+      return null
+    if (!path && folder !== 'sent') return null
+    const facts = await this.page.facts()
+    if (!facts || facts.composing || facts.searching || showsInbox(this.box, facts)) return null
+    if (folder === 'sent' && (!sentFolder(facts)?.selected || !atSentItems(this.box, facts.url)))
+      return null
+    if (path) {
+      if (
+        !foldersOf(this.box, facts).some(
+          (f) => f.selected && f.key.toLowerCase() === path.toLowerCase(),
+        )
+      )
+        return null
+    }
+    this.lang = facts.lang
+    await this.page.call('scroll', this.page.kind, true)
+    const rows = await this.rows()
+    if (!rows?.length || !(await this.page.call<boolean>('atTop', this.page.kind))) return null
+    return rows
   }
 
   private async list(
@@ -727,6 +780,24 @@ export class MailJob {
     folder?: MailWebPlace,
     path?: string,
   ): Promise<{ messages: MailRow[] }> {
+    if (
+      this.state.helper &&
+      this.page.kind === 'outlook' &&
+      this.box.provider !== 'owa' &&
+      inSentItems({ action: 'list', folder, path })
+    ) {
+      // Only a complete screenful counts. Otherwise fall through to a fresh folder.
+      if (this.state.at === 'inbox') {
+        const shown = await this.sentHere(limit, path).catch(() => null)
+        if (shown) return shown
+      } else {
+        const rows = await this.resumeFolder('sent', path)
+        if (rows && (await this.page.call<boolean>('busy')) === false) {
+          const shown = await this.sentFromTop(rows, limit)
+          if (shown) return shown
+        }
+      }
+    }
     if (path) return this.upTo(await this.openPath(path), limit)
     if (folder && folder !== 'inbox') return this.upTo(await this.openFolder(folder), limit)
     const parts = await this.recent(limit)
@@ -779,11 +850,15 @@ export class MailJob {
       this.goOn()
       if (!(await this.page.call<boolean>('search', this.page.kind, text))) return false
       field = true
-      return this.page.poll(async () => {
-        if ((await this.page.call<boolean>('inFolder')) === false) return true
-        // A page that does not show it this way: then only by what is in the list.
-        return Date.now() - from > 4000 && this.page.call<boolean>('replaced', this.page.kind)
-      }, this.by(800))
+      return this.page.poll(
+        async () => {
+          if ((await this.page.call<boolean>('inFolder')) === false) return true
+          // A page that does not show it this way: then only by what is in the list.
+          return Date.now() - from > 4000 && this.page.call<boolean>('replaced', this.page.kind)
+        },
+        this.by(800),
+        TALK_STEP_MS,
+      )
     }, this.by(SEARCH_MS))
     if (started) return
     throw new Error(
@@ -820,15 +895,24 @@ export class MailJob {
   }
 
   /** Finds a message in what the page shows, then where it was seen, and else in the inbox. */
-  private async locate(key: string, near?: MailWebJob['near']): Promise<MailRow | null> {
+  private async locate(
+    key: string,
+    near?: MailWebJob['near'],
+    resume = false,
+  ): Promise<MailRow | null> {
     if (this.state.at !== 'new') {
       const here = (await this.rows())?.find((row) => row.key === key)
       if (here) return here
     }
-    const look = async (first: MailRow[]): Promise<MailRow | null> => {
-      const until = this.by(FIND_MS)
+    const look = async (first: MailRow[], ms = FIND_MS): Promise<MailRow | null> => {
+      const until = this.by(ms)
       const { rows } = await this.collect(first, (found) => found.has(key), until, 0, 'visible')
       return rows.find((row) => row.key === key) ?? null
+    }
+    if (resume && near && !near.text) {
+      const rows = await this.resumeFolder(near.folder, near.path)
+      const match = rows && (await look(rows, SENT_PAGE_MS))
+      if (match) return match
     }
     let found: MailRow | null
     if (near?.text) found = await look(await this.find(near.text, near.folder, near.path))
@@ -902,7 +986,7 @@ export class MailJob {
       await this.openByAddress(key)
       return this.shownWhole(key, null, await this.message(key, false))
     }
-    const row = await this.locate(key, near)
+    const row = await this.locate(key, near, true)
     if (!row) throw this.notFound()
     return this.wholeOfRow(row)
   }
@@ -1708,7 +1792,7 @@ export class MailJob {
     const until = this.by(SENT_LIST_MS)
     const open = await this.page.poll(() => this.toSent(), until, WRITE_STEP_MS)
     if (!open) throw new Error(`The page of ${this.box.name} did not open the sent mail.`)
-    return this.settledRows(() => this.toSent(), false, until)
+    return this.settledRows(() => this.toSent(), undefined, until)
   }
 
   private sentPressed = 0

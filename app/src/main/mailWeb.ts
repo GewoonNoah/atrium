@@ -15,7 +15,7 @@ import type {
   SignInChoices,
 } from '../shared/ipc'
 import { openTree, toFolder } from './mailWebFolders'
-import { Final, MailJob, RECENT, type JobPage, type Part } from './mailWebJobs'
+import { Final, MailJob, RECENT, SENT_PAGE_MS, type JobPage, type Part } from './mailWebJobs'
 import { MailPage, wait } from './mailWebPage'
 import { pickAccount, signIn, type SignInResult } from './mailWebSignIn'
 import { OnePassword } from './onePassword'
@@ -55,6 +55,7 @@ import {
   type Unread,
 } from './util/mailWebRead'
 import {
+  atSentItems,
   isAdvertisement,
   isDeadSignIn,
   isHttps,
@@ -113,6 +114,8 @@ const QUIET_MS = 2 * 60_000
 const SHOW_MS = 30_000
 /** One job often follows another: reading after a search, an answer after reading. */
 const LINGER_MS = 3 * 60_000
+/** Leave a moment to open a result before a background check takes the page. */
+const FOLLOW_UP_MS = 2000
 /** Outlook can hold a mail back for 10 s after Send, and needs its page for that. */
 const AFTER_SEND_MS = 12_000
 /** A change in a page that is awake: longer than this and the hidden page would have been as fast. */
@@ -128,8 +131,6 @@ const BACK_MS = 5000
 const ANSWERS: readonly MailWebAnswer[] = ['reply', 'replyAll', 'forward']
 /** A search in a page that is awake, before the hidden page tries it. */
 const AWAKE_SEARCH_MS = 15_000
-/** A blank Sent Items list on an idle page needs a fresh page, not the full search timeout. */
-const AWAKE_SENT_MS = 2000
 /** How long a person must have been away from a page before Atrium searches in it. */
 const LEFT_MS = 60_000
 const PAGE_SIZE = { width: 1280, height: 900 }
@@ -196,6 +197,7 @@ interface Helper extends JobPage {
   timer: NodeJS.Timeout | null
   /** A mail may still be on its way out until then. */
   restUntil: number
+  keepUntil?: number
 }
 
 const moreUnread = (before: MailWebState, unread: number | null): boolean =>
@@ -571,6 +573,23 @@ export class MailWeb {
         if (list) return list
       }
     }
+    // The last job may have left exactly the page we need, even when the window cannot draw.
+    const helper = this.helper
+    if (
+      helper?.timer &&
+      !helper.pressedSend &&
+      !this.jobsWaiting &&
+      helper.page.alive &&
+      helper.page.kind === 'outlook' &&
+      samePage(helper.box, box) &&
+      (helper.at === 'inbox' || helper.at === 'browsing')
+    ) {
+      const sent =
+        !job.check &&
+        inSentItems(job) &&
+        (helper.at === 'inbox' ? job.action === 'list' : atSentItems(box, helper.page.url))
+      if (sent || job.action === 'search') return this.runHidden(box, job, until)
+    }
     const awake =
       job.action === 'search' || inSentItems(job)
         ? this.browseAwake(box, job)
@@ -665,7 +684,7 @@ export class MailWeb {
   /** Work that nobody waits for, in the hidden page. It gives way to everything else. */
   private runQuiet(box: MailWebBox, job: MailWebJob): Promise<unknown> {
     const stopped = (): boolean => this.jobsWaiting > 0
-    return this.inTurn(async () => {
+    return this.inBackground(async () => {
       const resting = (this.helper?.restUntil ?? 0) > Date.now()
       if (stopped() || resting || !net.isOnline() || !this.boxes.has(box.id)) {
         throw new Error('Atrium was busy with other mail.')
@@ -760,7 +779,7 @@ export class MailWeb {
     if (this.visible?.id === box.id || page.reading || page.composing) return null
     if (page.windows.size > 0 || this.state(box.id).status !== 'ready') return null
     if (alone) page.reading = true
-    const draws = await this.drawNow(page)
+    const draws = await this.drawNow(page, true)
     // Somebody can have opened it meanwhile.
     if (!draws || this.visible?.id === box.id) {
       if (draws) this.drawn(page)
@@ -823,7 +842,7 @@ export class MailWeb {
       if (this.state(box.id).status !== 'ready') return null
       page.reading = true
       // Reading checks that Outlook replaced the rows and drew the requested key itself.
-      if (!(job.whole ? this.draw(page) : await this.drawNow(page, sent))) {
+      if (!(job.whole ? this.draw(page) : await this.drawNow(page, true))) {
         page.reading = false
         return null
       }
@@ -833,7 +852,7 @@ export class MailWeb {
           ...{ page: page.page, at: sent ? 'inbox' : 'browsing', pressedSend: false },
           stopped: taken,
         }
-        const ms = job.whole ? AWAKE_READ_MS : sent ? AWAKE_SENT_MS : AWAKE_SEARCH_MS
+        const ms = job.whole ? AWAKE_READ_MS : sent ? SENT_PAGE_MS : AWAKE_SEARCH_MS
         const work = new MailJob(box, state, Date.now() + ms)
         const result = job.whole
           ? work.readSentHere(job.key ?? '', job.near?.path)
@@ -892,6 +911,11 @@ export class MailWeb {
         let ok = false
         try {
           const result = await new MailJob(box, helper, until).run(job)
+          if (
+            helper.page.kind === 'outlook' &&
+            (job.action === 'list' || job.action === 'search' || job.action === 'read')
+          )
+            helper.keepUntil = Date.now() + FOLLOW_UP_MS
           // After a failure the next job gets a new page.
           ok = !(job.keys && (result as MailWebChanged).error)
           return result
@@ -1402,10 +1426,24 @@ export class MailWeb {
     return turn
   }
 
+  /** Release the queue between clicks. A continuous stream of reads may delay a check up to 10 s. */
+  private async inBackground<T>(task: () => Promise<T>): Promise<T> {
+    const until = Date.now() + 10_000
+    for (;;) {
+      const turn = await this.inTurn(async () => {
+        const left = Math.min(until, this.helper?.keepUntil ?? 0) - Date.now()
+        return left > 0 ? { left } : { result: await task() }
+      })
+      if (turn.left === undefined) return turn.result
+      await wait(turn.left)
+    }
+  }
+
   private async openHelper(box: MailWebBox): Promise<Helper> {
     const old = this.helper
     if (old && samePage(old.box, box) && old.page.alive) {
       if (old.timer) clearTimeout(old.timer)
+      old.timer = null
       old.win.webContents.setBackgroundThrottling(false)
       return old
     }
@@ -1498,7 +1536,7 @@ export class MailWeb {
   private async checkInTurn(id: string): Promise<void> {
     for (let left = 5; left > 0; left -= 1) {
       while (this.jobsWaiting > 0) await wait(500)
-      if (await this.inTurn(() => this.check(id))) return
+      if (await this.inBackground(() => this.check(id))) return
     }
   }
 
@@ -1535,7 +1573,7 @@ export class MailWeb {
       // It would only grow old there: signing in starts with a new page.
       if (status === 'signed_out') this.sleep(id)
       if (status !== 'ready') return true
-      if (!(await page.page.call<boolean>('paints'))) return null
+      if (!(await page.page.call<boolean>('paints', true))) return null
       const state: JobPage = {
         ...{ page: page.page, at: 'inbox', pressedSend: false },
         stopped: () => left() || this.jobsWaiting > 0,
