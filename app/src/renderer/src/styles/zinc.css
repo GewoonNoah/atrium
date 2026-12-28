@@ -4,7 +4,8 @@
  * bubble. Colours are in tokens.css. Sizes only use the --r-* scale, so straight corners still work.
  */
 :root[data-variant='zinc'] {
-  --font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
+  --font-mono:
+    ui-monospace, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace, var(--font-emoji);
   --tracking-body: 0;
   --tracking-tight: 0;
   --tracking-caps: 0;
@@ -23,7 +24,8 @@
 
 :root[data-variant='zinc'][data-font='inter'] {
   --font-sans:
-    -apple-system, BlinkMacSystemFont, 'Inter Variable', 'Segoe UI', system-ui, sans-serif;
+    -apple-system, BlinkMacSystemFont, 'Inter Variable', 'Segoe UI', system-ui, sans-serif,
+    var(--font-emoji);
 }
 
 /* Controls are 8px round, rows and tabs 6px, menu items 4px, big surfaces 16px. */

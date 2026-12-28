@@ -1,5 +1,6 @@
 import { deriveAccent } from './accent'
 import { chatPictureUrl, isPictureId, loadChatPictures } from './chatPictures'
+import { EMOJI_CHOICES, type EmojiChoice } from './emojiStyle'
 import { cleanColors, withOwnColors, type OwnColors } from './ownColors'
 import {
   accentHex,
@@ -41,6 +42,7 @@ export interface Look {
   corners: CornerStyle
   chatBackground: ChatBackground
   font: FontChoice
+  emojiStyle: EmojiChoice
   avatars: boolean
   logos: LogoSize
   logoTone: LogoTone
@@ -111,6 +113,7 @@ export function lookOf(prefs: Partial<Prefs>): Look {
       ? prefs.chatBackground
       : pick(prefs.chatBackground, ['none', 'dots', 'lines'], 'none'),
     font: font === 'readable' && !readableFont() ? 'inter' : font,
+    emojiStyle: pick(prefs.emojiStyle, EMOJI_CHOICES, 'system'),
     avatars: prefs.showAvatars !== false,
     logos: pick(prefs.logoSize, ['small', 'normal', 'large'], 'normal'),
     logoTone: pick(prefs.logoTone, ['quiet', 'color'], 'color'),
@@ -174,6 +177,7 @@ export function applyAppearance(prefs: Prefs): Look {
   set('corners', look.corners)
   if (before?.chatBackground !== look.chatBackground) void paintChat(look.chatBackground)
   set('font', look.font)
+  set('emoji-style', look.emojiStyle)
   set('avatars', look.avatars ? 'on' : 'off')
   set('logos', look.logos)
   set('logo-tone', look.logoTone)
@@ -185,7 +189,10 @@ export function applyAppearance(prefs: Prefs): Look {
   if (!before || before.font !== look.font) {
     const family = look.font === 'readable' ? readableFont() : null
     if (family)
-      root.style.setProperty('--font-sans', `"${family}", 'Inter Variable', system-ui, sans-serif`)
+      root.style.setProperty(
+        '--font-sans',
+        `"${family}", 'Inter Variable', system-ui, sans-serif, var(--font-emoji)`,
+      )
     else root.style.removeProperty('--font-sans')
   }
 

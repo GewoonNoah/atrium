@@ -1,3 +1,4 @@
+import type { EmojiChoice } from './emojiStyle'
 import type { ThemeMode } from '@shared/ipc'
 import { DEFAULT_ACCENT } from './palette'
 import type { OwnColors } from './ownColors'
@@ -92,6 +93,8 @@ export interface Prefs {
   corners: CornerStyle
   chatBackground: ChatBackground
   font: FontChoice
+  /** Whose emoji to show (lib/emojiStyle.ts). */
+  emojiStyle: EmojiChoice
   showAvatars: boolean
   logoSize: LogoSize
   logoTone: LogoTone
@@ -230,6 +233,7 @@ export const defaultPrefs: Prefs = {
   corners: 'soft',
   chatBackground: 'none',
   font: 'inter',
+  emojiStyle: 'system',
   showAvatars: true,
   logoSize: 'normal',
   logoTone: 'color',

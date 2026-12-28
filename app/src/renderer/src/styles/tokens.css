@@ -11,6 +11,7 @@
  *   data-corners        soft | square                 square turns every --r-* into 2px
  *   data-chat-bg        none | dots | lines | photo   sets --chat-pattern (photo: your own, --chat-photo)
  *   data-font           inter | system | readable     sets --font-sans
+ *   data-emoji-style    system | apple | google | microsoft | twemoji  sets --font-emoji
  *   data-avatars        on | off                      avatars next to messages (not in the inbox)
  *   data-logos          small | normal | large        sets --logo-scale for network badges
  *   data-logo-tone      quiet | color                 network marks in one colour, or in their own
@@ -81,8 +82,12 @@
   --r-bar: 22px;
 
   /* Type */
-  --font-sans: 'Inter Variable', Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --font-mono: ui-monospace, 'Cascadia Code', 'SF Mono', Consolas, Menlo, monospace;
+  /* Whose emoji (customize.css). Last in every list, because these fonts have digits too. */
+  --font-emoji: sans-serif;
+  --font-sans:
+    'Inter Variable', Inter, system-ui, -apple-system, 'Segoe UI', sans-serif, var(--font-emoji);
+  --font-mono:
+    ui-monospace, 'Cascadia Code', 'SF Mono', Consolas, Menlo, monospace, var(--font-emoji);
   /* The text size of the web version; the desktop app zooms as a whole. */
   --text-scale: 1;
   --fs-xs: calc(11px * var(--text-scale));

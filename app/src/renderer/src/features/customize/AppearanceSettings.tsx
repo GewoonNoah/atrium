@@ -21,6 +21,7 @@ import {
   onChatPictures,
   removeChatPicture,
 } from '@/lib/chatPictures'
+import { installedEmojiStyles, type EmojiStyle } from '@/lib/emojiStyle'
 import { INBOX_WIDTH, readableFont, resolveScheme } from '@/lib/appearance'
 import { colorOf, OWN_COLORS, schemeOf, withOwnColors, type OwnColor } from '@/lib/ownColors'
 import {
@@ -472,6 +473,37 @@ function FontArt({ family }: { family: string }) {
   )
 }
 
+function EmojiPicker() {
+  const chosen = usePref('emojiStyle')
+  const [installed, setInstalled] = useState<EmojiStyle[]>([])
+  useEffect(() => {
+    let open = true
+    void installedEmojiStyles().then((styles) => open && setInstalled(styles))
+    return () => {
+      open = false
+    }
+  }, [])
+  const art = (family: string): ReactNode => (
+    <span className="ap-art font emoji" aria-hidden="true" style={{ fontFamily: family }}>
+      😂
+    </span>
+  )
+  return (
+    <Radios
+      label="Emoji style"
+      className="ap-cards"
+      itemClass="ap-tile"
+      // One that was chosen on another device can be missing here.
+      value={installed.some((s) => s.id === chosen) ? chosen : 'system'}
+      onChange={(emojiStyle) => updatePrefs({ emojiStyle })}
+      options={[
+        { value: 'system', label: 'System', art: art('sans-serif') },
+        ...installed.map((s) => ({ value: s.id, label: s.label, art: art(`'${s.family}'`) })),
+      ]}
+    />
+  )
+}
+
 /** The patterns and your own pictures, of which there can be several. */
 function BackgroundPicker() {
   const chosen = usePref('chatBackground')
@@ -871,6 +903,14 @@ export function AppearanceSettings() {
                 onChange={set('font')}
                 options={fonts}
               />
+            </Row>
+            <Row
+              id="emoji-style"
+              title="Emoji style"
+              hint="You can choose from the emoji fonts on this device. Install another one and it shows up here."
+              stacked
+            >
+              <EmojiPicker />
             </Row>
             <Row id="logos" title="Network logos" hint="The small logos next to names.">
               <Segmented

@@ -1,3 +1,4 @@
+import { EMOJI_CHOICES } from '@/lib/emojiStyle'
 import { cleanColors, type OwnColor, type OwnColors } from '@/lib/ownColors'
 import { accentHex, DEFAULT_ACCENT } from '@/lib/palette'
 import type { Prefs } from '@/lib/prefs'
@@ -22,6 +23,7 @@ const CHOICES = {
   corners: ['soft', 'square'],
   background: ['none', 'dots', 'lines'],
   font: ['inter', 'system', 'readable'],
+  emoji: EMOJI_CHOICES,
   avatars: ['on', 'off'],
   logos: ['small', 'normal', 'large'],
   tone: ['quiet', 'color'],
@@ -53,6 +55,7 @@ const FIELDS: {
   { word: 'corners', pref: 'corners', out: (p) => p.corners, in: (v) => v },
   { word: 'background', pref: 'chatBackground', out: (p) => p.chatBackground, in: (v) => v },
   { word: 'font', pref: 'font', out: (p) => p.font, in: (v) => v },
+  { word: 'emoji', pref: 'emojiStyle', out: (p) => p.emojiStyle, in: (v) => v },
   {
     word: 'avatars',
     pref: 'showAvatars',
@@ -89,6 +92,8 @@ export function encodeLook(prefs: Prefs): string {
   // Your own picture as a background stays on this computer, so it is not in the code.
   const words = FIELDS.map((f) => ({ word: f.word, value: f.out(prefs) }))
     .filter(({ word, value }) => (CHOICES[word] as readonly string[]).includes(value))
+    // An older Atrium refuses a code with a word that it does not know.
+    .filter(({ word, value }) => word !== 'emoji' || value !== 'system')
     .map(({ word, value }) => `${word}=${value}`)
   const accent = accentHex(prefs.accent) ? prefs.accent : DEFAULT_ACCENT
   const colors = Object.entries(COLORS).flatMap(([word, { pref, name }]) => {

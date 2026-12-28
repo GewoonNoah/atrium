@@ -39,6 +39,7 @@ describe('lookOf', () => {
       corners: 'round',
       chatBackground: 'http://example.com/a.png',
       font: 'Comic Sans',
+      emojiStyle: 'x; } body {',
       inboxWidth: 'wide',
       panelSide: null,
       showAvatars: 'no',
@@ -49,6 +50,7 @@ describe('lookOf', () => {
       corners: 'soft',
       chatBackground: 'none',
       font: 'inter',
+      emojiStyle: 'system',
       inboxWidth: INBOX_WIDTH.normal,
       panelSide: 'right',
     })

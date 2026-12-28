@@ -18,6 +18,7 @@ describe('look codes', () => {
       corners: 'square',
       chatBackground: 'dots',
       font: 'system',
+      emojiStyle: 'apple',
       showAvatars: false,
       logoSize: 'large',
       clock: '12',
@@ -47,6 +48,11 @@ describe('look codes', () => {
         darkColors: { text: '#abcdef' },
       },
     })
+  })
+
+  it('names the emoji only when they are not those of the system', () => {
+    expect(encodeLook(defaultPrefs)).not.toContain('emoji=')
+    expect(encodeLook(prefs({ emojiStyle: 'google' }))).toContain('emoji=google')
   })
 
   it('stays short', () => {

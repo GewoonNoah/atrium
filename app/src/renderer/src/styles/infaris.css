@@ -3,12 +3,14 @@
  * shadows, Instrument Sans, and numbers in JetBrains Mono. Colours are in tokens.css.
  */
 :root[data-variant='infaris'] {
-  --font-mono: 'JetBrains Mono Variable', ui-monospace, 'Cascadia Code', Consolas, monospace;
+  --font-mono:
+    'JetBrains Mono Variable', ui-monospace, 'Cascadia Code', Consolas, monospace, var(--font-emoji);
   --tracking-body: 0;
 }
 
 :root[data-variant='infaris'][data-font='inter'] {
-  --font-sans: 'Instrument Sans Variable', 'Inter Variable', system-ui, sans-serif;
+  --font-sans:
+    'Instrument Sans Variable', 'Inter Variable', system-ui, sans-serif, var(--font-emoji);
 }
 
 :root[data-variant='infaris'][data-corners='square'] {

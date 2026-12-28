@@ -6,7 +6,7 @@
 
 /* ---- Font ---- */
 :root[data-font='system'] {
-  --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif, var(--font-emoji);
   --tracking-body: 0em;
 }
 
@@ -17,6 +17,44 @@
 :root[data-font='readable'] body {
   line-height: 1.5;
   word-spacing: 0.04em;
+}
+
+/* ---- Emoji ---- */
+/* Only fonts that are on the device; without one the emoji of the system stay. */
+@font-face {
+  font-family: 'Emoji Apple';
+  src: local('Apple Color Emoji'), local('AppleColorEmoji');
+}
+
+@font-face {
+  font-family: 'Emoji Google';
+  src: local('Noto Color Emoji'), local('NotoColorEmoji');
+}
+
+@font-face {
+  font-family: 'Emoji Microsoft';
+  src: local('Segoe UI Emoji'), local('SegoeUIEmoji');
+}
+
+@font-face {
+  font-family: 'Emoji Twemoji';
+  src: local('Twemoji'), local('Twemoji Mozilla'), local('Twitter Color Emoji');
+}
+
+:root[data-emoji-style='apple'] {
+  --font-emoji: 'Emoji Apple';
+}
+
+:root[data-emoji-style='google'] {
+  --font-emoji: 'Emoji Google';
+}
+
+:root[data-emoji-style='microsoft'] {
+  --font-emoji: 'Emoji Microsoft';
+}
+
+:root[data-emoji-style='twemoji'] {
+  --font-emoji: 'Emoji Twemoji';
 }
 
 /* ---- Corners ---- */
@@ -741,6 +779,10 @@
   font-size: calc(22px * var(--text-scale));
   font-weight: var(--fw-medium);
   color: var(--text);
+}
+
+.ap-art.font.emoji {
+  font-size: calc(26px * var(--text-scale));
 }
 
 .ap-more {

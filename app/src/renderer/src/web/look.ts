@@ -24,7 +24,7 @@ type Looks = Partial<Record<Scheme, Look>>
 
 /** The attributes of the look (styles/tokens.css); the others say what somebody is doing. */
 const LOOK =
-  /^data-(theme|variant|density|text-size|message-style|bubble-width|corners|chat-bg|font|avatars|logos|logo-tone|panel-side|inbox-width)$/
+  /^data-(theme|variant|density|text-size|message-style|bubble-width|corners|chat-bg|font|emoji-style|avatars|logos|logo-tone|panel-side|inbox-width)$/
 /** Variables on <html> that are about this moment: the keyboard, and an address that ends with the page. */
 const PASSING = ['--chat-photo', '--app-height', '--safe-bottom', '--keyboard-height']
 

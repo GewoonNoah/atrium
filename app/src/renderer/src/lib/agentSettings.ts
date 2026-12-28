@@ -3,6 +3,7 @@ import type { DesktopSettings } from '@shared/ipc'
 import { languages } from '@shared/languages'
 import { INBOX_WIDTH } from './appearance'
 import { isPictureId } from './chatPictures'
+import { EMOJI_CHOICES } from './emojiStyle'
 import { HOTKEYS } from './hotkeys'
 import { newTxnId } from './id'
 import { cleanColors, OWN_COLORS } from './ownColors'
@@ -231,6 +232,10 @@ const APP: Record<AppName, Setting<any>> = {
     'inter',
     'system',
     'readable',
+  ),
+  emojiStyle: oneOf(
+    'Whose emoji to show. All but "system" need the font of that maker on this computer.',
+    ...EMOJI_CHOICES,
   ),
   compact: onOff('Less space between rows and messages.'),
   messageStyle: oneOf('How messages look.', 'bubbles', 'flat'),

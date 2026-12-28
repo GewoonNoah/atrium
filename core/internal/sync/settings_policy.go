@@ -48,7 +48,7 @@ var prefKinds = map[string]int{
 // here. Versions up to 0.3.0-beta.131 remove a setting that they do not know from the whole
 // account, so for these a removal only counts when it says that it was meant (see removalCounts).
 var laterPrefKinds = map[string]int{
-	"phoneTabs": kindStringList, "haptics": kindBool, "mailImages": kindBool,
+	"phoneTabs": kindStringList, "haptics": kindBool, "mailImages": kindBool, "emojiStyle": kindString,
 	"lightColors": kindStringMap, "darkColors": kindStringMap,
 	"calendarStyle": kindString, "calendarHour": kindString, "calendarWeekStart": kindString,
 	"calendarWeekends": kindBool, "calendarWeekNumbers": kindBool, "calendarFrom": kindString, "calendarTo": kindString,
