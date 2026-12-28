@@ -168,6 +168,7 @@ func TestQueryPlans(t *testing.T) {
 		{"photos of all chats", func() error { _, _, e := s.Shared(ctx, SharedQuery{Kind: SharedMedia}); return e }, ""},
 		{"files of all chats", func() error { _, _, e := s.Shared(ctx, SharedQuery{Kind: SharedFiles}); return e }, ""},
 		{"links of all chats", func() error { _, _, e := s.Shared(ctx, SharedQuery{Kind: SharedLinks}); return e }, ""},
+		{"stickers that were sent", func() error { _, e := s.SentStickers(ctx, "a1", 60); return e }, "messages_files"},
 		{"photos of one chat", func() error {
 			_, _, e := s.Shared(ctx, SharedQuery{Kind: SharedMedia, ChatIDs: []string{chats[3]}})
 			return e

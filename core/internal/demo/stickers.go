@@ -13,11 +13,17 @@ import (
 	"github.com/IAMichan/atrium/core/internal/store"
 )
 
-const demoPack = "https://t.me/addstickers/DemoDots"
+const (
+	demoPack = "https://t.me/addstickers/DemoDots"
+	ownPack  = "atrium:own-stickers"
+)
 
 // StickerPacks gives every account one pack, and the ones that were added with a link.
 func (s *Sim) StickerPacks(_ context.Context, accountID string) ([]model.StickerPack, error) {
 	out := []model.StickerPack{}
+	if strings.HasPrefix(accountID, "a-demo-whatsapp") {
+		out = append(out, model.StickerPack{URL: ownPack, Name: "Your stickers", Own: true})
+	}
 	s.packs.Range(func(key, _ any) bool {
 		if url, ok := strings.CutPrefix(key.(string), accountID+" "); ok {
 			out = append(out, model.StickerPack{URL: url, Name: "Added dots", Added: true})
@@ -28,10 +34,10 @@ func (s *Sim) StickerPacks(_ context.Context, accountID string) ([]model.Sticker
 }
 
 func (s *Sim) OpenStickerPack(ctx context.Context, accountID, url string, add bool) (*model.StickerPack, error) {
-	if !strings.HasPrefix(url, "https://") {
+	if url != ownPack && !strings.HasPrefix(url, "https://") {
 		return nil, errors.New("there is no sticker pack at this link")
 	}
-	pack := &model.StickerPack{URL: url, Name: "Dots", Added: url != demoPack}
+	pack := &model.StickerPack{URL: url, Name: "Dots", Added: url != demoPack && url != ownPack, Own: url == ownPack}
 	for name, c := range map[string]color.RGBA{"blue": {60, 120, 240, 255}, "green": {40, 180, 110, 255}, "red": {230, 70, 80, 255}} {
 		mediaID, err := s.dot(ctx, name, c)
 		if err != nil {

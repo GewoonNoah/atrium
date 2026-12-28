@@ -297,6 +297,8 @@ type StickerPack struct {
 	Name string `json:"name"`
 	// Added is set when the user added it with its link, so it can be taken away again.
 	Added bool `json:"added,omitempty"`
+	// Own is set for the pack with the favourites of the user on the network and the stickers they sent.
+	Own bool `json:"own,omitempty"`
 	// Stickers is only there after opening the pack.
 	Stickers []PackSticker `json:"stickers,omitempty"`
 	// Moving counts the stickers that Atrium cannot show.

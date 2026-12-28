@@ -93,6 +93,33 @@ func (s *Store) Shared(ctx context.Context, q SharedQuery) (msgs []*model.Messag
 	return s.messagePage(ctx, page)
 }
 
+// SentStickers lists the stickers that the user sent with an account and that are here, the last one
+// first and each once.
+func (s *Store) SentStickers(ctx context.Context, accountID string, limit int) ([]model.Attachment, error) {
+	page := messagePage{
+		where: []string{"m.deleted = 0", "m.is_me = 1", "m." + hasFiles, `instr(m.attachments, '"kind":"sticker"') > 0`, "c.account_id = ?"},
+		args:  []any{accountID}, limit: 200,
+	}
+	if s.sharedIndex.Load() {
+		page.index = "messages_files"
+	}
+	msgs, _, err := s.messagePage(ctx, page)
+	if err != nil {
+		return nil, err
+	}
+	var out []model.Attachment
+	seen := map[string]bool{}
+	for _, msg := range msgs {
+		for _, a := range msg.Attachments {
+			if a.Kind == "sticker" && a.State == "" && a.ID != "" && !seen[a.ID] && len(out) < limit {
+				seen[a.ID] = true
+				out = append(out, a)
+			}
+		}
+	}
+	return out, nil
+}
+
 // messagePage asks for messages of many chats, newest first.
 type messagePage struct {
 	where   []string // conditions on m (messages) and c (chats)

@@ -1,5 +1,5 @@
 import { Plus, X } from 'lucide-react'
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { getClient } from '@/api/session'
 import type { Attachment, PackedSticker, StickerPack } from '@/api/types'
 import { useNetwork } from '@/components/NetworkBadge'
@@ -53,36 +53,60 @@ function Packs({
   const [open, setOpen] = useState<StickerPack | null>(null)
   const [adding, setAdding] = useState(false)
   const [link, setLink] = useState('')
-  const [busy, setBusy] = useState(false)
+  /** The link of the pack that is on its way. */
+  const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
 
-  const load = useCallback(
-    () =>
-      getClient()
-        .stickerPacks(accountId)
-        .then(setPacks, () => undefined), // without packs the other stickers are still there
-    [accountId],
-  )
-  useEffect(() => void load(), [load])
+  /** Only the pack that was asked for last shows. */
+  const asked = useRef(0)
 
-  const show = async (url: string, add = false): Promise<void> => {
-    setBusy(true)
-    setError('')
+  const load = useCallback(async (): Promise<StickerPack[]> => {
     try {
-      setOpen(await getClient().openStickerPack(accountId, url, add))
-      if (add) {
-        setAdding(false)
-        setLink('')
-        await load()
-      }
-    } catch (e) {
-      setError(bridgeError(e, 'Could not get these stickers. Try again.'))
+      // An older core answers null when there are none.
+      const list = ((await getClient().stickerPacks(accountId)) as StickerPack[] | null) ?? []
+      setPacks(list)
+      return list
+    } catch {
+      return [] // without packs the other stickers are still there
     }
-    setBusy(false)
-  }
+  }, [accountId])
+
+  const show = useCallback(
+    async (url: string, add = false): Promise<void> => {
+      const turn = ++asked.current
+      setBusy(url)
+      setError('')
+      try {
+        const pack = await getClient().openStickerPack(accountId, url, add)
+        if (turn === asked.current) setOpen(pack)
+        if (add) {
+          setAdding(false)
+          setLink('')
+          await load()
+        }
+      } catch (e) {
+        if (turn === asked.current)
+          setError(bridgeError(e, 'Could not get these stickers. Try again.'))
+      }
+      if (turn === asked.current) setBusy('')
+    },
+    [accountId, load],
+  )
+  // Your own stickers show at once; they can take a moment the first time.
+  useEffect(() => {
+    let live = true
+    void load().then((list) => {
+      const own = list.find((p) => p.own)
+      if (live && own && asked.current === 0) void show(own.url)
+    })
+    return () => {
+      live = false
+    }
+  }, [load, show])
+
   const submit = (event: FormEvent): void => {
     event.preventDefault()
-    if (link.trim() && !busy) void show(link.trim(), true)
+    if (link.trim() && busy !== link.trim()) void show(link.trim(), true)
   }
   const forget = async (pack: StickerPack): Promise<void> => {
     try {
@@ -109,10 +133,10 @@ function Packs({
             className="btn small"
             key={p.url}
             aria-pressed={open?.url === p.url}
-            disabled={busy}
+            disabled={busy === p.url}
             onClick={() => (open?.url === p.url ? setOpen(null) : void show(p.url))}
           >
-            <bdi>{p.name}</bdi>
+            {p.own ? 'Your stickers' : <bdi>{p.name}</bdi>}
           </button>
         ))}
         {example && !adding && (
@@ -131,7 +155,11 @@ function Packs({
             aria-label="Link of the sticker pack"
             onChange={(e) => setLink(e.target.value)}
           />
-          <button type="submit" className="btn primary" disabled={busy || !link.trim()}>
+          <button
+            type="submit"
+            className="btn primary"
+            disabled={!link.trim() || busy === link.trim()}
+          >
             Add
           </button>
         </form>
@@ -163,6 +191,11 @@ function Packs({
               </button>
             ))}
           </div>
+          {open.own && stickers.length === 0 && (
+            <p className="emoji-note">
+              {`Stickers that you send, or make a favorite in ${name}, show here.`}
+            </p>
+          )}
           {open.moving ? (
             <p className="emoji-note">
               {open.moving === 1

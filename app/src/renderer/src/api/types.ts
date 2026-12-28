@@ -259,6 +259,8 @@ export interface StickerPack {
   name: string
   /** You added it with its link, so it can be taken away again. */
   added?: boolean
+  /** Your favourites on the network and the stickers you sent. */
+  own?: boolean
   /** Only there after opening the pack. */
   stickers?: PackedSticker[]
   /** How many more there are that Atrium cannot show. */

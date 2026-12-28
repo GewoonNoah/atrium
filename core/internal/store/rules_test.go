@@ -153,6 +153,29 @@ func TestChatRuleTrialAndChecks(t *testing.T) {
 	}
 }
 
+func TestSentStickers(t *testing.T) {
+	s, ctx := open(t), context.Background()
+	bob, eve := dm(t, s, "whatsapp", "bob", "Bob"), dm(t, s, "telegram", "eve", "Eve")
+	put := func(c *model.Chat, id string, ts int64, mine bool, a model.Attachment) {
+		add(t, s, NewMessage{ID: id, ChatID: c.ID, SenderID: "x", IsMe: mine, Timestamp: ts, Attachments: []model.Attachment{a}})
+	}
+	sticker := func(id string) model.Attachment { return model.Attachment{ID: id, Kind: "sticker"} }
+	put(bob, "1", 100, true, sticker("cat"))
+	put(bob, "2", 200, true, sticker("dog"))
+	put(bob, "3", 300, true, sticker("cat"))
+	put(bob, "4", 400, false, sticker("theirs"))
+	put(bob, "5", 500, true, model.Attachment{ID: "photo", Kind: "image"})
+	put(bob, "6", 600, true, model.Attachment{Kind: "sticker", State: model.MediaOnDemand, RetryRef: "r"})
+	put(eve, "7", 700, true, sticker("elsewhere"))
+	var ids []string
+	for _, a := range must[[]model.Attachment](t)(s.SentStickers(ctx, bob.AccountID, 60)) {
+		ids = append(ids, a.ID)
+	}
+	if !slices.Equal(ids, []string{"cat", "dog"}) {
+		t.Errorf("the stickers are %v", ids)
+	}
+}
+
 func TestShared(t *testing.T) {
 	s, ctx := open(t), context.Background()
 	bob, eve := dm(t, s, "whatsapp", "bob", "Bob"), dm(t, s, "telegram", "eve", "Eve")

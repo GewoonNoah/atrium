@@ -76,7 +76,11 @@ func (m *Manager) StickerPacks(ctx context.Context, accountID string) ([]model.S
 	if err != nil {
 		return nil, err
 	}
-	out := addedPacks(ctx, nb, ul)
+	out := []model.StickerPack{} // an empty list and not null, also for the app
+	if favoritesOf(ul.Client) != nil {
+		out = append(out, model.StickerPack{URL: ownStickersURL, Name: "Your stickers", Own: true})
+	}
+	out = append(out, addedPacks(ctx, nb, ul)...)
 	metas, err := api.ListImagePacks(ctx)
 	if err != nil {
 		if len(out) > 0 {
@@ -110,6 +114,16 @@ func (m *Manager) OpenStickerPack(ctx context.Context, accountID, url string, ad
 	}
 	ctx, cancel := context.WithTimeout(ctx, packTimeout)
 	defer cancel()
+	if url == ownStickersURL {
+		src := favoritesOf(ul.Client)
+		if src == nil {
+			return nil, errNoPack
+		}
+		// Also when the panel closes: the next time they are all here.
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), packTimeout)
+		defer cancel()
+		return m.ownStickers(ctx, nb, accountID, src)
+	}
 	key := accountID + " " + url
 	var pack *model.StickerPack
 	if got, ok := m.packs.Load(key); ok {
@@ -197,7 +211,7 @@ func (m *Manager) importPack(ctx context.Context, nb *netBridge, api bridgev2.St
 				s.Mime = meta.Mime
 			}
 		}
-		if !strings.HasPrefix(s.Mime, "image/") && s.Mime != "video/webm" {
+		if !showsSticker(s.Mime) {
 			out.Moving++ // a drawing that moves, which Atrium cannot show
 			continue
 		}
@@ -208,6 +222,11 @@ func (m *Manager) importPack(ctx context.Context, nb *netBridge, api bridgev2.St
 	}
 	slices.SortFunc(out.Stickers, func(a, b model.PackSticker) int { return cmp.Compare(a.ID, b.ID) })
 	return out, nil
+}
+
+// showsSticker says whether Atrium can show a sticker of this kind.
+func showsSticker(mime string) bool {
+	return strings.HasPrefix(mime, "image/") || mime == "video/webm"
 }
 
 // asPackSticker says which sticker of a pack a file is, so the other side gets the real one.

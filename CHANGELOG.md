@@ -45,6 +45,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Your status on Microsoft Teams: available, busy, away and the others, a status message, and automatic replies while you are away. It is behind **Status** next to the account in Settings, Accounts. The plus in a Teams chat puts the link to a new meeting in your message.
 - Old messages of encrypted Messenger chats: **Old encrypted messages** next to the account asks for your PIN or recovery code of Messenger and then gets them.
 - Sticker packs of WhatsApp, Signal and Telegram: paste the link of a pack in the stickers, and send from it. Moving stickers that Atrium cannot send are left out, and it says how many.
+- Your own stickers of WhatsApp: the stickers show your favourites from WhatsApp and the ones you sent, also from your phone, in the app and in the browser.
 - The buttons below a message of a Telegram bot, and invitations to a WhatsApp group that you can accept in the chat.
 - Read and change the description of a group, make members admin, copy or replace the invite link of a WhatsApp group, let in people who asked to join, and join a WhatsApp or Telegram group or channel with a link. Each only where the network has it.
 - Hidden text on Telegram, Signal and Discord is covered until you press it, also in the list, in notifications and in quotes. Write it yourself as `||text||`, or select text and press **Hidden text**.
@@ -346,6 +347,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Fixed
 
 - Atrium connects again within half a minute when the network changes while it is open, such as when you turn a VPN off. It kept using the old connection, and said for many minutes that your always-on Atrium could not be reached.
+- The stickers of a WhatsApp or Signal chat open again when you have not added a sticker pack. They showed “This part of Atrium stopped working”.
 - Messages that somebody sends within the same second stay in the order they were sent, so the last one in a chat is also the one that the list of chats shows.
 - An emoji that a Slack workspace, Discord server or Telegram made itself shows as its picture in a reaction, instead of as an address, and you can join in with it.
 - Removing somebody from a small Telegram group works, and Atrium no longer offers to unblock somebody on LinkedIn, which only LinkedIn itself can do.
