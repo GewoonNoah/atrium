@@ -439,36 +439,126 @@
   font-size: var(--fs-base);
 }
 
-/* The question whether two events that are the same are one. */
+/* The question whether two events that are the same are one. Its own width decides how it looks. */
 .cal-ask {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2) var(--space-3);
-  background: var(--accent-soft);
+  margin: 0 var(--space-5) var(--space-3) var(--space-6);
+  container-type: inline-size;
 }
 
-.cal-ask > svg {
-  flex-shrink: 0;
+.cal-ask-in {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--field);
+  color: var(--soft);
+  font-size: var(--fs-base);
+}
+
+.cal-ask-icon {
+  display: grid;
+  align-self: start;
+  place-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--r-md);
+  background: var(--accent-soft);
   color: var(--link);
 }
 
-.cal-ask p {
-  flex: 1 1 260px;
-  min-width: 0;
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-
-.cal-ask p b {
+.cal-ask-text b {
+  display: -webkit-box;
+  overflow: hidden;
   color: var(--text);
+  font-size: var(--fs-md);
   font-weight: var(--fw-semibold);
+  line-height: var(--lh-tight);
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
-.cal-ask > div {
+.cal-ask-text p {
+  margin: 2px 0 0;
+}
+
+.cal-ask-text p::first-letter {
+  text-transform: uppercase;
+}
+
+.cal-ask-where,
+.cal-ask-where ul {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
+  gap: 2px var(--space-3);
+}
+
+.cal-ask-where {
+  margin-top: var(--space-1);
+}
+
+.cal-ask-where ul {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cal-ask-text li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--text);
+  font-size: var(--fs-sm);
+}
+
+.cal-ask-text li::before {
+  flex-shrink: 0;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--event, var(--accent));
+  content: '';
+}
+
+.cal-ask-text li bdi {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cal-ask-where small {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+.cal-ask-do {
+  display: flex;
   gap: var(--space-2);
+}
+
+.cal-ask-do .quiet {
+  border-color: transparent;
+  color: var(--soft);
+}
+
+/* The buttons go below the text: the two answers share a row. */
+@container (max-width: 700px) {
+  .cal-ask-do {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: 1fr 1fr;
+    margin-top: var(--space-2);
+  }
+
+  .cal-ask-do .quiet {
+    grid-column: 1 / -1;
+  }
 }
 
 .cal-merged {
@@ -1283,6 +1373,11 @@
 
   .cal-head {
     padding: var(--space-3) var(--space-4) var(--space-2);
+  }
+
+  .cal-note,
+  .cal-ask {
+    margin-inline: var(--space-4);
   }
 
   .cal-head h1 {

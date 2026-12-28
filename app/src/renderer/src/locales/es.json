@@ -5171,7 +5171,6 @@
   "Merged from {0} events.": "Combinado de {0} eventos.",
   "Merge the same events": "Combinar los eventos iguales",
   "Merge “{0}”?": "¿Combinar «{0}»?",
-  "It is there {0} times at the same time: {1} ({2}).": "Aparece {0} veces a la misma hora: {1} ({2}).",
   "Keep apart": "Mantener separados",
   "Everything with the same title and time in these calendars": "Todo lo que tenga el mismo título y hora en estos calendarios",
   "Always merge": "Combinar siempre",

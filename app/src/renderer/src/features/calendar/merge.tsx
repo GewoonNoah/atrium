@@ -4,6 +4,7 @@ import { alwaysMerge, chooseFor, copiesOf, type MergeChoices } from '@/lib/merge
 import { useStore } from '@/store'
 import { useCalendar } from '@/store/calendar'
 import { updatePrefs } from '../customize/actions'
+import { colorOfCalendar, colorStyle } from './colors'
 import { eventWhen, titleOf } from './text'
 
 /** Saves a choice about merging, with a way back. */
@@ -45,34 +46,53 @@ export const hintOf = (e: CalendarItem): string =>
 
 /** Asks about the first event that is there more than once. */
 export function MergeQuestion({ groups }: { groups: CalendarItem[][] }) {
-  const names = useCalendarNames()
+  const calendars = useCalendar((s) => s.overview?.calendars)
+  const own = useStore((s) => s.prefs.calendarColors)
   const copies = groups[0]
   if (!copies) return null
   const event = copies[0]!
-  const where = names({ ...event, merged: copies })
+  const where = [...new Set(copies.map((c) => c.calendar_id))].map((id) => ({
+    calendar: calendars?.find((c) => c.id === id),
+    id,
+    times: copies.filter((c) => c.calendar_id === id).length,
+  }))
   return (
-    <div className="cal-note cal-ask" role="region" aria-label="Merge the same events">
-      <Merge size={16} aria-hidden="true" />
-      <p>
-        <b>{`Merge “${titleOf(event)}”?`}</b>{' '}
-        <span>{`It is there ${copies.length} times at the same time: ${eventWhen(event)} (${where}).`}</span>
-        {groups.length > 1 && <span> {`${groups.length - 1} more after this`}</span>}
-      </p>
-      <div>
-        <button type="button" className="btn" onClick={() => keepApart(copies)}>
-          Keep apart
-        </button>
-        <button
-          type="button"
-          className="btn"
-          title="Everything with the same title and time in these calendars"
-          onClick={() => mergeAlways(copies)}
-        >
-          Always merge
-        </button>
-        <button type="button" className="btn primary" onClick={() => mergeThese(copies)}>
-          Merge
-        </button>
+    <div className="cal-ask" role="region" aria-label="Merge the same events">
+      <div className="cal-ask-in">
+        <span className="cal-ask-icon" aria-hidden="true">
+          <Merge size={16} />
+        </span>
+        <div className="cal-ask-text">
+          <b>{`Merge “${titleOf(event)}”?`}</b>
+          <p>{eventWhen(event)}</p>
+          <div className="cal-ask-where">
+            <ul aria-label="Calendars">
+              {where.map(({ calendar, id, times }) => (
+                <li key={id} style={colorStyle(colorOfCalendar(calendar, own))}>
+                  <bdi>{calendar?.name ?? 'Calendar'}</bdi>
+                  {times > 1 && <small>{`${times}×`}</small>}
+                </li>
+              ))}
+            </ul>
+            {groups.length > 1 && <small>{`${groups.length - 1} more after this`}</small>}
+          </div>
+        </div>
+        <div className="cal-ask-do">
+          <button type="button" className="btn" onClick={() => keepApart(copies)}>
+            Keep apart
+          </button>
+          <button type="button" className="btn primary" onClick={() => mergeThese(copies)}>
+            Merge
+          </button>
+          <button
+            type="button"
+            className="btn quiet"
+            title="Everything with the same title and time in these calendars"
+            onClick={() => mergeAlways(copies)}
+          >
+            Always merge
+          </button>
+        </div>
       </div>
     </div>
   )
