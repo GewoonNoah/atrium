@@ -555,6 +555,44 @@ const jobPart = (name, port, users, more, test) => async (display) => {
   }
 }
 
+// ATRIUM_ONLY=speed measures repeated reads with the page already open. Check the keys every time.
+const testSpeed = jobPart(
+  'speed',
+  9365,
+  {
+    outlook: { lang: 'en', count: 60, data: true },
+    split: { lang: 'nl', count: 60, data: true, tabs: true },
+    plain: { lang: 'en', count: 60 },
+    gmail: { lang: 'en', count: 60 },
+  },
+  [],
+  async ({ page, server, step }) => {
+    for (const id of ['outlook', 'split', 'plain', 'gmail']) {
+      await step(id, async () => {
+        const { inbox } = server.user(id)
+        const expected =
+          id === 'split' ? [inbox.filter((m) => !m.other), inbox.filter((m) => m.other)] : [inbox]
+        const keys = (rows) => rows.map((m) => m.key)
+        const times = []
+        for (let i = 0; i < 6; i++) {
+          const start = Date.now()
+          const { parts } = await page.run(id, 'recent')
+          if (i) times.push(Date.now() - start)
+          same(
+            parts.map((part) => [part.tab, keys(part.messages)]),
+            expected.map((rows, index) => [
+              id === 'split' ? ['focused', 'other'][index] : '',
+              keys(rows.slice(0, 30)),
+            ]),
+            'newest mail',
+          )
+        }
+        return `median ${times.sort((a, b) => a - b)[2]} ms`
+      })
+    }
+  },
+)
+
 const team = (session) =>
   box('team', 'outlook', { url: `${HOME.outlook}team@example.com/`, session })
 
@@ -688,6 +726,15 @@ const testLists = jobPart(
     await step('an empty inbox does not make a search empty', async () => {
       const user = server.user('nl')
       user.archive.push(...user.inbox.splice(0))
+      const { parts } = await page.run('nl', 'recent')
+      same(
+        parts.map(({ tab, complete, messages }) => [tab, complete, messages.length]),
+        [
+          ['focused', true, 0],
+          ['other', true, 0],
+        ],
+        'both parts of the empty inbox',
+      )
       const { messages } = await page.run('nl', 'search', { text: 'mail 3', limit: 5 })
       same(messages.length, 5, 'results')
     })
@@ -1911,6 +1958,7 @@ for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => void abort(
 const watchdog = setTimeout(() => void abort('the test took longer than six minutes'), 360_000)
 const only = process.env.ATRIUM_ONLY?.split(',')
 const parts = Object.entries({
+  ...(only?.includes('speed') && { speed: testSpeed }),
   ...{ memory: testMemory, silent: testSilent, send: testSend, files: testFiles },
   ...{
     pages: testPages,

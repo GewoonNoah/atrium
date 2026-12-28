@@ -81,6 +81,8 @@ type provider struct {
 	rcpt   []string
 	refuse bool
 	hangUp bool // take the mail and never say so
+
+	idleStarts, idleStops atomic.Int64
 }
 
 func (p *provider) NewSession(c *smtp.Conn) (smtp.Session, error) {
@@ -140,7 +142,7 @@ func startProvider(t *testing.T, caps ...imap.Cap) *provider {
 	}
 	p.imap = imapserver.New(&imapserver.Options{
 		NewSession: func(*imapserver.Conn) (imapserver.Session, *imapserver.GreetingData, error) {
-			return pollingSession{mem.NewSession().(imapserver.SessionIMAP4rev2)}, nil, nil
+			return observedSession{pollingSession{mem.NewSession().(imapserver.SessionIMAP4rev2)}, p}, nil, nil
 		},
 		Caps: set, Logger: log.New(io.Discard, "", 0),
 	})
@@ -165,6 +167,17 @@ func startProvider(t *testing.T, caps ...imap.Cap) *provider {
 // pollingSession tells about everything while the client waits. The one of the library forgets what
 // happened right before that.
 type pollingSession struct{ imapserver.SessionIMAP4rev2 }
+
+type observedSession struct {
+	pollingSession
+	p *provider
+}
+
+func (s observedSession) Idle(w *imapserver.UpdateWriter, stop <-chan struct{}) error {
+	s.p.idleStarts.Add(1)
+	defer s.p.idleStops.Add(1)
+	return s.pollingSession.Idle(w, stop)
+}
 
 func (s pollingSession) Idle(w *imapserver.UpdateWriter, stop <-chan struct{}) error {
 	for {

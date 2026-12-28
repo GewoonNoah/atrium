@@ -206,7 +206,7 @@ const MAX_PAGE = 200
 const MAX_LISTS = 24
 const MAX_BODIES = 40
 const MAX_BULK = 500
-const SETTLE_MS = 120
+const SETTLE_MS = 40
 /** How long the keys rest on a mail of a web mailbox before its page opens it. */
 const REST_MS = 250
 /** How long mail that left stays hidden on a page, which reads itself again in the meantime. */

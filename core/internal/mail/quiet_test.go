@@ -5,6 +5,24 @@ import (
 	"time"
 )
 
+func TestRefreshingFreshMailKeepsIdle(t *testing.T) {
+	p := startProvider(t, modern...)
+	s := open(t, t.TempDir())
+	m := p.add(t, s)
+	eventually(t, "waiting for mail", func() bool { return p.idleStarts.Load() > 0 })
+	stops := p.idleStops.Load()
+	for range 3 {
+		if err := s.Refresh(t.Context(), Query{MailboxID: m.ID, Role: RoleInbox}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := p.idleStops.Load() - stops; n != 0 {
+		t.Errorf("left IDLE %d times to refresh a fresh inbox", n)
+	}
+	p.deliver(t, "INBOX", plainMail(me, "After refresh", "x"))
+	eventually(t, "new mail after refresh", func() bool { return len(s.mustList(t, Query{})) == 1 })
+}
+
 // A mailbox where nothing happens has to be silent: with ten of them every needless question counts.
 func TestAQuietMailboxIsQuiet(t *testing.T) {
 	p := startProvider(t, modern...)

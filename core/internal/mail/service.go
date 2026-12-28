@@ -831,7 +831,7 @@ func (s *Service) each(ctx context.Context, folders []Folder, fn func(context.Co
 			errs[i] = ErrOffline
 			continue
 		}
-		wg.Go(func() { errs[i] = w.do(ctx, func() error { return fn(ctx, w, f) }) })
+		wg.Go(func() { errs[i] = fn(ctx, w, f) })
 	}
 	wg.Wait()
 	for _, err := range errs {
@@ -857,10 +857,9 @@ func (s *Service) Refresh(ctx context.Context, q Query) error {
 		}
 	}
 	return s.each(ctx, folders, func(ctx context.Context, w *worker, f Folder) error {
-		if time.Since(w.synced[f.ID]) < freshFor {
-			return nil
-		}
-		return w.syncFolder(ctx, f, true)
+		return w.queue(ctx, job{limit: opTimeout, refresh: f.ID, fn: func() error {
+			return w.syncFolder(ctx, f, true)
+		}})
 	})
 }
 
@@ -873,11 +872,13 @@ func (s *Service) Older(ctx context.Context, q Query) (int, error) {
 	var mu sync.Mutex
 	total := 0
 	err = s.each(ctx, folders, func(ctx context.Context, w *worker, f Folder) error {
-		n, err := w.older(ctx, f)
-		mu.Lock()
-		total += n
-		mu.Unlock()
-		return err
+		return w.do(ctx, func() error {
+			n, err := w.older(ctx, f)
+			mu.Lock()
+			total += n
+			mu.Unlock()
+			return err
+		})
 	})
 	return total, err
 }

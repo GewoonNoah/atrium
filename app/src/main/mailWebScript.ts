@@ -436,12 +436,29 @@ return {
     const list = rowElements(kind)
     return list.length > 0 && !list.some((el) => known.has(el))
   },
-  scroll(kind, toTop) {
+  async scroll(kind, toTop) {
     const el = listBox(kind)
     if (!el) return false
     const before = el.scrollTop
+    if (toTop && before === 0) return false
+    const keys = () => rowElements(kind).map((row) => keyOf(kind, row))
+    const old = new Set(keys())
     el.scrollTop = toTop ? 0 : before + el.clientHeight * 0.8
-    return el.scrollTop !== before
+    if (el.scrollTop === before) return false
+    // Virtual lists replace their rows after the scroll. Wait for new keys before moving again.
+    await new Promise((resolve) => {
+      const done = () => {
+        observer.disconnect()
+        clearTimeout(timer)
+        resolve()
+      }
+      const observer = new MutationObserver(() => {
+        if (keys().some((key) => !old.has(key))) done()
+      })
+      const timer = setTimeout(done, 200)
+      observer.observe(el, { childList: true, subtree: true, attributeFilter: ['data-convid', 'data-thread-id'] })
+    })
+    return true
   },
   /** To the last row there is now, which makes the page load the ones after it. */
   toEnd(kind) {
