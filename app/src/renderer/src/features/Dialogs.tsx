@@ -42,7 +42,7 @@ export function Dialogs() {
     case 'go-date':
       return <GoToDateDialog />
     case 'remind':
-      return <RemindDialog message={dialog.message} />
+      return <RemindDialog message={dialog.message} at={dialog.at} />
     case 'reminders':
       return <RemindersDialog />
     case 'bookmarks':

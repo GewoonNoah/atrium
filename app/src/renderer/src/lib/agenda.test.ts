@@ -3,6 +3,7 @@ import type { Calendar, CalendarItem } from '@/api/calendar'
 import {
   dayKey,
   daysOf,
+  hoursAround,
   isOn,
   monthStart,
   monthsOf,
@@ -157,5 +158,20 @@ describe('shownItems', () => {
     expect(isOn(whole('w', '2026-12-28'), at(28))).toBe(true)
     expect(isOn(whole('w', '2026-12-28'), at(29))).toBe(false)
     expect(isOn(event('moment', at(28), at(28)), at(28))).toBe(true)
+  })
+})
+
+describe('the hours around an event', () => {
+  const around = (from: number, to: number): number[] => hoursAround(event('e', from, to), at(28))
+
+  it('has an hour before and after it', () => {
+    expect(around(at(28, 20), at(28, 21))).toEqual([19, 22])
+    expect(around(at(28, 9, 30), at(28, 9, 45))).toEqual([8, 11])
+  })
+
+  it('stays in the day, and shows the begin of a long one', () => {
+    expect(around(at(28, 0, 15), at(28, 1))).toEqual([0, 2])
+    expect(around(at(28, 23), at(29, 1))).toEqual([22, 24])
+    expect(around(at(28, 9), at(28, 17))).toEqual([8, 13])
   })
 })

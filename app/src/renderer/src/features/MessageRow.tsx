@@ -151,9 +151,13 @@ export const MessageRow = memo(function MessageRow(props: MessageRowProps) {
     !m.location &&
     isBigEmoji(m.text)
   const content = useMemo(() => {
-    const words = factsOf(m.text, m.timestamp, m.sender.name)
+    const words = factsOf(m.text, m.timestamp, m.sender.name, {
+      type: 'chat',
+      id: m.id,
+      chat_id: m.chat_id,
+    })
     return m.html ? richText(displayName(m.html), words) : plainText(displayName(m.text), words)
-  }, [m.html, m.text, m.timestamp, m.sender.name])
+  }, [m.html, m.text, m.timestamp, m.sender.name, m.id, m.chat_id])
   const code = useMemo(() => (me || m.deleted ? null : codeIn(m.text)), [me, m.deleted, m.text])
 
   const selecting = useStore((s) => context === 'timeline' && s.selection !== null)

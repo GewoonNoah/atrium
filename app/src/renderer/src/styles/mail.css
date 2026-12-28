@@ -2202,6 +2202,11 @@ button.mail-file:hover:not(:disabled) {
   font-size: var(--fs-sm);
 }
 
+.mail-moments {
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+
 .mail-quiet > svg,
 .mail-quiet > .link-btn {
   flex-shrink: 0;

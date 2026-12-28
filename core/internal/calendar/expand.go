@@ -2,6 +2,7 @@ package calendar
 
 import (
 	"cmp"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -25,6 +26,7 @@ func expand(cal *ical.Part, from, to time.Time) []Event {
 	type series struct {
 		main    []*ical.Part
 		changed map[string]*ical.Part
+		rule    *ical.Repeats
 	}
 	all := map[string]*series{}
 	var order []string
@@ -52,11 +54,11 @@ func expand(cal *ical.Part, from, to time.Time) []Event {
 		}
 	}
 	var out []Event
-	add := func(uid, one string, p *ical.Part, start, end time.Time, day, repeats bool) {
+	add := func(uid, one string, p *ical.Part, start, end time.Time, day, repeats bool, rule *ical.Repeats) {
 		if p.Word("STATUS") == "CANCELLED" {
 			return
 		}
-		e := Event{remote: uid, one: one, Repeats: repeats}
+		e := Event{remote: uid, one: one, Repeats: repeats, Rule: rule}
 		if day {
 			e.setDays(start, end)
 		} else {
@@ -65,7 +67,7 @@ func expand(cal *ical.Part, from, to time.Time) []Event {
 		if e.Start >= to.UnixMilli() || max(e.End, e.Start+1) <= from.UnixMilli() {
 			return
 		}
-		describe(&e, p)
+		describe(&e, cal, p, start)
 		out = append(out, e)
 	}
 	for _, uid := range order {
@@ -76,19 +78,20 @@ func expand(cal *ical.Part, from, to time.Time) []Event {
 				continue
 			}
 			if p.Get("RRULE") == nil && p.Get("RDATE") == nil {
-				add(uid, "", p, start.Time, length(start.Time), start.AllDay, false)
+				add(uid, "", p, start.Time, length(start.Time), start.AllDay, false, nil)
 				continue
 			}
+			s.rule = ical.ReadRepeats(p, start)
 			for _, t := range times(cal, p, start, from.Add(-length(start.Time).Sub(start.Time)), to) {
 				one := oneOf(&t)
 				if s.changed[one] == nil {
-					add(uid, one, p, t.Time, length(t.Time), t.AllDay, true)
+					add(uid, one, p, t.Time, length(t.Time), t.AllDay, true, s.rule)
 				}
 			}
 		}
 		for one, p := range s.changed {
 			if start, length := span(cal, p); start != nil {
-				add(uid, one, p, start.Time, length(start.Time), start.AllDay, true)
+				add(uid, one, p, start.Time, length(start.Time), start.AllDay, true, s.rule)
 			}
 		}
 	}
@@ -237,7 +240,7 @@ func walk(value string, clock time.Time, day bool, each func(time.Time, func(tim
 	}
 }
 
-func describe(e *Event, p *ical.Part) {
+func describe(e *Event, cal, p *ical.Part, start time.Time) {
 	get := func(name string) string {
 		if v := p.Get(name); v != nil {
 			return ical.Unescape(v.Value)
@@ -249,15 +252,99 @@ func describe(e *Event, p *ical.Part) {
 	place := get("LOCATION")
 	e.Notes = plain(notes)
 	e.Link = joinLink(notes+" "+place, get("X-GOOGLE-CONFERENCE"), get("X-MICROSOFT-SKYPETEAMSMEETINGURL"), get("X-MICROSOFT-ONLINEMEETINGCONFLINK"), get("CONFERENCE"), place, get("URL"))
+	if page := safeLink(get("URL")); page != e.Link {
+		e.Page = page
+	}
 	if e.Place = p.Text("LOCATION", 500); safeLink(place) != "" {
 		e.Place = ""
 	}
 	if c := colorShape.FindString(get("COLOR")); c != "" {
 		e.Color = strings.ToLower(c)
 	}
-	for _, x := range p.Props {
-		if x.Name == "ATTENDEE" {
+	e.Tentative = p.Word("STATUS") == "TENTATIVE"
+	e.Free = p.Word("TRANSP") == "TRANSPARENT"
+	e.Private = p.Word("CLASS") == "PRIVATE" || p.Word("CLASS") == "CONFIDENTIAL"
+	if t := cal.Moment(p.Get("CREATED")); t != nil {
+		e.Created = moment(t.Time)
+	}
+	if t := cal.Moment(p.Get("LAST-MODIFIED")); t != nil {
+		e.Changed = moment(t.Time)
+	}
+	var organizer *Person
+	for i := range p.Props {
+		switch x := &p.Props[i]; x.Name {
+		case "ATTENDEE":
 			e.Guests++
+			e.addPerson(personOf(x))
+		case "ORGANIZER":
+			who := personOf(x)
+			who.Organizer = true
+			organizer = &who
+		case "CATEGORIES":
+			for tag := range strings.SplitSeq(strings.ReplaceAll(x.Value, `\,`, "\x00"), ",") {
+				e.addTag(ical.Unescape(strings.ReplaceAll(tag, "\x00", ",")))
+			}
 		}
 	}
+	// Some programs name the owner of the calendar in every event; without guests that says nothing.
+	if organizer != nil && e.Guests > 0 {
+		e.addPerson(*organizer)
+	}
+	for _, a := range p.Parts {
+		if a.Name == "VALARM" && a.Word("ACTION") != "NONE" {
+			if before, ok := alertOf(cal, a, e, start); ok {
+				e.addAlert(before)
+			}
+		}
+	}
+}
+
+func personOf(x *ical.Prop) Person {
+	email := x.Params["EMAIL"] // iCloud has one of its own as the value, and the real one here
+	if value := strings.TrimSpace(x.Value); email == "" && len(value) > 7 && strings.EqualFold(value[:7], "mailto:") {
+		email, _, _ = strings.Cut(value[7:], "?")
+		if to, err := url.PathUnescape(email); err == nil {
+			email = to
+		}
+	}
+	kind := strings.ToUpper(x.Params["CUTYPE"])
+	out := Person{
+		Name: ical.ShownText(x.Params["CN"], 150), Email: email, Optional: strings.EqualFold(x.Params["ROLE"], "OPT-PARTICIPANT"),
+		Room: kind == "ROOM" || kind == "RESOURCE",
+	}
+	switch strings.ToUpper(x.Params["PARTSTAT"]) {
+	case "ACCEPTED":
+		out.Answer = AnswerYes
+	case "TENTATIVE":
+		out.Answer = AnswerMaybe
+	case "DECLINED":
+		out.Answer = AnswerNo
+	}
+	return out
+}
+
+// alertOf gives how many minutes before the start an alert is.
+func alertOf(cal, a *ical.Part, e *Event, start time.Time) (int, bool) {
+	t := a.Get("TRIGGER")
+	if t == nil {
+		return 0, false
+	}
+	if strings.EqualFold(t.Params["VALUE"], "DATE-TIME") {
+		at := cal.Moment(t)
+		// A series has one moment for all its times, and Apple writes one in 1976 for no alert.
+		if at == nil || e.Repeats || at.After(start) || start.Sub(at.Time) > 366*24*time.Hour {
+			return 0, false
+		}
+		return int(start.Sub(at.Time).Minutes()), true
+	}
+	value, before := strings.CutPrefix(strings.TrimSpace(t.Value), "-")
+	days, rest, ok := ical.Span(value)
+	if !ok || strings.EqualFold(t.Params["RELATED"], "END") {
+		return 0, false
+	}
+	minutes := days*24*60 + int(rest.Minutes())
+	if !before {
+		minutes = -minutes
+	}
+	return minutes, true
 }

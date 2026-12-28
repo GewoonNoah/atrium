@@ -19,7 +19,7 @@ type demoMail struct {
 var demoInbox = map[string][]demoMail{
 	"mdemo-work": {
 		{"Noor Visser", "noor@example.com", "Offer for the new website", "Hi,\n\nHere is the offer we talked about. Shall we go through it on Thursday at 10:00?\n\nBest,\nNoor", "", 12 * time.Minute, true, false},
-		{"Bakery Van Dam", "orders@bakery.example", "Your order is ready", "Your order 1042 is ready. You can pick it up until 17:00.", `<div style="font-family:sans-serif"><h2 style="color:#8a4b08">Your order is ready</h2><p>Order <b>1042</b> is ready. You can pick it up until <b>17:00</b>.</p><p><a href="https://example.com/order">See your order</a></p><img src="https://example.com/logo.png" alt="Logo" width="80"></div>`, 3 * time.Hour, true, false},
+		{"Bakery Van Dam", "orders@bakery.example", "Your order is ready", "Your order 1042 is ready. You can pick it up tomorrow from 9:00 until 17:00.", `<div style="font-family:sans-serif"><h2 style="color:#8a4b08">Your order is ready</h2><p>Order <b>1042</b> is ready. You can pick it up tomorrow from 9:00 until <b>17:00</b>.</p><p><a href="https://example.com/order">See your order</a></p><img src="https://example.com/logo.png" alt="Logo" width="80"></div>`, 3 * time.Hour, true, false},
 		{"Jonas Peters", "jonas@example.com", "Notes of Monday", "Hello all,\n\nThe notes of Monday:\n- the launch moves to the 14th\n- Noor makes the offer\n- we need two more photos\n\nJonas", "", 26 * time.Hour, false, true},
 		{"Invoices", "billing@example.com", "Invoice 2026-118", "Your invoice 2026-118 is attached. Please pay it within 14 days.", "", 50 * time.Hour, false, false},
 	},

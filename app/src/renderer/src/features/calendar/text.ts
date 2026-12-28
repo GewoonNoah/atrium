@@ -27,6 +27,17 @@ export function eventWhen(e: CalendarItem): string {
   return `${dayText(start)}, ${formatClock(start)} to ${dayText(end)}, ${formatClock(end)}`
 }
 
+/** The same on two lines: the day, and below it the times. Over the night it is one line. */
+export function eventLines(e: CalendarItem): [day: string, times?: string] {
+  const [start, end] = spanOf(e)
+  if (e.day) return [eventWhen(e), 'All day']
+  if (startOfDay(start) !== startOfDay(Math.max(start, end - 1))) return [eventWhen(e)]
+  return [
+    dayText(start),
+    end > start ? `${formatClock(start)} to ${formatClock(end)}` : formatClock(start),
+  ]
+}
+
 /** The times next to an event in the list of one day. */
 export function timesOn(e: CalendarItem, on: number): [first: string, then?: string] {
   if (e.day || (e.start <= on && e.end >= addDays(on, 1))) return ['All day']

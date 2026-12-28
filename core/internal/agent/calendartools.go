@@ -250,7 +250,10 @@ func msOf(v any) int64 {
 
 // showEvent writes the times of an event as a person would.
 func showEvent(e map[string]any) map[string]any {
-	delete(e, "color")
+	// Who the others are and what they answered is theirs: an agent gets how many there are.
+	for _, name := range []string{"color", "people", "answer", "page", "also_in", "created", "changed"} {
+		delete(e, name)
+	}
 	if asString(e["day"]) != "" {
 		delete(e, "start")
 		delete(e, "end")

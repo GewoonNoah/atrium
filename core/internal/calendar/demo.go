@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"slices"
 	"time"
+
+	"github.com/IAMichan/atrium/core/internal/ical"
 )
 
 // demoEvents are in the days around today: day, start and length in minutes.
@@ -26,6 +28,34 @@ var demoEvents = []struct {
 	{0, -1, 10 * 60, 120, "Workshop", "Studio", "", "", false, 0},
 	{1, 6, 19 * 60, 120, "Running club", "Park", "", "", true, 0},
 	{0, 8, 15 * 60, 60, "Invoice day", "", "", "", false, 0},
+}
+
+// demoMore is what the calendar knows more about some of them, by title.
+var demoMore = map[string]func(*Event){
+	"Stand-up": func(e *Event) {
+		e.Rule = &ical.Repeats{Every: "week", Interval: 1, Days: []string{"MO", "TU", "WE", "TH", "FR"}}
+		e.addAlert(5)
+	},
+	"Design review": func(e *Event) {
+		e.addPerson(Person{Name: "Noor Visser", Email: "noor@example.com", Answer: AnswerYes})
+		e.addPerson(Person{Name: "Alex", Email: "alex@studio.example", Answer: AnswerYes})
+		e.addPerson(Person{Name: "Sam Visser", Email: "sam@studio.example", Answer: AnswerMaybe, Optional: true})
+		e.addPerson(Person{Name: "Mila Bakker", Email: "mila@halden.example", Answer: AnswerNo})
+		e.addPerson(Person{Email: "print@halden.example"})
+		e.addPerson(Person{Name: "Noor Visser", Email: "noor@example.com", Organizer: true})
+		e.Guests = 5
+		e.addAlert(15)
+		e.addAlert(24 * 60)
+		e.addTag("Design")
+		e.Task = "#12 New start page"
+		e.Page = "https://calendar.example/design-review"
+		e.Created = e.Start - 9*24*3_600_000
+		e.Changed = e.Start - 26*3_600_000
+	},
+	"Dinner with Noor":      func(e *Event) { e.Private = true; e.addAlert(60) },
+	"Halden: planning":      func(e *Event) { e.Tentative = true },
+	"Weekend away":          func(e *Event) { e.Free = true },
+	"Call with the printer": func(e *Event) { e.Tentative = true },
 }
 
 func (s *Service) seedDemo(ctx context.Context) error {
@@ -50,6 +80,9 @@ func (s *Service) seedDemo(ctx context.Context) error {
 			e.setDays(at, at.AddDate(0, 0, d.days))
 		} else {
 			e.Start, e.End = at.UnixMilli(), at.Add(time.Duration(d.long)*time.Minute).UnixMilli()
+		}
+		if more := demoMore[d.title]; more != nil {
+			more(&e)
 		}
 		all[d.calendar] = append(all[d.calendar], e)
 	}

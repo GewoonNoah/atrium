@@ -135,7 +135,11 @@ func (f *feed) sync(ctx context.Context, a *Account, from, to time.Time) (bool, 
 	if err != nil {
 		return false, err
 	}
-	more, err := f.s.db.putEvents(ctx, &next[0], expand(cal, from, to))
+	events := expand(cal, from, to)
+	for i := range events { // those of whoever shares the calendar: nothing goes off for others
+		events[i].Alerts = nil
+	}
+	more, err := f.s.db.putEvents(ctx, &next[0], events)
 	if err != nil {
 		return changed, err
 	}

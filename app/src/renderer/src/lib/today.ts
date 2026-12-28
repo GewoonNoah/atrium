@@ -175,7 +175,8 @@ export function saidIn(messages: readonly Message[], now: number): Said[] {
   for (const m of [...messages].sort((a, b) => b.timestamp - a.timestamp)) {
     if (m.deleted) continue
     for (const fact of factsIn(m.text, m.timestamp, now)) {
-      if (fact.type !== 'when') continue
+      // A day alone says too little to be a line in the day.
+      if (fact.type !== 'when' || fact.day || fact.at <= now) continue
       const key = `${m.chat_id}:${fact.at}`
       if (found.has(key)) continue
       const start = m.text.lastIndexOf('\n', fact.start) + 1

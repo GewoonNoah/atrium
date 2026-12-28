@@ -102,6 +102,10 @@
   padding: 14px 20px 18px;
 }
 
+.dlg-foot a.btn {
+  text-decoration: none;
+}
+
 .dlg-foot.inline {
   border-top: 1px solid var(--border);
 }

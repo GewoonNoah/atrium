@@ -42,6 +42,14 @@ passwords to other programs.
   A month begins under its own name. **Today** brings you back.
 - **New event.** Click a free time, or press <kbd>N</kbd>. An event can last whole days, have a place, notes
   and a link to a meeting, and repeat every day, week, month or year.
+- **Look at an event.** Click it. Below the name and the time are the hours around it, with what else you have
+  then in the calendars that you see. Click one of those to open it. A whole day has no hours. Under that is
+  what the calendar knows: the place, the meeting, the calendar and its account, other calendars that it is in,
+  how it repeats, alerts, labels, whether it is private or not sure yet, the linked task of Calendar by Infaris,
+  and when it was made and changed. What a calendar does not say is not there.
+- **Guests.** An event names who is invited, what they answered and what you did. Next to a guest is a button
+  for a mail, and for the chat when you have one with a contact that has that address. **Mail the other guests**
+  writes to all of them, and **Send to a chat** puts the event in the message field of a chat. You send it yourself.
 - **Move.** Drag an event to another time or day, or drag its lower edge to make it longer or shorter.
   <kbd>Esc</kbd> lets go, and **Undo** puts it back. An event with guests opens first, so that nobody gets a
   message by accident.
@@ -58,6 +66,23 @@ passwords to other programs.
   on your phone too.
 - **Today** shows the events of today and the coming week with your reminders and mail. An invitation in your
   mail that is in your calendar too is there once.
+
+## From a chat or mail
+
+Click a day or a time in a message, such as “Friday at 16:10”, “tomorrow”, “3 January” or “12 to 15 May”.
+Atrium reads English, Dutch and German dates, counted from when the message was sent, and leaves out what is over.
+You see what you have then, and:
+
+- **Put in your calendar** opens a new event with the time, a title and the message in the notes. Nothing is in
+  your calendar before you press **Save**. The notes go to the provider of the calendar with the rest of the event.
+- **Remind me** (only in a chat) reminds you of the message at that time.
+- **Show this day** opens the calendar there.
+
+In a mail with formatting the dates are in a line above it, because Atrium does not change the mail itself. For
+any other mail, choose **Put in your calendar** in its menu.
+
+An event that you make this way has **Made from**, which brings you back to the message or mail. Atrium
+remembers that on the device where you made it, and not in the calendar.
 
 ## Make it yours
 
@@ -88,7 +113,9 @@ open the calendar or come back to Atrium.
 - Requests come from mailboxes that you connected to Atrium (Microsoft, Gmail or IMAP). An invitation that is
   only in a calendar is not among them, and Atrium does not know what you answered in another program.
 - An event stays in its calendar. To move it, make it again in the other one.
-- Atrium shows how many people are invited, but does not invite people.
+- Atrium shows who is invited, but does not invite people. You answer an invitation in **Requests** or in the mail, not in the event. It shows
+  alerts, but you set them in the calendar itself.
+- Of an event of Microsoft that repeats, Atrium only knows that it does, and not how often.
 - Your calendars stay on the computer where you connected them. They do not sync to your other computers, and
   an [always-on Atrium](always-on.md) or the [cloud](cloud.md) does not have them. In the
   [browser](web.md#calendar) you see them through that computer.

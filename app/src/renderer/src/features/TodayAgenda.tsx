@@ -273,7 +273,10 @@ function SaidLine({ s: { at, message: m, text } }: { s: Said }) {
   const name = displayName(chat?.title || m.sender.name)
   const who = m.sender.is_me ? 'You' : displayName(m.sender.name)
   const add = (): void =>
-    void openEvent({ title: text, notes: `${name}: ${m.text}`, start: at }).catch((e: unknown) =>
+    void openEvent(
+      { title: text, notes: `${name}: ${m.text}`, start: at },
+      { type: 'chat', id: m.id, chat_id: m.chat_id },
+    ).catch((e: unknown) =>
       showToast(bridgeError(e, 'Could not open your calendar'), { tone: 'error' }),
     )
   return (

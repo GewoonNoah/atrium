@@ -163,6 +163,16 @@ export function placeDay(events: readonly CalendarItem[], day: number): Placed[]
   return out
 }
 
+/** The most hours that the part of a day around an event shows. */
+const GLANCE = 5
+
+/** The hours to show around an event: one before it and one after, and of a long one the begin. */
+export function hoursAround(event: CalendarItem, day: number): [from: number, to: number] {
+  const from = Math.max(0, Math.floor(minutes(event.start, day) / 60) - 1)
+  const to = Math.min(24, Math.ceil(minutes(event.end, day) / 60) + 1)
+  return [from, Math.min(to, from + GLANCE)]
+}
+
 export interface Bar {
   event: CalendarItem
   /** The first day of these on which it is, and on how many. */

@@ -1,10 +1,13 @@
-import { useMemo, useState } from 'react'
+import { CalendarDays, ChevronsUpDown, MapPin, Text, Video } from 'lucide-react'
+import { useMemo, useState, type ReactNode } from 'react'
 import type { Calendar, CalendarDraft, CalendarItem, CalendarRepeat } from '@/api/calendar'
 import { dayKey } from '@/lib/agenda'
+import { keepSource, sourceOf, type EventSource } from '@/lib/eventSource'
 import { dayOf } from '@/lib/invite'
 import { addDays } from '@/lib/time'
 import { useCalendar } from '@/store/calendar'
 import { Buttons, closeDialog, Modal } from '../dialogs/kit'
+import { colorStyle, useCalendarColor } from './colors'
 
 const HOUR = 3_600_000
 const LAST_KEY = 'atrium.calendarLast'
@@ -42,9 +45,11 @@ function firstCalendar(calendars: Calendar[], wanted?: string): string {
 export function EditEvent({
   event,
   start,
+  source,
 }: {
   event?: CalendarItem
   start?: Partial<CalendarDraft>
+  source?: EventSource
 }) {
   const overview = useCalendar((s) => s.overview)
   const calendars = useMemo(() => overview?.calendars.filter((c) => !c.read_only) ?? [], [overview])
@@ -63,6 +68,7 @@ export function EditEvent({
   const [calendarId, setCalendarId] = useState(
     () => event?.calendar_id ?? firstCalendar(calendars, start?.calendar_id),
   )
+  const color = useCalendarColor(overview?.calendars.find((c) => c.id === calendarId))
   const [repeat, setRepeat] = useState<CalendarRepeat>(start?.repeat ?? '')
   const [place, setPlace] = useState(from.place ?? '')
   const [link, setLink] = useState(from.link ?? '')
@@ -97,6 +103,7 @@ export function EditEvent({
     if (link.trim() && !/^https:\/\/[^\s/]+\.\S+$/i.test(link.trim()))
       return setError('The link has to start with https://')
     localStorage.setItem(LAST_KEY, calendarId)
+    keepSource(source ?? (event && sourceOf(event)), { title, start: begins })
     void useCalendar.getState().save(
       {
         calendar_id: calendarId,
@@ -136,17 +143,18 @@ export function EditEvent({
             ? 'Other people are invited, and your calendar may tell them about a change.'
             : undefined
       }
-      width={500}
+      width={460}
       onClose={closeDialog}
       onSubmit={submit}
       error={error}
       foot={<Buttons onClose={closeDialog} label="Save" disabled={!title.trim() && !nameless} />}
     >
-      <label className="mail-form-field">
-        <span className="dlg-label">Name</span>
+      <div className="cal-lead" style={colorStyle(event?.color ?? color)}>
         <input
-          className="input"
+          className="cal-name"
           data-autofocus
+          aria-label="Name"
+          placeholder="Name"
           value={title}
           maxLength={300}
           onChange={(e) => {
@@ -154,57 +162,103 @@ export function EditEvent({
             setError(null)
           }}
         />
-      </label>
-      <label className="dlg-check">
-        <input type="checkbox" checked={allDay} onChange={(e) => setAllDay(e.target.checked)} />
-        <span>All day</span>
-      </label>
-      <div className="cal-when">
-        <span className="dlg-label">Starts</span>
-        <input
-          className="input"
-          type="date"
-          aria-label="First day"
-          value={day}
-          onChange={(e) => moveTo(e.target.value, time)}
-        />
-        {!allDay && (
+        <div className="cal-group">
+          <div className="cal-prop">
+            <span className="cal-prop-name">Starts</span>
+            <input
+              className="cal-chip"
+              type="date"
+              aria-label="First day"
+              value={day}
+              onChange={(e) => moveTo(e.target.value, time)}
+            />
+            {!allDay && (
+              <input
+                className="cal-chip"
+                type="time"
+                aria-label="Start time"
+                value={time}
+                onChange={(e) => moveTo(day, e.target.value)}
+              />
+            )}
+          </div>
+          <div className="cal-prop">
+            <span className="cal-prop-name">Ends</span>
+            <input
+              className="cal-chip"
+              type="date"
+              aria-label="Last day"
+              min={day}
+              value={lastDay}
+              onChange={(e) => setLastDay(e.target.value)}
+            />
+            {!allDay && (
+              <input
+                className="cal-chip"
+                type="time"
+                aria-label="End time"
+                value={endTime}
+                onChange={(e) => setEndTime(e.target.value)}
+              />
+            )}
+          </div>
+          <label className="cal-prop toggle">
+            <span className="cal-prop-name">All day</span>
+            <input
+              type="checkbox"
+              role="switch"
+              checked={allDay}
+              onChange={(e) => setAllDay(e.target.checked)}
+            />
+          </label>
+          {!event && (
+            <label className="cal-prop">
+              <span className="cal-prop-name">Repeats</span>
+              <Pick value={repeat} onChange={(value) => setRepeat(value as CalendarRepeat)}>
+                {REPEATS.map((r) => (
+                  <option key={r.value} value={r.value}>
+                    {r.label}
+                  </option>
+                ))}
+              </Pick>
+            </label>
+          )}
+        </div>
+      </div>
+      <div className="cal-group">
+        <label className="cal-prop">
+          <MapPin size={17} aria-hidden="true" />
           <input
-            className="input"
-            type="time"
-            aria-label="Start time"
-            value={time}
-            onChange={(e) => moveTo(day, e.target.value)}
+            className="cal-field"
+            aria-label="Place"
+            placeholder="Place"
+            value={place}
+            onChange={(e) => setPlace(e.target.value)}
           />
-        )}
-        <span className="dlg-label">Ends</span>
-        <input
-          className="input"
-          type="date"
-          aria-label="Last day"
-          min={day}
-          value={lastDay}
-          onChange={(e) => setLastDay(e.target.value)}
-        />
-        {!allDay && (
+        </label>
+        <label className="cal-prop">
+          <Video size={17} aria-hidden="true" />
           <input
-            className="input"
-            type="time"
-            aria-label="End time"
-            value={endTime}
-            onChange={(e) => setEndTime(e.target.value)}
+            className="cal-field"
+            type="url"
+            aria-label="Link to a meeting"
+            placeholder="Link to a meeting"
+            value={link}
+            spellCheck={false}
+            onChange={(e) => {
+              setLink(e.target.value)
+              setError(null)
+            }}
           />
-        )}
+        </label>
       </div>
       {!event && (
-        <div className="cal-pair">
-          <label className="mail-form-field">
-            <span className="dlg-label">Calendar</span>
-            <select
-              className="input select"
-              value={calendarId}
-              onChange={(e) => setCalendarId(e.target.value)}
-            >
+        <div className="cal-group">
+          <label className="cal-prop">
+            <CalendarDays size={17} aria-hidden="true" />
+            <span className="cal-prop-name">Calendar</span>
+            <i className="cal-dot" style={colorStyle(color)} aria-hidden="true" />
+            <Pick value={calendarId} onChange={setCalendarId}>
               {groups.map(([name, list]) => (
                 <optgroup key={name} label={name}>
                   {list.map((c) => (
@@ -214,48 +268,43 @@ export function EditEvent({
                   ))}
                 </optgroup>
               ))}
-            </select>
-          </label>
-          <label className="mail-form-field">
-            <span className="dlg-label">Repeats</span>
-            <select
-              className="input select"
-              value={repeat}
-              onChange={(e) => setRepeat(e.target.value as CalendarRepeat)}
-            >
-              {REPEATS.map((r) => (
-                <option key={r.value} value={r.value}>
-                  {r.label}
-                </option>
-              ))}
-            </select>
+            </Pick>
           </label>
         </div>
       )}
-      <label className="mail-form-field">
-        <span className="dlg-label">Place</span>
-        <input className="input" value={place} onChange={(e) => setPlace(e.target.value)} />
-      </label>
-      <label className="mail-form-field">
-        <span className="dlg-label">Link to a meeting</span>
-        <input
-          className="input"
-          type="url"
-          value={link}
-          placeholder="https://"
-          spellCheck={false}
-          onChange={(e) => setLink(e.target.value)}
-        />
-      </label>
-      <label className="mail-form-field">
-        <span className="dlg-label">Notes</span>
-        <textarea
-          className="input dlg-textarea"
-          rows={3}
-          value={notes}
-          onChange={(e) => setNotes(e.target.value)}
-        />
-      </label>
+      <div className="cal-group">
+        <label className="cal-prop top">
+          <Text size={17} aria-hidden="true" />
+          <textarea
+            className="cal-field"
+            aria-label="Notes"
+            placeholder="Notes"
+            rows={3}
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+          />
+        </label>
+      </div>
     </Modal>
+  )
+}
+
+/** A choice at the end of a row, without a box around it. */
+function Pick({
+  value,
+  onChange,
+  children,
+}: {
+  value: string
+  onChange: (value: string) => void
+  children: ReactNode
+}) {
+  return (
+    <span className="cal-choice">
+      <select value={value} onChange={(e) => onChange(e.target.value)}>
+        {children}
+      </select>
+      <ChevronsUpDown size={14} aria-hidden="true" />
+    </span>
   )
 }

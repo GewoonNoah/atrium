@@ -15,7 +15,7 @@ export function CalendarDialogs() {
     case 'calendar-event':
       return <EventDialog key={dialog.event.id} event={dialog.event} />
     case 'calendar-edit':
-      return <EditEvent event={dialog.event} start={dialog.start} />
+      return <EditEvent event={dialog.event} start={dialog.start} source={dialog.source} />
     case 'calendar-add':
       if (sample)
         return (

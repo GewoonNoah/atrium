@@ -107,11 +107,11 @@ function MessageQuote({ message }: { message: Pick<Message, 'sender' | 'text' | 
   )
 }
 
-export function RemindDialog({ message }: { message: Message }) {
+export function RemindDialog({ message, at: wanted }: { message: Message; at?: number }) {
   const existing = useStore((s) =>
     Object.values(s.reminders).find((r) => r.message_id === message.id),
   )
-  const [at, setAt] = useState<number | null>(existing?.at ?? null)
+  const [at, setAt] = useState<number | null>(existing?.at ?? wanted ?? null)
   const [ifNoReply, setIfNoReply] = useState(existing?.if_no_reply ?? false)
   const [note, setNote] = useState(existing?.note ?? '')
   const { busy, error, run } = useAction()

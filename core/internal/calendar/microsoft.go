@@ -181,7 +181,44 @@ type graphEvent struct {
 	Meeting *struct {
 		URL string `json:"joinUrl"`
 	} `json:"onlineMeeting"`
-	Attendees []struct{} `json:"attendees"`
+	Attendees []struct {
+		Type   string        `json:"type"`
+		Status graphResponse `json:"status"`
+		graphWho
+	} `json:"attendees"`
+	Organizer  graphWho      `json:"organizer"`
+	Response   graphResponse `json:"responseStatus"`
+	Alert      bool          `json:"isReminderOn"`
+	AlertAt    int           `json:"reminderMinutesBeforeStart"`
+	ShowAs     string        `json:"showAs"`
+	Kept       string        `json:"sensitivity"`
+	Page       string        `json:"webLink"`
+	Categories []string      `json:"categories"`
+	Created    time.Time     `json:"createdDateTime"`
+	Changed    time.Time     `json:"lastModifiedDateTime"`
+}
+
+type graphWho struct {
+	Who struct {
+		Name  string `json:"name"`
+		Email string `json:"address"`
+	} `json:"emailAddress"`
+}
+
+type graphResponse struct {
+	Said string `json:"response"`
+}
+
+func (r graphResponse) answer() string {
+	switch r.Said {
+	case "accepted":
+		return AnswerYes
+	case "tentativelyAccepted":
+		return AnswerMaybe
+	case "declined":
+		return AnswerNo
+	}
+	return ""
 }
 
 func (p *microsoft) sync(ctx context.Context, a *Account, from, to time.Time) (bool, error) {
@@ -220,7 +257,8 @@ func (p *microsoft) sync(ctx context.Context, a *Account, from, to time.Time) (b
 func (p *microsoft) syncOne(ctx context.Context, a *Account, c *Calendar, from, to time.Time) (bool, error) {
 	next := p.graph + "/me/calendars/" + url.PathEscape(c.remote) + "/calendarView?" + url.Values{
 		"startDateTime": {from.UTC().Format(time.RFC3339)}, "endDateTime": {to.UTC().Format(time.RFC3339)}, "$top": {"250"},
-		"$select": {"id,subject,body,start,end,isAllDay,isCancelled,isOrganizer,type,seriesMasterId,location,onlineMeeting,attendees"},
+		"$select": {"id,subject,body,start,end,isAllDay,isCancelled,isOrganizer,type,seriesMasterId,location,onlineMeeting,attendees," +
+			"organizer,responseStatus,isReminderOn,reminderMinutesBeforeStart,showAs,sensitivity,webLink,categories,createdDateTime,lastModifiedDateTime"},
 	}.Encode()
 	var got []Event
 	for range microsoftPages {
@@ -256,6 +294,22 @@ func (g *graphEvent) event(c *Calendar) Event {
 		join = g.Meeting.URL
 	}
 	e.Link = joinLink(g.Body.Content+" "+g.Location.Name, join, g.Location.Name)
+	for _, a := range g.Attendees {
+		e.addPerson(Person{Name: a.Who.Name, Email: a.Who.Email, Answer: a.Status.answer(), Optional: a.Type == "optional", Room: a.Type == "resource"})
+	}
+	if e.Guests > 0 {
+		e.addPerson(Person{Name: g.Organizer.Who.Name, Email: g.Organizer.Who.Email, Organizer: true})
+	}
+	if g.Alert {
+		e.addAlert(g.AlertAt)
+	}
+	for _, tag := range g.Categories {
+		e.addTag(tag)
+	}
+	e.Answer, e.Page = g.Response.answer(), safeLink(g.Page)
+	e.Tentative, e.Free = g.ShowAs == "tentative", g.ShowAs == "free"
+	e.Private = g.Kept == "private" || g.Kept == "confidential"
+	e.Created, e.Changed = moment(g.Created), moment(g.Changed)
 	start, end := g.Start.time(), g.End.time()
 	if start.IsZero() || end.IsZero() {
 		return e

@@ -10,8 +10,11 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
+
+	"github.com/IAMichan/atrium/core/internal/ical"
 )
 
 // Calendar by Infaris. It already has the calendars of Google, iCloud, Microsoft and CalDAV that
@@ -238,9 +241,25 @@ type infarisEvent struct {
 	CalendarIDs []string  `json:"calendarIds"`
 	Status      string    `json:"status"`
 	Repeats     bool      `json:"isRecurring"`
-	SharedFrom  any       `json:"sharedFrom"`
-	AttendeeIDs []string  `json:"attendeeIds"`
-	Emails      []string  `json:"attendeeEmails"`
+	SharedFrom  *struct {
+		Name string `json:"userName"`
+	} `json:"sharedFrom"`
+	AttendeeIDs []string `json:"attendeeIds"`
+	Emails      []string `json:"attendeeEmails"`
+	Attendees   []struct {
+		Name  string `json:"name"`
+		Email string `json:"email"`
+	} `json:"attendees"`
+	Answers []struct {
+		Email string `json:"email"`
+		Said  string `json:"status"`
+	} `json:"inviteResponses"`
+	Rule     string `json:"rrule"`
+	Reminder int    `json:"reminderMinutes"`
+	Task     *struct {
+		Key   any    `json:"taskKey"`
+		Title string `json:"title"`
+	} `json:"workTask"`
 }
 
 var providerNames = map[string]string{"google": "Google", "icloud": "iCloud", "caldav": "CalDAV", "microsoft": "Outlook", "local": "Infaris"}
@@ -309,7 +328,13 @@ func (p *infaris) sync(ctx context.Context, a *Account, from, to time.Time) (boo
 			}
 		}
 		if ok && g.Status != "cancelled" {
-			sorted[i] = append(sorted[i], g.event(&list[i]))
+			e := g.event(&list[i])
+			for _, id := range g.CalendarIDs {
+				if other, ok := at[id]; ok && other != i && !slices.Contains(e.AlsoIn, list[other].ID) {
+					e.AlsoIn = append(e.AlsoIn, list[other].ID)
+				}
+			}
+			sorted[i] = append(sorted[i], e)
 		}
 	}
 	for i := range list {
@@ -345,7 +370,42 @@ func (g *infarisEvent) event(c *Calendar) Event {
 	} else {
 		e.Start, e.End = g.Start.UnixMilli(), g.End.UnixMilli()
 	}
+	g.describe(&e)
 	return e
+}
+
+func (g *infarisEvent) describe(e *Event) {
+	e.Tentative = g.Status == "tentative"
+	said := map[string]string{}
+	for _, a := range g.Answers {
+		said[strings.ToLower(a.Email)] = map[string]string{"accepted": AnswerYes, "tentative": AnswerMaybe, "declined": AnswerNo}[a.Said]
+	}
+	for _, a := range g.Attendees {
+		e.addPerson(Person{Name: a.Name, Email: a.Email, Answer: said[strings.ToLower(a.Email)]})
+	}
+	for _, email := range g.Emails {
+		e.addPerson(Person{Email: email, Answer: said[strings.ToLower(email)]})
+	}
+	if g.SharedFrom != nil {
+		e.addPerson(Person{Name: g.SharedFrom.Name, Organizer: true})
+	}
+	if g.Reminder > 0 {
+		e.addAlert(g.Reminder)
+	}
+	if rule := strings.TrimPrefix(strings.TrimSpace(g.Rule), "RRULE:"); rule != "" {
+		start := g.Start
+		if loc, err := time.LoadLocation(g.Zone); err == nil && g.Zone != "" {
+			start = start.In(loc)
+		}
+		p := ical.Part{Props: []ical.Prop{{Name: "RRULE", Value: rule}}}
+		e.Rule = ical.ReadRepeats(&p, &ical.Time{Time: start, AllDay: g.AllDay})
+	}
+	if g.Task != nil {
+		if g.Task.Key != nil {
+			e.Task = fmt.Sprint("#", strings.TrimPrefix(fmt.Sprint(g.Task.Key), "#"), " ")
+		}
+		e.Task = oneLine(e.Task+g.Task.Title, 200)
+	}
 }
 
 // wholeDays reads whole days as Calendar stores them: from its form as midnight to 23:59:59 on the

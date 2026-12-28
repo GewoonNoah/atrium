@@ -14,6 +14,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -148,6 +149,73 @@ func TestExpand(t *testing.T) {
 
 const series = "BEGIN:VEVENT\r\nUID:a\r\nSUMMARY:Stand-up\r\nDTSTART;TZID=Europe/Amsterdam:20260601T090000\r\nDTEND;TZID=Europe/Amsterdam:20260601T093000\r\nRRULE:FREQ=DAILY;COUNT=4\r\n" +
 	"ATTENDEE;CN=Noor:mailto:noor@example.com\r\nX-KEEP:this\r\nBEGIN:VALARM\r\nTRIGGER:-PT5M\r\nDESCRIPTION:Alarm\r\nEND:VALARM\r\nEND:VEVENT"
+
+func TestWhatElseAnEventSays(t *testing.T) {
+	t.Parallel()
+	list := expand(read(t, ics("BEGIN:VEVENT", "UID:a", "SUMMARY:Review", "DTSTART:20260601T100000Z", "RRULE:FREQ=WEEKLY;BYDAY=MO", "STATUS:TENTATIVE", "TRANSP:TRANSPARENT",
+		"CLASS:PRIVATE", "CATEGORIES:Work,Two\\, three", "CREATED:20260501T080000Z", "LAST-MODIFIED:19000101T080000Z", "URL:https://example.com/e",
+		"ORGANIZER;CN=Noor:mailto:noor@example.com", "ATTENDEE;CN=Noor;PARTSTAT=ACCEPTED:mailto:Noor@example.com",
+		"ATTENDEE;CN=sam@example.com;ROLE=OPT-PARTICIPANT;PARTSTAT=DECLINED;EMAIL=sam@example.com:mailto:2_abc@imip.me.com",
+		"ATTENDEE;CN=Room 2;CUTYPE=RESOURCE;PARTSTAT=NEEDS-ACTION:urn:uuid:1",
+		"BEGIN:VALARM", "ACTION:DISPLAY", "TRIGGER:-P1D", "END:VALARM", "BEGIN:VALARM", "ACTION:DISPLAY", "TRIGGER;RELATED=START:PT0S", "END:VALARM",
+		"BEGIN:VALARM", "ACTION:NONE", "TRIGGER;VALUE=DATE-TIME:19760401T005545Z", "END:VALARM", "END:VEVENT")), day("2026-06-01"), day("2026-06-09"))
+	if len(list) != 2 {
+		t.Fatalf("%+v", list)
+	}
+	e := list[1]
+	people := []Person{{Name: "Noor", Email: "Noor@example.com", Answer: AnswerYes, Organizer: true}, {Email: "sam@example.com", Answer: AnswerNo, Optional: true}, {Name: "Room 2", Room: true}}
+	if !slices.Equal(e.People, people) || e.Guests != 3 {
+		t.Errorf("%d %+v", e.Guests, e.People)
+	}
+	if !slices.Equal(e.Alerts, []int{0, 1440}) || !slices.Equal(e.Tags, []string{"Work", "Two, three"}) || !e.Tentative || !e.Free || !e.Private {
+		t.Errorf("%+v", e)
+	}
+	if e.Rule == nil || e.Rule.Every != "week" || !slices.Equal(e.Rule.Days, []string{"MO"}) || e.Created != time.Date(2026, 5, 1, 8, 0, 0, 0, time.UTC).UnixMilli() || e.Changed != 0 {
+		t.Errorf("%+v %+v", e.Rule, e)
+	}
+	if e.Link+e.Page != "https://example.com/e" {
+		t.Errorf("%q %q", e.Link, e.Page)
+	}
+}
+
+func TestPeopleOfInfaris(t *testing.T) {
+	t.Parallel()
+	var g infarisEvent
+	if err := json.Unmarshal([]byte(`{"id":"1","title":"Plan","startTime":"2026-06-01T10:00:00Z","endTime":"2026-06-01T11:00:00Z","status":"tentative","rrule":"FREQ=DAILY;COUNT=3",
+		"reminderMinutes":15,"attendeeIds":["u"],"attendees":[{"userId":"u","name":"Noor","email":"noor@example.com"}],"attendeeEmails":["sam@example.com"],
+		"inviteResponses":[{"email":"sam@example.com","status":"accepted"}],"sharedFrom":{"eventId":"0","userId":"v","userName":"Mila"},"workTask":{"taskKey":12,"title":"Send it"}}`), &g); err != nil {
+		t.Fatal(err)
+	}
+	e := g.event(&Calendar{})
+	want := []Person{{Name: "Mila", Organizer: true}, {Name: "Noor", Email: "noor@example.com"}, {Email: "sam@example.com", Answer: AnswerYes}}
+	if !slices.Equal(e.People, want) || !slices.Equal(e.Alerts, []int{15}) || e.Rule == nil || e.Rule.Count != 3 || e.Task != "#12 Send it" || !e.Tentative || e.CanEdit {
+		t.Errorf("%+v", e)
+	}
+}
+
+func TestReadsAgainAfterAnUpdate(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "calendar.db")
+	var mark string
+	for _, was := range []string{"0", "1"} {
+		d, err := openDB(t.Context(), path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = d.w.ExecContext(t.Context(), `INSERT OR IGNORE INTO accounts (id, provider, name) VALUES ('a', 'feed', 'A');
+			INSERT OR REPLACE INTO calendars (id, account_id, remote, name, color, visible, read_only, main, position, mark) VALUES ('c', 'a', 'r', 'C', '', 1, 1, 0, 0, 'same');
+			PRAGMA user_version = `+was)
+		if err = errors.Join(err, d.close()); err != nil {
+			t.Fatal(err)
+		}
+		if d, err = openDB(t.Context(), path); err != nil {
+			t.Fatal(err)
+		}
+		err = d.r.QueryRowContext(t.Context(), `SELECT mark FROM calendars`).Scan(&mark)
+		if err = errors.Join(err, d.close()); err != nil || (mark == "") != (was == "0") {
+			t.Errorf("%s: %q %v", was, mark, err)
+		}
+	}
+}
 
 func TestChangingAFile(t *testing.T) {
 	t.Parallel()
@@ -775,7 +843,9 @@ func TestMicrosoft(t *testing.T) {
 		case r.URL.Path == "/me/calendars/c1/calendarView":
 			answer(map[string]any{"value": []any{
 				map[string]any{"id": "d1", "subject": "Day off", "isOrganizer": true, "isAllDay": true, "start": at(midnight), "end": at(midnight.Add(24 * time.Hour))},
-				map[string]any{"id": "o1", "subject": "Of another", "start": at(now), "end": at(now.Add(time.Hour))}}})
+				map[string]any{"id": "o1", "subject": "Of another", "isReminderOn": true, "reminderMinutesBeforeStart": 10, "showAs": "free", "responseStatus": map[string]string{"response": "tentativelyAccepted"},
+					"organizer": map[string]any{"emailAddress": map[string]string{"name": "Noor", "address": "noor@example.com"}},
+					"attendees": []any{map[string]any{"type": "optional", "status": map[string]string{"response": "accepted"}, "emailAddress": map[string]string{"name": "Sam", "address": "sam@example.com"}}}, "start": at(now), "end": at(now.Add(time.Hour))}}})
 		case r.Method == http.MethodPatch:
 			_ = json.NewDecoder(r.Body).Decode(&patched)
 			patched["path"] = r.URL.Path
@@ -819,6 +889,10 @@ func TestMicrosoft(t *testing.T) {
 		case "Of another":
 			if e.CanEdit {
 				t.Error("it lets you change an event of somebody else")
+			}
+			people := []Person{{Name: "Noor", Email: "noor@example.com", Organizer: true}, {Name: "Sam", Email: "sam@example.com", Answer: AnswerYes, Optional: true}}
+			if !slices.Equal(e.People, people) || e.Answer != AnswerMaybe || !slices.Equal(e.Alerts, []int{10}) || !e.Free {
+				t.Errorf("%+v", e)
 			}
 		case "Weekly":
 			if err = s.Update(t.Context(), e.ID, Draft{Title: "Now", Start: e.Start, End: e.End}); err != nil || patched["path"] != "/me/events/i1" || patched["body"] != nil {

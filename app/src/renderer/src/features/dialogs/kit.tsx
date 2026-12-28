@@ -39,6 +39,8 @@ interface ModalProps {
   label: string
   title: string
   sub?: ReactNode
+  /** In the place of the title and the line below it. It has to hold the heading itself. */
+  head?: ReactNode
   width?: number
   onClose: () => void
   /** Called on Enter and on the primary button. */
@@ -58,6 +60,7 @@ export function Modal({
   label,
   title,
   sub,
+  head,
   width = 460,
   onClose,
   onSubmit,
@@ -109,8 +112,12 @@ export function Modal({
         }}
       >
         <header className="dlg-head">
-          <h2>{title}</h2>
-          {sub && <p>{sub}</p>}
+          {head ?? (
+            <>
+              <h2>{title}</h2>
+              {sub && <p>{sub}</p>}
+            </>
+          )}
         </header>
         <div className={`dlg-body scroll${flush || fill ? ' flush' : ''}${fill ? ' fill' : ''}`}>
           {children}

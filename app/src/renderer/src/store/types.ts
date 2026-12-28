@@ -1,3 +1,4 @@
+import type { EventSource } from '@/lib/eventSource'
 import type { ThemeMode } from '@shared/ipc'
 import type { AtriumClient } from '@/api/client'
 import type {
@@ -125,7 +126,7 @@ export type DialogState =
   | { type: 'agents'; key: string }
   /** Without a key: in all chats. */
   | { type: 'style'; key?: string }
-  | { type: 'remind'; message: Message }
+  | { type: 'remind'; message: Message; at?: number }
   | { type: 'edits'; message: Message }
   | { type: 'deleted'; message: Message }
   | { type: 'message-info'; message: Message }
@@ -162,7 +163,12 @@ export type DialogState =
   | { type: 'mail-share'; share: MailShare }
   | { type: 'calendar-event'; event: CalendarItem }
   /** Without an event a new one; `start` is what is filled in already. */
-  | { type: 'calendar-edit'; event?: CalendarItem; start?: Partial<CalendarDraft> }
+  | {
+      type: 'calendar-edit'
+      event?: CalendarItem
+      start?: Partial<CalendarDraft>
+      source?: EventSource
+    }
   /** With an account a new sign-in or password for it. */
   | { type: 'calendar-add'; account?: CalendarAccount; ask?: AgentRequest }
   /** The mailboxes that somebody has in Calendar by Infaris, to add them here. */

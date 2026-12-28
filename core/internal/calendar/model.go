@@ -5,13 +5,17 @@
 package calendar
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/IAMichan/atrium/core/internal/ical"
 )
 
 // The kinds of account.
@@ -101,10 +105,96 @@ type Event struct {
 	Guests  int    `json:"guests,omitempty"`
 	CanEdit bool   `json:"can_edit"`
 
+	// What the calendar knows more about it. All of it was written by the provider or by other people.
+
+	// People are who is invited, and who made it. At most maxPeople; Guests counts all.
+	People []Person `json:"people,omitempty"`
+	// Answer is that of the person, for calendars that tell it apart from People.
+	Answer string `json:"answer,omitempty"`
+	// Alerts are in minutes before the start, and below zero after it.
+	Alerts    []int         `json:"alerts,omitempty"`
+	Rule      *ical.Repeats `json:"rule,omitempty"`
+	Tentative bool          `json:"tentative,omitempty"`
+	Free      bool          `json:"free,omitempty"` // it does not make the person busy
+	Private   bool          `json:"private,omitempty"`
+	Tags      []string      `json:"tags,omitempty"`
+	Page      string        `json:"page,omitempty"` // where the event is on the web
+	Task      string        `json:"task,omitempty"` // of Calendar by Infaris, such as "#12 Send the plan"
+	// AlsoIn are the other calendars that show this same event.
+	AlsoIn  []string `json:"also_in,omitempty"`
+	Created int64    `json:"created,omitempty"`
+	Changed int64    `json:"changed,omitempty"`
+
 	remote string // of the event, or of the whole series
 	one    string // which time of a series
 	etag   string
 }
+
+// The answers to an invitation.
+const (
+	AnswerYes   = "yes"
+	AnswerMaybe = "maybe"
+	AnswerNo    = "no"
+)
+
+const (
+	maxPeople = 50
+	maxAlerts = 10
+	maxTags   = 10
+)
+
+// Person is somebody in an event.
+type Person struct {
+	Name  string `json:"name,omitempty"`
+	Email string `json:"email,omitempty"`
+	// Answer is empty as long as there is none.
+	Answer    string `json:"answer,omitempty"`
+	Organizer bool   `json:"organizer,omitempty"`
+	Optional  bool   `json:"optional,omitempty"`
+	Room      bool   `json:"room,omitempty"`
+}
+
+// addPerson puts somebody in the event once. Who made it is often a guest too.
+func (e *Event) addPerson(p Person) {
+	p.Name, p.Email = oneLine(p.Name, 150), oneLine(p.Email, 320)
+	if !strings.Contains(p.Email, "@") {
+		p.Email = ""
+	}
+	if strings.EqualFold(p.Name, p.Email) {
+		p.Name = ""
+	}
+	if p.Name == "" && p.Email == "" {
+		return
+	}
+	for i := range e.People {
+		if o := &e.People[i]; p.Email != "" && strings.EqualFold(o.Email, p.Email) {
+			o.Name, o.Answer = cmp.Or(o.Name, p.Name), cmp.Or(o.Answer, p.Answer)
+			o.Organizer = o.Organizer || p.Organizer
+			return
+		}
+	}
+	if p.Organizer {
+		e.People = append([]Person{p}, e.People[:min(len(e.People), maxPeople-1)]...)
+	} else if len(e.People) < maxPeople {
+		e.People = append(e.People, p)
+	}
+}
+
+func (e *Event) addAlert(minutes int) {
+	if len(e.Alerts) < maxAlerts && !slices.Contains(e.Alerts, minutes) {
+		e.Alerts = append(e.Alerts, minutes)
+		slices.Sort(e.Alerts)
+	}
+}
+
+func (e *Event) addTag(tag string) {
+	if tag = oneLine(tag, 60); tag != "" && len(e.Tags) < maxTags && !slices.Contains(e.Tags, tag) {
+		e.Tags = append(e.Tags, tag)
+	}
+}
+
+// moment is a time as it is stored: nothing for a time that nobody filled in.
+func moment(t time.Time) int64 { return max(0, t.UnixMilli()) }
 
 // Draft is an event as the person fills it in.
 type Draft struct {

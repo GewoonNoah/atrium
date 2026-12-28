@@ -15,7 +15,7 @@ type Choice = 'merge' | 'keep'
 const MOST = 200
 
 /** 53 bits, which is enough to tell the titles of one person apart (cyrb53). */
-function hash(text: string): string {
+export function hash(text: string): string {
   let a = 0xdeadbeef
   let b = 0x41c6ce57
   for (let i = 0; i < text.length; i++) {
@@ -54,14 +54,26 @@ function groupsOf(events: readonly CalendarItem[]): CalendarItem[][] {
 function joined(copies: CalendarItem[]): CalendarItem {
   const lead = copies.find((e) => e.can_edit) ?? copies[0]!
   const all = [lead, ...copies.filter((e) => e !== lead)]
-  const first = (name: 'place' | 'link' | 'notes'): string | undefined =>
+  const first = <K extends keyof CalendarItem>(name: K): CalendarItem[K] | undefined =>
     all.find((e) => e[name])?.[name]
+  // One calendar can know who is invited where another one only has a number.
+  const people = all.map((e) => e.people ?? []).sort((a, b) => b.length - a.length)[0]
   const saving = all.some((e) => e.saving)
   return {
     ...lead,
     place: first('place'),
     link: first('link'),
     notes: first('notes'),
+    people: people?.length ? people : undefined,
+    answer: first('answer'),
+    alerts: [...new Set(all.flatMap((e) => e.alerts ?? []))].sort((a, b) => a - b),
+    rule: first('rule'),
+    tags: [...new Set(all.flatMap((e) => e.tags ?? []))],
+    page: first('page'),
+    task: first('task'),
+    also_in: [...new Set(all.flatMap((e) => e.also_in ?? []))],
+    created: first('created'),
+    changed: Math.max(...all.map((e) => e.changed ?? 0)) || undefined,
     guests: Math.max(...all.map((e) => e.guests ?? 0)),
     repeats: all.some((e) => e.repeats),
     can_edit: !saving && all.some((e) => e.can_edit),

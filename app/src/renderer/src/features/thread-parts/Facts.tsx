@@ -1,10 +1,10 @@
 import { Copy } from 'lucide-react'
-import type { KeyboardEvent, ReactNode } from 'react'
-import { bridgeError } from '@/lib/ai'
+import { useState, type KeyboardEvent, type ReactNode } from 'react'
+import type { EventSource } from '@/lib/eventSource'
 import { factsIn, type Fact } from '@/lib/facts'
 import type { Words } from '@/lib/richtext'
 import { useStore } from '@/store'
-import { canOpenEvent, openEvent } from '@/lib/calendar'
+import { MomentCard, type MomentOf } from '../calendar/MomentCard'
 
 function copy(text: string): void {
   const { showToast } = useStore.getState()
@@ -14,8 +14,15 @@ function copy(text: string): void {
   )
 }
 
-function FactLink(props: { fact: Fact; text: string; message: string; from: string }) {
-  const { fact, text, message, from } = props
+const TITLE = 120
+/** The line with the date says best what it is about. */
+function titleFrom(message: string, part: string): string {
+  const line = (message.split('\n').find((l) => l.includes(part)) ?? message).trim()
+  return line.length > TITLE ? `${line.slice(0, TITLE - 1).trimEnd()}…` : line
+}
+
+function FactLink({ fact, text, about }: { fact: Fact; text: string; about: () => MomentOf }) {
+  const [open, setOpen] = useState<HTMLElement | null>(null)
   if (fact.type === 'email') {
     return (
       <a className="fact" href={`mailto:${fact.value}`} target="_blank" rel="noreferrer">
@@ -23,39 +30,45 @@ function FactLink(props: { fact: Fact; text: string; message: string; from: stri
       </a>
     )
   }
-  if (fact.type === 'when' && !canOpenEvent()) return text
-  const act = (): void => {
+  const when = fact.type === 'when'
+  const act = (el: HTMLElement): void => {
     if (fact.type !== 'when') return copy(fact.value)
-    const line = message.split('\n').find((l) => l.includes(text)) ?? message
-    openEvent({ title: line.trim(), notes: `${from}: ${message}`, start: fact.at }).catch(
-      (e: unknown) =>
-        useStore
-          .getState()
-          .showToast(bridgeError(e, 'Could not open your calendar'), { tone: 'error' }),
-    )
+    setOpen(open ? null : el)
   }
-  const onKeyDown = (event: KeyboardEvent): void => {
+  const onKeyDown = (event: KeyboardEvent<HTMLElement>): void => {
     if (event.key !== 'Enter' && event.key !== ' ') return
     event.preventDefault()
-    act()
+    act(event.currentTarget)
   }
   // Not a <button>: that would not break over two lines with the text around it.
   return (
-    <span
-      role="button"
-      tabIndex={0}
-      className="fact"
-      title={fact.type === 'when' ? 'Put in your calendar' : 'Click to copy'}
-      onClick={act}
-      onKeyDown={onKeyDown}
-    >
-      {text}
-    </span>
+    <>
+      <span
+        role="button"
+        tabIndex={0}
+        className="fact"
+        title={when ? 'Put in your calendar, and more' : 'Click to copy'}
+        aria-haspopup={when || undefined}
+        aria-expanded={when ? !!open : undefined}
+        onClick={(event) => act(event.currentTarget)}
+        onKeyDown={onKeyDown}
+      >
+        {text}
+      </span>
+      {open && fact.type === 'when' && (
+        <MomentCard
+          when={fact}
+          about={about()}
+          anchor={{ el: open }}
+          onClose={() => setOpen(null)}
+        />
+      )}
+    </>
   )
 }
 
-/** Draws text with the phone numbers, addresses, IBANs and moments in it ready to use. */
-export function factsOf(message: string, at: number, from: string): Words {
+/** Draws text with the phone numbers, addresses, IBANs and dates in it ready to use. */
+export function factsOf(message: string, at: number, from: string, source: EventSource): Words {
   const now = Date.now()
   return (text) => {
     const facts = factsIn(text, at, now)
@@ -65,7 +78,12 @@ export function factsOf(message: string, at: number, from: string): Words {
     for (const fact of facts) {
       out.push(text.slice(last, fact.start))
       const part = text.slice(fact.start, fact.end)
-      out.push(<FactLink key={fact.start} fact={fact} text={part} message={message} from={from} />)
+      const about = (): MomentOf => ({
+        title: titleFrom(message, part),
+        notes: `${from}: ${message}`,
+        source,
+      })
+      out.push(<FactLink key={fact.start} fact={fact} text={part} about={about} />)
       last = fact.end
     }
     out.push(text.slice(last))

@@ -1,6 +1,6 @@
 /** The calendar part of the core API. Times are Unix milliseconds, days are "2026-12-28". */
 
-import type { Http } from './mail'
+import type { Http, MailRepeats } from './mail'
 
 export type CalendarProvider = 'infaris' | 'google' | 'icloud' | 'caldav' | 'microsoft' | 'feed'
 
@@ -37,6 +37,18 @@ export interface CalendarOverview {
   to: number
 }
 
+export type CalendarAnswer = 'yes' | 'maybe' | 'no'
+
+export interface CalendarPerson {
+  name?: string
+  email?: string
+  /** Not there as long as there is no answer. */
+  answer?: CalendarAnswer
+  organizer?: boolean
+  optional?: boolean
+  room?: boolean
+}
+
 /** One event, or one time of an event that repeats. */
 export interface CalendarItem {
   id: string
@@ -55,6 +67,26 @@ export interface CalendarItem {
   color?: string
   repeats?: boolean
   guests?: number
+  /** At most 50; `guests` counts all. */
+  people?: CalendarPerson[]
+  /** Your own, for calendars that tell it apart from `people`. */
+  answer?: CalendarAnswer
+  /** Minutes before the start, and below zero after it. */
+  alerts?: number[]
+  rule?: MailRepeats
+  tentative?: boolean
+  /** It does not make you busy. */
+  free?: boolean
+  private?: boolean
+  tags?: string[]
+  /** Where the event is on the web. */
+  page?: string
+  /** The task in Calendar by Infaris that it is for. */
+  task?: string
+  /** The other calendars that show this same event. */
+  also_in?: string[]
+  created?: number
+  changed?: number
   can_edit: boolean
   /** Only in the app: a change that is on its way, and that has to arrive before the next one. */
   saving?: boolean

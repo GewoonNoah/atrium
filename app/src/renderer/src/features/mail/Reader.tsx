@@ -1,6 +1,7 @@
 import {
   Archive,
   ArrowLeft,
+  CalendarPlus,
   Clock,
   Download,
   ExternalLink,
@@ -58,6 +59,8 @@ import { shareMail, shareMailFile } from './share'
 import { attempt } from './pages/kit'
 import { MailFace } from './MailFace'
 import { MailFrame } from './MailFrame'
+import { canPlan, MailMoments, planMail } from './MailMoments'
+import { factsOf } from '../thread-parts/Facts'
 
 export function Reader({ id }: { id: string }) {
   const row = useStore((s) => s.mail.messages[id])
@@ -152,6 +155,7 @@ export function Reader({ id }: { id: string }) {
         </header>
         <InsightLines m={m} insight={insight} images={images} />
         <InviteCard state={invite} />
+        {body?.has_html && !invite.invite && <MailMoments m={m} body={body} />}
         <AiNote help={help} />
         <ReadyNote id={id} />
         <Conversation key={id} id={id} parts={parts} />
@@ -192,7 +196,10 @@ export function Reader({ id }: { id: string }) {
             />
           ) : (
             <div className="mail-text scroll" tabIndex={0} dir="auto">
-              {plainText(body.text ?? '')}
+              {plainText(
+                body.text ?? '',
+                factsOf(m.subject, m.date, formatAddress(m.from), { type: 'mail', id }),
+              )}
             </div>
           )
         ) : problem ? (
@@ -416,6 +423,16 @@ function Toolbar({
                 toggleUnread(ids)
               }}
             />
+            {canPlan() && role !== 'drafts' && (
+              <MenuButton
+                icon={CalendarPlus}
+                label="Put in your calendar…"
+                onClick={() => {
+                  close()
+                  planMail(m, body)
+                }}
+              />
+            )}
             <MenuButton
               icon={MessageCircle}
               label="Send to a chat…"
