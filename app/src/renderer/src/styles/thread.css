@@ -283,11 +283,18 @@
   justify-content: flex-end;
 }
 
+/* Room for the photo of the sender. The photo itself is in .msg-line, so that it stands beside the
+   message and not beside the reactions and the state under it. */
 .msg-avatar {
-  display: flex;
   flex-shrink: 0;
-  align-items: flex-end;
   width: 28px;
+}
+
+.msg-face {
+  position: absolute;
+  right: calc(100% + 8px);
+  bottom: 0;
+  display: flex;
 }
 
 .msg-body {
@@ -604,6 +611,34 @@ button.msg-sender:hover {
 .quote.standalone {
   margin: 0;
   background: var(--bubble);
+}
+
+/* The time in the bottom right corner of a bubble, on the last line when there is room. Without
+   bubbles it stands under the message, except in the Infaris look. */
+.bubble-time {
+  display: none;
+  float: right;
+  margin: 5px 0 -3px 12px;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+  line-height: 16px;
+  user-select: none;
+}
+
+:root:is([data-message-style='bubbles'], [data-variant='infaris']) .bubble-time {
+  display: inline-block;
+}
+
+:root[data-message-style='bubbles'] .msg.me .bubble-time {
+  color: var(--on-accent-soft);
+}
+
+/* The time under or beside a message would say the same twice. */
+:root:is([data-message-style='bubbles'], [data-variant='infaris'])
+  .msg:has(.bubble-time)
+  :is(.meta-time, .msg-time, .msg-meta:not(:has(> :not(.meta-time)))) {
+  display: none;
 }
 
 .msg-time {

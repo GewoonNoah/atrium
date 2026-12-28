@@ -404,22 +404,25 @@ function Preview() {
                 <div className="msg-content">
                   <div className="bubble">
                     <span className="msg-text">Are we still on for tonight?</span>
+                    <time className="bubble-time">{time}</time>
                   </div>
                 </div>
               </div>
             </div>
           </div>
           <div className="msg them last">
-            <span className="msg-avatar">
-              <Avatar name="Sanne V." size={28} />
-            </span>
+            <span className="msg-avatar" />
             <div className="msg-body">
               <div className="msg-line">
+                <span className="msg-face">
+                  <Avatar name="Sanne V." size={28} />
+                </span>
                 <div className="msg-content">
                   <div className="bubble">
                     <span className="msg-text">
                       I booked the table for seven. They have a window seat.
                     </span>
+                    <time className="bubble-time">{time}</time>
                   </div>
                 </div>
               </div>
@@ -431,6 +434,7 @@ function Preview() {
                 <div className="msg-content">
                   <div className="bubble">
                     <span className="msg-text">Perfect, see you there</span>
+                    <time className="bubble-time">{time}</time>
                   </div>
                 </div>
               </div>

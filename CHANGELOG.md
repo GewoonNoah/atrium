@@ -248,6 +248,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- The time of a message is now inside its bubble, at the bottom right, in every look and not only in that of Infaris. With the message style **Plain lines** it stays where it was. In a group the photo of the sender stands beside the message itself, no longer beside the time or the reactions under it.
 - The side bar starts with your chats, then Mail, and then Today and Calendar.
 - Notifications show the messages of a chat in the order they were written, with the newest at the bottom, in the app and in the browser.
 - The chat list opens sooner on computers with a long message history, even while the networks are starting.

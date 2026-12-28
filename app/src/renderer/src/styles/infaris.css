@@ -92,35 +92,11 @@
   color: var(--ok);
 }
 
-/* Messages: straight blocks with the time inside */
+/* Messages: straight blocks */
 :root[data-variant='infaris'][data-message-style='bubbles'] .msg.them .bubble:not(.big) {
   box-shadow: inset 0 0 0 1px var(--border);
 }
 
 :root[data-variant='infaris'][data-message-style='bubbles'] .msg .bubble:not(.big, .deleted) {
   padding: 8px 11px;
-}
-
-:root[data-variant='infaris'] .bubble-time {
-  display: inline-block;
-  float: right;
-  margin: 5px 0 -3px 12px;
-  color: var(--muted);
-  font-size: var(--fs-xs);
-  font-variant-numeric: tabular-nums;
-  line-height: 16px;
-  user-select: none;
-}
-
-:root[data-variant='infaris'][data-message-style='bubbles'] .msg.me .bubble-time {
-  color: var(--on-accent-soft);
-}
-
-/* The time under or beside a message would say the same twice. */
-:root[data-variant='infaris'] .msg:has(.bubble-time) :is(.meta-time, .msg-time) {
-  display: none;
-}
-
-:root[data-variant='infaris'] .msg:has(.bubble-time) .msg-meta:not(:has(> :not(.meta-time))) {
-  display: none;
 }

@@ -321,7 +321,7 @@
 }
 
 /* ---- Avatars next to messages (the inbox always shows them) ---- */
-:root[data-avatars='off'] .msg-avatar {
+:root[data-avatars='off'] :is(.msg-avatar, .msg-face) {
   display: none;
 }
 

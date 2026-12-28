@@ -68,7 +68,10 @@ export interface MessageRowProps {
   message: Message
   firstInGroup?: boolean
   lastInGroup?: boolean
-  /** The time stands under this message; false shows it on hover only. */
+  /**
+   * The time of a message without one in its bubble, such as a photo, stands under it; false shows
+   * it on hover only.
+   */
   timeBelow?: boolean
   /** Show the sender's name above the first message of a group chat. */
   showSender?: boolean
@@ -382,19 +385,7 @@ export const MessageRow = memo(function MessageRow(props: MessageRowProps) {
           onChange={choose}
         />
       )}
-      {reserveAvatar && !me && (
-        <span className="msg-avatar">
-          {lastInGroup && (
-            <Avatar
-              name={m.sender.name}
-              seed={m.sender.id}
-              url={m.sender.avatar_url}
-              size={28}
-              zoom
-            />
-          )}
-        </span>
-      )}
+      {reserveAvatar && !me && <span className="msg-avatar" />}
       <div className="msg-body">
         {showSender && (
           <button
@@ -409,6 +400,17 @@ export const MessageRow = memo(function MessageRow(props: MessageRowProps) {
           </button>
         )}
         <div className="msg-line">
+          {reserveAvatar && !me && lastInGroup && (
+            <span className="msg-face">
+              <Avatar
+                name={m.sender.name}
+                seed={m.sender.id}
+                url={m.sender.avatar_url}
+                size={28}
+                zoom
+              />
+            </span>
+          )}
           <div className="msg-content">
             <AgentLabel message={m} />
             <ForwardedLabel message={m} />

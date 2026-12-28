@@ -114,10 +114,6 @@ button.seen:hover {
   color: var(--text);
 }
 
-.bubble-time {
-  display: none;
-}
-
 .info-quote {
   display: -webkit-box;
   overflow: hidden;
