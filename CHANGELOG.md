@@ -398,6 +398,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- A mail that goes out right away through the outbox no longer sometimes says that it was not found, while it was sent.
 - The colour you choose for a calendar in Atrium is now the colour of all its events. An event that came with a colour of its own, such as one that a colleague shared, kept that one.
 - With Calendar by Infaris, what you change or remove in Google, iCloud or Outlook shows as soon as you open the calendar or come back to Atrium, instead of minutes later. A calendar that you removed at iCloud also leaves the list ([docs/calendar.md](docs/calendar.md#fast-also-without-internet)).
 - People on LinkedIn, Slack and Bluesky no longer show with a long internal ID. The question whether two contacts are the same person gives the name, and the button to unmerge an account is now a small icon that no longer covers the row.

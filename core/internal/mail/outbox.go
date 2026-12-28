@@ -234,6 +234,9 @@ func (s *Service) Schedule(ctx context.Context, out Outgoing, at int64) (*Planne
 	}
 	now := time.Now().UnixMilli()
 	id := newID("o")
+	// Mail for now can be sent and gone before it is read back, and then it looks as if this failed.
+	s.hold(id)
+	defer s.letGo(id)
 	if err = s.db.tx(ctx, func(tx *sql.Tx) error {
 		var n int
 		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM outbox`).Scan(&n); err != nil {
@@ -249,7 +252,6 @@ func (s *Service) Schedule(ctx context.Context, out Outgoing, at int64) (*Planne
 	}); err != nil {
 		return nil, err
 	}
-	s.nudge()
 	return s.publishPlanned(ctx, id)
 }
 
