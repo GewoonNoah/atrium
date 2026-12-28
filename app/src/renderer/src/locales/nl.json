@@ -4926,7 +4926,6 @@
   "{0}, {1} to {2}": "{0}, {1} tot {2}",
   "{0}, {1} to {2}, {3}": "{0}, {1} tot {2}, {3}",
   "{0}, {1} events": "{0}, {1} afspraken",
-  "{0} more": "nog {0}",
   "Mailboxes from Calendar": "Mailboxen uit Calendar",
   "These are in Calendar by Infaris too. Atrium fills in the address. You sign in once or type the password, because Calendar does not give passwords away.": "Deze staan ook in Calendar by Infaris. Atrium vult het adres in. Je logt één keer in of typt het wachtwoord, want Calendar geeft geen wachtwoorden weg.",
   "There are no mailboxes in Calendar.": "Er staan geen mailboxen in Calendar.",
@@ -5186,5 +5185,6 @@
   "Show my signature here": "Toon mijn handtekening hier",
   "Atrium could not get your signature": "Atrium kon je handtekening niet ophalen",
   "Earlier mail": "Eerdere mail",
-  "Comes under the mail that you write in Atrium. Without one here, Outlook puts its own under it.": "Komt onder de mail die je in Atrium schrijft. Zonder een handtekening hier zet Outlook de eigen eronder."
+  "Comes under the mail that you write in Atrium. Without one here, Outlook puts its own under it.": "Komt onder de mail die je in Atrium schrijft. Zonder een handtekening hier zet Outlook de eigen eronder.",
+  "View and calendars": "Weergave en agenda's"
 }

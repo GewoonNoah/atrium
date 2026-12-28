@@ -4926,7 +4926,6 @@
   "{0}, {1} to {2}": "{0}, {1} bis {2}",
   "{0}, {1} to {2}, {3}": "{0}, {1} bis {2}, {3}",
   "{0}, {1} events": "{0}, {1} Termine",
-  "{0} more": "{0} weitere",
   "Mailboxes from Calendar": "Postfächer aus Calendar",
   "These are in Calendar by Infaris too. Atrium fills in the address. You sign in once or type the password, because Calendar does not give passwords away.": "Diese sind auch in Calendar by Infaris. Atrium trägt die Adresse ein. Du meldest dich einmal an oder gibst das Passwort ein, denn Calendar gibt keine Passwörter heraus.",
   "There are no mailboxes in Calendar.": "In Calendar gibt es keine Postfächer.",
@@ -5186,5 +5185,6 @@
   "Show my signature here": "Meine Signatur hier anzeigen",
   "Atrium could not get your signature": "Atrium konnte deine Signatur nicht abrufen",
   "Earlier mail": "Frühere Mail",
-  "Comes under the mail that you write in Atrium. Without one here, Outlook puts its own under it.": "Kommt unter die Mails, die du in Atrium schreibst. Ohne eine Signatur hier setzt Outlook die eigene darunter."
+  "Comes under the mail that you write in Atrium. Without one here, Outlook puts its own under it.": "Kommt unter die Mails, die du in Atrium schreibst. Ohne eine Signatur hier setzt Outlook die eigene darunter.",
+  "View and calendars": "Ansicht und Kalender"
 }

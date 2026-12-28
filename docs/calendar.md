@@ -28,7 +28,9 @@ passwords to other programs.
 - **Day, week, month and list.** On a phone it starts with the list. The small month and the list of
   calendars at the side choose what you see. Hiding a calendar only counts in Atrium.
 - **Scroll the month.** The weeks go on above and below: scroll down for later and up for earlier, or press
-  <kbd>↓</kbd> and <kbd>↑</kbd>. The title follows the month in the middle, and **Today** brings you back.
+  <kbd>↓</kbd> and <kbd>↑</kbd>. A week is as high as what is in it, so every event is there,
+  with its time where there is room. On a phone a title takes up to three lines and the time is always there.
+  A month begins under its own name. **Today** brings you back.
 - **New event.** Click a free time, or press <kbd>N</kbd>. An event can last whole days, have a place, notes
   and a link to a meeting, and repeat every day, week, month or year.
 - **Move.** Drag an event to another time or day, or drag its lower edge to make it longer or shorter.

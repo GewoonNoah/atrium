@@ -46,10 +46,6 @@ export function startOfWeek(at: number, first = PLAIN_WEEK.first): number {
   return addDays(day, -((new Date(day).getDay() + 7 - first) % 7))
 }
 
-/** How many weeks after the one that starts on `first` this day is. */
-export const weeksAfter = (first: number, day: number): number =>
-  Math.round((startOfWeek(day, new Date(first).getDay()) - first) / (7 * 86_400_000))
-
 export const isWeekend = (day: number): boolean => new Date(day).getDay() % 6 === 0
 
 /** The number of the week that most of these days are in: week 1 has the first Thursday. */
@@ -87,6 +83,12 @@ export function movedBy(view: CalendarView, at: number, by: -1 | 1): number {
   const d = new Date(at)
   const last = new Date(d.getFullYear(), d.getMonth() + by + 1, 0).getDate()
   return new Date(d.getFullYear(), d.getMonth() + by, Math.min(d.getDate(), last)).getTime()
+}
+
+/** Where a month begins: back first goes to the begin of this one. */
+export function monthStart(at: number, by: -1 | 1): number {
+  const first = firstOfMonth(at)
+  return by < 0 && startOfDay(at) > first ? first : firstOfMonth(at, by)
 }
 
 const HOUR = 3_600_000

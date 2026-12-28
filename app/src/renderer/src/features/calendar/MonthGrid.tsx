@@ -1,18 +1,16 @@
 import { memo, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { CalendarItem } from '@/api/calendar'
-import {
-  dayKey,
-  daysOf,
-  isLong,
-  isOn,
-  isWeekend,
-  monthKey,
-  placeBars,
-  startOfWeek,
-  weekNumber,
-  weeksAfter,
-} from '@/lib/agenda'
+import { daysOf, isWeekend, weekNumber } from '@/lib/agenda'
 import type { CalendarLook } from '@/lib/calendarLook'
+import {
+  layoutOf,
+  partOf,
+  weekParts,
+  type PartLayout,
+  type Sizes,
+  type WeekPart,
+} from '@/lib/monthLayout'
+import { linesIn } from '@/lib/textLines'
 import { addDays, formatClock } from '@/lib/time'
 import { useStore } from '@/store'
 import { useCalendar } from '@/store/calendar'
@@ -21,25 +19,77 @@ import { hintOf, MergedMark } from './merge'
 import { titleOf } from './text'
 
 const weekday = new Intl.DateTimeFormat('en-GB', { weekday: 'short' })
+const letter = new Intl.DateTimeFormat('en-GB', { weekday: 'narrow' })
 const full = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })
-/** The number of the day, and one line in the styles. */
-const HEAD = 32
-const LINE = 23
-/** How many weeks fit on the page, and the least height of one. */
-const ROWS = 5
-const LOWEST = 84
-/** The weeks above and below the page that are there already. */
-const SPARE = 3
+const monthName = new Intl.DateTimeFormat('en-GB', { month: 'short' })
+
 /** How many weeks you can scroll back and ahead from today. */
 const FAR = 520
-const shortMonth = new Intl.DateTimeFormat('en-GB', { month: 'short' })
+/** What is there already above and below the page, in px. */
+const SPARE = 600
+/** A column that is narrower gives a title two lines. */
+const NARROW = 110
 
-const firstOf = (at: number): number => {
-  const d = new Date(at)
-  return new Date(d.getFullYear(), d.getMonth(), 1).getTime()
+/** How much closer the letters are in a narrow column, as in the styles. */
+const TIGHT = 0.025
+
+/** What was measured of the page. */
+interface Page {
+  height: number
+  narrow: boolean
+  font: number
+  family: string
+  /** How wide a day is. */
+  column: number
 }
 
-/** The weeks under each other, as far as you scroll. The page is about the month in the middle. */
+/** The heights in the styles, which go along with the size of the text. */
+function sizesFor({ narrow, font, family, column }: Page): Sizes {
+  if (narrow) {
+    // As much of the titles as there is room for: small letters, and hardly anything around them.
+    const size = Math.round(font * 0.92 * 10) / 10
+    const line = Math.round(size * 1.25)
+    const pen = document.createElement('canvas').getContext('2d')
+    if (pen) pen.font = `500 ${size}px ${family}`
+    const widthOf = (text: string): number =>
+      (pen?.measureText(text).width ?? text.length * size * 0.55) - text.length * size * TIGHT
+    const known = new Map<string, number>()
+    const linesOf = (title: string): number => {
+      let lines = known.get(title)
+      if (!lines)
+        known.set(title, (lines = linesIn(title || 'Without a title', column - 9, widthOf)))
+      return lines
+    }
+    return {
+      name: 40,
+      head: 42,
+      small: line + 4,
+      big: line * 2 + 4,
+      gap: 2,
+      room: 420,
+      least: 84,
+      wrap: { line, pad: 4, linesOf },
+    }
+  }
+  const line = Math.round(font * 1.3)
+  return {
+    name: 44,
+    head: 46,
+    small: line + 6,
+    big: line * 2 + 8,
+    gap: 3,
+    room: 230,
+    least: 104,
+  }
+}
+
+const show = (event: CalendarItem): void =>
+  useStore.getState().openDialog({ type: 'calendar-event', event })
+
+/**
+ * The weeks under each other, as far as you scroll. A week is as high as what is in it, and a month
+ * begins under its own name. The page is about the week on top.
+ */
 export function MonthGrid(props: {
   at: number
   today: number
@@ -47,86 +97,134 @@ export function MonthGrid(props: {
   look: CalendarLook
 }) {
   const { at, today, events, look } = props
-  const { first: weekStart } = look.week
   const jump = useCalendar((s) => s.jump)
   const scroller = useRef<HTMLDivElement>(null)
-  const first = useMemo(() => addDays(startOfWeek(today, weekStart), -FAR * 7), [today, weekStart])
-  /** The first of the month on top, or lower when the day would not be on the page. */
-  const placeOf = (day: number): number =>
-    Math.max(weeksAfter(first, firstOf(day)), weeksAfter(first, day) - ROWS + 1)
+  const [page, setPage] = useState<Page>({
+    ...{ height: 0, narrow: false, font: 12, family: 'sans-serif', column: 160 },
+  })
+  const parts = useMemo(() => weekParts(today, look.week, FAR), [today, look.week])
+  const { narrow, font, family, column } = page
+  const sizes = useMemo(
+    () => sizesFor({ height: 0, narrow, font, family, column }),
+    [narrow, font, family, column],
+  )
+  const layout = useMemo(() => layoutOf(parts, events, sizes), [parts, events, sizes])
+  /** Where each part begins, and at the end how high all of it is. */
+  const tops = useMemo(() => {
+    const out = [0]
+    for (const l of layout) out.push(out.at(-1)! + l.height)
+    return out
+  }, [layout])
 
-  const [row, setRow] = useState(0)
-  /** The week that is on top. */
-  const [top, setTop] = useState(() => placeOf(at))
-  /** The same with the part that is scrolled past, to stay there when the height changes. */
-  const place = useRef(top)
-  /** Where a button is scrolling to. The months on the way do not count. */
-  const target = useRef<number | null>(null)
+  /** The part on top, and how much of it is scrolled past. What comes in above it moves nothing. */
+  const place = useRef({ part: partOf(parts, at), past: 0 })
+  const [scrolled, setScrolled] = useState(() => tops[place.current.part]!)
+  /** A button is scrolling to a part. What is on the way does not count. */
+  const going = useRef(false)
 
+  const columns = look.week.weekends ? 7 : 5
+  const numbers = look.weekNumbers
   useLayoutEffect(() => {
     const el = scroller.current
     if (!el) return
-    const measure = (): void => setRow(Math.max(LOWEST, Math.floor(el.clientHeight / ROWS)))
+    const measure = (): void => {
+      const height = el.clientHeight
+      const column = Math.floor((el.clientWidth - (numbers ? 34 : 0)) / columns)
+      const style = getComputedStyle(el)
+      const next: Page = {
+        height,
+        narrow: column < NARROW,
+        font: parseFloat(style.fontSize) || 12,
+        family: style.fontFamily,
+        column,
+      }
+      setPage((p) =>
+        (Object.keys(next) as (keyof Page)[]).every((key) => p[key] === next[key]) ? p : next,
+      )
+    }
     measure()
     const watch = new ResizeObserver(measure)
     watch.observe(el)
     return () => watch.disconnect()
-  }, [])
+  }, [columns, numbers])
 
-  const before = useRef({ jump, first })
+  const before = useRef({ jump, parts })
   useLayoutEffect(() => {
     const el = scroller.current
-    if (!el || !row) return
+    if (!el) return
     const old = before.current
-    before.current = { jump, first }
-    if (old.jump === jump && old.first === first) {
-      target.current = null
-      el.scrollTop = place.current * row
-      return
-    }
-    const to = placeOf(at)
-    const near = old.first === first && Math.abs(to - place.current) <= ROWS * 2
+    before.current = { jump, parts }
+    const jumped = old.jump !== jump
+    if (jumped || old.parts !== parts) place.current = { part: partOf(parts, at), past: 0 }
+    const { part, past } = place.current
+    const top = Math.min(tops[part]! + past, tops.at(-1)! - el.clientHeight)
+    if (Math.abs(el.scrollTop - top) < 1) return
+    const near = Math.abs(el.scrollTop - top) < el.clientHeight * 2
     const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    target.current = Math.abs(el.scrollTop - to * row) < 2 ? null : to * row
-    el.scrollTo({ top: to * row, behavior: near && !still ? 'smooth' : 'instant' })
-    // Only a jump, another height and another first day move the page, and not the scrolling itself.
+    const smooth = jumped && old.parts === parts && near && !still
+    going.current = smooth
+    el.scrollTo({ top, behavior: smooth ? 'smooth' : 'instant' })
+    // Scrolling changes the day as well, and that must not move the page.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [jump, first, row])
+  }, [jump, parts, tops])
+
+  /** The part at this height. */
+  const partAt = (y: number): number => {
+    let low = 0
+    let high = parts.length - 1
+    while (low < high) {
+      const middle = Math.ceil((low + high) / 2)
+      if (tops[middle]! <= y) low = middle
+      else high = middle - 1
+    }
+    return low
+  }
 
   const onScroll = (): void => {
     const el = scroller.current
-    if (!el || !row) return
-    place.current = el.scrollTop / row
-    setTop(Math.floor(place.current))
-    if (target.current !== null) {
-      if (Math.abs(el.scrollTop - target.current) < 2) target.current = null
+    if (!el) return
+    // In steps, so that not every pixel draws the page again.
+    const step = Math.round(el.scrollTop / 100) * 100
+    setScrolled(step)
+    if (going.current) {
+      const { part, past } = place.current
+      if (Math.abs(el.scrollTop - tops[part]! - past) < 2) going.current = false
       return
     }
-    const middle = addDays(first, Math.floor(place.current + el.clientHeight / row / 2) * 7 + 3)
-    if (monthKey(middle) === monthKey(useCalendar.getState().at)) return
-    // A new event, or going to the week, is about today or else about the first of the month.
-    const month = monthKey(middle) === monthKey(today) ? today : firstOf(middle)
-    useCalendar.getState().passed(month)
+    // One pixel of room, for screens on which a pixel is not whole.
+    const part = partAt(el.scrollTop + 1)
+    place.current = { part, past: el.scrollTop - tops[part]! }
+    const { days } = parts[part]!
+    const { at: now, passed } = useCalendar.getState()
+    if (now < days[0]! || now >= addDays(days.at(-1)!, 1))
+      passed(days.includes(today) ? today : days[0]!)
   }
+  /** Somebody scrolls while a button was scrolling too. */
   const letGo = (): void => {
-    target.current = null
+    going.current = false
   }
 
-  const from = Math.max(0, top - SPARE)
-  const to = Math.min(FAR * 2, top + ROWS + SPARE)
-  const weeks = Array.from({ length: to - from + 1 }, (_, i) => addDays(first, (from + i) * 7))
-  const room = Math.max(1, Math.floor((row - HEAD) / LINE))
+  const from = partAt(scrolled - SPARE)
+  const to = partAt(scrolled + page.height + SPARE)
   return (
     <div
-      className={`cal-month${look.weekNumbers ? ' numbered' : ''}`}
+      className={`cal-month${look.weekNumbers ? ' numbered' : ''}${page.narrow ? ' narrow' : ''}`}
       style={
-        { '--days': look.week.weekends ? 7 : 5, '--cal-week': `${row}px` } as React.CSSProperties
+        {
+          '--days': columns,
+          '--name': `${sizes.name}px`,
+          '--head': `${sizes.head}px`,
+          '--small': `${sizes.small}px`,
+          '--gap': `${sizes.gap}px`,
+        } as React.CSSProperties
       }
     >
       <div className="cal-month-head" aria-hidden="true">
         {look.weekNumbers && <span />}
-        {daysOf('week', at, look.week).map((d) => (
-          <span key={new Date(d).getDay()}>{weekday.format(d)}</span>
+        {daysOf('week', today, look.week).map((d) => (
+          <span key={d} className={isWeekend(d) ? 'weekend' : ''}>
+            {(page.narrow ? letter : weekday).format(d)}
+          </span>
         ))}
       </div>
       <div
@@ -136,114 +234,116 @@ export function MonthGrid(props: {
         onWheel={letGo}
         onTouchStart={letGo}
       >
-        {row > 0 && (
-          <div style={{ height: (FAR * 2 + 1) * row, paddingTop: from * row }}>
-            {weeks.map((start) => (
-              <Week
-                key={start}
-                start={start}
-                month={monthKey(at)}
-                today={today}
-                events={events}
-                room={room}
-                look={look}
-              />
-            ))}
-          </div>
-        )}
+        <div style={{ height: tops.at(-1), paddingTop: tops[from] }}>
+          {parts.slice(from, to + 1).map((part, i) => (
+            <Week
+              key={part.days[0]}
+              part={part}
+              layout={layout[from + i]!}
+              today={today}
+              look={look}
+            />
+          ))}
+        </div>
       </div>
     </div>
   )
 }
 
 const Week = memo(function Week(props: {
-  start: number
-  month: string
+  part: WeekPart
+  layout: PartLayout
   today: number
-  events: CalendarItem[]
-  /** How many lines fit under the number of the day. */
-  room: number
   look: CalendarLook
 }) {
-  const { start, month, today, events, room, look } = props
-  const week = useMemo(() => daysOf('week', start, look.week), [start, look.week])
-  /** The column of the first day. */
-  const first = look.weekNumbers ? 2 : 1
-  const now = Date.now()
-  const bars = useMemo(() => placeBars(events, week, true), [events, week])
+  const { part, layout, today, look } = props
   const colorOf = useEventColor()
-  // Where not everything fits, the last line says how much there is more.
-  const full7 = week.map((_, i) =>
-    bars.some((b) => b.row >= room && b.from <= i && i < b.from + b.days),
-  )
-  const limit = (b: (typeof bars)[number]): number =>
-    full7.slice(b.from, b.from + b.days).some(Boolean) ? room - 1 : room
-  const seen = bars.filter((b) => b.row < limit(b))
-  const { openDialog } = useStore.getState()
+  const now = Date.now()
+  /** The column of the first day. */
+  const first = part.column + (look.weekNumbers ? 2 : 1)
+  const past = (e: CalendarItem): string => (look.dimPast && !e.day && e.end <= now ? ' past' : '')
+  // The week is there once, with the days that it begins with.
+  const number = look.weekNumbers && part.column === 0 ? weekNumber(part.days) : 0
   return (
-    <div className="cal-week">
-      {look.weekNumbers && (
+    <div className="cal-week" style={{ height: layout.height }}>
+      {part.begins && (
+        <h2 style={{ gridColumn: `${first} / -1` }}>{monthName.format(part.days[0]!)}</h2>
+      )}
+      <i
+        className="cal-week-line"
+        style={{
+          gridColumn: `${part.begins ? first : 1} / ${part.begins ? -1 : first + part.days.length}`,
+        }}
+      />
+      {number > 0 && (
         <button
           type="button"
           className="cal-number"
-          aria-label={`Week ${weekNumber(week)}`}
-          title={`Week ${weekNumber(week)}`}
-          onClick={() => useCalendar.getState().go(week[0]!, 'week')}
+          aria-label={`Week ${number}`}
+          title={`Week ${number}`}
+          onClick={() => useCalendar.getState().go(part.days[0]!, 'week')}
         >
-          {weekNumber(week)}
+          {number}
         </button>
       )}
-      {week.map((d, i) => {
-        const more =
-          bars.filter((b) => b.from <= i && i < b.from + b.days).length -
-          seen.filter((b) => b.from <= i && i < b.from + b.days).length
-        const count = events.filter((e) => isOn(e, d)).length
+      {part.days.map((d, i) => {
+        const { items, bars } = layout.days[i]!
+        const count =
+          items.length + layout.bars.filter((b) => b.from <= i && i < b.from + b.days).length
         return (
           <div
             key={d}
-            className={`cal-cell${dayKey(d).startsWith(month) ? '' : ' other'}${d === today ? ' today' : ''}${isWeekend(d) ? ' weekend' : ''}`}
-            style={{ gridColumn: `${i + first} / ${i + first + 1}` }}
+            className={`cal-cell${d === today ? ' today' : ''}${isWeekend(d) ? ' weekend' : ''}`}
+            style={{ gridColumn: first + i }}
           >
             <button
               type="button"
+              className="cal-date"
               aria-label={`${full.format(d)}, ${count} events`}
               aria-current={d === today ? 'date' : undefined}
               onClick={() => useCalendar.getState().go(d, 'day')}
             >
-              {new Date(d).getDate()}
-              {new Date(d).getDate() === 1 && <span> {shortMonth.format(d)}</span>}
+              <b>{new Date(d).getDate()}</b>
             </button>
-            {more > 0 && (
-              <button
-                type="button"
-                className="cal-more"
-                onClick={() => useCalendar.getState().go(d, 'day')}
-              >
-                {`${more} more`}
-              </button>
-            )}
+            <div style={{ paddingTop: `calc(${bars} * (var(--small) + var(--gap)))` }}>
+              {items.map(({ event: e, height, lines, timed }) => (
+                <button
+                  key={e.id}
+                  type="button"
+                  className={`cal-bar cal-item${timed ? ' big' : ''}${past(e)}`}
+                  style={{ ...colorOf(e), height, '--lines': lines } as React.CSSProperties}
+                  title={hintOf(e)}
+                  onClick={() => show(e)}
+                >
+                  <bdi>{titleOf(e)}</bdi>
+                  {timed ? (
+                    <span>
+                      <time>{formatClock(e.start)}</time>
+                      <MergedMark event={e} />
+                    </span>
+                  ) : (
+                    <MergedMark event={e} />
+                  )}
+                </button>
+              ))}
+            </div>
           </div>
         )
       })}
-      {seen.map((b) => (
+      {layout.bars.map((b) => (
         <button
           key={b.event.id}
           type="button"
-          className={
-            (isLong(b.event)
-              ? `cal-bar${b.before ? ' before' : ''}${b.after ? ' after' : ''}`
-              : 'cal-dot') + (look.dimPast && !b.event.day && b.event.end <= now ? ' past' : '')
-          }
+          className={`cal-bar cal-item cal-long${b.before ? ' before' : ''}${b.after ? ' after' : ''}${past(b.event)}`}
           style={{
             ...colorOf(b.event),
-            gridRow: b.row + 2,
             gridColumn: `${b.from + first} / span ${b.days}`,
+            marginTop: `calc(var(--head) + ${b.row} * (var(--small) + var(--gap)))`,
           }}
           title={hintOf(b.event)}
-          onClick={() => openDialog({ type: 'calendar-event', event: b.event })}
+          onClick={() => show(b.event)}
         >
-          {!isLong(b.event) && <time>{formatClock(b.event.start)}</time>}
-          <bdi className="truncate">{titleOf(b.event)}</bdi>
+          <bdi>{titleOf(b.event)}</bdi>
           <MergedMark event={b.event} />
         </button>
       ))}

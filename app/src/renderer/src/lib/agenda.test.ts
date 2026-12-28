@@ -4,6 +4,7 @@ import {
   dayKey,
   daysOf,
   isOn,
+  monthStart,
   monthsOf,
   movedBy,
   placeBars,
@@ -11,7 +12,6 @@ import {
   shownItems,
   startOfWeek,
   weekNumber,
-  weeksAfter,
 } from './agenda'
 
 const at = (day: number, hour = 0, minute = 0): number =>
@@ -35,12 +35,6 @@ describe('the days on the screen', () => {
     expect(daysOf('month', at(15), { first: 1, weekends: false })).toHaveLength(25)
   })
 
-  it('counts weeks, also over summer time', () => {
-    const first = startOfWeek(at(28))
-    const days = [at(28), at(34, 23), at(35), new Date(2027, 6, 1).getTime(), at(27)]
-    expect(days.map((d) => weeksAfter(first, d))).toEqual([0, 0, 1, 26, -1])
-  })
-
   it('knows the number of a week', () => {
     const number = (day: number): number => weekNumber(daysOf('week', day))
     expect([at(28), new Date(2027, 0, 4).getTime(), at(15)].map(number)).toEqual([53, 1, 51])
@@ -59,6 +53,12 @@ describe('the days on the screen', () => {
   it('goes from the 31st to the last day of a shorter month', () => {
     expect(dayKey(movedBy('month', new Date(2026, 0, 31).getTime(), 1))).toBe('2026-02-28')
     expect(dayKey(movedBy('week', at(28), 1))).toBe('2027-01-04')
+  })
+
+  it('goes back to the begin of this month first', () => {
+    expect(dayKey(monthStart(at(28), -1))).toBe('2026-12-01')
+    expect(dayKey(monthStart(at(1), -1))).toBe('2026-11-01')
+    expect(dayKey(monthStart(at(28), 1))).toBe('2027-01-01')
   })
 
   it('knows the months of a week over new year', () => {

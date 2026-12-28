@@ -8,13 +8,22 @@ import {
   Plus,
   SlidersHorizontal,
 } from 'lucide-react'
-import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { getClient } from '@/api/session'
 import { Popover } from '@/components/Popover'
 import { useCompactMail, usePhone } from '@/hooks/useNarrow'
 import { useNow } from '@/hooks/useNow'
 import { addDays, startOfDay } from '@/lib/time'
-import { daysOf, movedBy, shownItems, weekNumber, type CalendarView } from '@/lib/agenda'
+import {
+  daysOf,
+  monthKey,
+  monthStart,
+  movedBy,
+  shownItems,
+  spanOf,
+  weekNumber,
+  type CalendarView,
+} from '@/lib/agenda'
 import { calendarLookOf } from '@/lib/calendarLook'
 import { mergeEvents, toAsk } from '@/lib/mergeEvents'
 import { useHome } from '@/lib/home'
@@ -50,8 +59,8 @@ const SKETCH: [color: string, day: number, from: number, rows: number][] = [
   ['#0d9488', 4, 6, 3],
   ['#d97706', 5, 4, 2],
 ]
-/** The days around a month that can be on the page with it. */
-const AROUND = 42
+/** The days after a month that can be on the page with it. */
+const AHEAD = 70
 const KEYS: Record<string, CalendarView> = { d: 'day', w: 'week', m: 'month', l: 'list' }
 
 const month = new Intl.DateTimeFormat('en-GB', { month: 'long' })
@@ -101,22 +110,37 @@ export function CalendarPage() {
   const today = startOfDay(useNow())
   const view = chosen ?? (phone ? 'list' : 'week')
   const { go } = useCalendar.getState()
+  const step = useCallback(
+    (by: -1 | 1) =>
+      useCalendar.getState().go(view === 'month' ? monthStart(at, by) : movedBy(view, at, by)),
+    [view, at],
+  )
+  /** The day for a new event. In this month that is today, whatever week is on top. */
+  const day = view === 'month' && monthKey(at) === monthKey(today) ? today : at
 
   const look = useCalendarLook()
   const days = useMemo(() => daysOf(view, at, look.week), [view, at, look.week])
   const body = useSlide(at, view)
   const from = days[0]!
   const to = addDays(days.at(-1)!, 1)
-  // The month goes on above and below.
-  const around = view === 'month' ? AROUND : 0
-  const [since, until] = [addDays(from, -around), addDays(to, around)]
+  // The month goes on below, and what is above it is there from the start: a week is as high as
+  // what is in it, so what came in later would push the page away.
+  const start = view === 'month' ? overview?.from : undefined
+  const since = start ? Math.min(from, start) : from
+  const until = view === 'month' ? addDays(to, AHEAD) : to
   const choices = useStore((s) => s.prefs.calendarMerged)
   const events = useMemo(
     () =>
       mergeEvents(shownItems(months, waiting, overview?.calendars ?? [], since, until), choices),
     [months, waiting, overview, since, until, choices],
   )
-  const same = useMemo(() => toAsk(events, choices), [events, choices])
+  const same = useMemo(() => {
+    const seen = events.filter((e) => {
+      const [begins, ends] = spanOf(e)
+      return begins < to && ends >= from
+    })
+    return toAsk(seen, choices)
+  }, [events, choices, from, to])
   useEffect(() => void useCalendar.getState().need(since, until), [since, until])
 
   // Who looks at the calendar wants what is in it now.
@@ -140,12 +164,12 @@ export function CalendarPage() {
       if (e.defaultPrevented || hasMod(e) || e.altKey || isTypingTarget(e.target)) return
       if (s.dialog || s.paletteOpen || s.lightbox) return
       const act = (): void => {
-        if (e.key === 'ArrowLeft' || e.key === 'k') go(movedBy(view, at, -1))
-        else if (e.key === 'ArrowRight' || e.key === 'j') go(movedBy(view, at, 1))
-        else if (view === 'month' && e.key === 'ArrowUp') go(movedBy(view, at, -1))
-        else if (view === 'month' && e.key === 'ArrowDown') go(movedBy(view, at, 1))
+        if (e.key === 'ArrowLeft' || e.key === 'k') step(-1)
+        else if (e.key === 'ArrowRight' || e.key === 'j') step(1)
+        else if (view === 'month' && e.key === 'ArrowUp') step(-1)
+        else if (view === 'month' && e.key === 'ArrowDown') step(1)
         else if (e.key === 't') go(Date.now())
-        else if (e.key === 'n') newEvent(at)
+        else if (e.key === 'n') newEvent(day)
         else if (KEYS[e.key]) go(at, KEYS[e.key])
         else return
         e.preventDefault()
@@ -154,7 +178,7 @@ export function CalendarPage() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [view, at, go])
+  }, [view, at, go, step, day])
 
   if (!overview || overview.accounts.length === 0)
     return (
@@ -186,73 +210,142 @@ export function CalendarPage() {
       <section className="cal-main" aria-label="Calendar">
         <header className="cal-head">
           <h1 aria-live="polite">
-            {main} <span>{side}</span>
+            {main} {(!phone || down) && <span>{side}</span>}
           </h1>
-          <div className="cal-nav">
-            <button
-              type="button"
-              className="icon-btn"
-              aria-label="Earlier"
-              title={down ? 'Earlier  ↑' : 'Earlier  ←'}
-              onClick={() => go(movedBy(view, at, -1))}
-            >
-              <Earlier size={18} aria-hidden="true" />
-            </button>
-            <button type="button" className="btn" title="Today  T" onClick={() => go(Date.now())}>
-              Today
-            </button>
-            <button
-              type="button"
-              className="icon-btn"
-              aria-label="Later"
-              title={down ? 'Later  ↓' : 'Later  →'}
-              onClick={() => go(movedBy(view, at, 1))}
-            >
-              <Later size={18} aria-hidden="true" />
-            </button>
-          </div>
-          <Segmented
-            label="What to show"
-            value={view}
-            options={VIEWS}
-            onChange={(v) => go(at, v)}
-          />
-          {compact && (
-            <Popover
-              label="Calendars"
-              className="cal-pick"
-              trigger={(p) => (
-                <button type="button" className="icon-btn" aria-label="Calendars" {...p}>
-                  <ListChecks size={18} aria-hidden="true" />
-                </button>
+          {phone ? (
+            <>
+              {/* The month scrolls with a finger, so it needs no arrows. */}
+              {!down && (
+                <div className="cal-nav">
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    aria-label="Earlier"
+                    onClick={() => step(-1)}
+                  >
+                    <ChevronLeft size={20} aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    aria-label="Later"
+                    onClick={() => step(1)}
+                  >
+                    <ChevronRight size={20} aria-hidden="true" />
+                  </button>
+                </div>
               )}
-            >
-              {() => <Calendars overview={overview} />}
-            </Popover>
-          )}
-          <Popover
-            label="How the calendar looks"
-            className="cal-options"
-            trigger={(p) => (
               <button
                 type="button"
                 className="icon-btn"
-                aria-label="How the calendar looks"
-                title="How the calendar looks"
-                {...p}
+                aria-label="Today"
+                onClick={() => go(Date.now())}
               >
-                <SlidersHorizontal size={17} aria-hidden="true" />
+                <span className="cal-today">{new Date(today).getDate()}</span>
               </button>
-            )}
-          >
-            {() => <CalendarOptions stacked />}
-          </Popover>
+              <Popover
+                label="Calendar"
+                className="cal-options cal-pick"
+                trigger={(t) => (
+                  <button type="button" className="icon-btn" aria-label="View and calendars" {...t}>
+                    <SlidersHorizontal size={19} aria-hidden="true" />
+                  </button>
+                )}
+              >
+                {(close) => (
+                  <>
+                    <div className="cal-views">
+                      <Segmented
+                        label="What to show"
+                        value={view}
+                        options={VIEWS}
+                        onChange={(v) => {
+                          go(at, v)
+                          close()
+                        }}
+                      />
+                    </div>
+                    <Calendars overview={overview} />
+                    <CalendarOptions stacked />
+                  </>
+                )}
+              </Popover>
+            </>
+          ) : (
+            <>
+              <div className="cal-nav">
+                <button
+                  type="button"
+                  className="icon-btn"
+                  aria-label="Earlier"
+                  title={down ? 'Earlier  ↑' : 'Earlier  ←'}
+                  onClick={() => step(-1)}
+                >
+                  <Earlier size={18} aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  className="btn"
+                  title="Today  T"
+                  onClick={() => go(Date.now())}
+                >
+                  Today
+                </button>
+                <button
+                  type="button"
+                  className="icon-btn"
+                  aria-label="Later"
+                  title={down ? 'Later  ↓' : 'Later  →'}
+                  onClick={() => step(1)}
+                >
+                  <Later size={18} aria-hidden="true" />
+                </button>
+              </div>
+              <Segmented
+                label="What to show"
+                value={view}
+                options={VIEWS}
+                onChange={(v) => go(at, v)}
+              />
+              {compact && (
+                <Popover
+                  label="Calendars"
+                  className="cal-pick"
+                  trigger={(p) => (
+                    <button type="button" className="icon-btn" aria-label="Calendars" {...p}>
+                      <ListChecks size={18} aria-hidden="true" />
+                    </button>
+                  )}
+                >
+                  {() => <Calendars overview={overview} />}
+                </Popover>
+              )}
+              <Popover
+                label="How the calendar looks"
+                className="cal-options"
+                trigger={(p) => (
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    aria-label="How the calendar looks"
+                    title="How the calendar looks"
+                    {...p}
+                  >
+                    <SlidersHorizontal size={17} aria-hidden="true" />
+                  </button>
+                )}
+              >
+                {() => <CalendarOptions stacked />}
+              </Popover>
+            </>
+          )}
           {writable && (
             <button
               type="button"
               className="btn primary cal-new"
+              aria-label="New event"
               title="New event  N"
-              onClick={() => newEvent(at)}
+              onClick={() => newEvent(day)}
             >
               <Plus size={16} aria-hidden="true" /> <span>New event</span>
             </button>
