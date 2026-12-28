@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -410,6 +411,14 @@ func (q *Requests) DeclineCalendar() {
 // always goes through the person, so those stay.
 func (q *Requests) DeclineMail() {
 	q.decline(func(r Request) bool { return r.IsMail() && r.Action != ActionMailAdd && r.Action != ActionMailRemove })
+}
+
+// DeclineMailOutside does it for the mailboxes that agents may not reach any more. A rule for all
+// mailboxes is one of those, because it works in every one of them.
+func (q *Requests) DeclineMailOutside(mailboxIDs []string) {
+	q.decline(func(r Request) bool {
+		return r.IsMail() && r.Action != ActionMailAdd && !slices.Contains(mailboxIDs, r.MailboxID)
+	})
 }
 
 func (q *Requests) decline(which func(Request) bool) {

@@ -337,6 +337,9 @@ func (s *Service) putWebLines(ctx context.Context, mailboxID, path string, total
 
 // WebArchived says whether everything in a web mailbox was read, so that a search here means something.
 func (s *Service) WebArchived(ctx context.Context, mailboxID string) (bool, error) {
+	if !reaches(ctx, mailboxID) {
+		return false, ErrNotFound
+	}
 	var folders, never int
 	err := s.db.r.QueryRowContext(ctx, `SELECT COUNT(*), COALESCE(SUM(read_total = -2 AND tries < ?), 0) FROM web_folders WHERE mailbox_id = ? AND away = 0`, archiveTries, mailboxID).Scan(&folders, &never)
 	return folders > 0 && never == 0, err
@@ -417,7 +420,7 @@ func (d *db) archiveList(ctx context.Context, q Query) ([]Message, error) {
 	}
 	// With MAX the other columns are those of the newest line of the conversation.
 	return d.webRows(ctx, `SELECT `+webCols+`, `+folder+`, 0, 0, f.date FROM (SELECT l.mailbox_id, l.key, l.from_name, l.from_email, l.subject, l.snippet, MAX(l.date) AS date, l.unread, l.files, l.starred, l.path
-		FROM web_lines l WHERE `+strings.Join(where, " AND ")+` GROUP BY l.mailbox_id, l.key ORDER BY 7 DESC, l.mailbox_id DESC, l.key DESC LIMIT ?) f
+		FROM web_lines l WHERE `+strings.Join(where, " AND ")+withinSQL(ctx, `l.mailbox_id`)+` GROUP BY l.mailbox_id, l.key ORDER BY 7 DESC, l.mailbox_id DESC, l.key DESC LIMIT ?) f
 		ORDER BY f.date DESC, f.mailbox_id DESC, f.key DESC`, append(args, q.Limit+1)...)
 }
 

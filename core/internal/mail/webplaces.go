@@ -192,6 +192,9 @@ func (s *Service) readRecent(ctx context.Context, mailboxID string) error {
 
 // WebInTrash says whether a message of a web mailbox is nowhere else than in the trash.
 func (s *Service) WebInTrash(ctx context.Context, mailboxID, key string) (bool, error) {
+	if !reaches(ctx, mailboxID) {
+		return false, ErrNotFound
+	}
 	var there bool
 	err := s.db.r.QueryRowContext(ctx, `SELECT NOT EXISTS (SELECT 1 FROM web_messages WHERE mailbox_id = ?1 AND key = ?2 AND tab != ?4)
 		AND COALESCE((SELECT MIN(EXISTS (SELECT 1 FROM web_folders t WHERE t.mailbox_id = ?1 AND t.role = ?3 AND (l.path = t.path OR substr(l.path, 1, length(t.path) + 3) = t.path || ' > ')))

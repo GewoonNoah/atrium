@@ -81,7 +81,8 @@ func (s *Service) Overview(ctx context.Context) (*Overview, error) {
 			out.Trouble = append(out.Trouble, TroublePart{MailboxID: b.ID, Text: b.Name + ": " + b.Error})
 		}
 	}
-	const inbox = ` WHERE x.folder_id IN (SELECT id FROM folders WHERE role = 'inbox') AND x.snoozed = 0`
+	inbox := ` WHERE x.folder_id IN (SELECT id FROM folders WHERE role = 'inbox') AND x.snoozed = 0` + withinSQL(ctx, `x.mailbox_id`)
+	within := withinSQL(ctx, `mailbox_id`)
 	// Without the name of the index SQLite reads all mail of the inboxes for the first one.
 	rows, err := s.db.r.QueryContext(ctx, `SELECT `+messageCols+` FROM messages x INDEXED BY messages_unread`+inbox+` AND (x.unread = 1 OR x.woken = 1) AND x.list_key = '' ORDER BY x.sort DESC, x.id DESC LIMIT 15`)
 	if err != nil {
@@ -103,18 +104,18 @@ func (s *Service) Overview(ctx context.Context) (*Overview, error) {
 	if err = s.db.r.QueryRowContext(ctx, `SELECT COUNT(*) FROM messages x`+inbox+` AND (x.unread = 1 OR x.woken = 1) AND x.list_key != ''`).Scan(&out.Unread.Lists); err != nil {
 		return nil, err
 	}
-	if err = s.db.r.QueryRowContext(ctx, `SELECT (SELECT COUNT(*) FROM messages x`+inbox+` AND x.starred = 1) + (SELECT COUNT(*) FROM `+webNow+` WHERE tab != ? AND starred = 1 AND snoozed = 0)`, tabFound).Scan(&out.Today.Starred); err != nil {
+	if err = s.db.r.QueryRowContext(ctx, `SELECT (SELECT COUNT(*) FROM messages x`+inbox+` AND x.starred = 1) + (SELECT COUNT(*) FROM `+webNow+` WHERE tab != ? AND starred = 1 AND snoozed = 0`+within+`)`, tabFound).Scan(&out.Today.Starred); err != nil {
 		return nil, err
 	}
 	// What a rule or a person archived today came in too. In Gmail that is a copy.
 	if err = s.db.r.QueryRowContext(ctx, `SELECT
 		COUNT(DISTINCT CASE WHEN f.role NOT IN ('sent', 'drafts', 'junk') AND lower(x.from_email) != lower(b.email) THEN x.mailbox_id || CASE x.message_id WHEN '' THEN x.id ELSE x.message_id END END),
 		COUNT(DISTINCT CASE f.role WHEN 'sent' THEN x.id END)
-		FROM messages x INDEXED BY messages_sort JOIN folders f ON f.id = x.folder_id JOIN mailboxes b ON b.id = x.mailbox_id WHERE x.sort >= ? AND x.date >= ?`, midnight.UnixMilli(), midnight.UnixMilli()).Scan(&out.Today.Received, &out.Today.Sent); err != nil {
+		FROM messages x INDEXED BY messages_sort JOIN folders f ON f.id = x.folder_id JOIN mailboxes b ON b.id = x.mailbox_id WHERE x.sort >= ? AND x.date >= ?`+withinSQL(ctx, `x.mailbox_id`), midnight.UnixMilli(), midnight.UnixMilli()).Scan(&out.Today.Received, &out.Today.Sent); err != nil {
 		return nil, err
 	}
 	var webToday int
-	if err = s.db.r.QueryRowContext(ctx, `SELECT COUNT(*) FROM web_messages WHERE tab != ? AND date >= ?`, tabFound, midnight.UnixMilli()).Scan(&webToday); err != nil {
+	if err = s.db.r.QueryRowContext(ctx, `SELECT COUNT(*) FROM web_messages WHERE tab != ? AND date >= ?`+within, tabFound, midnight.UnixMilli()).Scan(&webToday); err != nil {
 		return nil, err
 	}
 	out.Today.Received += webToday

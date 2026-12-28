@@ -129,6 +129,9 @@ func newJobs(publish func(Job)) *Jobs {
 
 // Run gives a job to the app and waits for what comes back.
 func (q *Jobs) Run(ctx context.Context, j Job) (json.RawMessage, error) {
+	if !reaches(ctx, j.MailboxID) {
+		return nil, ErrNotFound
+	}
 	j.ID = newID("j")
 	ch := make(chan answer, 1)
 	q.mu.Lock()

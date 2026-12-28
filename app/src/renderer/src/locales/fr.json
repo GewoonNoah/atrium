@@ -5266,5 +5266,17 @@
   "Open {0} in own window": "Ouvrir {0} dans une fenêtre à part",
   "Open in another part of Atrium": "Ouvert dans une autre partie d’Atrium",
   "This page can be in one place at a time.": "Cette page ne peut être qu’à un seul endroit à la fois.",
-  "Show it here": "Afficher ici"
+  "Show it here": "Afficher ici",
+  "Which mailboxes agents may use": "Quelles boîtes mail les agents peuvent utiliser",
+  "Which calendars agents may use": "Quels agendas les agents peuvent utiliser",
+  "All calendars": "Tous les agendas",
+  "Only what I choose": "Seulement ceux que je choisis",
+  "All mailboxes, also ones that you add later.": "Toutes les boîtes mail, aussi celles que vous ajouterez plus tard.",
+  "All calendars, also ones that you add later.": "Tous les agendas, aussi ceux que vous ajouterez plus tard.",
+  "Agents see nothing of the other mailboxes, only how many there are. A mailbox that you add later stays closed until you choose it here.": "Les agents ne voient rien des autres boîtes mail, seulement leur nombre. Une boîte mail que vous ajoutez plus tard reste fermée jusqu’à ce que vous la choisissiez ici.",
+  "Agents see nothing of the other calendars, only how many there are. A calendar that you add later stays closed until you choose it here.": "Les agents ne voient rien des autres agendas, seulement leur nombre. Un agenda que vous ajoutez plus tard reste fermé jusqu’à ce que vous le choisissiez ici.",
+  "You chose no mailbox, so agents see no mail.": "Vous n’avez choisi aucune boîte mail, donc les agents ne voient aucun e-mail.",
+  "You chose no calendar, so agents see no events.": "Vous n’avez choisi aucun agenda, donc les agents ne voient aucun événement.",
+  "You have no mailboxes yet.": "Vous n’avez pas encore de boîte mail.",
+  "You have no calendars yet.": "Vous n’avez pas encore d’agenda."
 }

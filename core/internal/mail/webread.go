@@ -443,7 +443,7 @@ func (s *Service) webReceived(ctx context.Context, m *Message) (n int, sure bool
 	if err = s.db.r.QueryRowContext(ctx, `SELECT COUNT(*) FROM (
 		SELECT l.mailbox_id, l.key FROM web_lines l WHERE `+notAway("l")+` AND date < ?1 AND (lower(from_email) = lower(?2) OR from_email = '' AND from_name = ?3 AND from_name != '')
 		UNION SELECT mailbox_id, key FROM web_messages WHERE date < ?1 AND (lower(from_email) = lower(?2) OR from_email = '' AND from_name = ?3 AND from_name != ''))
-		WHERE NOT (mailbox_id = ?4 AND key = ?5)`, m.Date, m.From.Email, m.From.Name, boxID, key).Scan(&n); err != nil {
+		WHERE NOT (mailbox_id = ?4 AND key = ?5)`+withinSQL(ctx, `mailbox_id`), m.Date, m.From.Email, m.From.Name, boxID, key).Scan(&n); err != nil {
 		return 0, false, err
 	}
 	sure, err = s.WebArchived(ctx, boxID)

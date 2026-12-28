@@ -119,7 +119,7 @@ func (s *Service) Index(ctx context.Context) ([]Indexed, error) {
 		return nil, err
 	}
 	web, err := s.webIndex(ctx)
-	return append(out, web...), err
+	return only(ctx, append(out, web...), func(i *Indexed) string { return i.MailboxID }), err
 }
 
 // complete is for folder f: nothing came or went since it was filled, or what came is here too.

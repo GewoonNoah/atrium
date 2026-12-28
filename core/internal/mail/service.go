@@ -354,9 +354,10 @@ func (s *Service) IsUnread(ctx context.Context, id string) bool {
 
 // --- mailboxes --------------------------------------------------------------
 
-// Mailboxes lists them all, in the order of the person.
+// Mailboxes lists them all, in the order of the person, as far as the context reaches.
 func (s *Service) Mailboxes(ctx context.Context) ([]Mailbox, error) {
 	list, err := s.db.mailboxes(ctx)
+	list = only(ctx, list, func(m *Mailbox) string { return m.ID })
 	for i := range list {
 		s.withState(&list[i])
 	}
@@ -653,6 +654,9 @@ func (s *Service) reorder(ctx context.Context, id string, at int) error {
 
 // Remove is Drop for a mailbox without planned mail: that would never go out, and nobody would know.
 func (s *Service) Remove(ctx context.Context, id string) error {
+	if !reaches(ctx, id) {
+		return ErrNotFound
+	}
 	var n int
 	if err := s.db.r.QueryRowContext(ctx, `SELECT COUNT(*) FROM outbox WHERE mailbox_id = ?`, id).Scan(&n); err != nil {
 		return err
@@ -729,6 +733,9 @@ func (s *Service) Reconnect(ctx context.Context, id string) (*Mailbox, error) {
 
 // SetWebUnread stores what the page of a web mailbox shows.
 func (s *Service) SetWebUnread(ctx context.Context, id string, unread int) (*Mailbox, error) {
+	if !reaches(ctx, id) {
+		return nil, ErrNotFound
+	}
 	if unread < 0 || unread > 1_000_000 {
 		return nil, invalid("That is no number of messages")
 	}
@@ -824,7 +831,7 @@ func (s *Service) targets(ctx context.Context, q Query) ([]Folder, error) {
 	}
 	var out []Folder
 	for _, m := range list {
-		if m.Kind != KindIMAP || q.MailboxID != "" && m.ID != q.MailboxID {
+		if m.Kind != KindIMAP || q.MailboxID != "" && m.ID != q.MailboxID || !reaches(ctx, m.ID) {
 			continue
 		}
 		if f, err := s.db.folderByRole(ctx, m.ID, role); err == nil {

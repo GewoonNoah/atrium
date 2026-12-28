@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -311,6 +312,8 @@ type Overview struct {
 	Calendars []Calendar `json:"calendars"`
 	From      int64      `json:"from"`
 	To        int64      `json:"to"`
+	// NotShared is how many calendars the person keeps from the agent that asks.
+	NotShared int `json:"not_shared,omitempty"`
 }
 
 func (s *Service) Overview(ctx context.Context) (*Overview, error) {
@@ -326,7 +329,16 @@ func (s *Service) Overview(ctx context.Context) (*Overview, error) {
 		return nil, err
 	}
 	from, to := window(time.Now())
-	return &Overview{accounts, list, from.UnixMilli(), to.UnixMilli()}, nil
+	out := &Overview{Accounts: accounts, From: from.UnixMilli(), To: to.UnixMilli()}
+	all := len(list)
+	out.Calendars = slices.DeleteFunc(list, func(c Calendar) bool { return !reaches(ctx, c.ID) })
+	if limited(ctx) {
+		out.NotShared = all - len(out.Calendars)
+		out.Accounts = slices.DeleteFunc(accounts, func(a Account) bool {
+			return !slices.ContainsFunc(out.Calendars, func(c Calendar) bool { return c.AccountID == a.ID })
+		})
+	}
+	return out, nil
 }
 
 func (s *Service) withState(a *Account) {
@@ -356,21 +368,37 @@ func (s *Service) Events(ctx context.Context, from, to int64) ([]json.RawMessage
 	if to <= from || to-from > 800*24*time.Hour.Milliseconds() {
 		return nil, invalid("Ask for at most two years of events")
 	}
-	return s.db.events(ctx, from, to)
+	list, err := s.db.events(ctx, from, to)
+	if err != nil || !limited(ctx) {
+		return list, err
+	}
+	out := []json.RawMessage{}
+	for _, raw := range list {
+		if raw = shown(ctx, raw); raw != nil {
+			out = append(out, raw)
+		}
+	}
+	return out, nil
 }
 
-// CalendarPatch is what the person chooses about a calendar.
 // Event gives one event, or one time of an event that repeats.
 func (s *Service) Event(ctx context.Context, id string) (*Event, error) {
 	e, err := s.db.event(ctx, id)
 	if err != nil {
 		return nil, err
 	}
+	if !reaches(ctx, e.CalendarID) {
+		return nil, ErrNotFound
+	}
+	e.hideOthers(ctx)
 	return &e, nil
 }
 
 // Calendar gives one calendar.
 func (s *Service) Calendar(ctx context.Context, id string) (*Calendar, error) {
+	if !reaches(ctx, id) {
+		return nil, ErrNotFound
+	}
 	c, err := s.db.calendar(ctx, id)
 	if err != nil {
 		return nil, err
@@ -385,11 +413,15 @@ func (d Draft) Checked(was *Event) (Draft, error) {
 	return d, d.check()
 }
 
+// CalendarPatch is what the person chooses about a calendar.
 type CalendarPatch struct {
 	Visible *bool `json:"visible"`
 }
 
 func (s *Service) PatchCalendar(ctx context.Context, id string, p CalendarPatch) (*Calendar, error) {
+	if !reaches(ctx, id) {
+		return nil, ErrNotFound
+	}
 	if p.Visible != nil {
 		if _, err := s.db.w.ExecContext(ctx, `UPDATE calendars SET visible = ? WHERE id = ?`, *p.Visible, id); err != nil {
 			return nil, err
@@ -566,6 +598,9 @@ func (s *Service) Remove(ctx context.Context, id string) error {
 // --- changing events ----------------------------------------------------------
 
 func (s *Service) place(ctx context.Context, calendarID string) (*Account, *Calendar, error) {
+	if !reaches(ctx, calendarID) {
+		return nil, nil, ErrNotFound
+	}
 	c, err := s.db.calendar(ctx, calendarID)
 	if err != nil {
 		return nil, nil, err

@@ -190,7 +190,13 @@ func (s *Service) rules(ctx context.Context, where string, args ...any) ([]Rule,
 }
 
 // Rules lists the rules in the order in which they work.
-func (s *Service) Rules(ctx context.Context) ([]Rule, error) { return s.rules(ctx, "") }
+func (s *Service) Rules(ctx context.Context) ([]Rule, error) {
+	list, err := s.rules(ctx, "")
+	return slices.DeleteFunc(list, func(r Rule) bool { return !r.within(ctx) }), err
+}
+
+// within says whether a context may see a rule. One for all mailboxes works in those it reaches too.
+func (r Rule) within(ctx context.Context) bool { return r.MailboxID == "" || reaches(ctx, r.MailboxID) }
 
 // Rule gives one rule.
 func (s *Service) Rule(ctx context.Context, id string) (*Rule, error) {
@@ -198,7 +204,7 @@ func (s *Service) Rule(ctx context.Context, id string) (*Rule, error) {
 	if err != nil {
 		return nil, err
 	}
-	if len(list) == 0 {
+	if len(list) == 0 || !list[0].within(ctx) {
 		return nil, ErrNotFound
 	}
 	return &list[0], nil
@@ -260,6 +266,11 @@ func (s *Service) OrderRules(ctx context.Context, ids []string) error {
 			ids = append(ids, r.ID)
 		}
 	}
+	if Limited(ctx) {
+		if ids, err = s.orderWithin(ctx, ids); err != nil {
+			return err
+		}
+	}
 	if err = s.db.tx(ctx, func(tx *sql.Tx) error {
 		for i, id := range ids {
 			if _, err := tx.ExecContext(ctx, `UPDATE rules SET position = ? WHERE id = ?`, i+1, id); err != nil {
@@ -272,6 +283,44 @@ func (s *Service) OrderRules(ctx context.Context, ids []string) error {
 	}
 	s.publishRules()
 	return nil
+}
+
+// orderWithin is the order of all rules after a change by somebody who reaches some of the mailboxes.
+// The rules of the others and those for all mailboxes stay in the order they had, so nothing changes
+// for mail that is out of reach.
+func (s *Service) orderWithin(ctx context.Context, ids []string) ([]string, error) {
+	all, err := s.rules(ctx, "")
+	if err != nil {
+		return nil, err
+	}
+	own := map[string]bool{}
+	var fixed []string
+	for _, r := range all {
+		if own[r.ID] = r.MailboxID != "" && reaches(ctx, r.MailboxID); !own[r.ID] {
+			fixed = append(fixed, r.ID)
+		}
+	}
+	var out []string
+	next := 0 // of fixed
+	for _, id := range ids {
+		if own[id] {
+			if !slices.Contains(out, id) {
+				out = append(out, id)
+			}
+			continue
+		}
+		at := slices.IndexFunc(all, func(r Rule) bool { return r.ID == id })
+		if at < 0 || !all[at].within(ctx) {
+			return nil, ErrNotFound
+		}
+		i := slices.Index(fixed, id)
+		if i < next {
+			return nil, invalid("Rules for all mailboxes have to stay in the order they have, because they also work in mailboxes that are not shared with you")
+		}
+		out = append(out, fixed[next:i+1]...)
+		next = i + 1
+	}
+	return append(out, fixed[next:]...), nil
 }
 
 func (s *Service) publishRules() { s.hub.Publish("mail.rules", map[string]string{}) }
@@ -295,7 +344,7 @@ func (s *Service) TryRule(ctx context.Context, r Rule) (*Trial, error) {
 	if r.MailboxID != "" {
 		where, args = ` AND x.mailbox_id = ?`, append(args, r.MailboxID)
 	}
-	rows, err := s.db.r.QueryContext(ctx, `SELECT `+messageCols+` FROM messages x WHERE x.folder_id IN (SELECT id FROM folders WHERE role = 'inbox')`+where+` ORDER BY x.sort DESC, x.id DESC LIMIT ?`, append(args, ruleLook)...)
+	rows, err := s.db.r.QueryContext(ctx, `SELECT `+messageCols+` FROM messages x WHERE x.folder_id IN (SELECT id FROM folders WHERE role = 'inbox')`+where+withinSQL(ctx, `x.mailbox_id`)+` ORDER BY x.sort DESC, x.id DESC LIMIT ?`, append(args, ruleLook)...)
 	if err != nil {
 		return nil, err
 	}
@@ -581,7 +630,9 @@ func (s *Service) ruleLog(ctx context.Context, where string, args ...any) ([]Rul
 		}
 		_ = json.Unmarshal([]byte(about), &l.Mail)
 		_ = json.Unmarshal([]byte(did), &l.Did)
-		out = append(out, l)
+		if reaches(ctx, l.MailboxID) {
+			out = append(out, l)
+		}
 	}
 	return out, rows.Err()
 }

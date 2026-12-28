@@ -621,6 +621,9 @@ func (s *Server) agentRule(w http.ResponseWriter, r *http.Request) (any, error) 
 			return nil, err
 		}
 	}
+	if rule.MailboxID == "" && mail.Limited(r.Context()) {
+		return nil, badRequest("Give the mailbox_id. A rule for all mailboxes would also work in the ones that the user does not share with you")
+	}
 	if rule, err = s.Mail.CheckRule(r.Context(), rule); err != nil {
 		return nil, err
 	}

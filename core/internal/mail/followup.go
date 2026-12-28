@@ -64,7 +64,8 @@ func (s *Service) FollowUps(ctx context.Context) ([]FollowUp, error) {
 	if err != nil {
 		return nil, err
 	}
-	return scanFollowUps(rows)
+	list, err := scanFollowUps(rows)
+	return only(ctx, list, func(f *FollowUp) string { return f.MailboxID }), err
 }
 
 func (s *Service) followUp(ctx context.Context, id string) (*FollowUp, error) {
@@ -76,7 +77,7 @@ func (s *Service) followUp(ctx context.Context, id string) (*FollowUp, error) {
 	if err != nil {
 		return nil, err
 	}
-	if len(list) == 0 {
+	if len(list) == 0 || !reaches(ctx, list[0].MailboxID) {
 		return nil, ErrNotFound
 	}
 	return &list[0], nil

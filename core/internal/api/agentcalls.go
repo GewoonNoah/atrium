@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/IAMichan/atrium/core/internal/agent"
+	"github.com/IAMichan/atrium/core/internal/calendar"
 	"github.com/IAMichan/atrium/core/internal/media"
 	"github.com/IAMichan/atrium/core/internal/model"
 	"github.com/IAMichan/atrium/core/internal/store"
@@ -238,6 +239,7 @@ func (s *Server) agentServe(w http.ResponseWriter, r *http.Request, api *http.Se
 	}
 	// Only the method, the address and the body go on: a header could change what a body means.
 	forward := func(ctx context.Context) (*http.Request, error) {
+		ctx = s.withinCalendars(ctx)
 		return http.NewRequestWithContext(ctx, r.Method, target, bytes.NewReader(body))
 	}
 	if call.notice != "group_photo" && len(body) > 0 {
@@ -269,7 +271,7 @@ func (s *Server) agentServe(w http.ResponseWriter, r *http.Request, api *http.Se
 		to.ServeHTTP(w, inner)
 		return
 	}
-	act, err := s.describe(r, call, body)
+	act, err := s.describe(r.WithContext(s.withinCalendars(r.Context())), call, body)
 	if err != nil {
 		fail(err)
 		return
@@ -283,7 +285,7 @@ func (s *Server) agentServe(w http.ResponseWriter, r *http.Request, api *http.Se
 			return nil, errors.New("Atrium shows other chats now, so nothing was done") //nolint:revive,staticcheck // a sentence for people
 		}
 		if call.notice != alwaysAsk {
-			if now, err := s.describe(r.WithContext(ctx), call, body); err != nil {
+			if now, err := s.describe(r.WithContext(s.withinCalendars(ctx)), call, body); err != nil {
 				return nil, err
 			} else if !sameAct(act, now) {
 				return nil, errors.New("It changed after you were asked, so nothing was done") //nolint:revive,staticcheck // a sentence for people
@@ -295,6 +297,11 @@ func (s *Server) agentServe(w http.ResponseWriter, r *http.Request, api *http.Se
 		}
 		return rec.result()
 	})
+}
+
+// withinCalendars limits a call of an agent to the calendars that the person shares at this moment.
+func (s *Server) withinCalendars(ctx context.Context) context.Context {
+	return calendar.Within(ctx, s.Agent.CalendarOnly())
 }
 
 // sameAct says whether an action is still what the person saw. The message that something answers may

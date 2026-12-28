@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
@@ -75,13 +76,20 @@ func (s *Server) agentStatus(w http.ResponseWriter, r *http.Request) (any, error
 		out["accounts"], out["always_on"], out["chats_offline"] = there["accounts"], there["always_on"], err != nil
 	}
 	out["level"], out["mail"], out["calendar"] = s.Agent.Level(), s.Agent.MailLevel(), s.Agent.CalendarLevel()
+	if s.Agent.MailOnly() != nil {
+		out["only_some_mailboxes"] = true
+	}
+	if s.Agent.CalendarOnly() != nil {
+		out["only_some_calendars"] = true
+	}
 	return out, nil
 }
 
 func (s *Server) agentAccess(http.ResponseWriter, *http.Request) (any, error) {
 	return map[string]any{
 		"enabled": s.Agent.Enabled(), "level": s.Agent.Level(), "mail": s.Agent.ChosenMailLevel(),
-		"calendar": s.Agent.ChosenCalendarLevel(), "command": s.Agent.Command(), "args": []string{"mcp"},
+		"calendar": s.Agent.ChosenCalendarLevel(), "mailboxes": s.Agent.MailOnly(), "calendars": s.Agent.CalendarOnly(),
+		"command": s.Agent.Command(), "args": []string{"mcp"},
 	}, nil
 }
 
@@ -91,11 +99,14 @@ func (s *Server) setAgentAccess(w http.ResponseWriter, r *http.Request) (any, er
 		Level    agent.Level `json:"level"`
 		Mail     *string     `json:"mail"`
 		Calendar *string     `json:"calendar"`
+		// Null is all of them, a list only these.
+		Mailboxes json.RawMessage `json:"mailboxes"`
+		Calendars json.RawMessage `json:"calendars"`
 	}
 	if err := decode(w, r, &in); err != nil {
 		return nil, err
 	}
-	if in.Enabled == nil && in.Mail == nil && in.Calendar == nil {
+	if in.Enabled == nil && in.Mail == nil && in.Calendar == nil && in.Mailboxes == nil && in.Calendars == nil {
 		return nil, badRequest("Say whether access is enabled")
 	}
 	if in.Level != "" && !in.Level.Valid() {
@@ -103,6 +114,13 @@ func (s *Server) setAgentAccess(w http.ResponseWriter, r *http.Request) (any, er
 	}
 	if in.Calendar != nil && !slices.Contains(agent.MailLevels, *in.Calendar) {
 		return nil, badRequest("The level for the calendars is off, read, ask or full")
+	}
+	// First what agents may reach and then how much, so that nothing is open in between.
+	if err := s.chooseMailboxes(r.Context(), in.Mailboxes); err != nil {
+		return nil, err
+	}
+	if err := s.chooseCalendars(r.Context(), in.Calendars); err != nil {
+		return nil, err
 	}
 	if in.Mail != nil {
 		if !slices.Contains(agent.MailLevels, *in.Mail) {
@@ -135,6 +153,74 @@ func (s *Server) setAgentAccess(w http.ResponseWriter, r *http.Request) (any, er
 		s.agentRequests.DeclineActs()
 	}
 	return s.agentAccess(w, r)
+}
+
+// chosenIDs reads which mailboxes or calendars the person chose. Ones that are not there are left out.
+func chosenIDs(raw json.RawMessage, there []string) ([]string, error) {
+	var ids []string
+	if err := json.Unmarshal(raw, &ids); err != nil {
+		return nil, badRequest("Give a list of ids, or null for all of them")
+	}
+	if ids == nil {
+		return nil, nil
+	}
+	return slices.DeleteFunc(there, func(id string) bool { return !slices.Contains(ids, id) }), nil
+}
+
+func (s *Server) chooseMailboxes(ctx context.Context, raw json.RawMessage) error {
+	if raw == nil {
+		return nil
+	}
+	if s.Mail == nil {
+		return badRequest("This Atrium has no mail")
+	}
+	list, err := s.Mail.Mailboxes(ctx)
+	if err != nil {
+		return err
+	}
+	there := []string{}
+	for _, m := range list {
+		there = append(there, m.ID)
+	}
+	ids, err := chosenIDs(raw, there)
+	if err != nil {
+		return err
+	}
+	err = s.Agent.SetMailOnly(ids)
+	if ids != nil {
+		s.agentRequests.DeclineMailOutside(ids)
+	}
+	return err
+}
+
+func (s *Server) chooseCalendars(ctx context.Context, raw json.RawMessage) error {
+	if raw == nil {
+		return nil
+	}
+	if s.Calendar == nil {
+		return badRequest("This Atrium has no calendar")
+	}
+	all, err := s.Calendar.Overview(ctx)
+	if err != nil {
+		return err
+	}
+	there := []string{}
+	for _, c := range all.Calendars {
+		there = append(there, c.ID)
+	}
+	ids, err := chosenIDs(raw, there)
+	if err != nil {
+		return err
+	}
+	before := s.Agent.CalendarOnly()
+	if before == nil {
+		before = there
+	}
+	err = s.Agent.SetCalendarOnly(ids)
+	if ids != nil && slices.ContainsFunc(before, func(id string) bool { return !slices.Contains(ids, id) }) {
+		s.agentRequests.DeclineCalendar() // a question does not say which calendar it is about
+	}
+	return err
 }
 
 func (s *Server) agentAsk(w http.ResponseWriter, r *http.Request) (any, error) {

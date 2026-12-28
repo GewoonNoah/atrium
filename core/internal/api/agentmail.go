@@ -55,6 +55,14 @@ func (s *Server) agentMailRoutes(mux *http.ServeMux, route func(string, handlerF
 	if s.Mail == nil || s.Agent == nil {
 		return
 	}
+	// Every route here reaches only the mailboxes that the person shares with agents.
+	within := func(fn handlerFunc) handlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) (any, error) {
+			return fn(w, r.WithContext(mail.Within(r.Context(), s.Agent.MailOnly())))
+		}
+	}
+	open := route
+	route = func(pattern string, fn handlerFunc) { open(pattern, within(fn)) }
 	needs := func(levels string, fn handlerFunc) handlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) (any, error) {
 			if level := s.Agent.MailLevel(); !strings.Contains(levels, level) {
@@ -65,9 +73,17 @@ func (s *Server) agentMailRoutes(mux *http.ServeMux, route func(string, handlerF
 	}
 	const reading, changing = "read ask full", "ask full"
 	// Managing mailboxes goes with access itself, like managing accounts.
-	route("GET /v1/agent/mail/mailboxes", func(_ http.ResponseWriter, r *http.Request) (any, error) {
-		list, err := s.Mail.Mailboxes(r.Context())
-		return map[string]any{"mailboxes": list, "allowed": s.Agent.MailLevel()}, err
+	open("GET /v1/agent/mail/mailboxes", func(_ http.ResponseWriter, r *http.Request) (any, error) {
+		all, err := s.Mail.Mailboxes(r.Context())
+		if err != nil {
+			return nil, err
+		}
+		list, err := s.Mail.Mailboxes(mail.Within(r.Context(), s.Agent.MailOnly()))
+		out := map[string]any{"mailboxes": list, "allowed": s.Agent.MailLevel()}
+		if n := len(all) - len(list); n > 0 {
+			out["not_shared"] = n
+		}
+		return out, err
 	})
 	route("PATCH /v1/agent/mail/mailboxes/{id}", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		var in mail.Patch
@@ -138,7 +154,7 @@ func (s *Server) agentMailRoutes(mux *http.ServeMux, route func(string, handlerF
 		return nil, err
 	})
 	mux.HandleFunc("GET /v1/agent/mail/messages/{id}/file", func(w http.ResponseWriter, r *http.Request) {
-		if _, err := file(w, r); err != nil {
+		if _, err := within(file)(w, r); err != nil {
 			s.respond(w, r, func(http.ResponseWriter, *http.Request) (any, error) { return nil, err })
 		}
 	})
@@ -639,8 +655,12 @@ func (s *Server) draftWebForward(ctx context.Context, out mail.Outgoing, boxID s
 		return nil, badRequest("That message is in another mailbox. A web mailbox can only forward its own mail")
 	}
 	out.HTML = ""
-	if _, err := s.writeWeb(ctx, out, false, mail.JobDraft); err != nil {
+	web, err := s.writeWeb(ctx, out, false, mail.JobDraft)
+	if err != nil {
 		return nil, err
+	}
+	if !web {
+		return nil, mail.ErrNotFound // no such mailbox, or one that is not shared: nothing was saved
 	}
 	return withSignature(draftSaved(out, ""), nil), nil
 }

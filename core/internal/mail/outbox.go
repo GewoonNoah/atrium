@@ -114,6 +114,7 @@ func (s *Service) Outbox(ctx context.Context) ([]Planned, error) {
 	if err = rows.Err(); err != nil {
 		return nil, err
 	}
+	out = only(ctx, out, func(p *Planned) string { return p.MailboxID })
 	for i := range out {
 		if out[i].Files, err = s.plannedFiles(ctx, out[i].ID); err != nil {
 			return nil, err
@@ -127,6 +128,9 @@ func (s *Service) OutboxItem(ctx context.Context, id string) (*Planned, error) {
 	p, err := scanPlanned(s.db.r.QueryRowContext(ctx, `SELECT `+outboxCols+` FROM outbox WHERE id = ?`, id))
 	if err != nil {
 		return nil, err
+	}
+	if !reaches(ctx, p.MailboxID) {
+		return nil, ErrNotFound
 	}
 	p.Files, err = s.plannedFiles(ctx, id)
 	return &p, err

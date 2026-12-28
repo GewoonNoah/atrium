@@ -28,6 +28,9 @@ const (
 	accessFile        = "access.json"
 	mailLevelFile     = "mail-level"
 	calendarLevelFile = "calendar-level"
+
+	mailOnlyFile     = "mail-only"
+	calendarOnlyFile = "calendar-only"
 )
 
 // How far agents may go with mail, and with the calendars. These are choices of their own beside Level.
@@ -58,6 +61,10 @@ type Access struct {
 	level Level
 
 	mail, calendar string
+
+	// mailOnly and calendarOnly are the mailboxes and calendars that agents may reach. Nil is all of
+	// them, also those that come later.
+	mailOnly, calendarOnly []string
 }
 
 type accessData struct {
@@ -75,7 +82,10 @@ func NewAccess(dir, core string) *Access {
 	}
 	// The choices are read once: a program that writes in this folder, such as an agent, does not get
 	// more while Atrium runs.
-	return &Access{dir: dir, exe: core, mail: levelIn(dir, mailLevelFile), calendar: levelIn(dir, calendarLevelFile)}
+	return &Access{
+		dir: dir, exe: core, mail: levelIn(dir, mailLevelFile), calendar: levelIn(dir, calendarLevelFile),
+		mailOnly: onlyIn(dir, mailOnlyFile), calendarOnly: onlyIn(dir, calendarOnlyFile),
+	}
 }
 
 // WarmUp starts the program once. The first start of a new program can take longer than an agent
@@ -200,6 +210,72 @@ func (a *Access) choose(choice *string, file, level string) error {
 		return err
 	}
 	*choice = level
+	return nil
+}
+
+// onlyIn reads which mailboxes or calendars the person chose. Without a file that is all of them. One
+// that cannot be read is nothing, so that a broken file never gives an agent more.
+func onlyIn(dir, file string) []string {
+	raw, err := os.ReadFile(filepath.Join(dir, file)) // #nosec G304 -- one of the two names above
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	var ids []string
+	if err != nil || json.Unmarshal(raw, &ids) != nil || ids == nil {
+		return []string{}
+	}
+	return ids
+}
+
+// MailOnly is which mailboxes agents may reach: nil is all of them, an empty list none.
+func (a *Access) MailOnly() []string { return a.only(&a.mailOnly) }
+
+// CalendarOnly is the same for the calendars.
+func (a *Access) CalendarOnly() []string { return a.only(&a.calendarOnly) }
+
+func (a *Access) only(choice *[]string) []string {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return slices.Clone(*choice)
+}
+
+// SetMailOnly stores which mailboxes agents may reach, nil for all of them.
+func (a *Access) SetMailOnly(ids []string) error { return a.chooseOnly(&a.mailOnly, mailOnlyFile, ids) }
+
+// SetCalendarOnly stores the same for the calendars.
+func (a *Access) SetCalendarOnly(ids []string) error {
+	return a.chooseOnly(&a.calendarOnly, calendarOnlyFile, ids)
+}
+
+func (a *Access) chooseOnly(choice *[]string, file string, ids []string) error {
+	if err := os.MkdirAll(a.dir, 0o700); err != nil {
+		return err
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	path := filepath.Join(a.dir, file)
+	if ids == nil {
+		if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		*choice = nil
+		return nil
+	}
+	ids = slices.Clone(ids)
+	// What is taken away counts right away, also when it cannot be written.
+	if *choice == nil {
+		*choice = ids
+	} else {
+		*choice = slices.DeleteFunc(slices.Clone(*choice), func(id string) bool { return !slices.Contains(ids, id) })
+	}
+	raw, err := json.Marshal(ids)
+	if err != nil {
+		return err
+	}
+	if err = writeFile(path, raw); err != nil {
+		return err
+	}
+	*choice = ids
 	return nil
 }
 

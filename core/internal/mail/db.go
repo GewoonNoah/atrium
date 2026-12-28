@@ -214,6 +214,9 @@ func (d *db) mailboxes(ctx context.Context) ([]Mailbox, error) {
 }
 
 func (d *db) mailbox(ctx context.Context, id string) (Mailbox, error) {
+	if !reaches(ctx, id) {
+		return Mailbox{}, ErrNotFound
+	}
 	m, err := scanMailbox(d.r.QueryRowContext(ctx, `SELECT `+mailboxCols+` FROM mailboxes m WHERE m.id = ?`, id))
 	return m, missing(err)
 }
@@ -240,6 +243,9 @@ func scanFolder(row scanner) (Folder, error) {
 }
 
 func (d *db) folders(ctx context.Context, mailboxID string) ([]Folder, error) {
+	if !reaches(ctx, mailboxID) {
+		return nil, ErrNotFound
+	}
 	rows, err := d.r.QueryContext(ctx, `SELECT `+folderCols+` FROM folders WHERE mailbox_id = ?
 		ORDER BY CASE role WHEN 'inbox' THEN 0 WHEN 'drafts' THEN 1 WHEN 'sent' THEN 2 WHEN 'archive' THEN 3 WHEN 'junk' THEN 4 WHEN 'trash' THEN 5 ELSE 6 END, name COLLATE NOCASE`, mailboxID)
 	if err != nil {
@@ -259,10 +265,16 @@ func (d *db) folders(ctx context.Context, mailboxID string) ([]Folder, error) {
 
 func (d *db) folder(ctx context.Context, id string) (Folder, error) {
 	f, err := scanFolder(d.r.QueryRowContext(ctx, `SELECT `+folderCols+` FROM folders WHERE id = ?`, id))
+	if err == nil && !reaches(ctx, f.MailboxID) {
+		return Folder{}, ErrNotFound
+	}
 	return f, missing(err)
 }
 
 func (d *db) folderByRole(ctx context.Context, mailboxID, role string) (Folder, error) {
+	if !reaches(ctx, mailboxID) {
+		return Folder{}, ErrNotFound
+	}
 	f, err := scanFolder(d.r.QueryRowContext(ctx, `SELECT `+folderCols+` FROM folders WHERE mailbox_id = ? AND role = ?`, mailboxID, role))
 	return f, missing(err)
 }
@@ -332,7 +344,11 @@ func scanMessages(rows *sql.Rows) ([]Message, error) {
 }
 
 func (d *db) message(ctx context.Context, id string) (Message, error) {
-	return scanMessage(d.r.QueryRowContext(ctx, `SELECT `+messageCols+` FROM messages x WHERE x.id = ?`, id))
+	m, err := scanMessage(d.r.QueryRowContext(ctx, `SELECT `+messageCols+` FROM messages x WHERE x.id = ?`, id))
+	if err == nil && !reaches(ctx, m.MailboxID) {
+		return Message{}, ErrNotFound
+	}
+	return m, err
 }
 
 func (d *db) body(ctx context.Context, m *Message) error {
@@ -396,6 +412,7 @@ func (d *db) list(ctx context.Context, q Query) (*Page, error) {
 		args = append(args, q.BeforeID, q.Before, q.BeforeID)
 	}
 	args = append(args, q.Limit+1)
+	column := `x.mailbox_id`
 	if picked {
 		// The newest of each folder on its own, which its index has in order. In one go SQLite reads and
 		// sorts all mail of the inboxes for one page.
@@ -406,8 +423,9 @@ func (d *db) list(ctx context.Context, q Query) (*Page, error) {
 			where, args = append(where, `f.mailbox_id = ?`), append(args, q.MailboxID)
 		}
 		args = append(args, q.Limit+1)
+		column = `f.mailbox_id`
 	}
-	rows, err := d.r.QueryContext(ctx, `SELECT `+messageCols+from+` WHERE `+strings.Join(where, " AND ")+` ORDER BY x.sort DESC, x.id DESC LIMIT ?`, args...)
+	rows, err := d.r.QueryContext(ctx, `SELECT `+messageCols+from+` WHERE `+strings.Join(where, " AND ")+withinSQL(ctx, column)+` ORDER BY x.sort DESC, x.id DESC LIMIT ?`, args...)
 	if err != nil {
 		return nil, err
 	}

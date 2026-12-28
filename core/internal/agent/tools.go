@@ -149,7 +149,7 @@ var (
 var accountTools = []tool{
 	{
 		group: "Accounts", name: "get_status", title: "Status of Atrium", level: LevelAccounts, reads: true,
-		help: "Whether Atrium runs, its version, how many accounts are connected, and what you may do: level (accounts, read, ask or full), and mail and calendar, which have a level of their own (off, read, ask or full).",
+		help: "Whether Atrium runs, its version, how many accounts are connected, and what you may do: level (accounts, read, ask or full), and mail and calendar, which have a level of their own (off, read, ask or full). only_some_mailboxes and only_some_calendars say that the user shares not all of them with you.",
 		run:  get("/status"),
 	},
 	{

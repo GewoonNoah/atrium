@@ -312,7 +312,9 @@ func (s *Service) WebSeen(ctx context.Context) (map[string]int64, error) {
 		if err = rows.Scan(&id, &at); err != nil {
 			return nil, err
 		}
-		out[id] = at
+		if reaches(ctx, id) {
+			out[id] = at
+		}
 	}
 	return out, rows.Err()
 }
@@ -361,7 +363,7 @@ func (d *db) webList(ctx context.Context, q Query) ([]Message, error) {
 		add(`(sort, '`+WebPrefix+`' || mailbox_id || ':' || key) < (COALESCE((SELECT sort FROM messages WHERE id = ?), ?), ?)`, q.BeforeID, q.Before, q.BeforeID)
 	}
 	args = append(args, q.Limit+1)
-	list, err := d.webRows(ctx, `SELECT `+webCols+`, CASE tab WHEN '`+tabFound+`' THEN `+deepestOf("web_messages")+` END, snoozed, woken, sort FROM `+webNow+` web_messages WHERE `+strings.Join(where, " AND ")+`
+	list, err := d.webRows(ctx, `SELECT `+webCols+`, CASE tab WHEN '`+tabFound+`' THEN `+deepestOf("web_messages")+` END, snoozed, woken, sort FROM `+webNow+` web_messages WHERE `+strings.Join(where, " AND ")+withinSQL(ctx, `mailbox_id`)+`
 		ORDER BY sort DESC, mailbox_id DESC, key DESC LIMIT ?`, args...)
 	if err != nil {
 		return nil, err

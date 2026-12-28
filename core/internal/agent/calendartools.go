@@ -37,7 +37,7 @@ const (
 var calendarTools = []tool{
 	{
 		group: "Calendar", name: "list_calendars", title: "List calendars", level: LevelAccounts, calendar: MailRead, reads: true, exact: true,
-		help: "The calendars of the user, from Google, iCloud, Microsoft and others, with their account and its state. read_only calendars cannot be changed. from and to are the time of which events are here. connect_calendar asks the user to connect another account.",
+		help: "The calendars of the user, from Google, iCloud, Microsoft and others, with their account and its state. read_only calendars cannot be changed. from and to are the time of which events are here. connect_calendar asks the user to connect another account. not_shared is how many calendars the user keeps from you.",
 		run:  listCalendars,
 	},
 	{
@@ -65,7 +65,7 @@ var calendarTools = []tool{
 	},
 	{
 		group: "Calendar", name: "find_free_time", title: "Find free time", level: LevelAccounts, calendar: MailRead, reads: true,
-		help: "The times without an event, to plan something: 7 days from now without from and to, between 09:00 and 17:00 on Monday to Friday. Events of whole days do not count as busy, but are in whole_days, because they can be a holiday or a trip. Knows only the calendars of the user, not of other people.",
+		help: "The times without an event, to plan something: 7 days from now without from and to, between 09:00 and 17:00 on Monday to Friday. Events of whole days do not count as busy, but are in whole_days, because they can be a holiday or a trip. Knows only the calendars of the user, not of other people. With not_shared the user keeps that many calendars from you, so they can be busy in a time that looks free.",
 		params: []param{
 			moment("from", "The start of the time, now by default."), moment("to", "The end of it, 7 days after from by default."),
 			whole("minutes", "How long it has to be at least, 30 by default."),
@@ -148,8 +148,9 @@ type calendarList struct {
 		ReadOnly  bool   `json:"read_only"`
 		Primary   bool   `json:"primary"`
 	} `json:"calendars"`
-	From int64 `json:"from"`
-	To   int64 `json:"to"`
+	From      int64 `json:"from"`
+	To        int64 `json:"to"`
+	NotShared int   `json:"not_shared"`
 }
 
 // into reads an answer as something with fields.
@@ -192,7 +193,7 @@ func listCalendars(ctx context.Context, c *client, _ args) (any, error) {
 		}
 		calendars = append(calendars, one)
 	}
-	return map[string]any{"calendars": calendars, "from": atTime(all.From), "to": atTime(all.To)}, nil
+	return withNotShared(map[string]any{"calendars": calendars, "from": atTime(all.From), "to": atTime(all.To)}, all.NotShared), nil
 }
 
 // span is the time that a tool looks at.
@@ -212,10 +213,10 @@ func span(a args, days int) (from, to time.Time, err error) {
 }
 
 // eventsIn gives the events in a time as the API has them, in order, of the calendars that count.
-func eventsIn(ctx context.Context, c *client, from, to time.Time, count func(calendarID string, visible bool) bool) ([]map[string]any, error) {
+func eventsIn(ctx context.Context, c *client, from, to time.Time, count func(calendarID string, visible bool) bool) (found []map[string]any, notShared int, err error) {
 	all, err := into[calendarList](ctx, c, "/calendar")
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	names := map[string]string{}
 	for _, cal := range all.Calendars {
@@ -225,10 +226,9 @@ func eventsIn(ctx context.Context, c *client, from, to time.Time, count func(cal
 	}
 	out, err := c.call(ctx, "GET", query("/calendar/events", "from", ms(from), "to", ms(to)), nil)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	list, _ := out.([]any)
-	found := []map[string]any{}
 	for _, v := range list {
 		e, _ := v.(map[string]any)
 		if name, ok := names[asString(e["calendar_id"])]; ok {
@@ -237,7 +237,15 @@ func eventsIn(ctx context.Context, c *client, from, to time.Time, count func(cal
 		}
 	}
 	slices.SortStableFunc(found, func(a, b map[string]any) int { return cmp.Compare(msOf(a["start"]), msOf(b["start"])) })
-	return found, nil
+	return found, all.NotShared, nil
+}
+
+// withNotShared tells an agent that there are calendars that it does not see.
+func withNotShared(out map[string]any, n int) map[string]any {
+	if n > 0 {
+		out["not_shared"] = n
+	}
+	return out
 }
 
 func ms(t time.Time) string { return strconv.FormatInt(t.UnixMilli(), 10) }
@@ -269,7 +277,7 @@ func listEvents(ctx context.Context, c *client, a args) (any, error) {
 		return nil, err
 	}
 	only, words := a.strs("calendar_ids"), strings.Fields(strings.ToLower(a.str("query")))
-	list, err := eventsIn(ctx, c, from, to, func(id string, visible bool) bool {
+	list, notShared, err := eventsIn(ctx, c, from, to, func(id string, visible bool) bool {
 		if len(only) > 0 {
 			return slices.Contains(only, id)
 		}
@@ -285,7 +293,7 @@ func listEvents(ctx context.Context, c *client, a args) (any, error) {
 			found = append(found, showEvent(e))
 		}
 	}
-	return map[string]any{"events": found, "from": from.Format(timeLayout), "to": to.Format(timeLayout)}, nil
+	return withNotShared(map[string]any{"events": found, "from": from.Format(timeLayout), "to": to.Format(timeLayout)}, notShared), nil
 }
 
 type slot struct{ from, to time.Time }
@@ -325,7 +333,7 @@ func findFreeTime(ctx context.Context, c *client, a args) (any, error) {
 	if least <= 0 {
 		return nil, errors.New("minutes is 1 or more")
 	}
-	list, err := eventsIn(ctx, c, from, to, func(_ string, visible bool) bool { return visible })
+	list, notShared, err := eventsIn(ctx, c, from, to, func(_ string, visible bool) bool { return visible })
 	if err != nil {
 		return nil, err
 	}
@@ -365,7 +373,7 @@ func findFreeTime(ctx context.Context, c *client, a args) (any, error) {
 			free = append(free, map[string]any{"from": s.from.Format(timeLayout), "to": s.to.Format(timeLayout), "weekday": s.from.Weekday().String()})
 		}
 	}
-	return map[string]any{"free": free, "whole_days": days, "more": more}, nil
+	return withNotShared(map[string]any{"free": free, "whole_days": days, "more": more}, notShared), nil
 }
 
 // zoneHere is the time zone of this computer by name; empty when it does not say.
@@ -410,6 +418,9 @@ func createEvent(ctx context.Context, c *client, a args) (any, error) {
 					break
 				}
 			}
+		}
+		if body["calendar_id"] == nil && all.NotShared > 0 {
+			return nil, errors.New("there is no calendar that you can change. The user can share more of them with you in Atrium: Settings, AI and speech")
 		}
 		if body["calendar_id"] == nil {
 			return nil, errors.New("there is no calendar that can be changed. Ask the user to connect one with connect_calendar")

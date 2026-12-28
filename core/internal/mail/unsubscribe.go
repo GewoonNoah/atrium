@@ -58,7 +58,7 @@ func (s *Service) Newsletters(ctx context.Context, mailboxID string) ([]Newslett
 	}
 	rows, err := s.db.r.QueryContext(ctx, `SELECT x.id, x.mailbox_id, x.list_key, x.message_id, x.from_name, x.from_email, x.date, x.unread, x.opened, x.list, COALESCE(u.at, 0)
 		FROM messages x LEFT JOIN unsubscribed u ON u.mailbox_id = x.mailbox_id AND u.list_key = x.list_key
-		WHERE x.list_key != '' AND x.folder_id NOT IN (SELECT id FROM folders WHERE role IN ('junk', 'trash', 'sent', 'drafts'))`+where+` ORDER BY x.date DESC, x.id DESC`, args...)
+		WHERE x.list_key != '' AND x.folder_id NOT IN (SELECT id FROM folders WHERE role IN ('junk', 'trash', 'sent', 'drafts'))`+where+withinSQL(ctx, `x.mailbox_id`)+` ORDER BY x.date DESC, x.id DESC`, args...)
 	if err != nil {
 		return nil, err
 	}

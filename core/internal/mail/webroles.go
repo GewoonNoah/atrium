@@ -32,7 +32,7 @@ func (d *db) webPlaces(ctx context.Context, role, mailboxID string) ([]webPlace,
 		if err = rows.Scan(&p.box, &p.path, &known); err != nil {
 			return nil, err
 		}
-		if role != "" && (known == role || known == "" && WebFolderRole(p.path) == role) {
+		if reaches(ctx, p.box) && role != "" && (known == role || known == "" && WebFolderRole(p.path) == role) {
 			out = append(out, p)
 		}
 	}

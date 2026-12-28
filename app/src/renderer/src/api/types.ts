@@ -719,6 +719,15 @@ export interface AgentAccess {
   mail?: MailLevel
   /** What an agent may do with the calendars of this computer. An older core does not say. */
   calendar?: CalendarLevel
+  /** The only mailboxes an agent reaches; null is all of them. An older core does not say. */
+  mailboxes?: string[] | null
+  /** The same for the calendars. */
+  calendars?: string[] | null
+}
+
+/** What the person can change about it. What is left out stays. */
+export type AgentAccessChange = Partial<Omit<AgentAccess, 'command' | 'args' | 'level'>> & {
+  level?: AgentLevel
 }
 
 /** off: nothing. read: read. ask: also change, and send after a question. full: send by itself. */

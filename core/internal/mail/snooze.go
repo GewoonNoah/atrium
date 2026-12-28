@@ -154,7 +154,7 @@ func lookedAt(ctx context.Context, tx *sql.Tx, m Message) error {
 
 // Snoozed lists what is out of the inbox, the first to come back first.
 func (s *Service) Snoozed(ctx context.Context) ([]Message, error) {
-	rows, err := s.db.r.QueryContext(ctx, `SELECT `+messageCols+` FROM messages x WHERE (x.snoozed > 0 OR x.woken = 1) AND x.snoozed > 0 ORDER BY x.snoozed, x.id LIMIT 500`)
+	rows, err := s.db.r.QueryContext(ctx, `SELECT `+messageCols+` FROM messages x WHERE (x.snoozed > 0 OR x.woken = 1) AND x.snoozed > 0`+withinSQL(ctx, `x.mailbox_id`)+` ORDER BY x.snoozed, x.id LIMIT 500`)
 	if err != nil {
 		return nil, err
 	}
@@ -165,7 +165,7 @@ func (s *Service) Snoozed(ctx context.Context) ([]Message, error) {
 	for i := range list {
 		list[i].Attachments = nil
 	}
-	web, err := s.db.webWith(ctx, `snoozed > 0 ORDER BY snoozed, mailbox_id, key LIMIT 500`)
+	web, err := s.db.webWith(ctx, `snoozed > 0`+withinSQL(ctx, `mailbox_id`)+` ORDER BY snoozed, mailbox_id, key LIMIT 500`)
 	list = append(list, web...)
 	slices.SortStableFunc(list, func(a, b Message) int { return cmp.Compare(a.SnoozedUntil, b.SnoozedUntil) })
 	return list, err

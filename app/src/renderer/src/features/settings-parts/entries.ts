@@ -18,6 +18,8 @@ const ONLY_IN_APP = new Set([
   'agents',
   'agents-mail',
   'agents-calendar',
+  'agents-mailboxes',
+  'agents-calendars',
   'web-access',
   'web-mail',
   'global-hotkey',
@@ -110,6 +112,18 @@ const ENTRIES: SettingEntry[] = [
     section: 'extras',
     title: 'What agents may do with your calendar',
     words: 'mcp ai claude codex read events agenda permission',
+  },
+  {
+    id: 'agents-mailboxes',
+    section: 'extras',
+    title: 'Which mailboxes agents may use',
+    words: 'mcp cli ai claude codex mail account choose select limit access',
+  },
+  {
+    id: 'agents-calendars',
+    section: 'extras',
+    title: 'Which calendars agents may use',
+    words: 'mcp cli ai claude codex agenda account choose select limit access',
   },
   {
     id: 'agents',

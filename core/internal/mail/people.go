@@ -40,10 +40,13 @@ var robots = regexp.MustCompile(`(?i)^(no[-._]?reply|do[-._]?not[-._]?reply|dono
 
 // known counts who wrote and who was written to, the most useful first.
 func (s *Service) known(ctx context.Context) ([]Known, error) {
-	s.people.mu.Lock()
-	defer s.people.mu.Unlock()
-	if s.people.list != nil && time.Since(s.people.at) < knownFresh {
-		return s.people.list, nil
+	limited := Limited(ctx)
+	if !limited { // what is kept is about all mailboxes
+		s.people.mu.Lock()
+		defer s.people.mu.Unlock()
+		if s.people.list != nil && time.Since(s.people.at) < knownFresh {
+			return s.people.list, nil
+		}
 	}
 	boxes, err := s.db.mailboxes(ctx)
 	if err != nil {
@@ -54,7 +57,7 @@ func (s *Service) known(ctx context.Context) ([]Known, error) {
 		own[strings.ToLower(b.Email)] = true
 	}
 	rows, err := s.db.r.QueryContext(ctx, `SELECT x.mailbox_id, x.message_id, x.from_name, x.from_email, x.date, x.list_key != '', CASE f.role WHEN 'sent' THEN x.people ELSE '' END
-		FROM messages x JOIN folders f ON f.id = x.folder_id WHERE f.role NOT IN ('junk', 'trash', 'drafts') ORDER BY x.sort DESC LIMIT ?`, knownLook)
+		FROM messages x JOIN folders f ON f.id = x.folder_id WHERE f.role NOT IN ('junk', 'trash', 'drafts')`+withinSQL(ctx, `x.mailbox_id`)+` ORDER BY x.sort DESC LIMIT ?`, knownLook)
 	if err != nil {
 		return nil, err
 	}
@@ -121,7 +124,9 @@ func (s *Service) known(ctx context.Context) ([]Known, error) {
 		out = append(out, *k)
 	}
 	slices.SortFunc(out, func(a, b Known) int { return cmp.Or(cmp.Compare(b.score, a.score), cmp.Compare(a.Email, b.Email)) })
-	s.people.list, s.people.at = out, now
+	if !limited {
+		s.people.list, s.people.at = out, now
+	}
 	return out, nil
 }
 
@@ -179,7 +184,7 @@ func (s *Service) Person(ctx context.Context, email string) (*Person, error) {
 	}
 	out := &Person{Address: Address{Email: email}, Mailboxes: []string{}, Files: []FoundFile{}, Messages: []Message{}}
 	const usable = `x.folder_id NOT IN (SELECT id FROM folders WHERE role IN ('junk', 'trash', 'drafts'))`
-	rows, err := s.db.r.QueryContext(ctx, `SELECT `+messageCols+` FROM messages x WHERE `+usable+` AND x.n IN (
+	rows, err := s.db.r.QueryContext(ctx, `SELECT `+messageCols+` FROM messages x WHERE `+usable+withinSQL(ctx, `x.mailbox_id`)+` AND x.n IN (
 		SELECT n FROM messages WHERE lower(from_email) = lower(?)
 		UNION SELECT n FROM messages WHERE folder_id IN (SELECT id FROM folders WHERE role = 'sent') AND people LIKE ? ESCAPE '\') ORDER BY x.date DESC, x.id DESC`, email, likeJSON(email))
 	if err != nil {

@@ -111,7 +111,7 @@ func (s *Service) Files(ctx context.Context, q FileQuery) (*FilePage, error) {
 	if q.Before > 0 {
 		add(`(x.sort, x.id) < (COALESCE((SELECT sort FROM messages WHERE id = ?), ?), ?)`, q.BeforeID, q.Before, q.BeforeID)
 	}
-	rows, err := s.db.r.QueryContext(ctx, `SELECT `+messageCols+` FROM messages x WHERE `+strings.Join(where, " AND ")+` ORDER BY x.sort DESC, x.id DESC`, args...)
+	rows, err := s.db.r.QueryContext(ctx, `SELECT `+messageCols+` FROM messages x WHERE `+strings.Join(where, " AND ")+withinSQL(ctx, `x.mailbox_id`)+` ORDER BY x.sort DESC, x.id DESC`, args...)
 	if err != nil {
 		return nil, err
 	}

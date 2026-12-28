@@ -115,7 +115,7 @@ func (s *Service) Insight(ctx context.Context, id string) (*Insight, error) {
 	if c.people, err = s.known(ctx); err != nil {
 		return nil, err
 	}
-	if err = s.db.r.QueryRowContext(ctx, `SELECT COUNT(DISTINCT CASE message_id WHEN '' THEN id ELSE message_id END) FROM messages WHERE lower(from_email) = lower(?) AND (date < ? OR date = ? AND id < ?) AND message_id != ?`,
+	if err = s.db.r.QueryRowContext(ctx, `SELECT COUNT(DISTINCT CASE message_id WHEN '' THEN id ELSE message_id END) FROM messages WHERE lower(from_email) = lower(?) AND (date < ? OR date = ? AND id < ?) AND message_id != ?`+withinSQL(ctx, `mailbox_id`),
 		m.From.Email, m.Date, m.Date, m.ID, m.messageID).Scan(&out.Received); err != nil {
 		return nil, err
 	}

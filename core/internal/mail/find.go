@@ -455,7 +455,7 @@ func (s *Service) searchFolders(ctx context.Context, q Query) (map[string][]Fold
 	}
 	main := []string{RoleArchive, RoleInbox, RoleSent}
 	for _, m := range boxes {
-		if m.Kind != KindIMAP || q.MailboxID != "" && m.ID != q.MailboxID {
+		if m.Kind != KindIMAP || q.MailboxID != "" && m.ID != q.MailboxID || !reaches(ctx, m.ID) {
 			continue
 		}
 		list, err := s.db.folders(ctx, m.ID)

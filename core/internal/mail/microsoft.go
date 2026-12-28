@@ -202,6 +202,7 @@ func microsoftError(code, description string) error {
 
 // access gives a token for one scope of a mailbox, a new one when the last has run out.
 func (s *Service) access(ctx context.Context, m *Mailbox, scope string) (string, error) {
+	ctx = anywhere(ctx) // who may use this mailbox uses its sign-in, also when that is of another one
 	owner := *m
 	if m.SessionOf != "" {
 		var err error

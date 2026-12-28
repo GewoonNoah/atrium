@@ -28,7 +28,7 @@ const webCols = `mailbox_id, key, from_name, from_email, subject, snippet, date,
 
 // webWith lists the mail in the inboxes of web mailboxes for which something is true.
 func (d *db) webWith(ctx context.Context, where string, args ...any) ([]Message, error) {
-	return d.webRows(ctx, `SELECT `+webCols+`, NULL, snoozed, woken, sort FROM `+webNow+` WHERE tab != '`+tabFound+`' AND `+where, args...)
+	return d.webRows(ctx, `SELECT `+webCols+`, NULL, snoozed, woken, sort FROM `+webNow+` WHERE tab != '`+tabFound+`'`+withinSQL(ctx, `mailbox_id`)+` AND `+where, args...)
 }
 
 // webInInbox gives the messages of ids, each conversation once, and refuses when one is not in the inbox.

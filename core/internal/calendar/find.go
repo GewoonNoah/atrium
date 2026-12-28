@@ -89,6 +89,9 @@ func (s *Service) Find(ctx context.Context, q Search) ([]json.RawMessage, error)
 		if err = json.Unmarshal(raw, &e); err != nil {
 			return nil, err
 		}
+		if raw = shown(ctx, raw); raw == nil {
+			continue
+		}
 		title := hasAll(e.Title, words)
 		if !title && !hasAll(strings.Join([]string{e.Title, e.Place, e.Notes, e.Link, names[e.CalendarID]}, "\n"), words) {
 			continue

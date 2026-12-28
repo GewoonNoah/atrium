@@ -280,7 +280,7 @@ const maxReads = 20
 
 var mailTools = []tool{
 	managed(mailTool("list_mailboxes", "List mailboxes",
-		"The mailboxes in Atrium with their unread count and state, and in \"allowed\" what you may do with mail: off, read, ask (sending needs a yes from the user) or full.",
+		"The mailboxes in Atrium with their unread count and state, and in \"allowed\" what you may do with mail: off, read, ask (sending needs a yes from the user) or full. \"not_shared\" is how many mailboxes the user keeps from you.",
 		object(nil, nil), hints(true, false),
 		func(ctx context.Context, c *client, _ mailInput) (any, error) {
 			return withoutLogos(c.call(ctx, "GET", "/mail/mailboxes", nil))

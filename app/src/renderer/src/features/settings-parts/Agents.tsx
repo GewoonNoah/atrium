@@ -1,9 +1,16 @@
 import { Check, Copy } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { getClient } from '@/api/session'
-import type { AgentAccess, AgentLevel, CalendarLevel, MailLevel } from '@/api/types'
+import type {
+  AgentAccess,
+  AgentAccessChange,
+  AgentLevel,
+  CalendarLevel,
+  MailLevel,
+} from '@/api/types'
 import { agentSetup, type AgentApp } from '@/lib/agents'
 import { errorMessage } from '../dialogs/kit'
+import { AgentReach } from './AgentReach'
 import { Group, Problem, Row, Segmented, Switch } from './kit'
 
 const APPS: { value: AgentApp; label: string }[] = [
@@ -64,12 +71,7 @@ export function AgentSettings() {
       .catch(() => setError('Could not read this setting.'))
   }, [])
 
-  const change = async (next: {
-    enabled?: boolean
-    level?: AgentLevel
-    mail?: MailLevel
-    calendar?: CalendarLevel
-  }): Promise<void> => {
+  const change = async (next: AgentAccessChange): Promise<void> => {
     setBusy(true)
     setError(null)
     try {
@@ -145,6 +147,14 @@ export function AgentSettings() {
           />
         </Row>
       )}
+      {access?.enabled && access.mail && access.mail !== 'off' && (
+        <AgentReach
+          of="mailboxes"
+          chosen={access.mailboxes}
+          busy={busy}
+          onChange={(mailboxes) => void change({ mailboxes })}
+        />
+      )}
       {access?.enabled && access.calendar && (
         <Row
           id="agents-calendar"
@@ -171,6 +181,14 @@ export function AgentSettings() {
             }}
           />
         </Row>
+      )}
+      {access?.enabled && access.calendar && access.calendar !== 'off' && (
+        <AgentReach
+          of="calendars"
+          chosen={access.calendars}
+          busy={busy}
+          onChange={(calendars) => void change({ calendars })}
+        />
       )}
       {setup && (
         <Row

@@ -5266,5 +5266,17 @@
   "Open {0} in own window": "Abrir {0} en su propia ventana",
   "Open in another part of Atrium": "Abierta en otra parte de Atrium",
   "This page can be in one place at a time.": "Esta página solo puede estar en un sitio a la vez.",
-  "Show it here": "Mostrar aquí"
+  "Show it here": "Mostrar aquí",
+  "Which mailboxes agents may use": "Qué buzones pueden usar los agentes",
+  "Which calendars agents may use": "Qué calendarios pueden usar los agentes",
+  "All calendars": "Todos los calendarios",
+  "Only what I choose": "Solo los que elija",
+  "All mailboxes, also ones that you add later.": "Todos los buzones, también los que añadas más adelante.",
+  "All calendars, also ones that you add later.": "Todos los calendarios, también los que añadas más adelante.",
+  "Agents see nothing of the other mailboxes, only how many there are. A mailbox that you add later stays closed until you choose it here.": "Los agentes no ven nada de los otros buzones, solo cuántos hay. Un buzón que añadas más adelante queda cerrado hasta que lo elijas aquí.",
+  "Agents see nothing of the other calendars, only how many there are. A calendar that you add later stays closed until you choose it here.": "Los agentes no ven nada de los otros calendarios, solo cuántos hay. Un calendario que añadas más adelante queda cerrado hasta que lo elijas aquí.",
+  "You chose no mailbox, so agents see no mail.": "No has elegido ningún buzón, así que los agentes no ven correo.",
+  "You chose no calendar, so agents see no events.": "No has elegido ningún calendario, así que los agentes no ven eventos.",
+  "You have no mailboxes yet.": "Aún no tienes buzones.",
+  "You have no calendars yet.": "Aún no tienes calendarios."
 }

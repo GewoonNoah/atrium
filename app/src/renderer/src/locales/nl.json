@@ -5266,5 +5266,17 @@
   "Open {0} in own window": "{0} in eigen venster openen",
   "Open in another part of Atrium": "Open in een ander deel van Atrium",
   "This page can be in one place at a time.": "Deze pagina kan maar op één plek tegelijk staan.",
-  "Show it here": "Hier tonen"
+  "Show it here": "Hier tonen",
+  "Which mailboxes agents may use": "Welke mailboxen agents mogen gebruiken",
+  "Which calendars agents may use": "Welke agenda's agents mogen gebruiken",
+  "All calendars": "Alle agenda's",
+  "Only what I choose": "Alleen wat ik kies",
+  "All mailboxes, also ones that you add later.": "Alle mailboxen, ook die je later toevoegt.",
+  "All calendars, also ones that you add later.": "Alle agenda's, ook die je later toevoegt.",
+  "Agents see nothing of the other mailboxes, only how many there are. A mailbox that you add later stays closed until you choose it here.": "Van de andere mailboxen zien agents niets, alleen hoeveel het er zijn. Een mailbox die je later toevoegt, blijft dicht tot je hem hier kiest.",
+  "Agents see nothing of the other calendars, only how many there are. A calendar that you add later stays closed until you choose it here.": "Van de andere agenda's zien agents niets, alleen hoeveel het er zijn. Een agenda die je later toevoegt, blijft dicht tot je hem hier kiest.",
+  "You chose no mailbox, so agents see no mail.": "Je hebt geen mailbox gekozen, dus agents zien geen mail.",
+  "You chose no calendar, so agents see no events.": "Je hebt geen agenda gekozen, dus agents zien geen afspraken.",
+  "You have no mailboxes yet.": "Je hebt nog geen mailboxen.",
+  "You have no calendars yet.": "Je hebt nog geen agenda's."
 }

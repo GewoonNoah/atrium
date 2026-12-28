@@ -32,7 +32,7 @@ Atrium has to be open. It works with any client that supports [MCP](https://mode
 | **Ask me first** | Everything else. What only you notice happens at once, such as archiving, labels, reminders, drafts and settings. What others can notice, or what a network cannot undo, waits for your yes. So does another name for a chat or contact, and merging contacts: the questions name people that way. A new or changed rule for chats waits too. |
 | **Everything** | The same, without asking. |
 
-Your [mail](#mail) and your [calendar](#calendar) are not in these levels. Each has a choice of its own, and both start with nothing.
+Your [mail](#mail) and your [calendar](#calendar) are not in these levels. Each has a choice of its own, and both start with nothing. You can also choose [which mailboxes and calendars](#only-some-mailboxes-or-calendars) an agent gets.
 
 With **Ask me first**, Atrium shows the exact text, the chat and the network before a message is sent, edited or deleted. The same goes for reactions, polls, groups, read receipts, blocking and deleting a chat. What you see is what is sent: the agent cannot change it afterwards. A question that you do not answer expires after 15 minutes, and nothing happens.
 
@@ -41,7 +41,19 @@ These are never open to an agent, at any level:
 - Signing in, passwords, codes and QR codes. Adding or removing an account always needs you, in the Atrium window.
 - The proxy, the address of the AI service and your keys for AI and GIFs.
 - Backups, restoring, and your Atrium account for sync.
-- This switch and its level.
+- This switch, its level, and which mailboxes and calendars you share.
+
+### Only some mailboxes or calendars
+
+An agent that may use your mail or calendar gets all mailboxes or calendars, until you choose otherwise. In Settings, AI and speech, under **Which mailboxes agents may use** and **Which calendars agents may use**, pick **Only what I choose** and take away the ones that an agent should not have, such as the mailbox of your work. It counts for MCP, the command line and HTTP, because the core checks it for every call.
+
+- Of the others an agent sees nothing: not their name, mail, events, people, files or rules. It only sees how many there are, so that it does not say that something does not exist or that you are free.
+- A mailbox or calendar that you add later is closed until you choose it, also when the agent asked to add it.
+- An agent cannot make a rule for all mailboxes then, because it would work in the closed ones too. It does see the rules that you made for all of them.
+- Taking one away counts at once, and questions about it that are open are dropped.
+- Templates for mail belong to no mailbox, so an agent that may use mail sees them all.
+
+For chats there is no such choice: the level counts for all your accounts.
 
 ### Before you choose Everything
 
