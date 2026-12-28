@@ -7,6 +7,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { build, defineConfig, type HtmlTagDescriptor, type Rollup } from 'vite'
 import { frontPage } from './front.mts'
+import { fonts } from './fonts.mts'
 import { i18n } from './i18n/plugin.mts'
 import { LogoLoading } from './src/renderer/src/components/LogoLoading'
 import { PICTURE, pictureFile, SCREENS, sizesOf } from './src/renderer/src/web/startScreen'
@@ -229,6 +230,7 @@ export default defineConfig({
   publicDir: resolve(__dirname, 'src/renderer/web-public'),
   plugins: [
     i18n(),
+    fonts(),
     react(),
     {
       name: 'atrium-web-head',

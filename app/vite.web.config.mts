@@ -3,6 +3,7 @@ import { resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
+import { fonts } from './fonts.mts'
 import { i18n } from './i18n/plugin.mts'
 import { mediaTokenFor } from './src/main/util/mediaToken'
 
@@ -29,7 +30,7 @@ async function demoCore(): Promise<string> {
 // Plain Vite on the renderer: the UI in a browser tab, with a demo core behind it.
 export default defineConfig(async ({ command }) => ({
   root: resolve(__dirname, 'src/renderer'),
-  plugins: [i18n(), react()],
+  plugins: [i18n(), fonts(), react()],
   define:
     command === 'serve'
       ? { 'import.meta.env.VITE_ATRIUM_CORE': JSON.stringify(await demoCore()) }
