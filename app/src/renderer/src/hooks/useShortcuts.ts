@@ -73,6 +73,8 @@ function onKeyDown(event: KeyboardEvent): void {
     }
   }
 
+  // Holding it down, as you do to clear text, must not throw away one mail after another.
+  if (combo === 'backspace' && event.repeat && !typing) return
   if (s.view === 'mail' && !overlay && (!typing || hasModifier(combo))) {
     if (onMailKey(combo, event.target)) return done()
   }

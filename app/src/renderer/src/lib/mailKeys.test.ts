@@ -9,6 +9,7 @@ describe('mailKeyOf', () => {
     ['e', 'archive'],
     ['#', 'trash'],
     ['delete', 'trash'],
+    ['backspace', 'trash'],
     ['a', 'replyAll'],
     ['u', 'unread'],
     ['mod+n', 'compose'],

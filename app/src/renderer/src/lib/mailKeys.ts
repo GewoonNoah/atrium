@@ -46,6 +46,7 @@ const FIXED: Record<string, MailKey> = {
   o: 'open',
   '#': 'trash',
   delete: 'trash',
+  backspace: 'trash',
   '!': 'junk',
   a: 'replyAll',
   f: 'forward',
