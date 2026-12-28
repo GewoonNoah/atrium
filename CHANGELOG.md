@@ -390,6 +390,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Signing in to Outlook on the web on macOS and Linux no longer gets stuck when Microsoft asks for a passkey, which Atrium cannot get there. Microsoft now asks for something else, such as your password or the app on your phone ([docs/mail.md](docs/mail.md#outlook-without-an-app-registration)).
 - A shared mailbox on a new computer says that it opens with the sign-in of the other mailbox, instead of asking you to sign in for each of them.
 - A mailbox that came along to a new computer no longer says that its password is in a file, and that the computer has no keychain, while there is no password there yet.
+- You can approve a new computer on every computer with the Atrium app that shows your chats in the cloud, also while the cloud is locked or cannot be reached. The question did not show up there until the chats were loaded.
 - **Check for new mail** in all inboxes now checks every mailbox, also Outlook and Gmail on the web when you use Atrium in the browser. It shows that it is busy, and names the mailboxes that it could not check.
 - New mail in a web mailbox makes one sound: the page of Outlook or Gmail in Atrium no longer plays its own next to the notification of Atrium.
 - A click on the notification of a chat always opens that chat. On Omarchy a notification that a newer message had replaced only brought Atrium to the front, and a chat that was not loaded yet, such as an archived one or a new one on a phone that was asleep, did not open.

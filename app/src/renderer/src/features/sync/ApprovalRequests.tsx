@@ -24,7 +24,9 @@ const DIGITS = 6
 
 /** Asks the person to let in a computer or browser that wants to sign in, wherever they are in Atrium. */
 export function ApprovalRequests() {
-  const loaded = useStore((s) => s.loaded)
+  // Not only once the chats are there: they can come from a cloud that is locked or away, and this
+  // computer approves without it.
+  const ready = useStore((s) => s.coreStatus === 'ready')
   const sample = useStore((s) => s.sample)
   const busy = useStore(
     (s) => s.dialog !== null || s.login.network !== null || s.agentLogin !== null,
@@ -34,7 +36,7 @@ export function ApprovalRequests() {
   const soon = useApprovals((s) => !!request && s.taken === request.id && !request.ready)
 
   useEffect(() => {
-    if (!loaded || sample || isWebVersion) return // a computer approves, a browser cannot
+    if (!ready || sample || isWebVersion) return // a computer approves, a browser cannot
     let alive = true
     let looking = false
     let timer: ReturnType<typeof setTimeout>
@@ -59,7 +61,7 @@ export function ApprovalRequests() {
       clearTimeout(timer)
       window.removeEventListener('focus', now)
     }
-  }, [loaded, sample, soon])
+  }, [ready, sample, soon])
 
   useEffect(() => {
     if (!id || inUse()) return

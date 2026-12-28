@@ -1,7 +1,8 @@
 import { create } from 'zustand'
 import { getClient } from '@/api/session'
 import type { SyncApproval } from '@/api/types'
-import { syncStatus } from './syncState'
+import { useStore } from '@/store'
+import { refreshSyncStatus, syncStatus } from './syncState'
 
 interface Approvals {
   /** Computers and browsers that ask to be let in to the account. */
@@ -22,7 +23,10 @@ export const useApprovals = create<Approvals>()((set, get) => ({
   taken: '',
   later: [],
   look: async () => {
-    const st = syncStatus()
+    // The stream tells about the account of this computer as well, and there is none while the cloud
+    // whose chats this computer shows is locked or away.
+    const told = useStore.getState().streamOpen ? syncStatus() : null
+    const st = told ?? (await refreshSyncStatus())
     if (!st?.signed_in || st.state === 'needs_login') {
       if (get().list.length > 0) set({ list: [] })
       return
