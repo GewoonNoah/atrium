@@ -63,6 +63,7 @@ type worker struct {
 	since     time.Time // when this connection was made
 	fill      *fill     // see index.go
 	rest      time.Time // until when that waits, because it broke the connection
+	refuses   time.Time // until when a refusal counts at once, see insist
 }
 
 type job struct {
@@ -1354,7 +1355,7 @@ func (w *worker) move(ctx context.Context, f, to Folder, list []Message) error {
 		return err
 	}
 	if err := w.moveUIDs(uidsOf(list), to); err != nil {
-		return err
+		return refusedBy(err, "The mail server did not move this mail. Try again later. It said: %s")
 	}
 	return w.s.db.tx(ctx, func(tx *sql.Tx) error {
 		for _, m := range list {
@@ -1370,14 +1371,23 @@ func (w *worker) move(ctx context.Context, f, to Folder, list []Message) error {
 func (w *worker) moveUIDs(set imap.UIDSet, to Folder) error {
 	caps := w.c.Caps()
 	if caps.Has(imap.CapMove) || caps.Has(imap.CapIMAP4rev2) {
-		if _, err := w.c.Move(set, to.path).Wait(); err != nil {
+		if err := w.insist(set, func(set imap.UIDSet) error {
+			_, err := w.c.Move(set, to.path).Wait()
+			return err
+		}); err != nil {
 			return err
 		}
 	} else {
-		if _, err := w.c.Copy(set, to.path).Wait(); err != nil {
+		// Each step by itself: starting over after the copy would make a second one.
+		if err := w.insist(set, func(set imap.UIDSet) error {
+			_, err := w.c.Copy(set, to.path).Wait()
+			return err
+		}); err != nil {
 			return err
 		}
-		if err := w.c.Store(set, &imap.StoreFlags{Op: imap.StoreFlagsAdd, Silent: true, Flags: []imap.Flag{imap.FlagDeleted}}, nil).Close(); err != nil {
+		if err := w.insist(set, func(set imap.UIDSet) error {
+			return w.c.Store(set, &imap.StoreFlags{Op: imap.StoreFlagsAdd, Silent: true, Flags: []imap.Flag{imap.FlagDeleted}}, nil).Close()
+		}); err != nil {
 			return err
 		}
 		// A plain EXPUNGE would also remove what another program marked. Without UIDPLUS the copies
@@ -1389,6 +1399,59 @@ func (w *worker) moveUIDs(set imap.UIDSet, to Folder) error {
 		}
 	}
 	return nil
+}
+
+// insistAfter is how long insist waits before it asks again.
+var insistAfter = []time.Duration{time.Second, 3 * time.Second}
+
+// insist asks again when the server says no without a reason, for the messages that are still in the
+// open folder. Gmail does that now and then ("System Error (Failure)"), also for mail that is gone
+// already. When it keeps saying no, the next refusals count at once for a while: a rule that moves
+// a lot of mail must not hold up the mailbox.
+func (w *worker) insist(set imap.UIDSet, fn func(imap.UIDSet) error) error {
+	err := fn(set)
+	for _, pause := range insistAfter {
+		if !noReason(err) || time.Now().Before(w.refuses) {
+			return err
+		}
+		w.log.Debug().Err(err).Msg("The mail server refused a change, trying again")
+		select {
+		case <-time.After(pause):
+		case <-w.c.Closed():
+			return err
+		}
+		// After this the server has told what went away in the meantime.
+		if noopErr := w.c.Noop().Wait(); noopErr != nil {
+			return err
+		}
+		found, searchErr := w.c.UIDSearch(&imap.SearchCriteria{UID: []imap.UIDSet{set}}, nil).Wait()
+		if searchErr != nil {
+			return err
+		}
+		left := found.AllUIDs()
+		if len(left) == 0 {
+			return nil
+		}
+		set = imap.UIDSetNum(left...)
+		err = fn(set)
+	}
+	if noReason(err) {
+		w.refuses = time.Now().Add(time.Minute)
+	}
+	return err
+}
+
+// noReason says that the server answered no because of a problem of its own, or did not say why.
+func noReason(err error) bool {
+	var no *imap.Error
+	if !errors.As(err, &no) || no.Type != imap.StatusResponseTypeNo {
+		return false
+	}
+	switch no.Code {
+	case "", imap.ResponseCodeUnavailable, imap.ResponseCodeServerBug, imap.ResponseCodeInUse:
+		return true
+	}
+	return false
 }
 
 func (w *worker) create(ctx context.Context, name, role string) (Folder, error) {

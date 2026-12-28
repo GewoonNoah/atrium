@@ -79,6 +79,7 @@
   "Where your chats run, and where else you can open them.": "Où vos discussions fonctionnent, et où vous pouvez aussi les ouvrir.",
   "Send all Atrium traffic directly, without the proxy {0}.": "Faire passer tout le trafic d’Atrium en direct, sans le proxy {0}.",
   "Show {0} as {1}, only for you?": "Afficher {0} sous le nom {1}, seulement pour vous ?",
+  "The mail server did not move this mail. Try again later. It said: {0}": "Le serveur de messagerie n’a pas déplacé cet e-mail. Réessayez plus tard. Réponse du serveur : {0}",
   "Connect a calendar from {0}?": "Relier un agenda depuis {0} ?",
   "a CalDAV server": "un serveur CalDAV",
   "an iCal address": "une adresse iCal",

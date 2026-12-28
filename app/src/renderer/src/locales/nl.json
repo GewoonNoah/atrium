@@ -79,6 +79,7 @@
   "Account": "Account",
   "Account and sync": "Account en sync",
   "Cloud and browser": "Cloud en browser",
+  "The mail server did not move this mail. Try again later. It said: {0}": "De mailserver heeft deze mail niet verplaatst. Probeer het later opnieuw. De server zei: {0}",
   "Connect a calendar from {0}?": "Agenda koppelen van {0}?",
   "a CalDAV server": "een CalDAV-server",
   "an iCal address": "een iCal-adres",

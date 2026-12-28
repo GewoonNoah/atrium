@@ -83,6 +83,9 @@ type provider struct {
 	hangUp bool // take the mail and never say so
 
 	idleStarts, idleStops atomic.Int64
+
+	moves, refuseMoves atomic.Int32
+	movesAnyway        atomic.Bool // says no, and does it
 }
 
 func (p *provider) NewSession(c *smtp.Conn) (smtp.Session, error) {
@@ -171,6 +174,19 @@ type pollingSession struct{ imapserver.SessionIMAP4rev2 }
 type observedSession struct {
 	pollingSession
 	p *provider
+}
+
+func (s observedSession) Move(w *imapserver.MoveWriter, set imap.NumSet, dest string) error {
+	s.p.moves.Add(1)
+	if s.p.refuseMoves.Add(-1) >= 0 {
+		if s.p.movesAnyway.Load() {
+			if err := s.SessionIMAP4rev2.(imapserver.SessionMove).Move(w, set, dest); err != nil {
+				return err
+			}
+		}
+		return &imap.Error{Type: imap.StatusResponseTypeNo, Text: "System Error (Failure)"}
+	}
+	return s.SessionIMAP4rev2.(imapserver.SessionMove).Move(w, set, dest)
 }
 
 func (s observedSession) Idle(w *imapserver.UpdateWriter, stop <-chan struct{}) error {
@@ -392,6 +408,63 @@ func TestAFailedMoveLosesNothing(t *testing.T) {
 	}
 	if b, _ := s.Mailbox(t.Context(), m.ID); b.State != StateConnected {
 		t.Errorf("state %s %s", b.State, b.Error)
+	}
+}
+
+// Gmail says "System Error (Failure)" now and then, and does it when it is asked again.
+func TestAMoveThatIsRefusedWithoutAReason(t *testing.T) {
+	old := insistAfter
+	insistAfter = []time.Duration{time.Millisecond, time.Millisecond}
+	t.Cleanup(func() { insistAfter = old })
+	for name, c := range map[string]struct {
+		refuse int32
+		anyway bool
+		moves  int32
+		fails  bool
+	}{
+		"once":                   {refuse: 1, moves: 2},
+		"but it did it":          {refuse: 1, anyway: true, moves: 1},
+		"every time it is asked": {refuse: 1000, moves: 3, fails: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := startProvider(t, modern...)
+			p.deliver(t, "INBOX", plainMail("ann@example.com", "Bin", "a"))
+			s := open(t, t.TempDir())
+			p.add(t, s)
+			eventually(t, "the message", func() bool { return len(s.mustList(t, Query{})) == 1 })
+			p.movesAnyway.Store(c.anyway)
+			p.refuseMoves.Store(c.refuse)
+			id := s.mustList(t, Query{})[0].ID
+			err := s.Move(t.Context(), []string{id}, RoleTrash, "")
+			if got := p.moves.Load(); got != c.moves {
+				t.Errorf("asked %d times, want %d", got, c.moves)
+			}
+			from, to := "INBOX", "Trash"
+			if c.fails {
+				from, to = to, from
+				var wrong *Invalid
+				if !errors.As(err, &wrong) || !strings.Contains(wrong.Message, "did not move this mail") || !strings.Contains(wrong.Message, "System Error") {
+					t.Errorf("the error: %v", err)
+				}
+				// The next one does not wait for it again.
+				if err = s.Move(t.Context(), []string{id}, RoleTrash, ""); err == nil || p.moves.Load() != c.moves+1 {
+					t.Errorf("again: %v, asked %d times", err, p.moves.Load())
+				}
+				if l := s.mustList(t, Query{}); len(l) != 1 {
+					t.Errorf("here: %+v", l)
+				}
+			} else if err != nil {
+				t.Error(err)
+			} else if l := s.mustList(t, Query{}); len(l) != 0 {
+				t.Errorf("still here: %+v", l)
+			}
+			if got := p.subjects(t, from); got != "" {
+				t.Errorf("%s on the server: %q", from, got)
+			}
+			if got := p.subjects(t, to); !strings.HasPrefix(got, "Bin") || strings.Contains(got, ";") {
+				t.Errorf("%s on the server: %q", to, got)
+			}
+		})
 	}
 }
 
