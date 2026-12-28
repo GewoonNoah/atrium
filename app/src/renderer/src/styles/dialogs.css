@@ -327,29 +327,116 @@ span.dlg-item-main {
   gap: var(--space-2);
 }
 
-.dlg-versions {
+/* The edits of a message: the old and the new text next to each other, one text on a phone. */
+.versions,
+.versions ol {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--space-4);
+}
+
+.versions ol {
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.dlg-versions li {
+.versions-switch {
+  position: sticky;
+  z-index: 1;
+  top: -10px;
+  margin: -10px -20px 0;
+  padding: 10px 20px;
+  background: var(--bg);
+}
+
+.versions-switch button {
+  flex: 1 1 auto;
+}
+
+.versions-sides {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-2);
+}
+
+.versions-sides section {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.versions-sides h3 {
+  margin-top: 6px;
+  color: var(--soft);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-medium);
+}
+
+.versions-text,
+.dlg-was {
   padding: 10px 12px;
   border-radius: var(--r-md);
   background: var(--field);
 }
 
-.dlg-versions li.current {
-  box-shadow: inset 0 0 0 1.5px var(--link);
-}
-
-.dlg-versions p {
+.versions-text {
+  flex: 1;
   margin-top: 4px;
+  line-height: var(--lh-text);
   overflow-wrap: anywhere;
   white-space: pre-wrap;
+}
+
+.versions-stack {
+  display: grid;
+}
+
+.versions-stack > * {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+
+.versions-text.off {
+  visibility: hidden;
+}
+
+.versions-text :is(del, ins) {
+  padding: 1px 0;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--mark) 24%, transparent);
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.versions-text del {
+  --mark: var(--danger);
+}
+
+.versions-text ins {
+  --mark: var(--ok);
+}
+
+/* Both in one text: not only the colour tells them apart. */
+.versions-text.with-both del {
+  text-decoration: line-through;
+}
+
+.versions-text.with-both ins {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.versions-text.with-both:not(.apart) del + ins {
+  margin-left: 3px;
+}
+
+.versions-text.apart del {
+  display: block;
+  width: fit-content;
+  margin-bottom: 6px;
 }
 
 .dlg-kept {

@@ -6,7 +6,7 @@ import { formatClock, formatDayLabel } from '@/lib/time'
 import { useStore } from '@/store'
 import { KeptContent } from '../thread-parts/Deleted'
 import { closeDialog, errorMessage, Loading, Modal } from './kit'
-import { EarlierVersions } from './ListDialogs'
+import { Versions } from './Versions'
 
 /** What a deleted or view-once message said, with the versions from before it was edited. */
 export function DeletedDialog({ message }: { message: Message }) {
@@ -43,7 +43,7 @@ export function DeletedDialog({ message }: { message: Message }) {
       label={title}
       title={title}
       sub="Only you can see this. Atrium kept it on your side, encrypted."
-      width={460}
+      width={found?.edits.length ? 760 : 460}
       onClose={closeDialog}
       onSubmit={closeDialog}
       error={error}
@@ -69,17 +69,17 @@ export function DeletedDialog({ message }: { message: Message }) {
     >
       {!found && !error && <Loading />}
       {found && (
-        <ol className="dlg-versions">
-          <li className="current">
+        <>
+          <section className="dlg-was">
             <span className="dlg-meta">
               {message.deleted
                 ? `Deleted ${formatDayLabel(at, now)} at ${formatClock(at)}`
                 : `Kept ${formatDayLabel(at, now)} at ${formatClock(at)}`}
             </span>
             <KeptContent message={found.was} />
-          </li>
-          <EarlierVersions list={found.edits} />
-        </ol>
+          </section>
+          {found.edits.length > 0 && <Versions edits={found.edits} text={found.was.text} />}
+        </>
       )}
     </Modal>
   )

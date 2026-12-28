@@ -7,6 +7,7 @@ import { useNow } from '@/hooks/useNow'
 import { patchPast } from '@/store/reducers'
 import { useStore } from '@/store'
 import { Empty, ErrorLine, Loading, Modal, clip, closeDialog, errorMessage, useAction } from './kit'
+import { Versions } from './Versions'
 import { WhenPicker, describeWhen } from './When'
 
 const closeOnly = (
@@ -307,20 +308,6 @@ export function BookmarksDialog() {
   )
 }
 
-/** The versions of a message from before it was edited, as items of a list, newest first. */
-export function EarlierVersions({ list }: { list: Edit[] }) {
-  const now = Date.now()
-  const earlier = [...list].sort((a, b) => b.replaced_at - a.replaced_at)
-  return earlier.map((edit) => (
-    <li key={edit.replaced_at}>
-      <span className="dlg-meta">
-        Until {formatDayLabel(edit.replaced_at, now)} at {formatClock(edit.replaced_at)}
-      </span>
-      <p>{edit.text || 'No text'}</p>
-    </li>
-  ))
-}
-
 export function EditsDialog({ message }: { message: Message }) {
   const [state, setState] = useState<{ status: 'loading' | 'ready' | 'error'; list: Edit[] }>({
     status: 'loading',
@@ -345,7 +332,6 @@ export function EditsDialog({ message }: { message: Message }) {
     }
   }, [message.id, attempt, setError])
 
-  const now = Date.now()
   return (
     <Modal
       label="Edit history"
@@ -355,7 +341,7 @@ export function EditsDialog({ message }: { message: Message }) {
           ? 'Your message, newest first.'
           : `Message from ${message.sender.name}, newest first.`
       }
-      width={460}
+      width={760}
       onClose={closeDialog}
       onSubmit={closeDialog}
       error={error}
@@ -371,20 +357,11 @@ export function EditsDialog({ message }: { message: Message }) {
       }
     >
       {state.status === 'loading' && <Loading />}
-      {state.status === 'ready' && (
-        <ol className="dlg-versions">
-          <li className="current">
-            <span className="dlg-meta">
-              Now
-              {message.edited_at
-                ? ` · edited ${formatDayLabel(message.edited_at, now)} at ${formatClock(message.edited_at)}`
-                : ''}
-            </span>
-            <p>{message.text || 'No text'}</p>
-          </li>
-          <EarlierVersions list={state.list} />
-          {state.list.length === 0 && <li className="dlg-meta">No earlier versions were kept.</li>}
-        </ol>
+      {state.status === 'ready' && state.list.length > 0 && (
+        <Versions edits={state.list} text={message.text} />
+      )}
+      {state.status === 'ready' && state.list.length === 0 && (
+        <Empty>No earlier versions were kept.</Empty>
       )}
     </Modal>
   )
