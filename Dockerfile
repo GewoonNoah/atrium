@@ -5,10 +5,7 @@
 # For the server alone, without the page, use core/Dockerfile. Keep the server part of both
 # the same.
 
-ARG GO_VERSION=1.27
-ARG NODE_VERSION=22
-
-FROM node:${NODE_VERSION}-alpine AS web
+FROM node:22-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400 AS web
 WORKDIR /app
 COPY app/package.json app/package-lock.json ./
 # Only the page is built here: no Electron download and no other install scripts.
@@ -25,7 +22,7 @@ RUN if timeout 120 git clone --quiet --bare --filter=tree:0 https://github.com/I
   else echo "No history: the page links to GitHub for what is new."; fi
 RUN npm run build:web
 
-FROM golang:${GO_VERSION}-alpine AS build
+FROM golang:1.27-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa AS build
 WORKDIR /src
 COPY core/go.mod core/go.sum ./
 COPY core/third_party ./third_party

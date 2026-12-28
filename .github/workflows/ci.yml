@@ -258,7 +258,8 @@ jobs:
       # stay as they are.
       - name: Build the server, the server with Atrium in the browser, the always-on Atrium and the cloud
         run: |
-          GO_IMAGE="golang:$(sed -n 's/^ARG GO_VERSION=//p' core/Dockerfile)-alpine"
+          GO_IMAGE="$(sed -n 's/^FROM \(golang:[^ ]*\) AS build$/\1/p' core/Dockerfile)"
+          test -n "$GO_IMAGE"
           export GO_IMAGE
           mkdir -p "$GOCACHE"
           docker buildx bake --progress plain --allow "fs.read=$GOCACHE" -f - << 'EOF'

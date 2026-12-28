@@ -74,6 +74,7 @@ const limited = process.platform !== 'win32' && process.arch === 'x64'
 const server = createServer((request, response) => {
   const { pathname } = new URL(request.url, 'http://127.0.0.1')
   requests.push({ path: pathname, headers: request.headers })
+  response.setHeader('content-type', 'application/octet-stream') // as GitHub does for files
   if (pathname === '/releases.atom') {
     return response.end(`<link href="https://github.com/IAMichan/Atrium/releases/tag/v${next}"/>`)
   }

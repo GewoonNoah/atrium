@@ -34,6 +34,12 @@ const same = (got, want, what) =>
     `${what}: ${JSON.stringify(got)}, expected ${JSON.stringify(want)}`,
   )
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+/** A value as code for the page: JSON without what means something else in a script. */
+const inCode = (value) =>
+  JSON.stringify(value).replace(
+    /[<>\u2028\u2029]/g,
+    (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`,
+  )
 const appDir = join(dirname(fileURLToPath(import.meta.url)), '..')
 const temp = mkdtempSync(join(tmpdir(), 'atrium-mail-'))
 
@@ -1333,12 +1339,12 @@ const testInbox = jobPart(
   async ({ page, server, step }) => {
     const told = (id, tab, words) =>
       page.evaluate(
-        `window.recent.some((r) => r.id === ${JSON.stringify(id)} && r.tab === ${JSON.stringify(tab)} && r.messages.some((m) => m.subject === ${JSON.stringify(words)} && m.date))`,
+        `window.recent.some((r) => r.id === ${inCode(id)} && r.tab === ${inCode(tab)} && r.messages.some((m) => m.subject === ${inCode(words)} && m.date))`,
       )
     const clear = () => page.evaluate('window.recent.length = 0')
     const keys = (id, tab) =>
       page.evaluate(
-        `window.recent.findLast((r) => r.id === ${JSON.stringify(id)} && r.tab === ${JSON.stringify(tab)})`,
+        `window.recent.findLast((r) => r.id === ${inCode(id)} && r.tab === ${inCode(tab)})`,
       )
     await step('sleeping mailboxes tell both parts of the inbox', async () => {
       await clear()

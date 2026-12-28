@@ -5,7 +5,7 @@ on:
   push:
     branches: [main]
     # It rates how the repository is set up; the weekly run covers the rest.
-    paths: [".github/**", "SECURITY.md", "core/Dockerfile"]
+    paths: [".github/**", "SECURITY.md", "Dockerfile", "core/Dockerfile", "deploy/**/Dockerfile*"]
   schedule:
     - cron: "41 3 * * 2"
 

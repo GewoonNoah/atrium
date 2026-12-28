@@ -23,3 +23,16 @@ updates:
     groups:
       actions-minor-patch:
         update-types: [minor, patch]
+
+  # The images are pinned by digest, so this is also how they get security updates.
+  - package-ecosystem: docker
+    directories: [/, /core, /deploy/always-on, /deploy/cloud]
+    schedule:
+      interval: weekly
+    groups:
+      docker-images:
+        patterns: ["*"]
+    ignore:
+      # A new major of Node.js goes together with the one in the workflows.
+      - dependency-name: node
+        update-types: [version-update:semver-major]

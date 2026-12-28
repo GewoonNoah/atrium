@@ -4,9 +4,7 @@
 #
 # The same program as deploy/always-on/Dockerfile, started another way. Keep the two builds the same.
 
-ARG GO_VERSION=1.27
-
-FROM golang:${GO_VERSION}-alpine AS build
+FROM golang:1.27-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa AS build
 WORKDIR /src
 COPY core/go.mod core/go.sum ./
 COPY core/third_party ./third_party

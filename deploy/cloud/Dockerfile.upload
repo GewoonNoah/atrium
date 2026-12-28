@@ -2,7 +2,7 @@
 # build server of Infaris Cloud has. .github/workflows/cloud.yml makes the folder for it, with
 # atriumd.gz and atriumd.sha256. The rest is the same as in Dockerfile.
 
-FROM alpine:3 AS files
+FROM alpine:3@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e AS files
 RUN apk add --no-cache ca-certificates
 COPY atriumd.gz atriumd.sha256 /out/
 RUN cd /out && gunzip atriumd.gz && sha256sum -c atriumd.sha256 && chmod 755 atriumd \
