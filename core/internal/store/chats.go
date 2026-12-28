@@ -37,7 +37,7 @@ const chatJoins = `
 LEFT JOIN identities i ON i.network = c.network AND i.remote_id = c.other_remote_id AND c.kind = 'dm'
 LEFT JOIN chats co ON co.id = c.community_id AND c.community_id <> ''
 LEFT JOIN messages lm ON lm.rowid = (
-	SELECT rowid FROM messages WHERE chat_id = c.id AND kind <> 'system' ORDER BY ts DESC LIMIT 1
+	SELECT rowid FROM messages WHERE chat_id = c.id AND kind <> 'system' ORDER BY ts DESC, rowid DESC LIMIT 1
 )
 LEFT JOIN reactions lr ON lr.rowid = (
 	SELECT rowid FROM reactions WHERE chat_id = c.id ORDER BY ts DESC, rowid DESC LIMIT 1
@@ -621,7 +621,7 @@ func (s *Store) DeleteChatByRoom(ctx context.Context, roomID string) error {
 func (s *Store) LastMessageID(ctx context.Context, chatID string) (string, int64, error) {
 	var id string
 	var ts int64
-	err := s.r.QueryRowContext(ctx, `SELECT id, ts FROM messages WHERE chat_id = ? ORDER BY ts DESC LIMIT 1`, chatID).Scan(&id, &ts)
+	err := s.r.QueryRowContext(ctx, `SELECT id, ts FROM messages WHERE chat_id = ? ORDER BY ts DESC, rowid DESC LIMIT 1`, chatID).Scan(&id, &ts)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", 0, ErrNotFound
 	}

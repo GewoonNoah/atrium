@@ -89,18 +89,22 @@ const isLeaving = (m: Message): boolean => m.status === 'pending' && m.id.starts
 /**
  * Oldest first, and what is still leaving under everything else. Its time is of the clock here, and
  * that of the core can differ or be later by the way to it: messages would change places for a moment.
+ * Networks such as WhatsApp only give whole seconds: within one, the order of the core counts.
  */
 export function byTime(a: Message, b: Message): number {
   return (
     Number(isLeaving(a)) - Number(isLeaving(b)) ||
     a.timestamp - b.timestamp ||
+    (a.order ?? 0) - (b.order ?? 0) ||
     a.id.localeCompare(b.id)
   )
 }
 
 /** Whether a change of a message can give it another place in the list. */
 const moves = (before: Message, after: Message): boolean =>
-  before.timestamp !== after.timestamp || isLeaving(before) !== isLeaving(after)
+  before.timestamp !== after.timestamp ||
+  before.order !== after.order ||
+  isLeaving(before) !== isLeaving(after)
 
 /** A message with your reaction added or taken away, until the core answers. */
 export function withReaction(message: Message, key: string, on: boolean): Message {

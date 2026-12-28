@@ -573,6 +573,8 @@ export interface Message {
   network: NetworkID
   sender: { id: string; name: string; is_me: boolean; avatar_url?: string }
   timestamp: number
+  /** Which of two messages with the same timestamp came first. An older core does not send it. */
+  order?: number
   kind:
     'text' | 'media' | 'poll' | 'location' | 'contact' | 'call' | 'view_once' | 'notice' | 'system'
   text: string

@@ -692,12 +692,15 @@ type ReplyRef struct {
 }
 
 type Message struct {
-	ID          string       `json:"id"`
-	ChatID      string       `json:"chat_id"`
-	AccountID   string       `json:"account_id"`
-	Network     string       `json:"network"`
-	Sender      Sender       `json:"sender"`
-	Timestamp   int64        `json:"timestamp"`
+	ID        string `json:"id"`
+	ChatID    string `json:"chat_id"`
+	AccountID string `json:"account_id"`
+	Network   string `json:"network"`
+	Sender    Sender `json:"sender"`
+	Timestamp int64  `json:"timestamp"`
+	// Order tells which of two messages with the same timestamp came first: networks such as
+	// WhatsApp only give whole seconds.
+	Order       int64        `json:"order,omitempty"`
 	Kind        string       `json:"kind"`
 	Text        string       `json:"text"`
 	HTML        string       `json:"html,omitempty"`

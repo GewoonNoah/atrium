@@ -23,7 +23,8 @@ SELECT m.id, m.chat_id, c.account_id, c.network, m.sender_id,
 	COALESCE(NULLIF(c.custom_title, ''), NULLIF(c.title, ''), o.name, ''),
 	m.extra, m.thread_root, m.bookmarked_at,
 	(SELECT COUNT(*) FROM messages t WHERE t.thread_root <> '' AND t.thread_root = m.id AND t.deleted = 0),
-	CASE WHEN m.deleted = 1 OR m.kind = 'view_once' THEN EXISTS (SELECT 1 FROM deleted_messages d WHERE d.message_id = m.id) ELSE 0 END
+	CASE WHEN m.deleted = 1 OR m.kind = 'view_once' THEN EXISTS (SELECT 1 FROM deleted_messages d WHERE d.message_id = m.id) ELSE 0 END,
+	m.rowid
 FROM messages m
 JOIN chats c ON c.id = m.chat_id
 LEFT JOIN identities i ON i.network = c.network AND i.remote_id = m.sender_id
@@ -39,7 +40,7 @@ func scanMessage(sc interface{ Scan(...any) error }) (*model.Message, error) {
 		&m.Timestamp, &m.Kind, &m.Text, &m.HTML, &att, &replyID,
 		&replySender, &replyText, &replyMe, &replyChat, &replyAtt,
 		&m.EditedAt, &deleted, &m.Status, &m.Error, &m.ClientTxnID, &chatTitle,
-		&extra, &m.ThreadRoot, &m.BookmarkedAt, &m.ThreadCount, &m.Kept)
+		&extra, &m.ThreadRoot, &m.BookmarkedAt, &m.ThreadCount, &m.Kept, &m.Order)
 	if err != nil {
 		return nil, err
 	}

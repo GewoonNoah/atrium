@@ -77,6 +77,23 @@ func TestPagingNeverSkipsEqualTimestamps(t *testing.T) {
 	}
 }
 
+func TestTheChatAndItsListAgreeOnTheLastMessageOfASecond(t *testing.T) {
+	s, ctx := open(t), context.Background()
+	c := dm(t, s, "whatsapp", "bob", "Bob")
+	add(t, s, NewMessage{ID: "mz", ChatID: c.ID, SenderID: "bob", Timestamp: 1000, Text: "first"})
+	add(t, s, NewMessage{ID: "ma", ChatID: c.ID, SenderID: "bob", Timestamp: 1000, Text: "second"})
+	page, _, err := s.ListMessages(ctx, []string{c.ID}, 0, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(page) != 2 || page[1].Text != "second" || page[0].Order >= page[1].Order {
+		t.Errorf("wrong order in the chat: %+v", page)
+	}
+	if last := must[*model.Chat](t)(s.GetChat(ctx, c.ID)).LastMessage; last == nil || last.Text != "second" {
+		t.Errorf("the list shows %+v", last)
+	}
+}
+
 func TestALimitOverTheMaximumIsTheMaximum(t *testing.T) {
 	s, ctx := open(t), context.Background()
 	c := dm(t, s, "whatsapp", "bob", "Bob")

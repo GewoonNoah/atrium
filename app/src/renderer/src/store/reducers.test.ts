@@ -51,7 +51,13 @@ describe('upsertMessage', () => {
     expect(list.map((m) => m.id)).toEqual(['a', 'b', 'c', 'd'])
   })
 
-  it('orders messages with the same time by id', () => {
+  it('keeps the order of the core for messages within the same second', () => {
+    let list = upsertMessage([], message('b', { timestamp: 5, order: 1 }))
+    list = upsertMessage(list, message('a', { timestamp: 5, order: 2 }))
+    expect(list.map((m) => m.id)).toEqual(['b', 'a'])
+  })
+
+  it('orders messages with the same time by id when the core gives no order', () => {
     let list = upsertMessage([], message('b', { timestamp: 5 }))
     list = upsertMessage(list, message('a', { timestamp: 5 }))
     expect(list.map((m) => m.id)).toEqual(['a', 'b'])
