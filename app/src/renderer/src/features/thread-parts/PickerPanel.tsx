@@ -6,7 +6,7 @@ import type { Gif } from '@shared/ipc'
 import { EmojiGrid } from '@/components/EmojiGrid'
 import { useStore } from '@/store'
 import { useCloudKeys } from '@/lib/cloudKeys'
-import { findGifs, noteGif, previewOf } from '@/lib/gifs'
+import { columnsOf, findGifs, noteGif, previewOf } from '@/lib/gifs'
 import { downloadGif } from '@/lib/helper'
 import { keepPicture } from '@/lib/keptPictures'
 import { isWebVersion } from '@/lib/web'
@@ -164,7 +164,12 @@ function GifTab({ video, onPick }: { video: boolean; onPick: SendGif }) {
       () => {
         setError('')
         findGifs(query.trim(), !query.trim()).then(
-          (list) => alive && setGifs(list),
+          (list) => {
+            if (!alive) return
+            // In the order of the list, so the top fills first. The tiles would ask by column.
+            for (const gif of list) previewOf(gif, () => alive).catch(() => undefined)
+            setGifs(list)
+          },
           (e: unknown) => {
             if (!alive) return
             setGifs([])
@@ -179,6 +184,8 @@ function GifTab({ video, onPick }: { video: boolean; onPick: SendGif }) {
       clearTimeout(timer)
     }
   }, [hasKey, query])
+
+  const columns = useMemo(() => columnsOf(gifs ?? [], 2), [gifs])
 
   if (hasKey === false) return <NoGifKey />
 
@@ -199,17 +206,22 @@ function GifTab({ video, onPick }: { video: boolean; onPick: SendGif }) {
         ) : gifs.length === 0 ? (
           <p className="emoji-note">{error || (query ? 'No GIFs found.' : 'No GIFs to show.')}</p>
         ) : (
-          gifs.map((g) => (
-            <button
-              type="button"
-              key={g.id}
-              disabled={busy !== null}
-              aria-label={g.title || 'GIF'}
-              onClick={() => void choose(g)}
-            >
-              <GifPicture gif={g} />
-              {busy === g.id && <span className="spinner" />}
-            </button>
+          columns.map((column, i) => (
+            <div key={i}>
+              {column.map((g) => (
+                <button
+                  type="button"
+                  key={g.id}
+                  disabled={busy !== null}
+                  aria-label={g.title || 'GIF'}
+                  style={{ aspectRatio: `${g.width} / ${g.height}` }}
+                  onClick={() => void choose(g)}
+                >
+                  <GifPicture gif={g} />
+                  {busy === g.id && <span className="spinner" />}
+                </button>
+              ))}
+            </div>
           ))
         )}
       </div>

@@ -537,6 +537,18 @@ label:has(> input:disabled) > .tick {
   min-height: 0;
 }
 
+/* Each column goes on by itself, so a GIF keeps its own shape and the list scrolls. */
+.gif-grid > div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.gif-grid > .emoji-note {
+  grid-column: 1 / -1;
+}
+
 .sticker-tab {
   height: 340px;
   padding: 0 8px 8px;

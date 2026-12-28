@@ -357,6 +357,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Fixed
 
 - **Read privately** also holds with your chats in the cloud or on another computer, and in the browser. Opening a chat there still told the network that you had read it. Marking a chat as unread on the network works there now too. The cloud or that other computer needs this version.
+- GIFs in the picker on a computer show whole again, each in its own shape, in a list that scrolls. They were squeezed into thin strips.
 - Atrium connects again within half a minute when the network changes while it is open, such as when you turn a VPN off. It kept using the old connection, and said for many minutes that your always-on Atrium could not be reached.
 - The stickers of a WhatsApp or Signal chat open again when you have not added a sticker pack. They showed “This part of Atrium stopped working”.
 - Messages that somebody sends within the same second stay in the order they were sent, so the last one in a chat is also the one that the list of chats shows.
