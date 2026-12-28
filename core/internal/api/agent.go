@@ -12,6 +12,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/IAMichan/atrium/core/internal/agent"
+	"github.com/IAMichan/atrium/core/internal/calendar"
 	"github.com/IAMichan/atrium/core/internal/model"
 )
 
@@ -188,8 +189,25 @@ func (s *Server) agentAsk(w http.ResponseWriter, r *http.Request) (any, error) {
 			}
 		}
 		ask.Source, ask.Accounts = in.Source, in.Accounts
+	case agent.ActionCalendarAdd:
+		// The calendars are always those of this computer, also when the chats are not.
+		if s.Calendar == nil {
+			return nil, badRequest("This Atrium has no calendar")
+		}
+		if in.Calendar == nil || !slices.Contains(calendar.Providers, in.Calendar.Provider) {
+			return nil, badRequest("The provider is " + strings.Join(calendar.Providers, ", "))
+		}
+		want := agent.CalendarAsk{Provider: in.Calendar.Provider}
+		if want.Provider == calendar.ProviderGoogle || want.Provider == calendar.ProviderICloud {
+			want.Email = strings.TrimSpace(in.Calendar.Email)
+		}
+		if want.Email != "" && (len(want.Email) > 254 || !strings.Contains(want.Email, "@") ||
+			strings.ContainsFunc(want.Email, func(r rune) bool { return unicode.IsSpace(r) || !unicode.IsPrint(r) })) {
+			return nil, badRequest("That is not an email address")
+		}
+		ask.Calendar = &want
 	default:
-		return nil, badRequest("The action is add, remove or move")
+		return nil, badRequest("The action is add, remove, move or calendar_add")
 	}
 	out, err := s.agentRequests.Add(ask)
 	if errors.Is(err, agent.ErrTooMany) {

@@ -40,6 +40,8 @@ export function createAgentActions(set: Set, get: Get): AgentActions {
     async acceptAgentLogin(request) {
       await get().answerAgent(request, 'accepted')
       if (request.action === 'mail_add') return get().openDialog({ type: 'mail-add', ask: request })
+      if (request.action === 'calendar_add')
+        return get().openDialog({ type: 'calendar-add', ask: request })
       set({ agentLogin: request })
       get().setView(request.action === 'move' ? 'move-accounts' : 'add-account')
     },

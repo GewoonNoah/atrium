@@ -21,6 +21,8 @@ const (
 	ActionMove   = "move" // several accounts at once, from another app
 	ActionAct    = "act"  // something other people can notice, such as sending a message
 
+	ActionCalendarAdd = "calendar_add" // connect a calendar account; the person signs in
+
 	ActionMailAdd    = "mail_add"
 	ActionMailRemove = "mail_remove"
 	ActionMailSend   = "mail_send"
@@ -69,6 +71,8 @@ type Request struct {
 	// Source is the app to read the accounts from ("beeper"), Accounts the ones the agent names.
 	Source   string        `json:"source,omitempty"`
 	Accounts []MoveAccount `json:"accounts,omitempty"`
+	// Calendar is what the agent wants to connect, for ActionCalendarAdd.
+	Calendar *CalendarAsk `json:"calendar,omitempty"`
 	// Act is what will happen after a yes, for ActionAct.
 	Act *Act `json:"act,omitempty"`
 	// Mail is what the agent wants to send, Mailboxes what it wants to add, MailboxID which one it is about.
@@ -105,6 +109,15 @@ type Request struct {
 	Result json.RawMessage `json:"result,omitempty"`
 	Error  string          `json:"error,omitempty"`
 }
+
+// CalendarAsk is a calendar account to connect. The address of a server is not in it: the person
+// types a password there, so an agent may not choose it.
+type CalendarAsk struct {
+	Provider string `json:"provider"`
+	Email    string `json:"email,omitempty"`
+}
+
+func sameCalendar(a, b *CalendarAsk) bool { return a == b || a != nil && b != nil && *a == *b }
 
 // Signature is another signature for a mailbox, for the person to agree to.
 type Signature struct {
@@ -221,7 +234,7 @@ func (q *Requests) add(r Request, run func(context.Context) (json.RawMessage, er
 		if !e.open() || (e.Action == ActionAct) != (r.Action == ActionAct) {
 			continue
 		}
-		if r.Action != ActionAct && !r.IsMail() && e.Action == r.Action && e.Network == r.Network && (r.Action == ActionAdd || e.AccountID == r.AccountID) {
+		if r.Action != ActionAct && !r.IsMail() && e.Action == r.Action && e.Network == r.Network && (r.Action == ActionAdd || e.AccountID == r.AccountID) && sameCalendar(e.Calendar, r.Calendar) {
 			return e.Request, nil
 		}
 		open++

@@ -37,8 +37,21 @@ const (
 var calendarTools = []tool{
 	{
 		group: "Calendar", name: "list_calendars", title: "List calendars", level: LevelAccounts, calendar: MailRead, reads: true, exact: true,
-		help: "The calendars of the user, from Google, iCloud, Microsoft and others, with their account and its state. read_only calendars cannot be changed. from and to are the time of which events are here. Connecting an account is up to the user: Atrium, Calendar.",
+		help: "The calendars of the user, from Google, iCloud, Microsoft and others, with their account and its state. read_only calendars cannot be changed. from and to are the time of which events are here. connect_calendar asks the user to connect another account.",
 		run:  listCalendars,
+	},
+	{
+		// Like adding a mailbox this always goes through the person, so it needs no level for the calendars.
+		group: "Calendar", name: "connect_calendar", title: "Connect a calendar", level: LevelAccounts,
+		help: "Asks the user, in the Atrium window, to connect a calendar account. The user signs in there or types the password; never ask for one. With infaris every calendar that the user has in Calendar by Infaris comes along, also those of Google, iCloud and Outlook, so do not connect those again. When you may read the calendars, look at list_calendars first. It does not change what you may see of the calendars. Returns a request: follow it with check_request.",
+		params: []param{
+			need(oneOf(text("provider", "infaris: Calendar by Infaris. microsoft: Microsoft 365 or Outlook.com. caldav: Nextcloud, Fastmail or another server. feed: an iCal address, only to look at. The user fills in the address of a server or feed."),
+				"infaris", "google", "microsoft", "icloud", "caldav", "feed")),
+			text("email", "Optional, for google and icloud: the address of the account, filled in for the user."),
+		},
+		run: func(ctx context.Context, c *client, a args) (any, error) {
+			return c.call(ctx, "POST", "/requests", Request{Action: ActionCalendarAdd, Calendar: &CalendarAsk{Provider: a.str("provider"), Email: a.str("email")}})
+		},
 	},
 	{
 		group: "Calendar", name: "list_events", title: "List events", level: LevelAccounts, calendar: MailRead, reads: true,
@@ -396,7 +409,7 @@ func createEvent(ctx context.Context, c *client, a args) (any, error) {
 			}
 		}
 		if body["calendar_id"] == nil {
-			return nil, errors.New("there is no calendar that can be changed. The user connects one in Atrium, Calendar")
+			return nil, errors.New("there is no calendar that can be changed. Ask the user to connect one with connect_calendar")
 		}
 	}
 	return c.call(ctx, "POST", "/calendar/events", body)

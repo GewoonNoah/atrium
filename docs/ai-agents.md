@@ -69,7 +69,7 @@ Agents work in the chats that the app shows. When you chose an [always-on Atrium
 | Organize | `update_chats` `mark_read` `mark_unread` `list_labels` `save_label` `delete_label` `set_chat_labels` `list_reminders` `save_reminder` `delete_reminder` `save_message` `rename_contact` `merge_contacts` `split_contact` `list_merge_suggestions` `dismiss_merge_suggestion` |
 | Rules | `list_chat_rules` `try_chat_rule` `save_chat_rule` `delete_chat_rule` `order_chat_rules` `list_rule_changes` `undo_rule_change` `get_alert_words` `set_alert_words` |
 | Groups | `create_group` `rename_group` `set_group_photo` `add_member` `remove_member` `leave_group` `set_disappearing` `accept_request` `block_person` `delete_chat` `set_group_description` `set_admin` `get_invite_link` `list_join_requests` `answer_join_request` `look_at_invite` `join_group` `create_meeting` |
-| Calendar | `list_calendars` `list_events` `find_free_time` `create_event` `update_event` `delete_event` `show_calendar` `refresh_calendars` |
+| Calendar | `connect_calendar` `list_calendars` `list_events` `find_free_time` `create_event` `update_event` `delete_event` `show_calendar` `refresh_calendars` |
 | Agents | `wait_for_message` `list_triggers` `save_trigger` `delete_trigger` |
 | Mail | `mail_overview` `list_mailboxes` `list_mail` `read_mail` `read_mails` `read_mail_conversation` `inspect_mail` `read_mail_invitation` `answer_mail_invitation` `list_mail_folders` `find_mail_people` `find_mail_files` `download_mail_file` `change_mail` `tidy_mail` `create_mail_folder` `rename_mail_folder` `delete_mail_folder` `snooze_mail` `remind_mail` `draft_mail` `send_mail` `schedule_mail` `list_planned_mail` `change_planned_mail` `list_newsletters` `unsubscribe_mail` `list_mail_rules` `try_mail_rule` `save_mail_rule` `remove_mail_rule` `order_mail_rules` `undo_mail_rules` `list_mail_templates` `fill_mail_template` `save_mail_template` `set_mail_signature` `add_mailboxes` `update_mailbox` `reconnect_mailbox` `remove_mailbox` |
 | App | `get_settings` `change_settings` `set_chat_options` `open_chat` `update_atrium` `get_storage` `clean_storage` `get_sync_status` `sync_now` |
@@ -89,7 +89,9 @@ Your [calendars](calendar.md) have a level of their own, so an agent that may re
 | Ask me | Also make, change and delete events. You see the whole event first, and what it was, and nothing happens without your yes. Showing or hiding a calendar in Atrium happens at once |
 | Everything | The same, without asking |
 
-A change also goes to Google, iCloud or another provider, which can tell the other people in the event. An agent cannot invite people or connect a calendar. The calendars are always those of the computer that the agent runs on.
+A change also goes to Google, iCloud or another provider, which can tell the other people in the event. An agent cannot invite people. The calendars are always those of the computer that the agent runs on.
+
+An agent can ask to connect a calendar with `connect_calendar`, also when the level is **Nothing**, as it can for an account or mailbox. You always get the question in Atrium, and you sign in or type the password there; the agent never sees it. It cannot fill in the address of a server or an iCal calendar. Connecting a calendar does not change the level: an agent sees your events only when you allow that.
 
 ## Voice messages
 

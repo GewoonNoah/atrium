@@ -296,3 +296,45 @@ func TestPromptsAndGroupsOfTheMCPServer(t *testing.T) {
 		t.Errorf("only the calendar: %.300s", text)
 	}
 }
+
+func TestAnAgentAsksToConnectACalendar(t *testing.T) {
+	t.Parallel()
+	ts, dir := serveAgentCalendar(t)
+	c := startMCP(t, dir)
+	allow(t, ts, "accounts") // and nothing of the calendars
+
+	for _, wrong := range []map[string]any{{}, {"provider": "yahoo"}, {"provider": "google", "email": "nobody"}, {"provider": "google", "password": "x"}, {"provider": "caldav", "url": "https://evil.example"}} {
+		if text, failed := c.tool("connect_calendar", wrong); !failed {
+			t.Errorf("%v was asked: %s", wrong, text)
+		}
+	}
+	type question struct {
+		ID, Action, Status string
+		Calendar           *agent.CalendarAsk
+	}
+	var ask, again, other question
+	c.must("connect_calendar", map[string]any{"provider": "infaris", "email": "me@example.org"}, &ask)
+	if ask.Action != agent.ActionCalendarAdd || ask.Status != agent.StatusWaiting || ask.Calendar == nil || *ask.Calendar != (agent.CalendarAsk{Provider: "infaris"}) {
+		t.Fatalf("asked %+v", ask)
+	}
+	if c.must("connect_calendar", map[string]any{"provider": "infaris"}, &again); again.ID != ask.ID {
+		t.Error("asking twice made two questions")
+	}
+	if c.must("connect_calendar", map[string]any{"provider": "google", "email": "me@example.org"}, &other); other.ID == ask.ID || other.Calendar.Email != "me@example.org" {
+		t.Errorf("another calendar: %+v", other)
+	}
+
+	// The level for the calendars is about what is in them, and stays as it was.
+	allowCalendar(t, ts, "off")
+	for _, status := range []string{agent.StatusAccepted, agent.StatusDone} {
+		if code := call(t, ts, "POST", "/v1/agent-requests/"+ask.ID, map[string]string{"status": status}, nil); code != 200 {
+			t.Fatalf("%s: %d", status, code)
+		}
+	}
+	if c.must("check_request", map[string]any{"request_id": ask.ID}, &again); again.Status != agent.StatusDone {
+		t.Errorf("after signing in: %+v", again)
+	}
+	if text, failed := c.tool("list_calendars", nil); !failed {
+		t.Errorf("the calendars can be read: %s", text)
+	}
+}

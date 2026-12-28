@@ -24,6 +24,9 @@ const (
 	ProviderFeed      = "feed"
 )
 
+// Providers are all of them.
+var Providers = []string{ProviderInfaris, ProviderGoogle, ProviderMicrosoft, ProviderICloud, ProviderCalDAV, ProviderFeed}
+
 // The states of an account.
 const (
 	StateConnecting = "connecting"

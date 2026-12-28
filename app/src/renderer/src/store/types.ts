@@ -164,7 +164,7 @@ export type DialogState =
   /** Without an event a new one; `start` is what is filled in already. */
   | { type: 'calendar-edit'; event?: CalendarItem; start?: Partial<CalendarDraft> }
   /** With an account a new sign-in or password for it. */
-  | { type: 'calendar-add'; account?: CalendarAccount }
+  | { type: 'calendar-add'; account?: CalendarAccount; ask?: AgentRequest }
   /** The mailboxes that somebody has in Calendar by Infaris, to add them here. */
   | { type: 'calendar-mail'; accountId: string }
   /** Atrium in the browser on an iPhone, see web/shared.ts. */

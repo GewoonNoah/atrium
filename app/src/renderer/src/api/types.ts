@@ -1,4 +1,5 @@
 /** Types of the Atrium core API (see docs/api.md). Times are Unix milliseconds. */
+import type { CalendarProvider } from './calendar'
 import type {
   MailAnswer,
   MailInvite,
@@ -730,7 +731,15 @@ export type CalendarLevel = MailLevel
 export interface AgentRequest {
   id: string
   action:
-    'add' | 'remove' | 'move' | 'act' | 'mail_add' | 'mail_remove' | 'mail_send' | `mail_${string}`
+    | 'add'
+    | 'remove'
+    | 'move'
+    | 'act'
+    | 'calendar_add'
+    | 'mail_add'
+    | 'mail_remove'
+    | 'mail_send'
+    | `mail_${string}`
   /** Empty for a move, which can have many networks, and for mail. */
   network: NetworkID
   flow_id?: string
@@ -738,6 +747,8 @@ export interface AgentRequest {
   /** For a move: the app to read the accounts from, or the accounts the agent named. */
   source?: 'beeper'
   accounts?: { network: NetworkID; label?: string }[]
+  /** For calendar_add: the account to connect. */
+  calendar?: { provider: CalendarProvider; email?: string }
   /** For an `act`: what will happen when the person says yes. */
   act?: AgentAct
   /** For mail_send: the whole mail, and the mailbox it goes out from. */

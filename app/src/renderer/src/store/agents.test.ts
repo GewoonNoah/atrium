@@ -55,6 +55,21 @@ describe('agent requests', () => {
     expect(answerAgent).toHaveBeenCalledTimes(2)
   })
 
+  it('opens the form for a calendar, filled in with what was asked', async () => {
+    const ask: AgentRequest = {
+      ...request,
+      action: 'calendar_add',
+      network: '',
+      calendar: { provider: 'infaris' },
+    }
+    const openDialog = vi.fn()
+    state = { ...state, openDialog }
+    await state.acceptAgentLogin(ask)
+    expect(answerAgent.mock.lastCall?.[1]).toMatchObject({ status: 'accepted' })
+    expect(openDialog).toHaveBeenCalledWith({ type: 'calendar-add', ask })
+    expect(state.agentLogin).toBeNull()
+  })
+
   it('drops a request that expired', () => {
     state.agentRequestChanged(request)
     state.agentRequestChanged({ ...request, status: 'expired' })
