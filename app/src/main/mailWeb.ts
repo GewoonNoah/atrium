@@ -15,7 +15,7 @@ import type {
   SignInChoices,
 } from '../shared/ipc'
 import { openTree, toFolder } from './mailWebFolders'
-import { MailJob, RECENT, type JobPage, type Part } from './mailWebJobs'
+import { Final, MailJob, RECENT, type JobPage, type Part } from './mailWebJobs'
 import { MailPage, wait } from './mailWebPage'
 import { pickAccount, signIn, type SignInResult } from './mailWebSignIn'
 import { OnePassword } from './onePassword'
@@ -101,6 +101,10 @@ const CHECK_PAGE_MS = 40_000
 const RECENT_MS = 25_000
 /** The core waits 60 s for a job. Later than that nobody hears the answer, so nothing may start. */
 const JOB_MS = 55_000
+/** A mail that somebody sends may take longer: a slow page, a second try, or others before it. */
+const SEND_JOB_MS = 160_000
+/** With less time than this left there is no second try. */
+const AGAIN_NEEDS_MS = 50_000
 /** With files: the page sends each of them to its server first. The core waits a little longer. */
 const FILES_JOB_MS = 225_000
 /** Reading one folder for the archive. The core waits a little longer. */
@@ -227,6 +231,8 @@ export class MailWeb {
   private helper: Helper | null = null
   private helperQueue: Promise<unknown> = Promise.resolve()
   private jobsWaiting = 0
+  /** For which mailbox the last of those is. */
+  private nextBox = ''
   private readonly jobs = new Map<string, Promise<unknown>>()
   /** The message with which the page of a mailbox opens. */
   private readonly startAt = new Map<string, string>()
@@ -540,9 +546,10 @@ export class MailWeb {
     const known = this.jobs.get(job.id)
     if (known) return known
 
+    if (job.action === 'warm') return this.warm(box)
     if (job.quiet) return this.runQuiet(box, job)
     const files = !!job.mail?.files?.length || !!job.with?.length
-    const until = Date.now() + (files ? FILES_JOB_MS : JOB_MS)
+    const until = Date.now() + (files ? FILES_JOB_MS : job.action === 'send' ? SEND_JOB_MS : JOB_MS)
     const answer = this.answerTo(box, job, until).then((done) => {
       this.changed(job, done)
       return done
@@ -626,6 +633,33 @@ export class MailWeb {
       const error = e instanceof Error ? e.message : String(e)
       return { done, left: left.map(({ key }) => key), ...(!late && { error }) }
     }
+  }
+
+  /**
+   * Somebody writes a mail in Atrium: opens the hidden page for it, so that Send has no page to wait
+   * for. It gives way to work for another mailbox, and says nothing when it does not work.
+   */
+  private async warm(box: MailWebBox): Promise<null> {
+    if (this.jobsWaiting > 0 || box.provider === 'gmail-web') return null
+    return this.inTurn(async () => {
+      const resting = (this.helper?.restUntil ?? 0) > Date.now()
+      if (this.jobsWaiting > 0 || resting || !net.isOnline() || !this.boxes.has(box.id)) return null
+      if (this.state(box.id).status === 'signed_out') return null
+      const helper = await this.openHelper(box)
+      helper.pressedSend = false
+      helper.stopped = () => this.jobsWaiting > 0 && this.nextBox !== box.id
+      let ok = helper.at === 'inbox' || helper.at === 'browsing'
+      try {
+        if (!ok) await new MailJob(box, helper, Date.now() + CHECK_PAGE_MS).toInbox()
+        ok = true
+      } catch {
+        // Sending opens a new page then, and says what is wrong.
+      } finally {
+        delete helper.stopped
+        this.restHelper(helper, ok)
+      }
+      return null
+    })
   }
 
   /** Work that nobody waits for, in the hidden page. It gives way to everything else. */
@@ -840,31 +874,46 @@ export class MailWeb {
 
   private runHidden(box: MailWebBox, job: MailWebJob, until: number): Promise<unknown> {
     this.jobsWaiting += 1
+    this.nextBox = box.id
     return this.inTurn(async () => {
       this.jobsWaiting -= 1
       if (!this.boxes.has(box.id)) throw new Error('That mailbox is not in Atrium any more.')
-      const rest = (this.helper?.restUntil ?? 0) - Date.now()
-      if (rest > 0) await wait(rest)
+      await this.rested()
       if (Date.now() > until - HIDDEN_NEEDS_MS) {
         throw new Error('Atrium was busy with other mail. Nothing was done; try again in a moment.')
       }
-      const helper = await this.openHelper(box)
-      helper.pressedSend = false
-      let ok = false
-      try {
-        const result = await new MailJob(box, helper, until).run(job)
-        // After a failure the next job gets a new page.
-        ok = !(job.keys && (result as MailWebChanged).error)
-        return result
-      } catch (error) {
-        // An error loses everything but its text on the way to the window, and this must not get lost.
-        if (!helper.pressedSend) throw error
-        const message = error instanceof Error ? error.message : String(error)
-        return { maybeSent: true, error: message } satisfies MailWebDoubt
-      } finally {
-        this.restHelper(helper, ok)
+      for (let careful = false; ; careful = true) {
+        const helper = await this.openHelper(box)
+        Object.assign(helper, { pressedSend: false, isOut: false, looksOut: undefined, careful })
+        let ok = false
+        try {
+          const result = await new MailJob(box, helper, until).run(job)
+          // After a failure the next job gets a new page.
+          ok = !(job.keys && (result as MailWebChanged).error)
+          return result
+        } catch (error) {
+          // An error loses everything but its text on the way to the window, and this must not get lost.
+          if (helper.pressedSend) {
+            const message = error instanceof Error ? error.message : String(error)
+            return { maybeSent: true, error: message } satisfies MailWebDoubt
+          }
+          // Before Send nothing can go out twice, and in a new page it mostly works.
+          const again = job.action === 'send' && !careful && !(error instanceof Final)
+          if (!again || !net.isOnline() || until - Date.now() < AGAIN_NEEDS_MS) throw error
+        } finally {
+          this.restHelper(helper, ok)
+        }
       }
     })
+  }
+
+  /** Waits until the page that sent a mail can go: Outlook may still be holding that mail back. */
+  private async rested(): Promise<void> {
+    const { helper } = this
+    while (helper && helper === this.helper && helper.restUntil > Date.now()) {
+      if (helper.page.alive && (await helper.looksOut?.())) helper.restUntil = 0
+      else await wait(Math.min(250, Math.max(0, helper.restUntil - Date.now())))
+    }
   }
 
   /** The proxy changed: pages that are open would keep using the old one. */
@@ -953,6 +1002,8 @@ export class MailWeb {
     })
     view.setBackgroundColor('#ffffff')
     const contents = view.webContents
+    // Outlook plays a sound for new mail. Atrium tells that itself, with the sound of the person.
+    contents.setAudioMuted(true)
     const page: Awake = {
       box,
       view,
@@ -1383,7 +1434,7 @@ export class MailWeb {
 
   private restHelper(helper: Helper, ok: boolean): void {
     if (this.helper !== helper) return
-    if (helper.pressedSend) helper.restUntil = Date.now() + AFTER_SEND_MS
+    if (helper.pressedSend) helper.restUntil = helper.isOut ? 0 : Date.now() + AFTER_SEND_MS
     else if (!ok || !helper.page.alive) {
       this.endHelper()
       return

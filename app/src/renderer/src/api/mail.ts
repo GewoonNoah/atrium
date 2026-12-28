@@ -680,6 +680,10 @@ export function mailClient(http: Http) {
     /** A file that goes along with the mail of a job, as base64: the event only names it. */
     jobFile: (id: string, n: number) =>
       get<{ data: string }>(`/v1/mail/jobs/${enc(id)}/files/${n}`).then((f) => f.data),
+    /** Before a mail goes out. It fails when the core has given up on it: then it must not go. */
+    takeJob: (id: string) => post<void>(`/v1/mail/jobs/${enc(id)}/take`),
+    /** Somebody writes a mail from this web mailbox, so its page can open already. */
+    warm: (mailbox: string) => post<void>(box(mailbox, '/warm')),
     finishJob: (id: string, answer: { data: unknown } | { error: string; maybe_sent?: boolean }) =>
       post<void>(`/v1/mail/jobs/${enc(id)}`, answer),
   }

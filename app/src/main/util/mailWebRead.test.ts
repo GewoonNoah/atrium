@@ -4,9 +4,11 @@ import {
   COMMANDS,
   bodyHas,
   countIn,
+  goesOnWith,
   inboxKey,
   inboxTabs,
   inboxTotal,
+  isSentIn,
   isSentList,
   missingIn,
   notAsAsked,
@@ -347,9 +349,86 @@ describe('before sending', () => {
       'to',
     ])
   })
+  it('takes names beside addresses when their number is right, but nobody unknown', () => {
+    const two = { ...mail, to: [{ email: 'a@example.com' }, { email: 'b@example.com' }] }
+    const shows = (emails: string[], people: number): ComposeFacts => ({
+      ...page,
+      to: { found: true, emails, people },
+    })
+    expect(notAsAsked(shows(['a@example.com'], 2), two)).toEqual([])
+    expect(notAsAsked(shows(['a@example.com'], 3), two)).toEqual(['to'])
+    expect(notAsAsked(shows(['a@example.com', 'x@example.com'], 2), two)).toEqual(['to'])
+  })
   it('wants the lines and the subject as they are', () => {
     expect(bodyHas('Hello you', 'Hello\nyou')).toBe(false)
     expect(bodyHas('Hello\u00a0 there\r\n\r\nyou', 'Hello there\nyou')).toBe(true)
     expect(notAsAsked({ ...page, subject: null }, mail)).toEqual(['subject'])
+  })
+})
+
+describe('whether a mail went out', () => {
+  const now = Date.UTC(2026, 11, 28, 12, 0, 30)
+  const minute = now - 30_000
+  const row = (key: string, date: number, subject = 'Plan', snippet = 'Hello Jan, see you') => ({
+    ...{ key, date, subject, snippet },
+  })
+  const old = row('old', minute - 86_400_000, 'Other', 'Something else')
+  const wanted = { subject: 'Plan', text: 'Hello Jan,\n\nsee you', since: now }
+  const before = new Map([['old', old.date]])
+
+  it('knows the new one, wherever the page keeps its row', () => {
+    expect(isSentIn([row('new', minute), old], { ...wanted, before })).toBe(true)
+    expect(isSentIn([old, row('new', minute)], { ...wanted, before })).toBe(true)
+    expect(isSentIn([row('new', minute)], { ...wanted, before: new Map() })).toBe(true)
+  })
+  it('does not take another mail for it', () => {
+    expect(isSentIn([old], { ...wanted, before })).toBe(false)
+    expect(isSentIn([row('new', minute, 'Else'), old], { ...wanted, before })).toBe(false)
+    // Older mail that came into view, with the same subject.
+    expect(isSentIn([old, row('older', minute - 600_000)], { ...wanted, before })).toBe(false)
+    // The same mail, sent before this one.
+    const same = row('same', minute - 600_000)
+    expect(isSentIn([same], { ...wanted, before: new Map([['same', same.date]]) })).toBe(false)
+  })
+  it('knows an answer by its conversation, time and words', () => {
+    const answer = { ...wanted, key: 'talk', subject: '' }
+    expect(isSentIn([row('talk', minute, 'Re: x')], answer)).toBe(true)
+    expect(isSentIn([row('talk', minute - 600_000, 'Re: x')], answer)).toBe(false)
+    expect(isSentIn([row('talk', minute, 'Re: x', 'Old words')], answer)).toBe(false)
+    expect(isSentIn([row('other', minute, 'Re: x')], answer)).toBe(false)
+  })
+})
+
+describe('questions of the page before it sends', () => {
+  it('goes on after a reminder, and only then', () => {
+    const buttons = ['Send', "Don't send"]
+    expect(goesOnWith({ text: 'You may have forgotten to attach a file.', buttons })).toBe('Send')
+    expect(
+      goesOnWith({
+        text: 'Bent u vergeten een bijlage toe te voegen?',
+        buttons: ['Toch verzenden'],
+      }),
+    ).toBe('Toch verzenden')
+    expect(goesOnWith({ text: 'This mail has a credit card number.', buttons })).toBeNull()
+    expect(
+      goesOnWith({ text: 'You may have forgotten to attach a file.', buttons: ['OK'] }),
+    ).toBeNull()
+  })
+  it('finds the buttons for a new mail and to throw one away, not those of a conversation', () => {
+    const is = (command: 'newMail' | 'discard', name: string): boolean =>
+      new RegExp(COMMANDS[command], 'iu').test(name)
+    for (const name of [
+      'New mail',
+      'New message',
+      'Nieuwe e-mail',
+      'Nieuw bericht',
+      'Neue E-Mail',
+    ]) {
+      expect(is('newMail', name)).toBe(true)
+    }
+    for (const name of ['Discard', 'Concept verwijderen']) expect(is('discard', name)).toBe(true)
+    for (const name of ['Delete', 'Verwijderen', 'Ignore', 'New folder']) {
+      expect(is('newMail', name) || is('discard', name)).toBe(false)
+    }
   })
 })

@@ -37,7 +37,7 @@ func mailError(err error) error {
 		return &apiError{http.StatusConflict, "conflict", sentence(firstLine(err))}
 	case errors.Is(err, mail.ErrNotRead):
 		return &apiError{http.StatusConflict, "not_opened", sentence(firstLine(err))}
-	case errors.Is(err, mail.ErrOffline), errors.Is(err, mail.ErrNoApp):
+	case errors.Is(err, mail.ErrOffline), errors.Is(err, mail.ErrNoApp), errors.Is(err, mail.ErrNotTaken):
 		return &apiError{http.StatusServiceUnavailable, "offline", sentence(firstLine(err))}
 	case errors.Is(err, mail.ErrPassword):
 		return &apiError{http.StatusUnprocessableEntity, "needs_password", sentence(firstLine(err))}
@@ -214,6 +214,15 @@ func (s *Server) mailRoutes(mux *http.ServeMux, route func(string, handlerFunc))
 		return nil, err
 	})
 	route("POST /v1/mail/jobs/{id}", s.finishMailJob)
+	route("POST /v1/mail/jobs/{id}/take", func(_ http.ResponseWriter, r *http.Request) (any, error) {
+		return nil, s.Mail.Jobs().Take(r.PathValue("id"))
+	})
+	route("POST /v1/mail/mailboxes/{id}/warm", func(_ http.ResponseWriter, r *http.Request) (any, error) {
+		if id := r.PathValue("id"); s.isWebBox(r.Context(), id) {
+			s.Mail.Jobs().Warm(id)
+		}
+		return nil, nil
+	})
 	route("GET /v1/mail/jobs/{id}/files/{n}", func(_ http.ResponseWriter, r *http.Request) (any, error) {
 		n, err := strconv.Atoi(r.PathValue("n"))
 		if err != nil {

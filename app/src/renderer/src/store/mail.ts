@@ -765,7 +765,10 @@ export function createMailActions(set: SetState, get: Get): MailActions {
       : !run
         ? { error: 'This version of Atrium cannot work in web mailboxes.' }
         : await withFiles(job)
-            .then(run)
+            .then(async (whole) => {
+              if (job.action === 'send') await getClient().mail.takeJob(job.id)
+              return run(whole)
+            })
             .then(
               (data) =>
                 isDoubt(data) ? { error: data.error, maybe_sent: true } : { data: data ?? null },

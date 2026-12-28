@@ -219,6 +219,20 @@ function emailsIn(root, skip) {
   }
   return [...out]
 }
+/** The addresses in the form of the mail that are of nobody who gets it. */
+function senderIn(body) {
+  const form = formOf(body)
+  if (!form || form === document.body) return []
+  const skip = ['to', 'cc', 'bcc'].map(recipientInput).filter(Boolean)
+  const out = new Set()
+  const look = (el) => {
+    if (el === body || skip.includes(el)) return
+    if (skip.some((s) => el.contains(s)) || el.contains(body)) return [...el.children].forEach(look)
+    emailsIn(el).forEach((email) => out.add(email))
+  }
+  look(form)
+  return [...out]
+}
 function recipients(kind) {
   const input = recipientInput(kind)
   // Gmail keeps the people in an element or hidden fields with the name of the field.
@@ -324,6 +338,17 @@ const buttons = (root) => all('button,[role=button],[role=menuitem]', root)
 const folderDialog = () => all('[role=dialog]').find((el) => shown(el) && el.querySelector('[role=treeitem]'))
 const folderRows = (dialog) => all('[role=treeitem]', dialog).slice(0, 1200)
 const folderTitle = (el) => clean(attr(el.querySelector('[title]:not(button)'), 'title') || attr(el, 'title') || ownText(el))
+/** What the page asks in a window of its own, not the one of the mail or of the folders. */
+const questions = () => {
+  const body = bodyEditor()
+  const list = all('[role=dialog],[role=alertdialog]').filter((el) => shown(el) && !(body && el.contains(body)) && !el.querySelector('[role=treeitem]') && buttons(el).length)
+  return list.filter((el) => !list.some((other) => other !== el && el.contains(other)))
+}
+/** What it asks, without the names of its buttons at the end. */
+const questionText = (el) => buttons(el).reverse().reduce((text, b) => {
+  const name = clean(b.innerText)
+  return name && text.endsWith(name) ? text.slice(0, -name.length).trim() : text
+}, clean(el.innerText)).slice(0, 500)
 const canPress = (el) => !el.disabled && attr(el, 'aria-disabled') !== 'true'
 /** The pictures inside the open mail, each once. */
 function inlinePictures(kind) {
@@ -642,6 +667,7 @@ return {
       subject: subject ? subject.value : null,
       body: body ? body.innerText.slice(0, 1100000) : '',
       emails: emailsIn(document.body, body),
+      sender: body ? senderIn(body) : [],
       own: body ? ownPart(body) : null,
       signed: !!body && !!body.querySelector('[id^=Signature],[id*=_Signature],.gmail_signature'),
     }
@@ -734,13 +760,16 @@ return {
     const body = bodyEditor()
     const form = body && formOf(body)
     if (!form) return { names: [], busy: true }
-    const says = (el) => [clean(attr(el, 'title')), clean(attr(el, 'aria-label')), el.children.length ? '' : clean(el.textContent)]
-    const texts = all('*', form)
+    // A label can have more words around the name. In plain text that is a sentence, such as that the
+    // file could not be added, so there only the size may follow.
+    const labels = (el) => [clean(attr(el, 'title')), clean(attr(el, 'aria-label'))]
+    const inLabel = (text, name) => text === name || text.startsWith(name + ' ') || text.includes(' ' + name + ' ') || text.endsWith(' ' + name)
+    const inText = (text, name) => text.startsWith(name) && /^(\s*\(?[\d.,]+\s?[a-z]{1,6}\)?)?$/i.test(text.slice(name.length))
+    const parts = all('*', form)
       .filter((el) => el !== body && !body.contains(el) && !el.contains(body) && shown(el) && !el.closest(LIVE + ',[role=alertdialog],[role=dialog],[role=menu],[role=tooltip]') && !/^(INPUT|TEXTAREA)$/.test(el.tagName))
-      .flatMap(says)
-      .filter(Boolean)
+    const has = (name) => parts.some((el) => labels(el).some((text) => inLabel(text, name)) || (!el.children.length && inText(clean(el.textContent), name)))
     return {
-      names: JSON.parse(json).filter((name) => texts.some((text) => text === clean(name) || text.startsWith(clean(name) + ' ') || text.includes(' ' + clean(name) + ' ') || text.endsWith(' ' + clean(name)))),
+      names: JSON.parse(json).filter((name) => has(clean(name))),
       busy: all('[role=progressbar],[aria-busy=true]', form).some((el) => shown(el) && !body.contains(el)),
     }
   },
@@ -843,6 +872,12 @@ return {
     if (el) press(el)
     return el ? true : pressNamed(buttons(), pattern)
   },
+  questions: () => questions().map((el) => ({ text: questionText(el), buttons: buttons(el).map((b) => names(b)[0] || '').filter(Boolean).slice(0, 10) })),
+  /** Presses a button in the window that asks exactly this. */
+  answer(text, pattern) {
+    const el = questions().find((q) => questionText(q) === text)
+    return !!el && pressNamed(buttons(el), pattern)
+  },
   save() {
     const body = bodyEditor()
     if (body) sendKey(body, 's', 83, true)
@@ -909,6 +944,8 @@ export type MailCall =
   | 'sizePicture'
   | 'addPeople'
   | 'send'
+  | 'questions'
+  | 'answer'
   | 'save'
   | 'notices'
 

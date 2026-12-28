@@ -3,7 +3,7 @@
 // provider and the app needs no switch to test it. Needs a build (npm run build), the core
 // (make core) and openssl. Exit code 1 on any failure.
 //   node scripts/mail-web.mjs            ATRIUM_OUT=out-x for a build in another folder,
-//   ATRIUM_ONLY=pages,ahead,lists,archive,data,pictures,gmail,inbox,other,send,files,signs,silent,refuse,lost,memory to run a part
+//   ATRIUM_ONLY=pages,ahead,lists,archive,data,pictures,gmail,inbox,other,send,sure,files,signs,silent,refuse,lost,memory to run a part
 import { execFileSync, spawnSync } from 'node:child_process'
 import {
   chmodSync,
@@ -1755,7 +1755,8 @@ const testSend = jobPart(
   'send',
   9355,
   {
-    ...{ en: {}, nocc: { cc: 'never' }, from: { from: 'me' }, closes: { sent: 'closes' } },
+    ...{ en: {}, nocc: { cc: 'never' }, from: { from: 'me' } },
+    closes: { sent: 'closes', noNew: true },
   },
   [team('en'), { ...team('from'), id: 'wrong' }],
   async ({ page, server, step, last }) => {
@@ -1795,6 +1796,18 @@ const testSend = jobPart(
       same(answer?.done, true, 'done')
       same(server.sends.length, before + 1, 'sent')
       same(server.user('closes').sent[0].subject, 'Plan & <b> 9', 'in the sent mail')
+    })
+    await step('mails right after each other all go out, each once', async () => {
+      const before = server.sends.length
+      const all = [31, 32, 33].map((n) => page.run('en', 'send', mail(n)))
+      const answers = await Promise.all(all)
+      same(
+        answers.map((a) => a.done),
+        [true, true, true],
+        'answers',
+      )
+      const subjects = server.sends.slice(before).map((m) => m.subject)
+      same(subjects, ['Plan & <b> 31', 'Plan & <b> 32', 'Plan & <b> 33'], 'sent')
     })
     await step('a long text is typed into the page', async () => {
       const text = Array.from({ length: 200 }, (_, i) => `Line ${i} of a long mail`).join('\n')
@@ -1871,7 +1884,7 @@ const testFiles = jobPart(
       const files = [large, file('photo.png', 'image/png', 900)]
       await page.run('en', 'send', mail(20, { files }))
       const want = files.map((f) => [f.name, Buffer.from(f.data, 'base64').length])
-      same(last().files, want, 'files')
+      same([last().files, last().subject], [want, 'Plan & <b> 20'], 'files')
       await page.run('drops', 'send', mail(21, { files: [large] }))
       same(last().files, want.slice(0, 1), 'dropped')
       const before = server.sends.length
@@ -1938,6 +1951,88 @@ const testSilent = jobPart(
     await step('a page that says nothing: the mail is looked up in Sent (German)', async () => {
       await page.run('de', 'send', mail(3))
       same(server.user('de').sent.length, 2, 'sent')
+    })
+  },
+)
+
+/**
+ * What makes a page slow or odd: it never says that a mail went out, it asks something, or it takes
+ * seconds to load. A mail is still sent once, and there is a clear answer.
+ */
+const testSure = jobPart(
+  'sure',
+  9373,
+  {
+    ...{ quiet: { sent: 'silent' }, slow: { wait: 3000, sent: 'silent' } },
+    reminds: { asks: 'You may have forgotten to attach a file.' },
+    policy: { asks: 'This mail has a credit card number. Your organisation does not allow that.' },
+    plain: { noNew: true },
+    resets: { resets: true },
+  },
+  [],
+  async ({ page, server, step, last }) => {
+    const timed = async (who, job) => {
+      const from = Date.now()
+      const answer = await page.run(who, 'send', job)
+      same(answer?.done, true, JSON.stringify(answer))
+      return (Date.now() - from) / 1000
+    }
+    await step('a page that says nothing: the mail shows with the sent mail', async () => {
+      const before = server.sends.length
+      const seconds = await timed('quiet', mail(1))
+      same(server.sends.length, before + 1, 'sent')
+      assert(seconds < 10, `it took ${seconds} s`)
+      return `${seconds} s`
+    })
+    await step('an answer is looked up there too', async () => {
+      const { key, subject, email } = server.user('quiet').inbox[4]
+      const more = mail(0, { to: [{ email }], subject: '', text: 'That is fine with me.' })
+      const before = server.sends.length
+      const seconds = await timed('quiet', { key, near: { subject }, ...more })
+      same([server.sends.length, last().answers], [before + 1, key], 'sent')
+      assert(seconds < 10, `it took ${seconds} s`)
+      return `${seconds} s`
+    })
+    await step('a slow page is ready when somebody was writing', async () => {
+      await page.run('slow', 'warm')
+      const seconds = await timed('slow', mail(2))
+      assert(seconds < 7, `it took ${seconds} s`)
+      return `${seconds} s`
+    })
+    await step('a reminder of the page does not stop a mail', async () => {
+      const before = server.sends.length
+      await timed('reminds', mail(3))
+      same(server.sends.length, before + 1, 'sent')
+    })
+    await step('a question of the page does, and the answer says what it is', async () => {
+      const before = server.sends.length
+      await page.refused(
+        page.run('policy', 'send', mail(4)),
+        /asks something first: “This mail has a credit card number[^”]*allow that\.”\. Nothing was sent/,
+      )
+      same(server.sends.length, before, 'sent')
+    })
+    await step('the signature in the editor goes along, once', async () => {
+      const words = 'Best wishes, Alex'
+      const formatted = [['p', { style: 'color:red' }, words]]
+      const sign = { own_sign: true, keep_sign: true, signature: words, formatted, pictures: [] }
+      const body = [['div', {}, 'Dear Jan']]
+      await timed('quiet', { ...mail(7, { text: 'Dear Jan' }), body, ...sign })
+      same(last().body.replace(/\s+/g, ' ').trim(), `Dear Jan ${words}`, 'text')
+    })
+    await step('a page that empties the mail meanwhile does not send half of it', async () => {
+      const before = server.sends.length
+      const files = [{ name: 'a.pdf', type: 'application/pdf', data: 'YXRyaXVt' }]
+      await timed('resets', mail(6, { files }))
+      same(server.sends.length, before + 1, 'sent')
+      const { subject, to, body, files: gone } = last()
+      same([subject, to, gone], ['Plan & <b> 6', ['jan@example.com'], [['a.pdf', 6]]], 'mail')
+      asWritten(body)
+    })
+    await step('a page without a button for a new mail opens one by its address', async () => {
+      const before = server.sends.length
+      await timed('plain', mail(5))
+      same(server.sends.length, before + 1, 'sent')
     })
   },
 )
@@ -2089,7 +2184,8 @@ const only = process.env.ATRIUM_ONLY?.split(',')
 const parts = Object.entries({
   ...(only?.includes('speed') && { speed: testSpeed }),
   pictures: testPictures,
-  ...{ memory: testMemory, silent: testSilent, send: testSend, files: testFiles, signs: testSigns },
+  ...{ memory: testMemory, silent: testSilent, send: testSend, sure: testSure },
+  ...{ files: testFiles, signs: testSigns },
   ...{
     pages: testPages,
     ahead: testAhead,

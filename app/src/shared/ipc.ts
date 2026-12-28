@@ -212,6 +212,8 @@ export interface MailWebJob {
     | 'list'
     /** The start of the inbox, each part of it on its own: `{parts}`. */
     | 'recent'
+    /** Opens the page out of sight, because somebody is writing a mail. */
+    | 'warm'
     | 'search'
     | 'folders'
     | 'read'

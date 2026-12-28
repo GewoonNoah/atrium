@@ -43,6 +43,9 @@ const gapIn = (d: MailDraft): string | null => {
   return gap && words.slice(gap.start, gap.end)
 }
 
+/** The page of a web mailbox stays for three minutes. */
+const WARM_AGAIN_MS = 2 * 60_000
+
 type Kind = 'to' | 'cc' | 'bcc'
 const KINDS: Kind[] = ['to', 'cc', 'bcc']
 
@@ -98,6 +101,17 @@ function Form({ draft: d }: { draft: MailDraft }) {
   const web = boxes.find((b) => b.id === d.mailboxId)?.kind === 'web'
   const fixed = web && !!d.replyTo
   const kept = web && !!d.forward
+  // That page opens now, out of sight, so that Send does not have to wait for it. It goes away after
+  // a while, so somebody who is still writing asks for it again.
+  const warmed = useRef({ box: '', at: 0 })
+  useEffect(() => {
+    const { box, at } = warmed.current
+    if (!web || (box === d.mailboxId && Date.now() - at < WARM_AGAIN_MS)) return
+    warmed.current = { box: d.mailboxId, at: Date.now() }
+    getClient()
+      .mail.warm(d.mailboxId)
+      .catch(() => undefined)
+  }, [web, d.mailboxId, d.text, d.subject, d.to])
   const old = d.replyTo ?? d.forward
 
   const change = (patch: Partial<MailDraft>): void => {

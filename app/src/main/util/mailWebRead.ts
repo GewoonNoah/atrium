@@ -99,6 +99,8 @@ export interface ComposeFacts {
   body: string
   /** Every email address on the page outside the text of the mail. */
   emails: string[]
+  /** Those in the form of the mail itself, without who gets it: the sender, when that is shown. */
+  sender?: string[]
   /** The text above the mail that this answers; null when the page does not show where that starts. */
   own?: string | null
   /** The page has marked something as the signature. */
@@ -147,6 +149,17 @@ export const COMMANDS = {
   unstar:
     "^(unflag this message|mark message as complete|vlag bij dit bericht verwijderen|bericht markeren als voltooid|kennzeichnung dieser nachricht entfernen|nachricht als abgeschlossen markieren|supprimer l[’']indicateur de ce message|marquer le message comme terminé|quitar la marca de este mensaje|marcar el mensaje como completado|rimuovi contrassegno da questo messaggio|contrassegna il messaggio come completato|remover sinalizador desta mensagem|marcar mensagem como concluída)$",
   pane: '^(show navigation pane|navigatiedeelvenster weergeven|navigationsbereich anzeigen|afficher le volet de navigation|mostrar (el )?panel de navegación)$',
+  newMail:
+    '^(new (e-?mail|mail|message)|nieuwe? (e-?mail|mail|bericht|e-?mailbericht)|neue (e-?mail|mail|nachricht)|nouveau (message|courrier|mail)|nouvel e-?mail|nuevo (correo|mensaje)( electrónico)?|correo nuevo|nuov[oa] (messaggio|posta|e-?mail|mail)|nov[oa] (mensagem|e-?mail|correio))$',
+  // Never a bare "Delete" or "Ignore": those are about a whole conversation.
+  discard:
+    '^(discard( draft| message)?|delete draft|concept (verwijderen|negeren|weggooien)|entwurf (verwerfen|löschen)|verwerfen|(supprimer|ignorer) le brouillon|descartar( borrador| rascunho)?|(elimina|rimuovi) bozza)$',
+  // Only in the window that asks whether that is right.
+  discardNow:
+    '^(ok|yes|discard|delete|ja|verwijderen|negeren|verwerfen|löschen|oui|ignorer|supprimer|sí|descartar|eliminar|elimina)$',
+  // In a question of the page that is only a reminder.
+  sendAnyway:
+    '^(send|verzenden|versturen|senden|envoyer|enviar|invia)( anyway| toch| trotzdem| quand même| de todos modos| comunque)?$|^(toch|trotzdem) (verzenden|versturen|senden)$',
   send: '^(send|verzenden|versturen|senden|envoyer|enviar|invia)$',
   reply: '^(reply|beantwoorden|antwoorden|antworten|répondre|responder|rispondi)$',
   replyAll:
@@ -181,6 +194,32 @@ const SAVED = [
   /\bbrouillon enregistré\b/i,
   /\bborrador guardado\b/i,
 ]
+
+/**
+ * What Outlook asks for a mail that names an attachment and has none, or that has no subject. Whoever
+ * pressed Send in Atrium has decided that already. Any other question is for the person.
+ */
+const REMINDER = [
+  /\bforg(ot|otten) to attach\b|\bmissing (an )?attachment\b|\battachment reminder\b/i,
+  /\bvergeten\b.{0,40}\b(bijlage|bestand)|\bbijlage\b.{0,40}\bvergeten\b|\bbijlage ontbreekt\b/i,
+  /\banlage\b.{0,60}\bvergessen\b|\bvergessen\b.{0,60}\b(anlage|anzufügen)|\banlage fehlt\b/i,
+  /\boublié\b.{0,60}\b(pièce jointe|joindre)|\bolvidado?\b.{0,60}\badjunt/i,
+  /\b(without a|no|missing) subject\b|\b(zonder|geen) onderwerp\b|\b(ohne|kein(en)?) betreff\b/i,
+  /\bsans objet\b|\bsin asunto\b/i,
+]
+
+/** Something that the page asks in a window of its own. */
+export interface Question {
+  text: string
+  buttons: string[]
+}
+
+/** The button with which a mail goes out after a mere reminder. null for every other question. */
+export function goesOnWith({ text, buttons }: Question): string | null {
+  if (!REMINDER.some((pattern) => pattern.test(text))) return null
+  const send = buttons.filter((name) => new RegExp(COMMANDS.sendAnyway, 'iu').test(name))
+  return send.length === 1 ? send[0]! : null
+}
 
 /** The same as one pattern, for the page: it can say so in plain text next to the mail. */
 export const SAVED_WORDS = SAVED.map((pattern) => pattern.source).join('|')
@@ -828,7 +867,9 @@ function missingPeople(field: FieldFact, wanted: { email: string }[]): boolean {
   // Names without addresses: then at least the number of people has to be right.
   if (seen.size === 0) return field.people !== asked.size
   // Someone who was not asked for is as wrong as someone who is missing.
-  return seen.size !== asked.size || [...asked].some((email) => !seen.has(email))
+  if ([...seen].some((email) => !asked.has(email))) return true
+  // A colleague can show with only a name beside others with their address.
+  return seen.size !== asked.size && field.people !== asked.size
 }
 
 /** Whether an answer that the page addressed goes to these people, whichever field they are in. */
@@ -845,6 +886,48 @@ export function goesTo(page: ComposeFacts, mail: Pick<Mail, 'to' | 'cc' | 'bcc'>
     people: page.to.people + page.cc.people,
   }
   return !missingPeople(both, [...mail.to, ...mail.cc])
+}
+
+/** The mail to look for in the folder with sent mail. */
+export interface Wanted {
+  /** The conversation that it answers. */
+  key?: string
+  subject: string
+  /** Its first words. */
+  text: string
+  /** When Send was pressed. */
+  since: number
+  /** The dates of what was in that folder before, by key. Not known for an answer. */
+  before?: ReadonlyMap<string, number>
+}
+
+const minuteOf = (time: number): number => Math.floor(time / 60_000)
+
+/**
+ * Whether the mail is among the newest of the sent mail. This decides that a mail went out, so when
+ * it could be another one the answer is no.
+ */
+export function isSentIn(
+  rows: Pick<MailRow, 'key' | 'subject' | 'snippet' | 'date'>[],
+  { key, subject, text, since, before }: Wanted,
+): boolean {
+  const bare = (value: string): string => value.replace(/[\s\u200b\ufeff]+/g, '').toLowerCase()
+  const words = bare(text).slice(0, 24)
+  const starts = (row: { snippet: string }): boolean =>
+    !!words && bare(row.snippet).startsWith(words)
+  // What comes up at the end of the list is old mail that was not in view before.
+  const known = before ? rows.map((row) => before.has(row.key)) : []
+  const lastKnown = known.lastIndexOf(true)
+  return rows.some((row, i) => {
+    if (key !== undefined) {
+      if (row.key !== key) return false
+    } else if (subject ? !tidy(row.subject).endsWith(tidy(subject)) : !starts(row)) return false
+    // The page can keep its rows in another order than it shows them, so one below is looked at too.
+    if (before && !known[i] && (before.size === 0 || i < lastKnown)) return true
+    // The same conversation was there already: then only its time and words say that it is this one.
+    if (before && minuteOf(row.date) <= minuteOf(before.get(row.key) ?? 0)) return false
+    return minuteOf(row.date) >= minuteOf(since) && starts(row)
+  })
 }
 
 /** What on the page is not yet as asked. Nothing is sent while this is not empty. */

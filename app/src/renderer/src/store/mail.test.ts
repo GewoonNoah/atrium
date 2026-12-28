@@ -105,6 +105,7 @@ const api = {
   }),
   setUnread: vi.fn(async () => undefined),
   finishJob: vi.fn(async () => undefined),
+  takeJob: vi.fn(async (_id: string) => undefined),
 }
 
 const initial = useStore.getState()
@@ -337,6 +338,15 @@ describe('mail events', () => {
     await vi.waitFor(() => expect(api.finishJob).toHaveBeenCalled())
     expect(mailWebRun).toHaveBeenCalledOnce()
     expect(api.finishJob).toHaveBeenCalledWith('j1', { data: { messages: [] } })
+  })
+
+  it('sends nothing when the core gave up on it already', async () => {
+    api.takeJob.mockRejectedValueOnce(new Error('That is not waiting any more'))
+    event('mail.job', { id: 'j9', mailbox_id: 'w1', action: 'send' })
+    await vi.waitFor(() => expect(api.finishJob).toHaveBeenCalled())
+    expect(api.takeJob).toHaveBeenCalledWith('j9')
+    expect(mailWebRun).not.toHaveBeenCalled()
+    expect(api.finishJob).toHaveBeenCalledWith('j9', { error: 'That is not waiting any more' })
   })
 
   it('passes on why a job failed, and does no old jobs', async () => {

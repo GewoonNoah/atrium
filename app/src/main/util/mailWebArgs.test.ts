@@ -60,6 +60,11 @@ describe('parseJob', () => {
       ...{ to: [{ email: 'a@example.com' }], cc: [], bcc: [], subject: 'Hi', text: 'Hello' },
     })
   })
+  it('takes the job that only gets the page ready', () => {
+    expect(parseJob({ id: 'j1', mailbox_id: 'm1', action: 'warm' })).toMatchObject({
+      action: 'warm',
+    })
+  })
   it('refuses what the page cannot do instead of leaving it out', () => {
     expect(parseJob({ ...send, mail: { ...mail, files: [{ name: 'x' }] } })).toBeNull()
     expect(parseJob({ ...send, mail: { ...mail, reply_to_id: 'x' } })).toBeNull()

@@ -30,6 +30,13 @@ const FOLDERS = { sentitems: 'sent', junkemail: 'junk', deleteditems: 'trash' }
 export const LOGO =
   'iVBORw0KGgoAAAANSUhEUgAAADAAAAAwAQMAAABtzGvEAAAABlBMVEUfnooSO12N/3PAAAAAFklEQVR42mPgBwMGkqn/YEA6NcztAwDtPJfhB12GGwAAAABJRU5ErkJggg=='
 
+/** As Outlook writes it in the title of a row. */
+const stamp = (d) => {
+  const two = (n) => String(n).padStart(2, '0')
+  const day = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d.getDay()]
+  return `${day} ${two(d.getMonth() + 1)}/${two(d.getDate())}/${d.getFullYear()} ${two(d.getHours())}:${two(d.getMinutes())}`
+}
+
 function mailbox(name, count) {
   const inbox = Array.from({ length: count }, (_, i) => ({
     key: name.startsWith('g')
@@ -112,7 +119,12 @@ export async function startMailServer(options = {}) {
     }
     if (op === 'send' || op === 'draft') {
       const made = {
-        ...{ key: `AAQkADnewmail${Date.now()}00000`, from: 'Me', email: 'me@example.com' },
+        // An answer stays in the conversation of the mail that it answers.
+        ...{
+          key: (op === 'send' && mail.answers) || `AAQkADnewmail${Date.now()}00000`,
+          from: 'Me',
+          email: 'me@example.com',
+        },
         ...{
           subject: mail.subject,
           snippet: mail.body.slice(0, 40),
@@ -122,7 +134,7 @@ export async function startMailServer(options = {}) {
           fonts: mail.fonts,
           answers: mail.answers,
         },
-        unread: false,
+        ...{ unread: false, at: stamp(new Date()) },
       }
       if (op === 'send') sends.push(mail)
       if (!mail.lost) box[op === 'send' ? 'sent' : 'drafts'].unshift(made)

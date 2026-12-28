@@ -261,6 +261,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - The dot of unread mail stands before the photo, so all names start at the same place. Unread chats have the same dot, grey when the chat is muted, and keep the number at the end.
 - Writing from an Outlook mailbox on the web works as in Outlook: your signature is under the text, with its formatting and logo, and you can change it for that one mail. What you see is what goes out. Below an answer or a forward you see the old mail ([docs/mail.md](docs/mail.md)).
 - The side bar of Mail is shorter: Snoozed, Outbox, No answer yet, Files, Newsletters, Rules, Templates and **Add mailbox** are behind **More** at the bottom, which stays open or closed as you leave it. Closed, it still shows when mail did not go out or an answer did not come ([docs/mail.md](docs/mail.md#what-you-can-do-with-it)).
+- Sending from a mailbox of Outlook on the web is faster and goes wrong less often. Atrium writes the mail in the page that is open already, which it gets ready while you type, instead of loading Outlook up to five times. It sees in your sent mail that a mail or an answer went out, tries once more by itself when something fails before Send, and shows you what Outlook asks when that stops a mail. A mail is never sent twice. In the app and in the browser. Not yet tested with a real account ([docs/mail.md](docs/mail.md#outlook-without-an-app-registration)).
 - **Backspace** moves the open or marked mail to the trash, as **Delete** and `#` already did. Holding it down removes one mail only, and **Undo** puts it back.
 - Updates now install by themselves: once nobody touched the computer for five minutes and nothing is going on, such as a call or a file that is not sent, Atrium restarts into the new version and comes back as it was, in the tray or with the same windows. Turn it off with **Update automatically**. Atrium in the browser does the same when nobody touched the page.
 - Refreshing Sent Items in Outlook can use an idle mailbox page. If the list stays blank, Atrium tries a fresh page sooner.
@@ -364,6 +365,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- New mail in a web mailbox makes one sound: the page of Outlook or Gmail in Atrium no longer plays its own next to the notification of Atrium.
 - A click on the notification of a chat always opens that chat. On Omarchy a notification that a newer message had replaced only brought Atrium to the front, and a chat that was not loaded yet, such as an archived one or a new one on a phone that was asleep, did not open.
 - **Read privately** also holds with your chats in the cloud or on another computer, and in the browser. Opening a chat there still told the network that you had read it. Marking a chat as unread on the network works there now too. The cloud or that other computer needs this version.
 - GIFs in the picker on a computer show whole again, each in its own shape, in a list that scrolls. They were squeezed into thin strips.

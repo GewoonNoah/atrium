@@ -26,6 +26,8 @@ const (
 	JobUnstar  = "unstar"
 	JobMove    = "move" // to the folder To, or to the inbox or junk with Folder
 
+	JobWarm = "warm" // opens the page out of sight, because somebody is writing a mail
+
 	JobPictures = "pictures" // those inside one message
 	JobFile     = "file"     // one file of a message, by its Name
 )
@@ -34,7 +36,12 @@ const (
 	jobWait   = 60 * time.Second
 	quietWait = 3 * time.Minute
 	filesWait = 4 * time.Minute // the page sends each file to its server first
+	sendWait  = 3 * time.Minute // it tries again when a slow page does not take the mail
+	takeWait  = 30 * time.Second
 )
+
+// ErrNotTaken is for a mail that no app began to send. Later none will: see Take.
+var ErrNotTaken = errors.New("no window of Atrium could send this from the page of the mailbox, so nothing was sent; open Atrium on your computer and try again")
 
 // ErrNoApp is for when nobody picks up a job.
 var ErrNoApp = errors.New("the page of this mailbox did not answer; open the mailbox in Atrium and check that you are signed in")
@@ -112,11 +119,12 @@ type Jobs struct {
 	started time.Time
 	mu      sync.Mutex
 	open    map[string]chan answer
-	files   map[string][]OutputFile // of the open ones
+	taken   map[string]chan struct{} // of mail that waits to be sent; closed once an app has begun
+	files   map[string][]OutputFile  // of the open ones
 }
 
 func newJobs(publish func(Job)) *Jobs {
-	return &Jobs{publish: publish, started: time.Now(), open: map[string]chan answer{}, files: map[string][]OutputFile{}}
+	return &Jobs{publish: publish, started: time.Now(), open: map[string]chan answer{}, taken: map[string]chan struct{}{}, files: map[string][]OutputFile{}}
 }
 
 // Run gives a job to the app and waits for what comes back.
@@ -126,6 +134,12 @@ func (q *Jobs) Run(ctx context.Context, j Job) (json.RawMessage, error) {
 	q.mu.Lock()
 	q.open[j.ID] = ch
 	wait := jobWait
+	var took chan struct{}
+	if j.Action == JobSend {
+		wait = sendWait
+		took = make(chan struct{})
+		q.taken[j.ID] = took
+	}
 	if j.Quiet {
 		wait = quietWait
 	}
@@ -146,6 +160,7 @@ func (q *Jobs) Run(ctx context.Context, j Job) (json.RawMessage, error) {
 	defer func() {
 		q.mu.Lock()
 		delete(q.open, j.ID)
+		delete(q.taken, j.ID)
 		delete(q.files, j.ID)
 		q.mu.Unlock()
 	}()
@@ -158,6 +173,10 @@ func (q *Jobs) Run(ctx context.Context, j Job) (json.RawMessage, error) {
 	if !j.Quiet && (j.Action == JobList || j.Action == JobRecent) && time.Since(q.started) < 30*time.Second {
 		delays = []time.Duration{time.Second, 3 * time.Second, 9 * time.Second}
 	}
+	var untaken <-chan time.Time
+	if took != nil {
+		untaken = time.After(takeWait)
+	}
 	for {
 		var retry <-chan time.Time
 		if len(delays) > 0 {
@@ -167,8 +186,18 @@ func (q *Jobs) Run(ctx context.Context, j Job) (json.RawMessage, error) {
 		select {
 		case a := <-ch:
 			return a.data, a.err
+		case <-took:
+			took, untaken = nil, nil
+		case <-untaken:
+			if q.giveUp(j.ID) {
+				return nil, ErrNotTaken
+			}
+			untaken = nil
 		case <-ctx.Done():
 			if j.Action == JobSend {
+				if q.giveUp(j.ID) {
+					return nil, ErrNotTaken
+				}
 				// It may have pressed Send and never got to say so.
 				return nil, &doubt{ErrNoApp.Error() + ". Look in your sent mail before you try again"}
 			}
@@ -179,6 +208,36 @@ func (q *Jobs) Run(ctx context.Context, j Job) (json.RawMessage, error) {
 			}
 		}
 	}
+}
+
+// Take says that an app begins to send the mail of a job. When it is not found the core has given up
+// on it and said that nothing was sent, so then it must not go out any more.
+func (q *Jobs) Take(id string) error {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	took := q.taken[id]
+	if took == nil {
+		return ErrNotFound
+	}
+	delete(q.taken, id) // one app only
+	close(took)
+	return nil
+}
+
+// giveUp closes a mail that no app has taken. False when one just did.
+func (q *Jobs) giveUp(id string) bool {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if q.taken[id] == nil {
+		return false
+	}
+	delete(q.taken, id)
+	return true
+}
+
+// Warm asks the app to open the page of a mailbox out of sight. Nobody waits for it.
+func (q *Jobs) Warm(mailboxID string) {
+	q.publish(Job{ID: newID("j"), MailboxID: mailboxID, Action: JobWarm})
 }
 
 // File gives a file that goes along with the mail of a job, while that is not done.

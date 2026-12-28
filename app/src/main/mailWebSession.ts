@@ -176,6 +176,9 @@ function guardNavigation(contents: WebContents): void {
 /** A page that Atrium drives by itself opens nothing, and saves only a file that Atrium asked for. */
 export function guardHelper(contents: WebContents): void {
   guardNavigation(contents)
+  // Outlook asks whether to leave a mail that is not finished. Nobody is there to say so, and the page
+  // would stay at that mail for good.
+  contents.on('will-prevent-unload', (event) => event.preventDefault())
   contents.setWindowOpenHandler(({ url }) => {
     opensFile(contents, url)
     return { action: 'deny' }

@@ -13,7 +13,7 @@ import type {
   MailWebWhole,
   MailWebNode,
 } from '../shared/ipc'
-import { openAll, toFolder } from './mailWebFolders'
+import { openAll, openTree, toFolder } from './mailWebFolders'
 import { wait, type MailPage } from './mailWebPage'
 import { expectFile } from './mailWebSession'
 import { isWhole, parsePerson, wholeOf } from './util/mailWebData'
@@ -23,6 +23,7 @@ import {
   SAVED_WORDS,
   bodyHas,
   bodyHolds,
+  goesOnWith,
   goesTo,
   foldersNamed,
   foldersOf,
@@ -30,6 +31,7 @@ import {
   inboxName,
   inboxTabs,
   inboxTotal,
+  isSentIn,
   moveStep,
   nodeWords,
   notAsAsked,
@@ -49,6 +51,8 @@ import {
   type MailRow,
   type MoveRow,
   type Notices,
+  type Question,
+  type Wanted,
 } from './util/mailWebRead'
 import {
   composeUrl,
@@ -71,6 +75,18 @@ const SEARCH_MS = 15_000
 const NONE_MS = 1500
 const EFFECT_MS = 8000
 const NOTICE_MS = 15_000
+/** The same where the sent mail is in the same page: looking there does not disturb the sending. */
+const PROOF_MS = 30_000
+/** Between two looks at the page while it writes or sends a mail. Each takes a few milliseconds. */
+const WRITE_STEP_MS = 60
+/** Whoever sends a mail gets a new page when this one shows nothing for so long. */
+const PATIENCE_MS = 40_000
+/** The list of sent mail, in a page that has loaded. An empty one takes the longest. */
+const SENT_LIST_MS = 9000
+/** The page presses nothing twice in this time, so a slow folder is not asked for over and over. */
+const PRESS_AGAIN_MS = 3000
+/** How long a window that asks something has to stay before it counts. */
+const ASKS_MS = 1200
 /** Sending starts only with this much time left to see what comes of it. */
 const SEND_NEEDS_MS = 20_000
 /** How often to look in the sent mail when the page says nothing, and how long between two looks. */
@@ -143,6 +159,17 @@ type Answer = Signature & Formatted & Pick<MailWebJob, 'reply_all' | 'forward' |
  */
 type Signed = 'page' | 'atrium' | 'text' | 'none' | 'unknown'
 
+/** Why a mail does not go out that another try cannot change. */
+export class Final extends Error {
+  /** `keep`: the draft stays in the page, for the person to go on with. */
+  constructor(
+    message: string,
+    readonly keep = false,
+  ) {
+    super(message)
+  }
+}
+
 /** What Atrium did last in the page, so the next job knows where it is. */
 export interface JobPage {
   page: MailPage
@@ -151,6 +178,12 @@ export interface JobPage {
   at: 'new' | 'inbox' | 'browsing' | 'elsewhere'
   /** Set right before Send is pressed: from then on nobody may say that nothing was sent. */
   pressedSend: boolean
+  /** The mail was seen with the sent mail, so the page can go. */
+  isOut?: boolean
+  /** Looks whether it is there by now, without leaving the page. */
+  looksOut?: () => Promise<boolean>
+  /** The quick way to write a mail did not work: now each step gets a page of its own. */
+  careful?: boolean
   /** A job opened a mail with a press on its row, which stays selected. */
   opened?: boolean
   /** The part of the inbox that was open, when a job went to the other one. */
@@ -166,9 +199,14 @@ type Target = { key: string } | { place: MovePlace }
 const target = ({ to, folder }: MailWebJob): Target =>
   to ? { key: to } : { place: folder === 'junk' ? 'junk' : 'inbox' }
 
+const datesOf = (rows: MailRow[]): Map<string, number> =>
+  new Map(rows.map(({ key, date }) => [key, date]))
+
 export class MailJob {
   private readonly page: MailPage
   private lang = ''
+  /** How long the page may show nothing. */
+  private patience = Infinity
   private readonly since = Date.now() - FRESH_MS
 
   constructor(
@@ -186,6 +224,8 @@ export class MailJob {
         return this.list(job.limit ?? 25, job.folder, job.path)
       case 'recent':
         return this.recent(RECENT).then((parts) => ({ parts }))
+      case 'warm':
+        return this.toInbox()
       case 'folders':
         return this.folders()
       case 'search':
@@ -196,6 +236,7 @@ export class MailJob {
       case 'send':
       case 'draft':
         if (!job.mail) throw new Error('There is no mail to write.')
+        if (job.action === 'send') this.patience = PATIENCE_MS
         if (job.key) {
           return this.reply(job.key, job.mail, job.action, job)
         }
@@ -237,9 +278,9 @@ export class MailJob {
       else if (await this.state.pick?.()) away = 0
       else if ((away ||= Date.now()) < Date.now() - 5000) return 'signed_out'
       return null
-    }, this.until)
+    }, this.by(this.patience))
     if (status === 'signed_out') {
-      throw new Error(`You are signed out of ${this.box.name}. Open it in Atrium and sign in.`)
+      throw new Final(`You are signed out of ${this.box.name}. Open it in Atrium and sign in.`)
     }
     if (status) return
     throw new Error(
@@ -257,6 +298,7 @@ export class MailJob {
   private async settledRows(
     accept?: (rows: MailRow[]) => Promise<boolean>,
     inbox = false,
+    until = this.by(this.patience),
   ): Promise<MailRow[]> {
     let emptySince = 0
     let zeroSince = 0
@@ -291,7 +333,7 @@ export class MailJob {
         return null
       if (accept && !(await accept(next))) return null
       return next
-    }, this.until)
+    }, until)
     if (!rows)
       throw new Error(`The list of ${this.box.name} did not appear. Try again in a moment.`)
     return rows
@@ -1435,11 +1477,15 @@ export class MailJob {
     answer: boolean,
   ): Promise<Signed> {
     let signed: Signed = 'none'
-    await this.page.poll(async () => {
-      const page = await this.page.call<ComposeFacts>('compose')
-      if (page) signed = signatureIn(page, text, answer)
-      return signed !== 'none'
-    }, this.by(SIGN_MS))
+    await this.page.poll(
+      async () => {
+        const page = await this.page.call<ComposeFacts>('compose')
+        if (page) signed = signatureIn(page, text, answer)
+        return signed !== 'none'
+      },
+      this.by(SIGN_MS),
+      WRITE_STEP_MS,
+    )
     if (signed !== 'none' || !signature) return signed
     if (formatted?.length) return this.addFormatted(text, formatted, pictures)
     const more = signatureAfter(text, signature)
@@ -1521,29 +1567,161 @@ export class MailJob {
     action: 'send' | 'draft',
     more: Signature & Formatted,
   ): Promise<{ done: true; signature: Signed }> {
-    const folder = action === 'send' ? 'sent' : 'drafts'
-    // What is there now, to know the new one by when the page itself says nothing.
-    const before = await this.withSubject(folder, mail.subject)
     // Formatting does not go in the address, so then only the rest does.
     const plain = more.body ? { ...mail, text: '' } : mail
-    this.go(composeUrl(this.box, plain, this.page.url))
-    await this.leave()
-    await this.ready()
-    await this.fill(plain, action === 'draft')
+    if (action === 'send') return this.writeAndSend(mail, plain, more)
+    // What is there now, to know the new one by when the page itself says nothing.
+    const before = await this.withSubject('drafts', mail.subject)
+    await this.openCompose(plain)
+    await this.fill(plain, true)
     const kept = !!more.own_sign && (await this.ownSign(more, false))
     const text = await this.putText(mail.text, more)
     await this.attachAll(mail.files ?? [])
-    const signed = await this.finish(text, more, false, kept)
-    if (action === 'send') await this.sameFiles((mail.files ?? []).map(({ name }) => name))
-    const done = { done: true, signature: signed } as const
-
-    if (action === 'draft') {
-      if ((await this.save()) || (await this.appeared(folder, mail.subject, before))) return done
-      throw new Error(`The page of ${this.box.name} did not show that the draft was saved.`)
+    const signature = await this.finish(text, more, false, kept)
+    if ((await this.save()) || (await this.appeared('drafts', mail.subject, before))) {
+      return { done: true, signature }
     }
+    throw new Error(`The page of ${this.box.name} did not show that the draft was saved.`)
+  }
 
-    await this.press(() => this.appeared(folder, mail.subject, before))
-    return done
+  private async openCompose(mail: Mail): Promise<void> {
+    this.go(composeUrl(this.box, mail, this.page.url))
+    await this.leave()
+    await this.ready()
+  }
+
+  /**
+   * A new mail, written in the page where the mail is, as a person does it: nothing has to load, and
+   * the sent mail beside it shows that it went out. When that does not work there, the page to write
+   * in opens by its address, which takes a load for each step.
+   */
+  private async writeAndSend(
+    mail: Mail,
+    plain: Mail,
+    more: Signature & Formatted,
+  ): Promise<{ done: true; signature: Signed }> {
+    const quick = await this.newBesideSent()
+    let before = quick
+    if (!before) {
+      before = datesOf(await this.openFolder('sent'))
+      await this.openCompose(plain)
+    }
+    return this.orDiscard(async () => {
+      await this.fill(plain, false, !!quick)
+      const kept = !!more.own_sign && (await this.ownSign(more, false))
+      const text = await this.putText(mail.text, more)
+      await this.attachAll(mail.files ?? [])
+      const signature = await this.finish(text, more, false, kept)
+      await this.sameFiles((mail.files ?? []).map(({ name }) => name))
+      // The page can put its own back after a moment, such as an empty subject.
+      const last = await this.page.call<ComposeFacts>('compose')
+      const whole = !!last && (!more.body || bodyHolds(last.body, text))
+      if (!whole || notAsAsked(last, plain).length > 0) {
+        throw new Error(`The mail in ${this.box.name} changed meanwhile. Nothing was sent.`)
+      }
+      await this.press({ subject: mail.subject, text: mail.text, before }, !!quick)
+      return { done: true, signature }
+    })
+  }
+
+  /**
+   * Opens a new mail next to the list of sent mail, and gives what was in that list. null when the
+   * page does not do that as Atrium knows it. Nothing is written yet then.
+   */
+  private async newBesideSent(): Promise<Map<string, number> | null> {
+    if (this.page.kind !== 'outlook' || this.box.provider === 'owa' || this.state.careful) {
+      return null
+    }
+    if (this.state.at === 'browsing') await this.ready()
+    else await this.toInbox()
+    const look = (): Promise<ComposeFacts | null> => this.page.call<ComposeFacts>('compose')
+    const rows = await this.showSent().catch(() => null)
+    // A mail that is open there already is not the one to write in.
+    if (!rows || (await look())?.open !== false) return null
+    this.state.at = 'elsewhere'
+    const pressed = await this.page.poll(
+      () => this.page.call<boolean>('button', COMMANDS.newMail),
+      this.by(1500),
+      WRITE_STEP_MS,
+    )
+    if (!pressed) return null
+    const shared = sharedAddress(this.box)
+    // Around the mail are other addresses, so here only its own form tells who sends it.
+    const right = await this.page.poll(
+      async () => {
+        const page = await look()
+        return !!page?.open && page.to.found && (!shared || !!page.sender?.includes(shared))
+      },
+      this.by(4000),
+      WRITE_STEP_MS,
+    )
+    return right ? datesOf(rows) : null
+  }
+
+  /** The newest sent mail, in the page as it is: without a load, so what it is sending goes on. */
+  private async showSent(): Promise<MailRow[]> {
+    const until = this.by(SENT_LIST_MS)
+    const open = await this.page.poll(() => this.toSent(), until, WRITE_STEP_MS)
+    if (!open) throw new Error(`The page of ${this.box.name} did not open the sent mail.`)
+    return this.settledRows(() => this.toSent(), false, until)
+  }
+
+  private sentPressed = 0
+  /** True once the page lists the sent mail and nothing of the folder before it. */
+  private async toSent(): Promise<boolean> {
+    const facts = await this.page.facts()
+    if (!facts) return false
+    this.lang = facts.lang
+    const sent = sentFolder(facts)
+    if (sent?.selected && !facts.searching) {
+      if (!this.sentPressed) return true
+      // Until its rows come, those of the other folder are still there.
+      const old = (await this.rows())?.length && !(await this.page.call('replaced', this.page.kind))
+      return !old
+    }
+    if (Date.now() - this.sentPressed < PRESS_AGAIN_MS) return false
+    if (!sent) {
+      if (await openTree(this.page, facts)) this.sentPressed = Date.now()
+      return false
+    }
+    const step = stepTo(facts, sent.key, 'open')
+    if (!step || step === 'there') return false
+    await this.page.call('remember', this.page.kind)
+    if (await this.page.call<boolean>('pressFolder', step.press, 'open')) {
+      this.sentPressed = Date.now()
+      this.state.at = 'browsing'
+    }
+    return false
+  }
+
+  /** Does the rest of a mail. When that fails before Send, its half written draft goes too. */
+  private async orDiscard<T>(task: () => Promise<T>): Promise<T> {
+    try {
+      return await task()
+    } catch (error) {
+      const keep = error instanceof Final && error.keep
+      if (!this.state.pressedSend && !keep) await this.discard()
+      throw error
+    }
+  }
+
+  /** Throws away the mail that Atrium was writing, or the next try would find it in the way. */
+  private async discard(): Promise<void> {
+    const texts = (await this.questions()).map(({ text }) => text)
+    if (!(await this.page.call<boolean>('button', COMMANDS.discard))) return
+    await this.page.poll(
+      async () => {
+        const asked = (await this.questions()).find(({ text }) => !texts.includes(text))
+        if (asked) await this.page.call('answer', asked.text, COMMANDS.discardNow)
+        return (await this.page.call<Notices>('notices'))?.composing === false
+      },
+      Math.max(this.by(2000), Date.now() + 500),
+      150,
+    )
+  }
+
+  private async questions(): Promise<Question[]> {
+    return (await this.page.call<Question[]>('questions')) ?? []
   }
 
   /** Puts a text with formatting in the mail. Gives the words to know it by, or the plain text. */
@@ -1568,9 +1746,10 @@ export class MailJob {
   }
 
   /** The names that the mail shows as a file, once nothing is on its way any more. */
-  private async shownFiles(names: string[], ms: number): Promise<string[]> {
+  private async shownFiles(names: string[], ms: number, were = false): Promise<string[]> {
     let seen: string[] = []
     let calm = 0
+    let gone = 0
     await this.page.poll(async () => {
       const now = await this.page.call<{ names: string[]; busy: boolean }>(
         'attached',
@@ -1578,6 +1757,9 @@ export class MailJob {
       )
       seen = now?.names ?? []
       calm = now && !now.busy && seen.length === names.length ? calm + 1 : 0
+      // `were`: they were there. The page takes a file away when it cannot send it to its server.
+      gone = were && seen.length < names.length ? gone || Date.now() : 0
+      if (gone && Date.now() - gone > FILE_SHOWN_MS) return true
       // Twice, because a page can show the name before it says that it is busy.
       return calm > 1
     }, this.by(ms))
@@ -1606,7 +1788,7 @@ export class MailJob {
         if (there) break
       }
       await this.page.call('dropFiles')
-      if (!there || (await this.shownFiles([name], FILE_SENT_MS)).length === 0) throw problem
+      if (!there || (await this.shownFiles([name], FILE_SENT_MS, true)).length === 0) throw problem
     }
   }
 
@@ -1621,15 +1803,27 @@ export class MailJob {
   }
 
   /**
-   * Presses Send, and only comes back when the mail went out. `there` looks for it in the sent mail,
-   * for when the page itself says nothing.
+   * Presses Send, and only comes back when the mail went out: the page says so, or the mail is with
+   * the sent mail. `beside`: that folder can open in this page while it is still sending. Any other
+   * page has to load it, so that waits until the mail must be out.
    */
-  private async press(there?: () => Promise<boolean>): Promise<void> {
-    const old = await this.page.call<Notices>('notices')
-    if (this.until - Date.now() < SEND_NEEDS_MS || !old || saysSent(old)) {
+  private async press(mail: Omit<Wanted, 'since'>, beside: boolean): Promise<void> {
+    let old = await this.page.call<Notices>('notices')
+    if (old && saysSent(old) && !beside) {
+      // Of the mail before this one.
+      await this.page.poll(async () => {
+        old = await this.page.call<Notices>('notices')
+        return !!old && !saysSent(old)
+      }, this.by(5000))
+    }
+    const says = !!old && !saysSent(old)
+    if (this.until - Date.now() < SEND_NEEDS_MS || !old || (!says && !beside)) {
       throw new Error(`${this.box.name} was too slow to send this mail. Nothing was sent.`)
     }
+    const asked = (await this.questions()).map(({ text }) => text)
     await this.page.stayOpen()
+    const wanted: Wanted = { ...mail, since: Date.now() }
+    this.state.isOut = false
     this.state.pressedSend = true
     if ((await this.page.call<boolean>('send', COMMANDS.send)) === false) {
       this.state.pressedSend = false
@@ -1637,17 +1831,61 @@ export class MailJob {
         `Atrium did not find the Send button in the page of ${this.box.name}. Nothing was sent.`,
       )
     }
-    const sent = await this.page
-      .poll(() => this.sees(saysSent), this.by(NOTICE_MS))
-      .catch(() => null)
-    if (sent) return
+    const isThere = async (): Promise<boolean> => {
+      if (!(await this.toSent())) return false
+      this.state.isOut = isSentIn((await this.rows()) ?? [], wanted)
+      return this.state.isOut
+    }
+    if (beside) this.state.looksOut = () => isThere().catch(() => false)
+
+    let reminded = false
+    const question = { text: '', since: 0 }
+    const end = await this.page.poll(
+      async (): Promise<'sent' | 'asks' | null> => {
+        const now = await this.page.call<Notices>('notices')
+        if (!now) return null
+        if (says && saysSent(now)) return 'sent'
+        if (!now.composing) return beside && (await isThere()) ? 'sent' : null
+        const asks = (await this.questions()).find(({ text }) => !asked.includes(text))
+        if (!asks) {
+          question.text = ''
+          return null
+        }
+        const goOn = reminded ? null : goesOnWith(asks)
+        if (goOn) {
+          reminded = !!(await this.page.call<boolean>('answer', asks.text, COMMANDS.sendAnyway))
+          return null
+        }
+        if (question.text !== asks.text) {
+          Object.assign(question, { text: asks.text, since: Date.now() })
+        }
+        return Date.now() - question.since > ASKS_MS ? 'asks' : null
+      },
+      this.by(beside ? PROOF_MS : NOTICE_MS),
+      WRITE_STEP_MS,
+    )
+    if (end === 'sent') {
+      // The next mail can go on from here.
+      if (beside) this.state.at = 'browsing'
+      return
+    }
     const page = await this.page.call<Notices>('notices')
-    // An open mail means the page asks or refuses something: leave it, and do not say it went.
-    if (there && page && !page.composing) {
+    // With the mail and the question both still open, it did not go.
+    if (end === 'asks' && page?.composing && !reminded) {
+      this.state.pressedSend = false
+      throw new Final(
+        `${this.box.name} asks something first: “${question.text.slice(0, 150)}”. Nothing was sent. Send this mail in the page of the mailbox.`,
+        true,
+      )
+    }
+    // An open mail means the page refuses something: leave it, and do not say it went.
+    if (page && !page.composing) {
       // A mail with pictures can take a moment to show there.
       for (let look = 0; look < SENT_LOOKS && Date.now() < this.until; look++) {
         if (look > 0) await wait(SENT_AGAIN_MS)
-        if (await there().catch(() => false)) return
+        const rows = await this.openFolder('sent').catch(() => [])
+        this.state.isOut = isSentIn(rows, wanted)
+        if (this.state.isOut) return
       }
     }
     throw new Error(
@@ -1695,15 +1933,33 @@ export class MailJob {
       return forward || page.to.people > 0 || page.to.emails.length > 0 ? page : null
     }, this.by(FIND_MS))
     if (!opened) throw new Error(`${this.box.name} did not open an answer. Nothing was saved.`)
+    const finish = (): Promise<{ done: true; to: string[]; signature: Signed }> =>
+      this.finishReply(key, mail, action, more)
+    return action === 'send' ? this.orDiscard(finish) : finish()
+  }
+
+  /** The rest of an answer that is open: who gets it, the text and the files. */
+  private async finishReply(
+    key: string,
+    mail: Mail,
+    action: 'send' | 'draft',
+    more: Answer,
+  ): Promise<{ done: true; to: string[]; signature: Signed }> {
+    const { forward } = more
+    const look = (): Promise<ComposeFacts | null> => this.page.call<ComposeFacts>('compose')
     if (forward) await this.address(mail)
     if (action === 'send') {
       // The names can come a moment after the answer opens.
-      const right = await this.page.poll(async () => {
-        const page = await look()
-        return !!page && goesTo(page, mail)
-      }, this.by(3000))
+      const right = await this.page.poll(
+        async () => {
+          const page = await look()
+          return !!page && goesTo(page, mail)
+        },
+        this.by(5000),
+        WRITE_STEP_MS,
+      )
       if (!right) {
-        throw new Error(
+        throw new Final(
           `${this.box.name} would send this ${forward ? 'mail' : 'answer'} to other people than you see here. Nothing was sent. Answer it in the page of the mailbox.`,
         )
       }
@@ -1713,10 +1969,14 @@ export class MailJob {
     const text = await this.putText(mail.text, more)
     const holds = (body: string): boolean =>
       more.body ? bodyHolds(body, text) : bodyHas(body, text)
-    const filled = await this.page.poll(async () => {
-      const page = await look()
-      return page && holds(page.body) ? page : null
-    }, this.by(5000))
+    const filled = await this.page.poll(
+      async () => {
+        const page = await look()
+        return page && holds(page.body) ? page : null
+      },
+      this.by(5000),
+      WRITE_STEP_MS,
+    )
     if (!filled) {
       throw new Error(`The page of ${this.box.name} did not take the text of the answer.`)
     }
@@ -1736,7 +1996,7 @@ export class MailJob {
       }
       const own = (mail.files ?? []).map(({ name }) => name)
       await this.sameFiles([...new Set([...own, ...(more.with ?? [])])], 30_000)
-      await this.press()
+      await this.press({ key, subject: '', text: mail.text }, this.page.kind === 'outlook')
       return { done: true, to, signature: signed }
     }
     if (!(await this.save())) {
@@ -1785,13 +2045,20 @@ export class MailJob {
     }
   }
 
-  /** Makes the page hold exactly this mail, or gives up before anything is sent. */
-  private async fill(mail: Mail, touch: boolean): Promise<void> {
+  /**
+   * Makes the page hold exactly this mail, or gives up before anything is sent. `empty`: it opened
+   * without anything in it, so nothing comes by itself.
+   */
+  private async fill(mail: Mail, touch: boolean, empty = false): Promise<void> {
     const look = (): Promise<ComposeFacts | null> => this.page.call<ComposeFacts>('compose')
-    const opened = await this.page.poll(async () => {
-      const page = await look()
-      return page?.open ? page : null
-    }, this.by(FIND_MS))
+    const opened = await this.page.poll(
+      async () => {
+        const page = await look()
+        return page?.open ? page : null
+      },
+      this.by(FIND_MS),
+      WRITE_STEP_MS,
+    )
     if (!opened) {
       throw new Error(`${this.box.name} did not open a new mail. Nothing was sent.`)
     }
@@ -1802,14 +2069,14 @@ export class MailJob {
       if (page) wrong = notAsAsked(page, mail)
       return !!page && wrong.length === 0
     }
-    await this.page.poll(good, this.by(2500))
+    if (!empty) await this.page.poll(good, this.by(2500), WRITE_STEP_MS)
 
     await this.address(mail, wrong)
     // A page keeps a draft only after a change.
     if (touch || wrong.includes('subject')) await this.page.call('setSubject', mail.subject)
     if (wrong.includes('body')) await this.page.call('setBody', mail.text)
 
-    if (!(await this.page.poll(good, this.by(5000)))) {
+    if (!(await this.page.poll(good, this.by(5000), WRITE_STEP_MS))) {
       const what = { to: 'To', cc: 'Cc', bcc: 'Bcc', subject: 'the subject', body: 'the text' }
       throw new Error(
         `The page of ${this.box.name} did not take ${wrong.map((w) => what[w]).join(', ')} as asked. Nothing was sent.`,
@@ -1817,7 +2084,7 @@ export class MailJob {
     }
     const shared = sharedAddress(this.box)
     if (shared && !(await look())?.emails.includes(shared)) {
-      throw new Error(
+      throw new Final(
         `The page does not show that this mail goes out from ${shared}. Nothing was sent. Write it in Atrium yourself.`,
       )
     }

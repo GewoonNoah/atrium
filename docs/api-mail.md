@@ -65,6 +65,8 @@ A route that changes something and has nothing to give back answers `204`, or `{
 | `POST /v1/mail/send` | `Outgoing`, `reply_all?` | For a web mailbox the app does it in the page, see [web mail](#reading-web-mail) |
 | `POST /v1/mail/drafts` | `Outgoing`, `reply_all?` | The same |
 | `POST /v1/mail/jobs/{id}` | `{data}` or `{error}`, at most 44 MB | The answer of the app to a `mail.job`, see [web mail](#reading-web-mail) |
+| `POST /v1/mail/jobs/{id}/take` | | The app calls this right before it does a `send`. An error means that the core gave up on that job already: do not send it. A `send` that nobody takes within 30 seconds fails with `offline`, and nothing was sent |
+| `POST /v1/mail/mailboxes/{id}/warm` | | Somebody writes a mail from this web mailbox: the app gets its page ready. Does nothing for other mailboxes |
 
 - Without `folder` and `role` the list is the inbox. With `role` and no `mailbox` it is that folder of all mailboxes together, also those of Outlook on the web, and `refresh` reads all of them again. With `q` it looks everywhere except in junk and trash.
 - `files=1` limits the current list or search to mail with attachments. It keeps the same mailbox and folder scope and applies before pagination.
@@ -103,6 +105,7 @@ These kinds of `mail.job` have an answer of their own:
 | `{action: "move", keys, to}`, or `folder`: `inbox` or `junk`, instead of `to` | The same. `to` is the whole path of the folder. |
 | `{action: "pictures", key, near?}` | `{pictures: [{cid, type, data}]}`, in base64 |
 | `{action: "file", key, name, near?}` | `{name, type, data}`, in base64 |
+| `{action: "warm"}` | Nothing. The page of the mailbox opens out of sight, and nobody waits for the answer. |
 
 `near` says where a message was seen: `{text?, folder?, path?, subject?, tab?}`. `tab` is the part of the inbox, `focused` or `other`, when Outlook has two.
 

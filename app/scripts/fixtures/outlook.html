@@ -71,6 +71,8 @@
           subject: 'Add a subject',
           body: 'Message body, press Alt+F10 to exit',
           send: 'Send',
+          fresh: 'New mail',
+          discard: 'Discard',
           done: 'Your message has been sent.',
           saved: 'Draft saved at 10:33',
           search: 'Search',
@@ -110,6 +112,8 @@
           subject: 'Een onderwerp toevoegen',
           body: 'Berichttekst, druk op Alt+F10 om af te sluiten',
           send: 'Verzenden',
+          fresh: 'Nieuwe e-mail',
+          discard: 'Concept verwijderen',
           done: 'Uw bericht is verzonden.',
           saved: 'Concept opgeslagen om 10:33',
           search: 'Zoeken',
@@ -147,6 +151,8 @@
           subject: 'Betreff hinzufügen',
           body: 'Nachrichtentext, drücken Sie Alt+F10',
           send: 'Senden',
+          fresh: 'Neue E-Mail',
+          discard: 'Verwerfen',
           done: 'Ihre Nachricht wurde gesendet.',
           saved: 'Entwurf gespeichert um 10:33',
           search: 'Suchen',
@@ -284,16 +290,24 @@
                 title: `${w.send} (Ctrl+Enter)`,
                 'aria-label': w.send,
                 onclick: async () => {
-                  if (settings.sent === 'refuse')
-                    return document.body.append(
-                      el(
-                        'div',
-                        { role: 'alertdialog' },
-                        'You may have forgotten to attach a file.',
-                        el('button', {}, w.send + ' anyway'),
-                      ),
+                  if (settings.asks) {
+                    const shut = () => dialog.remove()
+                    const go = async () => {
+                      shut()
+                      await act({ op: 'send', mail: mail() })
+                      form.remove()
+                    }
+                    const dialog = el(
+                      'div',
+                      { role: 'alertdialog' },
+                      el('p', {}, settings.asks),
+                      el('button', { onclick: go }, w.send),
+                      el('button', { onclick: shut }, "Don't send"),
                     )
-                  if (settings.sent === 'closes') {
+                    return document.body.append(dialog)
+                  }
+                  if (settings.sent === 'refuse') return
+                  if (settings.sent === 'closes' && !answer) {
                     // Like the real one: the window closes at once, and the mail goes out after that.
                     const sent = mail()
                     form.remove()
@@ -306,6 +320,27 @@
                 },
               },
               w.send,
+            ),
+            el(
+              'button',
+              {
+                onclick: () => {
+                  const shut = () => dialog.remove()
+                  const gone = () => {
+                    shut()
+                    form.remove()
+                  }
+                  const dialog = el(
+                    'div',
+                    { role: 'dialog' },
+                    'Discard message?',
+                    el('button', { onclick: gone }, 'OK'),
+                    el('button', { onclick: shut }, 'Cancel'),
+                  )
+                  document.body.append(dialog)
+                },
+              },
+              w.discard,
             ),
             el('button', { onclick: () => reveal('cc') }, 'Cc'),
             el('button', { onclick: () => reveal('bcc') }, 'Bcc'),
@@ -325,7 +360,7 @@
           : settings.marked
             ? '<div><br></div><div id="Signature">Kind regards, Me</div>'
             : '<div><br></div><div>Kind regards, Me</div>'
-        if (answer && (settings.unsigned || settings.marked))
+        if (answer?.key && (settings.unsigned || settings.marked))
           body.insertAdjacentHTML('beforeend', '<div id="appendonsend"></div><hr><div>Old</div>')
         // Like the real one: a picture that is pasted goes where the cursor is.
         body.onpaste = (event) => {
@@ -364,6 +399,8 @@
           }, 400)
         }
         subject.oninput = body.oninput = changed
+        // A mail from the button is empty from the start, unless the page is slow with that.
+        if (answer && !answer.key && !settings.resets) return
         setTimeout(() => {
           ;(q.get('to') ?? '')
             .split(',')
@@ -482,6 +519,22 @@
             el(
               'div',
               { role: 'toolbar' },
+              ...(settings.noNew
+                ? []
+                : [
+                    el(
+                      'button',
+                      {
+                        'aria-label': w.fresh,
+                        onclick: () => {
+                          pane.replaceChildren()
+                          pane.dataset.key = reading = ''
+                          setTimeout(() => compose({ pane, to: '', subject: '' }), 200)
+                        },
+                      },
+                      w.fresh,
+                    ),
+                  ]),
               tool(w.del, 'trash'),
               tool(w.archive, 'archive'),
               el(
@@ -780,16 +833,18 @@
               e.remove()
               rows.delete(key)
             }
+          let above = null
           for (const [key, [m, i]] of want) {
             const sign = JSON.stringify([m, selected === key])
             let e = rows.get(key)
             if (!e || e.sign !== sign) {
               const next = row(m)
               next.sign = sign
-              e ? e.replaceWith(next) : list.append(next)
+              e ? e.replaceWith(next) : above ? above.after(next) : list.prepend(next)
               rows.set(key, (e = next))
             }
             e.style.top = i * 70 + 'px'
+            above = e
           }
           let end =
             list.querySelector('.end') ??
