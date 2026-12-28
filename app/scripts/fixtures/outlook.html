@@ -674,7 +674,8 @@
         const visible = () => {
           if (searching) return []
           if (!query) {
-            if (window.partialSent && open === 'sentitems') return inFolder(open).slice(0, 4)
+            if (window.partialSent !== undefined && open === 'sentitems')
+              return inFolder(open).slice(0, window.partialSent)
             const parts = split && open === 'inbox'
             return inFolder(open).filter((m) => !parts || !!m.other === (part === 1))
           }

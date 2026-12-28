@@ -40,6 +40,7 @@ import { pagesFor, pagesNow, pagesToEnd } from './util/mailWebPool'
 import {
   inboxTabs,
   inboxTotal,
+  isSentList,
   missingIn,
   parseRow,
   readFacts,
@@ -123,6 +124,8 @@ const BACK_MS = 5000
 const ANSWERS: readonly MailWebAnswer[] = ['reply', 'replyAll', 'forward']
 /** A search in a page that is awake, before the hidden page tries it. */
 const AWAKE_SEARCH_MS = 15_000
+/** A blank Sent Items list on an idle page needs a fresh page, not the full search timeout. */
+const AWAKE_SENT_MS = 2000
 /** How long a person must have been away from a page before Atrium searches in it. */
 const LEFT_MS = 60_000
 const PAGE_SIZE = { width: 1280, height: 900 }
@@ -562,7 +565,7 @@ export class MailWeb {
       }
     }
     const awake =
-      job.action === 'search' || (job.action === 'list' && job.folder === 'sent' && !job.path)
+      job.action === 'search' || isSentList(job)
         ? this.browseAwake(box, job)
         : job.action === 'recent'
           ? this.inAwake(box, Date.now() + RECENT_MS, true, (work) =>
@@ -786,18 +789,18 @@ export class MailWeb {
       if (taken() || page.reading || page.composing || page.windows.size > 0) return null
       if (this.state(box.id).status !== 'ready') return null
       page.reading = true
-      if (!(await this.drawNow(page))) {
+      if (!(await this.drawNow(page, sent))) {
         page.reading = false
         return null
       }
       try {
-        if (!(await this.isLeft(page))) return null
+        if (!(await this.isLeft(page)) || taken()) return null
         const state: JobPage = {
           ...{ page: page.page, at: sent ? 'inbox' : 'browsing', pressedSend: false },
           stopped: taken,
         }
-        const work = new MailJob(box, state, Date.now() + AWAKE_SEARCH_MS)
-        const found = await (sent ? work.sentHere(job.limit ?? 25) : work.run(job)).catch(
+        const work = new MailJob(box, state, Date.now() + (sent ? AWAKE_SENT_MS : AWAKE_SEARCH_MS))
+        const found = await (sent ? work.sentHere(job.limit ?? 25, job.path) : work.run(job)).catch(
           () => null,
         )
         if (state.at !== 'inbox' && this.awake.get(box.id) === page) {
@@ -1055,9 +1058,9 @@ export class MailWeb {
    * The same, when the page really draws. A window counts as visible while the screen is off or locked,
    * on another workspace and behind other windows, and then nothing in it is drawn.
    */
-  private async drawNow(page: Awake): Promise<boolean> {
+  private async drawNow(page: Awake, quick = false): Promise<boolean> {
     if (!this.draw(page)) return false
-    if (await page.page.call<boolean>('paints')) return true
+    if (await page.page.call<boolean>('paints', quick)) return true
     this.drawn(page)
     return false
   }

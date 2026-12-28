@@ -321,12 +321,19 @@ export function inboxKey(facts: PageFacts): string | null {
   return inbox ? rowKey(facts, inbox) : null
 }
 
+const SENT_ITEMS =
+  /^(sent ?items|verzonden items|gesendete elemente|éléments envoyés|elementos enviados|posta inviata|itens enviados)$/i
+
+/** The app refreshes a folder by its path, the command line can also ask for it by role. */
+export function isSentList(job: Pick<MailWebJob, 'action' | 'folder' | 'path'>): boolean {
+  return job.action === 'list' && (job.path ? SENT_ITEMS.test(job.path) : job.folder === 'sent')
+}
+
 /** A candidate only. Outlook must also confirm the standard Sent Items address after the click. */
 export function sentFolder(facts: PageFacts): MailWebFolder | null {
-  const sent =
-    /^(sent ?items|verzonden items|gesendete elemente|éléments envoyés|elementos enviados|posta inviata|itens enviados)$/i
   const matches = placed(facts).filter(
-    ({ folder, row }) => folder.depth === 0 && (sent.test(folder.name) || sent.test(row.name)),
+    ({ folder, row }) =>
+      folder.depth === 0 && (SENT_ITEMS.test(folder.name) || SENT_ITEMS.test(row.name)),
   )
   return matches.length === 1 ? matches[0]!.folder : null
 }

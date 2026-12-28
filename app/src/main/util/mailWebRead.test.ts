@@ -7,6 +7,7 @@ import {
   inboxKey,
   inboxTabs,
   inboxTotal,
+  isSentList,
   missingIn,
   notAsAsked,
   parseRow,
@@ -108,6 +109,12 @@ describe('readFacts', () => {
 
 describe('the inbox', () => {
   const tab = (name: string, selected = false) => ({ name, selected })
+  it('recognises sent mail by role or by the full path of a top-level folder', () => {
+    expect(isSentList({ action: 'list', folder: 'sent' })).toBe(true)
+    expect(isSentList({ action: 'list', path: 'Verzonden items' })).toBe(true)
+    expect(isSentList({ action: 'list', path: 'Archive > Sent Items' })).toBe(false)
+    expect(isSentList({ action: 'search', folder: 'sent' })).toBe(false)
+  })
   it('only picks a single top-level Sent Items folder', () => {
     const inbox = folder({ text: 'Postvak IN', level: 2 })
     const sent = folder({ title: 'Verzonden items - 12 items', level: 2 })

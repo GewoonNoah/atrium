@@ -405,8 +405,12 @@ takes 2 s to answer. The real one differs with the connection and the mailbox.
 | List 30 sent messages | 2.9 s | 0.15 s |
 
 For sent mail Atrium checks that Outlook selected Sent Items, changed its address to the standard
-folder and replaced the inbox rows. If the idle page returns fewer messages than requested, the
-hidden page reads the folder again. The test also covers a page that stops after four messages.
+folder and replaced the inbox rows. This works for a manual refresh by folder name as well as a
+list by role. The idle page has two seconds to show the requested rows. Atrium reads the recipients
+from the page and checks that successive screens overlap. It falls back to the hidden page if the
+list has a gap or stops early. The test covers a blank list, one that stops after four messages
+and a refresh of the first 100 messages with older mail still in the archive. With the two-second
+delay in this fixture, recovering from a blank list took 4.9 s, down from 10.1 s.
 
 With `ATRIUM_ONLY=pictures node scripts/mail-web.mjs`, a broken picture in an older message
 used to hold up a logo in the open message for 12.1 s. Asking Outlook for just the inline

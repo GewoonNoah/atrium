@@ -1534,7 +1534,7 @@ async function testAhead(display) {
   const app = await start('ahead', port, display, { a: slow, b: slow, c: slow })
   const { server, step } = app
   const sent = server.user('b').sent
-  for (let i = 1; i < 32; i++) sent.push({ ...sent[0], key: sent[0].key + i })
+  for (let i = 1; i < 105; i++) sent.push({ ...sent[0], key: sent[0].key + i })
   let page = await app.open()
   const boxes = ['a', 'b', 'c'].map((id) => box(id))
   const timed = async (fn) => {
@@ -1620,6 +1620,20 @@ async function testAhead(display) {
       same(pages.length, 2, 'pages')
       return `${ms} ms`
     })
+    await step('refreshing Sent Items by path keeps older mail in the archive', async () => {
+      const { messages, complete } = await page.run('b', 'list', {
+        path: 'Sent Items',
+        check: true,
+        limit: 100,
+      })
+      same(
+        messages.map((m) => m.key),
+        sent.slice(0, 100).map((m) => m.key),
+        'sent mail',
+      )
+      same(complete, false, 'more mail remains')
+      same((await targets(port)).length, 2, 'pages')
+    })
     await step('a search there needs no other page, and leaves the inbox as it was', async () => {
       let most = 0
       let busy = true
@@ -1674,16 +1688,27 @@ async function testAhead(display) {
       await page.run('b', 'trash', { key: mail.key })
       same([inbox.includes(mail), inbox.length], [false, length - 1], 'inbox')
     })
-    await step('a page that stops at four sent mails gets the rest on another page', async () => {
-      const pages = await targets(port)
-      for (const target of pages) await inTarget(target, 'window.partialSent = true')
-      const { messages } = await page.run('b', 'list', { folder: 'sent', limit: 30 })
-      same(
-        messages.map((m) => m.key),
-        sent.slice(0, 30).map((m) => m.key),
-        'sent mail',
+    for (const count of [0, 4]) {
+      await step(
+        `a page stuck at ${count} sent mails switches to another page promptly`,
+        async () => {
+          for (const target of await targets(port)) {
+            if (await inTarget(target, 'window.same === true'))
+              await inTarget(target, `window.partialSent = ${count}`)
+          }
+          const start = Date.now()
+          const { messages } = await page.run('b', 'list', { folder: 'sent', limit: 30 })
+          const ms = Date.now() - start
+          same(
+            messages.map((m) => m.key),
+            sent.slice(0, 30).map((m) => m.key),
+            'sent mail',
+          )
+          assert(ms < 8000, `waited ${ms} ms for a stalled list`)
+          return `${ms} ms`
+        },
       )
-    })
+    }
     await step('a window that is not drawn: the hidden page reads the inbox', async () => {
       let dark
       for (const target of await targets(port))

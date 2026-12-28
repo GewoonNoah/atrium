@@ -372,9 +372,9 @@ return {
     return !el || el.scrollTop < 5
   },
   /** Whether the page draws. A web mail fills its list only then, and else it looks empty or stays old. */
-  paints() {
+  paints(quick) {
     return new Promise((resolve) => {
-      const late = setTimeout(() => resolve(false), 1500)
+      const late = setTimeout(() => resolve(false), quick ? 350 : 1500)
       requestAnimationFrame(() => requestAnimationFrame(() => {
         clearTimeout(late)
         resolve(true)

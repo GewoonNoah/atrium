@@ -333,12 +333,16 @@ export class MailJob {
   }
 
   /** List Sent Items on an idle Outlook page, without loading Outlook again. */
-  async sentHere(limit: number): Promise<{ messages: MailRow[] } | null> {
+  async sentHere(
+    limit: number,
+    path?: string,
+  ): Promise<{ messages: MailRow[]; complete: false } | null> {
     const facts = await this.page.facts()
     if (!facts || facts.composing || !showsInbox(this.box, facts) || !inboxKey(facts)) return null
     const sent = sentFolder(facts)
     // The idle page can stop drawing after a few rows. Use it only for a full result.
-    if (!sent || (sent.total !== undefined && sent.total < limit)) return null
+    if (!sent || (path && sent.key.toLowerCase() !== path.toLowerCase())) return null
+    if (sent.total !== undefined && sent.total < limit) return null
     const step = stepTo(facts, sent.key, 'open')
     if (!step || step === 'there') return null
     const address = folderUrl(this.box, 'sent', facts.url)
@@ -360,8 +364,19 @@ export class MailJob {
         (await selected()) &&
         (!now.length || !!(await this.page.call<boolean>('replaced', this.page.kind))),
     )
-    const result = await this.upTo(rows, limit)
-    return result.messages.length === limit && (await selected()) ? result : null
+    // Outlook shows recipients here. Do not mix in senders from the data behind the page.
+    if (!(await this.page.call<boolean>('atTop', this.page.kind))) return null
+    const { rows: shown } = await this.collect(
+      rows,
+      (found) => found.size >= limit,
+      this.until,
+      0,
+      'sent',
+    )
+    await this.page.call('scroll', this.page.kind, true)
+    if (shown.length < limit || !(await selected())) return null
+    // A full page says nothing about older mail in the archive.
+    return { messages: shown.slice(0, limit), complete: false }
   }
 
   /** All folders, also those inside others. What was closed is closed again afterwards. */
@@ -569,19 +584,19 @@ export class MailJob {
    *
    * When it is known which list Outlook loaded, that also gives the rows out of view, and how many
    * there are: `all` says whether these are all of them. null is when only the page could tell.
-   * With `inView` it stops at a row that is really there, to press it.
+   * To press a row or read the recipients of sent mail, use only rows actually in view.
    */
   private async collect(
     first: MailRow[],
     enough: (rows: Map<string, MailRow>) => boolean,
     until: number,
     patience = 0,
-    inView = false,
+    source: 'list' | 'visible' | 'sent' = 'list',
   ): Promise<{ rows: MailRow[]; all: boolean | null }> {
     const found = new Map<string, MailRow>()
     let total: number | null = null
     const add = (shown: MailRow[]): void => {
-      const list = inView ? null : this.page.data.listOf(shown, this.since)
+      const list = source === 'list' ? this.page.data.listOf(shown, this.since) : null
       if (list) ({ total } = list)
       for (const row of [...shown, ...(list?.rows ?? [])]) {
         if (!found.has(row.key)) found.set(row.key, row)
@@ -606,10 +621,14 @@ export class MailJob {
           : await this.page.call<boolean>('toEnd', kind)
       const patient = total !== null || patience > 1000
       if (!moved && patient && stuck > 0) await this.page.call('nudge', kind)
+      if (!moved && source === 'sent') break
       if (!moved) await wait(400)
       else if (total !== null) await wait(200)
       const size = found.size
-      add((await this.rows()) ?? [])
+      const next = (await this.rows()) ?? []
+      // We scroll less than one screen. A gap means Outlook skipped rows. Retry on a fresh page.
+      if (source === 'sent' && !next.some((row) => found.has(row.key))) break
+      add(next)
       stuck = found.size > size ? 0 : stuck + 1
       if (stuck === 0) newest = Date.now()
     }
@@ -727,7 +746,7 @@ export class MailJob {
     }
     const look = async (first: MailRow[]): Promise<MailRow | null> => {
       const until = this.by(FIND_MS)
-      const { rows } = await this.collect(first, (found) => found.has(key), until, 0, true)
+      const { rows } = await this.collect(first, (found) => found.has(key), until, 0, 'visible')
       return rows.find((row) => row.key === key) ?? null
     }
     let found: MailRow | null
