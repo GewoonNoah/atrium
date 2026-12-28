@@ -186,7 +186,8 @@ export function registerIpc(deps: IpcDeps): void {
       windows.showMain()
       windows.mainWindow?.webContents.send(IPC.notificationClick, p.chatId)
     })
-    senderWindow(event)?.flashFrame(true)
+    // On a Mac this makes the icon in the Dock bounce, for every message. The badge is enough there.
+    if (process.platform !== 'darwin') senderWindow(event)?.flashFrame(true)
   })
   listen(IPC.clearNotification, (_event, tag: unknown) => {
     if (isString(tag, 500)) notifications.clear(tag)
