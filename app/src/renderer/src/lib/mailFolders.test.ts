@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { MailFolder, MailRole } from '@/api/mail'
 import {
   allFolders,
@@ -64,6 +64,17 @@ describe('the folders of a mailbox', () => {
     useFolders.getState().togglePin({ mailbox: 'work', folder: path })
     expect(useFolders.getState().pins).toEqual([{ mailbox: 'home', folder: path }])
     useFolders.getState().togglePin({ mailbox: 'home', folder: path })
+  })
+
+  it('remember that the mailbox on the screen was closed, next to what else is kept', () => {
+    const saved = vi.fn<(key: string, value: string) => void>()
+    vi.stubGlobal('localStorage', { setItem: saved })
+    const kept = (): unknown => JSON.parse(saved.mock.lastCall?.[1] ?? '{}')
+    useFolders.getState().setShut('work')
+    expect(kept()).toMatchObject({ shut: 'work', pins: [], places: false })
+    useFolders.getState().setShut(null)
+    expect(kept()).toMatchObject({ shut: null })
+    vi.unstubAllGlobals()
   })
 
   it('are inside each other, also when the one around them is not in the list', () => {

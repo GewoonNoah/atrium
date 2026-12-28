@@ -133,6 +133,10 @@ img.box-mark {
 
 .box-chevron {
   flex-shrink: 0;
+  /* Room to press it by itself. */
+  box-sizing: content-box;
+  margin: -8px;
+  padding: 8px;
   color: var(--muted);
   opacity: 0;
   transition: rotate var(--dur-fast) var(--ease);
