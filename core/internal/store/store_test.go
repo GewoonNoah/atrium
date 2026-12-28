@@ -207,6 +207,33 @@ func TestSuggestsAcrossAccountsOfOneNetwork(t *testing.T) {
 	}
 }
 
+// Earlier versions stored the ID that LinkedIn, Slack and Bluesky use themselves as a handle.
+func TestInternalIDIsNoHandle(t *testing.T) {
+	s, ctx := open(t), context.Background()
+	for _, c := range []struct{ network, remote, handle, want string }{
+		{"linkedin", "ACoAAB12345678", "ACoAAB12345678", ""},
+		{"linkedin", "li-marta", "marta-kowalska", "marta-kowalska"},
+		{"slack", "t012-u0345", "U0345", ""},
+		{"slack", "t012-u0346", "priya", "priya"},
+		{"bluesky", "did-1", "plc:abc", ""},
+		{"bluesky", "did-2", "bob.example.com", "bob.example.com"},
+		{"whatsapp", "31612345678", "+31612345678", "+31612345678"},
+	} {
+		id := must[string](t)(s.UpsertIdentity(ctx, IdentityInput{Network: c.network, RemoteID: c.remote, Name: c.remote, Handle: c.handle}))
+		if got := must[*model.Contact](t)(s.GetContact(ctx, id)).Identities[0].Handle; got != c.want {
+			t.Errorf("contact %s %s: handle %q, want %q", c.network, c.remote, got, c.want)
+		}
+		if got := must[[]model.Person](t)(s.People(ctx, c.network, []string{c.remote}))[0].Handle; got != c.want {
+			t.Errorf("person %s %s: handle %q, want %q", c.network, c.remote, got, c.want)
+		}
+	}
+	// The digits of an ID are no phone number.
+	must[string](t)(s.UpsertIdentity(ctx, IdentityInput{Network: "signal", RemoteID: "eve", Name: "Eve", Handle: "+12345678"}))
+	if got := must[[]model.MergeSuggestion](t)(s.Suggestions(ctx)); len(got) != 0 {
+		t.Errorf("suggested %+v", got)
+	}
+}
+
 func TestSearch(t *testing.T) {
 	s, ctx := open(t), context.Background()
 	bob, eve := dm(t, s, "whatsapp", "bob", "Bob"), dm(t, s, "signal", "eve", "Eve")

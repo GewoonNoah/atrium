@@ -896,7 +896,8 @@ func ghostHandle(g *bridgev2.Ghost) string {
 }
 
 // bestHandle picks what to show from identifiers such as "tel:+31612345678"
-// and "instagram:sanne": a phone number when there is one.
+// and "instagram:sanne": a phone number when there is one. IDs that only mean
+// something to the network itself are left out.
 func bestHandle(identifiers []string) string {
 	first := ""
 	for _, ident := range identifiers {
@@ -906,6 +907,10 @@ func bestHandle(identifiers []string) string {
 		}
 		if kind == "tel" {
 			return value
+		}
+		// LinkedIn and Slack give no username here, and "did" is the ID of a Bluesky account.
+		if ok && (kind == "linkedin" || kind == "slack-internal" || kind == "did") {
+			continue
 		}
 		if first == "" {
 			first = value

@@ -1543,7 +1543,7 @@
 
 /* ===== Without a mouse nothing can wait for one to come near ===== */
 @media (hover: none) {
-  .identities .link-btn,
+  .identities .identity-unmerge,
   .members .member-tools {
     opacity: 1;
   }

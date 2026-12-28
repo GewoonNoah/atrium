@@ -122,26 +122,22 @@
   background: var(--bg);
 }
 
-.identities .link-btn {
-  position: absolute;
-  inset: 1px 1px 1px auto;
-  padding: 0 12px;
-  border-radius: var(--r-md);
-  background: var(--bg);
-  font-size: var(--fs-sm);
-  opacity: 0;
-}
-
-.identities .identity-copy {
+.identities .identity-copy,
+.identities .identity-unmerge {
   color: var(--muted);
 }
 
-.identities .identity-copy + .link-btn {
-  right: 42px;
+/* Beside the copy button, so that the row does not change when this shows. */
+.identities .identity-unmerge {
+  opacity: 0;
 }
 
-.identities li:hover .link-btn,
-.identities .link-btn:focus-visible {
+.identities .identity-unmerge + .identity-copy {
+  margin-left: -6px;
+}
+
+.identities li:hover .identity-unmerge,
+.identities .identity-unmerge:focus-visible {
   opacity: 1;
 }
 

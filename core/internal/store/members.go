@@ -34,6 +34,7 @@ func (s *Store) People(ctx context.Context, network string, remoteIDs []string) 
 				_ = rows.Close()
 				return nil, err
 			}
+			p.Handle = readableHandle(network, p.ID, p.Handle)
 			p.AvatarURL, p.IsMe = model.MediaURL(avatar), self == 1
 			out[index[p.ID]] = p
 		}

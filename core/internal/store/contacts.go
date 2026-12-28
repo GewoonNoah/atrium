@@ -141,6 +141,7 @@ func (s *Store) loadIdentities(ctx context.Context, contactIDs []string) (map[st
 			return nil, err
 		}
 		i.AvatarURL = model.MediaURL(avatar)
+		i.Handle = readableHandle(i.Network, i.RemoteID, i.Handle)
 		if twin := sameNumber(out[cid], i); twin != nil {
 			if twin.AccountID == "" && i.AccountID != "" {
 				*twin, i = i, *twin
@@ -152,6 +153,24 @@ func (s *Store) loadIdentities(ctx context.Context, contactIDs []string) (map[st
 		out[cid] = append(out[cid], i)
 	}
 	return out, rows.Err()
+}
+
+// readableHandle leaves out a handle that is only an ID of the network. Earlier versions stored
+// those for LinkedIn, Slack and Bluesky.
+func readableHandle(network, remoteID, handle string) string {
+	internal := false
+	switch network {
+	case "linkedin":
+		internal = handle == remoteID
+	case "slack": // the remote ID is "team-user"
+		internal = strings.HasSuffix(remoteID, "-"+strings.ToLower(handle))
+	case "bluesky": // what is left of "did:plc:..."
+		internal = strings.HasPrefix(handle, "plc:") || strings.HasPrefix(handle, "web:")
+	}
+	if internal {
+		return ""
+	}
+	return handle
 }
 
 // isPhoneHandle reports whether a handle is a full phone number, which belongs to one account.
@@ -427,7 +446,7 @@ func (s *Store) Suggestions(ctx context.Context) ([]model.MergeSuggestion, error
 			return nil, err
 		}
 		e := ent{cid, network, direct[[2]string{network, remote}]}
-		if p := normalizePhone(handle); p != "" {
+		if p := normalizePhone(readableHandle(network, remote, handle)); p != "" {
 			byPhone[p] = append(byPhone[p], e)
 		}
 		if n := normalizeName(name); strings.Contains(n, " ") && len(n) >= 5 {

@@ -17,6 +17,7 @@ import {
   ShieldOff,
   Tag,
   Timer,
+  Unlink,
   UserMinus,
   UserPlus,
   Volume2,
@@ -408,6 +409,17 @@ function Identity(props: {
           <AccountTag key={id} accountId={id} />
         ))}
       </span>
+      {props.onUnmerge && (
+        <button
+          type="button"
+          className="icon-btn small identity-unmerge"
+          aria-label={`Unmerge ${networkName} account ${shown}`}
+          title="Unmerge"
+          onClick={props.onUnmerge}
+        >
+          <Unlink size={13} aria-hidden="true" />
+        </button>
+      )}
       {props.handle && (
         <button
           type="button"
@@ -417,15 +429,6 @@ function Identity(props: {
           onClick={() => copyText(props.handle ?? '')}
         >
           <Copy size={13} aria-hidden="true" />
-        </button>
-      )}
-      {props.onUnmerge && (
-        <button
-          className="link-btn"
-          aria-label={`Unmerge ${networkName} account ${shown}`}
-          onClick={props.onUnmerge}
-        >
-          Unmerge
         </button>
       )}
     </li>
@@ -439,13 +442,23 @@ function Suggestion({ suggestion, contact }: { suggestion: MergeSuggestion; cont
   const { name: networkName } = useNetwork(identity?.network ?? '')
   const { mergeContacts, dismissSuggestion, showToast } = useStore.getState()
   if (!other) return null
+  const handle = identity?.handle
+  const name = other.display_name || identity?.name || handle || 'Unknown'
   return (
     <section className="suggestion">
       <p>
-        Is <b>{identity?.handle || other.display_name}</b>
+        Is <b>{name}</b>
         {networkName && ` on ${networkName}`} the same person?
       </p>
-      <span>{td(suggestion.reason)}</span>
+      <span>
+        {td(suggestion.reason)}
+        {handle && handle !== name && (
+          <>
+            {' · '}
+            <bdi>{handle}</bdi>
+          </>
+        )}
+      </span>
       <div>
         <button
           className="btn primary"
