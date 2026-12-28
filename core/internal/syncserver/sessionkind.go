@@ -36,6 +36,7 @@ var (
 		"GET /v1/account", "POST /v1/challenge", "POST /v1/logout", "POST /v1/cloud/session",
 		"GET /v1/relay/hosts", "POST /v1/relay/ticket",
 		"GET /v1/passkeys", "POST /v1/passkeys", "DELETE /v1/passkeys/{id}",
+		"GET /v1/two-step",
 	}
 	cloudRoutes = []string{
 		"GET /v1/account", "GET /v1/changes", "GET /v1/devices", "GET /v1/pair", "POST /v1/challenge", "POST /v1/logout", "POST /v1/pictures", "POST /v1/push",

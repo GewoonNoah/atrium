@@ -166,6 +166,11 @@ export async function addPasskey(s: WebSession): Promise<void> {
   })
 }
 
+/** Whether the server still takes a new passkey: only shortly after signing in. */
+export const mayAddPasskey = async (s: WebSession): Promise<boolean> =>
+  (await canUsePasskeys()) &&
+  !!(await call<{ fresh?: boolean }>('GET', '/v1/account', { token: s.token })).fresh
+
 export const passkeys = (s: WebSession): Promise<SyncPasskey[]> =>
   call<SyncPasskey[]>('GET', '/v1/passkeys', { token: s.token }).catch((e: unknown) => {
     if (e instanceof ApiError && e.status === 404) return []

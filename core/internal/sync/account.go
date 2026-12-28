@@ -126,7 +126,7 @@ func (e *Engine) signIn(ctx context.Context, srv *server, user, email, password,
 	}
 	cr := crypt.FromPassword(password, pre.Salt, pre.KDF)
 	var out proto.LoginResponse
-	if err = srv.do(ctx, "POST", "/v1/login", proto.LoginRequest{User: user, AuthKey: cr.Auth}, &out); err != nil {
+	if err = srv.do(ctx, "POST", "/v1/login", proto.LoginRequest{User: user, AuthKey: cr.Auth, Code: stepCode(ctx)}, &out); err != nil {
 		return err
 	}
 	// The server must not change its mind between the two calls: what the
@@ -518,14 +518,22 @@ func (e *Engine) RecoverWithKey(ctx context.Context, serverURL, user, recoveryKe
 	}
 	next := crypt.NewRecoveryKey()
 	req := proto.RecoverResetRequest{User: user, RecoveryAuth: rk.Auth(), NewKDF: e.kdf(), NewSalt: crypt.NewSalt(),
-		NewRecAuth: next.Auth(), NewRecBlob: next.Wrap(dataKey, user)}
+		NewRecAuth: next.Auth(), NewRecBlob: next.Wrap(dataKey, user), Code: stepCode(ctx)}
 	cr := crypt.FromPassword(newPassword, req.NewSalt, req.NewKDF)
 	req.NewAuthKey, req.NewWrapped = cr.Auth, crypt.WrapKey(cr.Wrap, dataKey, user)
-	if err = srv.do(ctx, "POST", "/v1/recover/reset", req, nil); err != nil {
+	var out proto.RecoverResetResponse
+	if err = srv.do(ctx, "POST", "/v1/recover/reset", req, &out); err != nil {
 		return "", err
 	}
 	e.keyShown.Store(time.Now().UnixMilli())
-	if err = e.SignIn(ctx, base, user, newPassword, deviceName); err != nil {
+	if out.Token != "" { // the code of the second step is used up
+		e.mu.Lock()
+		err = e.signedIn(base, user, "", deviceName, out.Session, dataKey, req.NewKDF)
+		e.mu.Unlock()
+	} else {
+		err = e.SignIn(ctx, base, user, newPassword, deviceName)
+	}
+	if err != nil {
 		return "", err
 	}
 	return next.Format(), nil

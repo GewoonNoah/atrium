@@ -72,7 +72,11 @@ CREATE TABLE IF NOT EXISTS passkeys (
 	key_epoch INTEGER NOT NULL, session_id TEXT NOT NULL,
 	created INTEGER NOT NULL, used INTEGER NOT NULL DEFAULT 0
 );
-CREATE INDEX IF NOT EXISTS passkeys_user ON passkeys(user_id);`
+CREATE INDEX IF NOT EXISTS passkeys_user ON passkeys(user_id);
+CREATE TABLE IF NOT EXISTS backup_codes (
+	user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, hash BLOB NOT NULL,
+	PRIMARY KEY (user_id, hash)
+) WITHOUT ROWID;`
 
 var errFull = errors.New("storage full")
 
@@ -91,6 +95,9 @@ var addedColumns = []string{
 	// Where a session is, see sessionkind.go.
 	`ALTER TABLE sessions ADD COLUMN kind TEXT NOT NULL DEFAULT ''`,
 	`ALTER TABLE pairs ADD COLUMN kind TEXT NOT NULL DEFAULT ''`,
+	// The sealed secret of two-step verification, and the last step whose code was used (twostep.go).
+	`ALTER TABLE users ADD COLUMN totp BLOB`,
+	`ALTER TABLE users ADD COLUMN totp_used INTEGER NOT NULL DEFAULT 0`,
 }
 
 func migrateDB(db *sql.DB) error {

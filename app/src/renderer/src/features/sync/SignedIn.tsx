@@ -22,6 +22,9 @@ import { EmailFlow } from './EmailFlow'
 import { syncError } from './forms'
 import { Passkeys } from './Passkeys'
 import { MailPasswords, MailSignInRow } from './MailSync'
+import { useSignIn } from './SecondStep'
+import { serverName } from './server'
+import { TwoStep } from './TwoStep'
 import { refreshSyncStatus } from './syncState'
 
 function statusLine(s: SyncStatus, now: number): { text: string; hint: string; tone?: 'warn' } {
@@ -192,7 +195,15 @@ export function SignedIn({ status, onRecoveryKey }: Props) {
       <Passkeys
         load={() => getClient().syncPasskeys()}
         remove={(id) => getClient().syncRemovePasskey(id)}
+        add={
+          status.web_state !== 'unsupported' && (
+            <a className="btn" href={status.server} target="_blank" rel="noreferrer">
+              Open {serverName(status.server ?? '')}
+            </a>
+          )
+        }
       />
+      <TwoStep load={() => getClient().syncTwoStep()} />
 
       <Group title="Security">
         {!passwordless && (
@@ -262,19 +273,16 @@ export function SignedIn({ status, onRecoveryKey }: Props) {
 
 function ReloginRow({ onDone }: { onDone: () => void }) {
   const [password, setPassword] = useState('')
-  const [error, setError] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
+  const { busy, error, signIn, step } = useSignIn()
   const submit = (e: React.FormEvent): void => {
     e.preventDefault()
     if (!password) return
-    setBusy(true)
-    setError(null)
-    getClient()
-      .syncRelogin(password)
-      .then(onDone)
-      .catch((err: unknown) => setError(syncError(err)))
-      .finally(() => setBusy(false))
+    void signIn(async (code) => {
+      await getClient().syncRelogin(password, code)
+      onDone()
+    })
   }
+  if (step) return <div className="srow stacked">{step}</div>
   return (
     <form className="srow stacked" onSubmit={submit}>
       <label className="sync-field">

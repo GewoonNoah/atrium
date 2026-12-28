@@ -2,12 +2,22 @@ import { useEffect, useState } from 'react'
 import type { SyncCloud } from '@/api/types'
 import { Group, Row, Switch } from '@/features/settings-parts/kit'
 import { CloudSettings } from '@/features/sync/Cloud'
+import { Problem, useSubmit } from '@/features/sync/authKit'
 import { BOTH_LABEL, useBoth } from '@/features/sync/both'
 import { Passkeys } from '@/features/sync/Passkeys'
+import { TwoStep } from '@/features/sync/TwoStep'
 import { startAgain } from '@/lib/page'
-import { cloudStatus, computers, lockCloud, setCloud, unlockCloud, type Computer } from './account'
+import {
+  cloudStatus,
+  computers,
+  lockCloud,
+  setCloud,
+  twoStep,
+  unlockCloud,
+  type Computer,
+} from './account'
 import { keepsCopy, setKeepsCopy } from './copy'
-import { passkeys, removePasskey } from './passkey'
+import { addPasskey, canUsePasskeys, mayAddPasskey, passkeys, removePasskey } from './passkey'
 import { signOutOfBrowser } from './runtime'
 import {
   askForComputer,
@@ -15,6 +25,7 @@ import {
   chosenComputer,
   loadSession,
   staysSignedIn,
+  type WebSession,
 } from './session'
 
 /** The settings page "Account and sync" in the browser. The account itself is managed on a computer. */
@@ -42,9 +53,56 @@ export default function WebAccount() {
           </button>
         </Row>
       </Group>
-      {session && (
-        <Passkeys load={() => passkeys(session)} remove={(id) => removePasskey(session, id)} />
-      )}
+      {session && <MyPasskeys session={session} />}
+      {session && <TwoStep load={() => twoStep(session)} />}
+    </>
+  )
+}
+
+/**
+ * Adding one is only possible shortly after signing in, so that somebody who finds this browser open
+ * cannot leave one of their own behind. After that the button signs out, and the page asks again.
+ */
+function MyPasskeys({ session }: { session: WebSession }) {
+  const [can, setCan] = useState<'add' | 'again' | null>(null)
+  const [made, setMade] = useState(0)
+  const { busy, error, run } = useSubmit()
+  useEffect(() => {
+    void canUsePasskeys().then(async (able) => {
+      if (able) setCan((await mayAddPasskey(session).catch(() => false)) ? 'add' : 'again')
+    })
+  }, [session, made])
+  const add = (): void =>
+    void run(async () => {
+      if (can === 'again') return signOutOfBrowser()
+      try {
+        await addPasskey(session)
+      } finally {
+        setMade((n) => n + 1) // also when it became too late in the meantime
+      }
+    })
+  return (
+    <>
+      <Passkeys
+        key={made}
+        load={() => passkeys(session)}
+        remove={(id) => removePasskey(session, id)}
+        hint={
+          can === 'again'
+            ? 'You signed in here a while ago. Sign out and in again first, and the page asks whether you want a passkey. That way nobody who finds this browser open can add one.'
+            : can === 'add'
+              ? 'Next time you sign in with Face ID, a fingerprint or Windows Hello. Only make one on a device that is yours.'
+              : 'This browser cannot make passkeys for Atrium.'
+        }
+        add={
+          can && (
+            <button className="btn" type="button" disabled={busy} onClick={add}>
+              {can === 'again' ? 'Sign out' : busy ? 'Waiting for your device…' : 'Add a passkey'}
+            </button>
+          )
+        }
+      />
+      {error && <Problem text={error} />}
     </>
   )
 }

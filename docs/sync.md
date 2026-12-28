@@ -202,6 +202,15 @@ an account with a password" on the first step leads to that form.
   within 15 minutes of signing in and with a proof of the data key. A re-key, a recovery and a new
   password that signs out the others remove all passkeys. Whoever can use your passkeys, such as
   through your iCloud Keychain, can open your account in a browser.
+- **Two-step verification** (optional): signing in with a password or the recovery key then also takes a
+  code of an authenticator app (TOTP, a new one every 30 seconds) or one of ten backup codes. The server
+  checks it, and asks only after the password or the key was right, so nobody else learns that it is on.
+  Each code works once. The server keeps the secret of the app sealed with a key that is not in the
+  database, and only hashes of the backup codes. A passkey and approving on another device take no code: both
+  already need something you have. Turning it on or off takes a proof of the data key, and a browser cannot
+  do it. Turning it off on a signed-in computer takes no code, so a lost phone does not lock you out there.
+  Computers and browsers that are signed in stay signed in. This keeps people out of the account on the server; it adds nothing to the
+  encryption, so somebody with a copy of the database and your recovery key does not need a code.
 - **Approve on another device**: a new device can be approved from one that is
   signed in instead of typing a long key. The new device shows a 6-digit code and
   the person types it on the approving device; it is never shown there, and three
@@ -250,11 +259,11 @@ an account with a password" on the first step leads to that form.
 
 1. Another signed-in computer can set a new password (no old one needed).
 2. Otherwise use the recovery key. It sets a new password and gives you a new
-   recovery key.
+   recovery key. With two-step verification on it also asks for a code.
 3. If everything is lost, "Start over" removes only the encrypted sync data on the
    server, after a waiting time: 30 days by default, or 1 hour if you can show
    the old password or the recovery key (for example when only the account is
-   wanted back). Any sign-in or any signed-in device during that time cancels it
+   wanted back). With two-step verification on it is always the long time. Any sign-in or any signed-in device during that time cancels it
    and tells that device ("a start over was cancelled"), so you will not see the
    request waiting on a signed-in computer. Networks and messages on a computer
    that still works are never removed.

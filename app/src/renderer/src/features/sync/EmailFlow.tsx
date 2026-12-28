@@ -6,8 +6,9 @@ import type { SyncCodeSent } from '@/api/types'
 import { dateLocale } from '@/lib/i18n'
 import { useStore } from '@/store'
 import { CodeInput } from './CodeInput'
-import { AuthCard, Field, PairWait, Problem, useSubmit } from './authKit'
+import { AuthCard, Field, PairWait, Problem } from './authKit'
 import { KeyInput } from './KeyInput'
+import { useSignIn } from './SecondStep'
 import { loadStartOver, saveStartOver, type StartOverNote } from './forms'
 import { platformLabel } from './server'
 import { refreshSyncStatus } from './syncState'
@@ -58,25 +59,26 @@ export function EmailFlow({
   const [code, setCode] = useState('')
   const [inviteCode, setInviteCode] = useState('')
   const [key, setKey] = useState('')
-  const { busy, error, setError, run } = useSubmit()
+  const { busy, error, setError, run, signIn, step: second, forgetStep } = useSignIn()
 
   const go = (next: Step): void => {
     setError(null)
     setStep(next)
   }
   /** Runs a step that needs the confirmed address. When that ran out, it starts again. */
-  const confirmed = (action: () => Promise<void>): Promise<void> =>
-    run(async () => {
-      try {
-        await action()
-      } catch (e) {
-        if (e instanceof ApiError && e.code === 'sync_identity_needed') {
-          setCode('')
-          setStep('email')
-        }
-        throw e
+  const known = async (action: () => Promise<void>): Promise<void> => {
+    try {
+      await action()
+    } catch (e) {
+      if (e instanceof ApiError && e.code === 'sync_identity_needed') {
+        setCode('')
+        forgetStep()
+        setStep('email')
       }
-    })
+      throw e
+    }
+  }
+  const confirmed = (action: () => Promise<void>): Promise<void> => run(() => known(action))
 
   const send = (): Promise<void> =>
     run(async () => {
@@ -105,11 +107,13 @@ export function EmailFlow({
       if (!invite) await create()
     })
   const unlock = (): Promise<void> =>
-    confirmed(async () => {
-      await getClient().syncEmailUnlock(key)
-      await refreshSyncStatus()
-      if (!browser) useStore.getState().showToast('Signed in. Your settings are on their way.')
-    })
+    signIn((step) =>
+      known(async () => {
+        await getClient().syncEmailUnlock(key, step)
+        await refreshSyncStatus()
+        if (!browser) useStore.getState().showToast('Signed in. Your settings are on their way.')
+      }),
+    )
   const ask = (): Promise<void> =>
     confirmed(async () => {
       await getClient().syncPairStart({ server: '', user: '', label: platformLabel() })
@@ -123,6 +127,8 @@ export function EmailFlow({
       e.preventDefault()
       void action()
     }
+
+  if (second) return <AuthCard title="Two-step verification">{second}</AuthCard>
 
   switch (step) {
     case 'email':

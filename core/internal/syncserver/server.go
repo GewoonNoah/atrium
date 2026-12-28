@@ -497,6 +497,10 @@ func (s *Server) Handler() http.Handler {
 	authed("POST /v1/logout", s.logout)
 	authed("GET /v1/passkeys", s.passkeys)
 	current("DELETE /v1/passkeys/{id}", s.removePasskey)
+	authed("GET /v1/two-step", s.twoStep)
+	current("POST /v1/two-step", s.twoStepOn)
+	current("POST /v1/two-step/codes", s.twoStepCodes)
+	current("DELETE /v1/two-step", s.twoStepOff)
 	authed("GET /v1/devices", s.devices)
 	current("DELETE /v1/devices/{id}", s.revokeDevice)
 	current("POST /v1/password", s.setPassword)
@@ -840,6 +844,9 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) (any, error) {
 		return nil, denied()
 	}
 	try.Succeed()
+	if _, err = s.secondStep(r, id, name, in.Code); err != nil {
+		return nil, err
+	}
 	s.rememberAddr(r.Context(), id, s.addrKey(r))
 	_, _ = s.db.ExecContext(r.Context(), `UPDATE users SET reset_cancelled = reset_at, reset_at = 0 WHERE id = ? AND reset_at > 0`, id)
 	sess, err := s.newSession(r.Context(), id, kindOf(r))
@@ -864,6 +871,9 @@ func (s *Server) account(u *user, _ http.ResponseWriter, r *http.Request) (any, 
 		return nil, err
 	}
 	info.QuotaBytes, info.RecoveryConfirmed = s.cfg.QuotaBytes, conf == 1
+	if info.Fresh, err = s.fresh(r.Context(), u); err != nil {
+		return nil, err
+	}
 	if resetAt > 0 {
 		info.ResetPendingUntil = resetAt + s.resetDelay(fast == 1).Milliseconds()
 	}
@@ -1070,6 +1080,10 @@ func (s *Server) recoverReset(w http.ResponseWriter, r *http.Request) (any, erro
 		try.Fail()
 		return nil, &apiErr{403, "forbidden", "That recovery key does not match this account"}
 	}
+	twoStep, err := s.secondStep(r, id, name, in.Code)
+	if err != nil {
+		return nil, err
+	}
 	kdf, _ := json.Marshal(in.NewKDF)
 	tx, err := s.db.BeginTx(r.Context(), nil)
 	if err != nil {
@@ -1093,7 +1107,16 @@ func (s *Server) recoverReset(w http.ResponseWriter, r *http.Request) (any, erro
 	}
 	try.Succeed()
 	s.notify(id) // ends the connections of the relay
-	return nil, nil
+	if !twoStep {
+		return nil, nil
+	}
+	// The code works once, so signing in with the new password would ask for the next one.
+	out := proto.RecoverResetResponse{}
+	if out.Session, err = s.newSession(r.Context(), id, kindOf(r)); err != nil {
+		return nil, err
+	}
+	err = s.db.QueryRowContext(r.Context(), `SELECT epoch FROM users WHERE id = ?`, id).Scan(&out.Session.Epoch)
+	return out, err
 }
 
 func (s *Server) deleteUser(ctx context.Context, id string) error {
@@ -1169,7 +1192,10 @@ func (s *Server) resetRequest(w http.ResponseWriter, r *http.Request) (any, erro
 			try.Fail()
 			return nil, &apiErr{403, "forbidden", "That password or recovery key does not match this account"}
 		}
-		fast = true
+		// With two-step verification a password alone does not show who somebody is.
+		if err = s.db.QueryRowContext(r.Context(), `SELECT coalesce(length(totp), 0) = 0 FROM users WHERE id = ?`, id).Scan(&fast); err != nil {
+			return nil, err
+		}
 	}
 	if known {
 		f := 0

@@ -441,6 +441,16 @@
   color: var(--muted);
 }
 
+.sync-key.sync-backup {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.sync-secret {
+  font-family: var(--font-mono);
+  user-select: all;
+  overflow-wrap: anywhere;
+}
+
 .sync-list {
   display: flex;
   flex-direction: column;

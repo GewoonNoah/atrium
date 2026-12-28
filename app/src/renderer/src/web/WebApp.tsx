@@ -10,6 +10,7 @@ import { AuthCard, Field, Problem, useSubmit } from '@/features/sync/authKit'
 import { EmailFlow } from '@/features/sync/EmailFlow'
 import { syncError } from '@/features/sync/forms'
 import { CloudTerms } from '@/features/sync/Cloud'
+import { useSignIn } from '@/features/sync/SecondStep'
 import type { SyncCloud } from '@/api/types'
 import { isPane, leads } from '@/lib/page'
 import { reopen, watchWebUpdate } from '@/lib/webUpdate'
@@ -177,7 +178,7 @@ function Gate({ onSession }: { onSession: (session: WebSession) => void }) {
     setClient({
       syncEmailStart: ({ email }: { email: string }) => signIn.sendCode(email),
       syncEmailVerify: (code: string) => signIn.verify(code).then(() => ({ exists: true })),
-      syncEmailUnlock: (key: string) => signIn.withRecoveryKey(key),
+      syncEmailUnlock: (key: string, code?: string) => signIn.withRecoveryKey(key, code),
       syncPairStart: () => signIn.askComputer(),
       syncPairStatus: () => signIn.pairStatus(),
       syncPairConfirm: (yes: boolean) => signIn.pairConfirm(yes),
@@ -276,7 +277,8 @@ function PasswordForm({
 }) {
   const [user, setUser] = useState('')
   const [password, setPassword] = useState('')
-  const { busy, error, run } = useSubmit()
+  const { busy, error, signIn: send, step } = useSignIn()
+  if (step) return <AuthCard title="Two-step verification">{step}</AuthCard>
   return (
     <AuthCard title="Sign in to Atrium" sub="Your chats, through your own computer.">
       {instead}
@@ -285,7 +287,7 @@ function PasswordForm({
         noValidate
         onSubmit={(e) => {
           e.preventDefault()
-          void run(() => signIn.withPassword(user, password))
+          void send((code) => signIn.withPassword(user, password, code))
         }}
       >
         <Field label="Account name">
@@ -342,7 +344,7 @@ function PasskeyButton({ onPasskey }: { onPasskey: () => Promise<void> }) {
   )
 }
 
-/** Right after signing in is the only moment for this: later the server refuses it (docs/sync.md). */
+/** The server only takes a new passkey shortly after signing in (docs/sync.md). */
 function OfferPasskey({ session, onDone }: { session: WebSession; onDone: () => void }) {
   const { busy, error, run } = useSubmit()
   const [bio, setBio] = useState(false)

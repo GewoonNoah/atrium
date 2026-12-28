@@ -513,6 +513,8 @@ Calendars of the person: Calendar by Infaris, Google, iCloud, Microsoft, CalDAV 
 
 The optional account of [sync.md](sync.md). The core talks to the sync server, and passwords only travel over this connection: they are never stored. A `SyncStatus` is `{signed_in, state, error?, server?, user?, method?, device_id?, device_name?, last_sync?, pending, waiting, networks, connect_here, ...}`; all fields are in `types.ts`.
 
+With two-step verification on, signing in without a `code` answers `403 sync_second_step`, and with a wrong one `403 sync_wrong_step_code`. Send the same request again with the `code`: six digits of the app, or a backup code.
+
 | Route | Body or query | Answer |
 | --- | --- | --- |
 | `GET /v1/sync/status` | | The `SyncStatus`. |
@@ -522,12 +524,12 @@ The optional account of [sync.md](sync.md). The core talks to the sync server, a
 | `POST /v1/sync/email/start` | `{server, email}` | `{email, code_length, expires_in}`. Sends a code by mail (method `infaris`). |
 | `POST /v1/sync/email/verify` | `{code}` | `{exists}`: whether there is an account for that address. |
 | `POST /v1/sync/email/create` | `{invite?, device_name?}` | `{recovery_key}`. Makes the account. |
-| `POST /v1/sync/email/unlock` | `{recovery_key, device_name?}` | The `SyncStatus`. Opens the account that is there. |
+| `POST /v1/sync/email/unlock` | `{recovery_key, device_name?, code?}` | The `SyncStatus`. Opens the account that is there. |
 | `POST /v1/sync/signup` | `{server, user, password, invite?, device_name?}` | `{recovery_key}` |
-| `POST /v1/sync/signin` | `{server, user, password, device_name?}` | The `SyncStatus`. |
-| `POST /v1/sync/relogin` | `{password}` | The `SyncStatus`, after the server ended the sign-in of this computer. |
+| `POST /v1/sync/signin` | `{server, user, password, device_name?, code?}` | The `SyncStatus`. |
+| `POST /v1/sync/relogin` | `{password, code?}` | The `SyncStatus`, after the server ended the sign-in of this computer. |
 | `POST /v1/sync/signout` | `{remove_local?}` | The `SyncStatus`. With `remove_local` the networks and mailboxes go from this computer too. |
-| `POST /v1/sync/recover` | `{server, user, recovery_key, password, device_name?}` | `{recovery_key}`: a new one. `password` is the new password. |
+| `POST /v1/sync/recover` | `{server, user, recovery_key, password, device_name?, code?}` | `{recovery_key}`: a new one. `password` is the new password. |
 | `POST /v1/sync/start-over/request` | `{server, user}` | `{wait_ms}`: how long before the encrypted data on the server can go. |
 | `POST /v1/sync/start-over/confirm` | `{server, user}` | `204` |
 | `POST /v1/sync/password` | `{old_password?, new_password, revoke_others?, rotate?}` | `{recovery_key}`, empty without `rotate`, which replaces the key of the data. |
@@ -539,6 +541,11 @@ The optional account of [sync.md](sync.md). The core talks to the sync server, a
 | `POST /v1/sync/devices/{id}/revoke` | `{password}` | `{recovery_key}`. The same, and replaces the key of the data. |
 | `GET /v1/sync/passkeys` | | List of `{id, label, created, used}`: the passkeys that open the account in a browser. |
 | `DELETE /v1/sync/passkeys/{id}` | | `204`. That passkey no longer works. |
+| `GET /v1/sync/two-step` | | `{available, on, backup_left}`: whether signing in with a password or a recovery key also takes a code. `available` is false when the server is too old for it. |
+| `POST /v1/sync/two-step/secret` | | `{secret, uri}`: a new secret for an authenticator app, and the same for a QR code. Nothing is turned on yet. |
+| `POST /v1/sync/two-step` | `{secret, code}` | `{codes}`. Turns it on, with a code of the app as proof that it has the secret. The backup codes are given only here. |
+| `POST /v1/sync/two-step/codes` | | `{codes}`. New backup codes. The old ones stop working. |
+| `DELETE /v1/sync/two-step` | | `204`. Turns it off. |
 | `POST /v1/sync/rekey` | `{password}` | `{recovery_key}`. Replaces the key of the data. |
 | `POST /v1/sync/pair` | `{server, user, label}` | `204`. Asks another computer of the account to let this one in. |
 | `GET /v1/sync/pair` | | `{state: "waiting" \| "compare" \| "confirm" \| "denied", code?}` |

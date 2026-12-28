@@ -1,5 +1,5 @@
 import { KeyRound } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { SyncPasskey } from '@/api/types'
 import { useNow } from '@/hooks/useNow'
 import { td } from '@/lib/i18n'
@@ -8,13 +8,18 @@ import { Problem } from './authKit'
 import { ago } from './ago'
 import { syncError } from './forms'
 
-/** The passkeys that open this account in a browser. They are made there, right after signing in. */
+/** The passkeys that open this account in a browser. They are made there, shortly after signing in. */
 export function Passkeys({
   load,
   remove,
+  add,
+  hint = 'With a passkey you sign in to Atrium in the browser with Face ID, a fingerprint or Windows Hello. Sign in there, and it asks whether you want one.',
 }: {
   load: () => Promise<SyncPasskey[]>
   remove: (id: string) => Promise<void>
+  /** The button to add one, and what is said about it. */
+  add?: ReactNode
+  hint?: string
 }) {
   const [list, setList] = useState<SyncPasskey[] | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -58,10 +63,9 @@ export function Passkeys({
           </div>
         </div>
       ))}
-      <Row
-        title={list?.length === 0 ? 'No passkeys yet' : 'Add a passkey'}
-        hint="Sign in to Atrium in the browser, and it asks whether you want one. Are you signed in there already? Sign out first. With a passkey you get in with Face ID, a fingerprint or Windows Hello."
-      />
+      <Row title={list?.length === 0 ? 'No passkeys yet' : 'Add a passkey'} hint={hint}>
+        {add}
+      </Row>
       {error && <Problem text={error} />}
     </Group>
   )

@@ -42,6 +42,11 @@ func (s *Server) syncRoutes(route func(string, handlerFunc)) {
 	route("POST /v1/sync/devices/{id}/revoke", s.syncRevokeDeviceKey)
 	route("GET /v1/sync/passkeys", s.syncPasskeys)
 	route("DELETE /v1/sync/passkeys/{id}", s.syncRemovePasskey)
+	route("GET /v1/sync/two-step", s.syncTwoStep)
+	route("POST /v1/sync/two-step/secret", s.syncTwoStepSecret)
+	route("POST /v1/sync/two-step", s.syncTwoStepOn)
+	route("POST /v1/sync/two-step/codes", s.syncTwoStepCodes)
+	route("DELETE /v1/sync/two-step", s.syncTwoStepOff)
 	route("POST /v1/sync/rekey", s.syncRekey)
 	route("POST /v1/sync/pair", s.syncPairStart)
 	route("GET /v1/sync/pair", s.syncPairStatus)
@@ -134,11 +139,12 @@ func (s *Server) syncEmailUnlock(w http.ResponseWriter, r *http.Request) (any, e
 	var in struct {
 		RecoveryKey string `json:"recovery_key"`
 		DeviceName  string `json:"device_name"`
+		Code        string `json:"code"`
 	}
 	if err := decode(w, r, &in); err != nil {
 		return nil, err
 	}
-	if err := s.Sync.EmailUnlock(r.Context(), in.RecoveryKey, in.DeviceName); err != nil {
+	if err := s.Sync.EmailUnlock(sync.WithStepCode(r.Context(), in.Code), in.RecoveryKey, in.DeviceName); err != nil {
 		return nil, syncErr(err)
 	}
 	return s.Sync.Status(r.Context()), nil
@@ -150,6 +156,7 @@ type syncLogin struct {
 	Password   string `json:"password"`
 	Invite     string `json:"invite"`
 	DeviceName string `json:"device_name"`
+	Code       string `json:"code"` // for an account with two-step verification
 }
 
 func (s *Server) syncSignUp(w http.ResponseWriter, r *http.Request) (any, error) {
@@ -169,7 +176,7 @@ func (s *Server) syncSignIn(w http.ResponseWriter, r *http.Request) (any, error)
 	if err := decode(w, r, &in); err != nil {
 		return nil, err
 	}
-	if err := s.Sync.SignIn(r.Context(), in.Server, in.User, in.Password, in.DeviceName); err != nil {
+	if err := s.Sync.SignIn(sync.WithStepCode(r.Context(), in.Code), in.Server, in.User, in.Password, in.DeviceName); err != nil {
 		return nil, syncErr(err)
 	}
 	return s.Sync.Status(r.Context()), nil
@@ -180,7 +187,7 @@ func (s *Server) syncRelogin(w http.ResponseWriter, r *http.Request) (any, error
 	if err := decode(w, r, &in); err != nil {
 		return nil, err
 	}
-	if err := s.Sync.Relogin(r.Context(), in.Password); err != nil {
+	if err := s.Sync.Relogin(sync.WithStepCode(r.Context(), in.Code), in.Password); err != nil {
 		return nil, syncErr(err)
 	}
 	return s.Sync.Status(r.Context()), nil
@@ -243,7 +250,7 @@ func (s *Server) syncRecover(w http.ResponseWriter, r *http.Request) (any, error
 	if err := decode(w, r, &in); err != nil {
 		return nil, err
 	}
-	key, err := s.Sync.RecoverWithKey(r.Context(), in.Server, in.User, in.RecoveryKey, in.Password, in.DeviceName)
+	key, err := s.Sync.RecoverWithKey(sync.WithStepCode(r.Context(), in.Code), in.Server, in.User, in.RecoveryKey, in.Password, in.DeviceName)
 	if err != nil {
 		return nil, syncErr(err)
 	}
@@ -339,6 +346,37 @@ func (s *Server) syncRevokeDeviceKey(w http.ResponseWriter, r *http.Request) (an
 		return nil, syncErr(err)
 	}
 	return map[string]string{"recovery_key": key}, nil
+}
+
+func (s *Server) syncTwoStep(_ http.ResponseWriter, r *http.Request) (any, error) {
+	st, err := s.Sync.TwoStep(r.Context())
+	return st, syncErr(err)
+}
+
+func (s *Server) syncTwoStepSecret(http.ResponseWriter, *http.Request) (any, error) {
+	st, err := s.Sync.TwoStepSecret()
+	return st, syncErr(err)
+}
+
+func (s *Server) syncTwoStepOn(w http.ResponseWriter, r *http.Request) (any, error) {
+	var in struct {
+		Secret string `json:"secret"`
+		Code   string `json:"code"`
+	}
+	if err := decode(w, r, &in); err != nil {
+		return nil, err
+	}
+	codes, err := s.Sync.TwoStepOn(r.Context(), in.Secret, in.Code)
+	return codes, syncErr(err)
+}
+
+func (s *Server) syncTwoStepCodes(_ http.ResponseWriter, r *http.Request) (any, error) {
+	codes, err := s.Sync.TwoStepCodes(r.Context())
+	return codes, syncErr(err)
+}
+
+func (s *Server) syncTwoStepOff(_ http.ResponseWriter, r *http.Request) (any, error) {
+	return nil, syncErr(s.Sync.TwoStepOff(r.Context()))
 }
 
 // syncRekey replaces the data key and the recovery key.

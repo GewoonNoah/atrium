@@ -93,6 +93,8 @@ type PreloginResponse struct {
 type LoginRequest struct {
 	User    string `json:"user"`
 	AuthKey []byte `json:"auth_key"`
+	// Code is for an account with two-step verification: of the authenticator app, or a backup code.
+	Code string `json:"code,omitempty"`
 }
 
 type LoginResponse struct {
@@ -122,6 +124,29 @@ type AccountInfo struct {
 	ResetCancelledAt  int64  `json:"reset_cancelled_at,omitempty"`
 	KeyCheck          []byte `json:"key_check,omitempty"`
 	Created           int64  `json:"created"`
+	// Fresh says that this session signed in just now, so a browser may still add a passkey.
+	Fresh bool `json:"fresh,omitempty"`
+}
+
+// TwoStep is whether signing in with a password or a recovery key also takes a code.
+type TwoStep struct {
+	On         bool `json:"on"`
+	BackupLeft int  `json:"backup_left"`
+}
+
+// TwoStepRequest turns it on. The secret is what the authenticator app got, and the code shows that.
+type TwoStepRequest struct {
+	Secret []byte `json:"secret"`
+	Code   string `json:"code"`
+	Proof  *Proof `json:"proof"`
+}
+
+// Bind is what the proof covers.
+func (r *TwoStepRequest) Bind() []byte { return bind(r.Secret) }
+
+// BackupCodes are shown once. Each takes the place of the authenticator app one time.
+type BackupCodes struct {
+	Codes []string `json:"codes"`
 }
 
 // Proof shows that a device has the data key: a signature over a one-time
@@ -176,6 +201,13 @@ type RecoverResetRequest struct {
 	NewWrapped   []byte `json:"new_wrapped"`
 	NewRecAuth   []byte `json:"new_recovery_auth"`
 	NewRecBlob   []byte `json:"new_recovery_blob"`
+	Code         string `json:"code,omitempty"` // as in LoginRequest
+}
+
+// RecoverResetResponse signs the device in, for an account with two-step verification. Without that
+// it is empty, and the device signs in with the new password.
+type RecoverResetResponse struct {
+	Session
 }
 
 type DeleteAccountRequest struct {

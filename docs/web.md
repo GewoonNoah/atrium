@@ -32,9 +32,9 @@ There are two ways:
   password: choose **My account has no password**, and unlock with another computer or your recovery
   key. A server where no account has a password shows that form right away.
 
-You make a passkey right after signing in, when the page asks for it. That is the only moment, so that
-somebody who finds your browser open cannot leave a passkey of their own behind. Are you signed in
-already? Sign out and in again. Your phone may sync the passkey to your other devices, such as with
+You make a passkey right after signing in, when the page asks for it, or in Settings, Account and sync, within
+15 minutes of signing in. After that you have to sign out and in again first, so that
+somebody who finds your browser open cannot leave a passkey of their own behind. Your phone may sync the passkey to your other devices, such as with
 iCloud Keychain, and it works there too.
 
 The device has to give a passkey that can open encrypted data (the PRF extension of WebAuthn), which
@@ -46,7 +46,11 @@ computer also removes the passkey it last used, and a new recovery key removes a
 ([docs/sync.md](sync.md#how-it-is-protected)).
 
 The desktop app has no passkeys to sign in with: they belong to a web address, and the app has none.
-It does show them, and you can remove them there.
+It does show them, you can remove them there, and it has a button that opens Atrium in the browser to make one.
+
+With [two-step verification](sync.md#how-it-is-protected) on, the page also asks for a code of your authenticator
+app after your password or recovery key. A passkey and another computer need no code. You turn it on and
+off in the app on a computer; a browser only shows whether it is on. Whoever finds your browser open can then not turn it off.
 
 ### While it is open
 

@@ -77,6 +77,8 @@ import type {
   SyncMoveChoice,
   SyncSource,
   SyncStatus,
+  SyncStepSecret,
+  SyncTwoStep,
   YearStats,
   YearStory,
   WritingStyle,
@@ -625,11 +627,13 @@ export function createHttpClient(
     syncEmailVerify: (code: string) => post<{ exists: boolean }>('/v1/sync/email/verify', { code }),
     syncEmailCreate: (invite?: string) =>
       post<{ recovery_key: string }>('/v1/sync/email/create', { invite }),
-    syncEmailUnlock: (recoveryKey: string) =>
-      post<SyncStatus>('/v1/sync/email/unlock', { recovery_key: recoveryKey }),
+    /** The code is for an account with two-step verification, as in the other sign-ins. */
+    syncEmailUnlock: (recoveryKey: string, code?: string) =>
+      post<SyncStatus>('/v1/sync/email/unlock', { recovery_key: recoveryKey, code }),
     syncSignUp: (c: SyncCredentials) => post<{ recovery_key: string }>('/v1/sync/signup', c),
     syncSignIn: (c: SyncCredentials) => post<SyncStatus>('/v1/sync/signin', c),
-    syncRelogin: (password: string) => post<SyncStatus>('/v1/sync/relogin', { password }),
+    syncRelogin: (password: string, code?: string) =>
+      post<SyncStatus>('/v1/sync/relogin', { password, code }),
     syncSignOut: (removeLocal: boolean) =>
       post<SyncStatus>('/v1/sync/signout', { remove_local: removeLocal }),
     syncRecover: (c: SyncCredentials & { recovery_key: string }) =>
@@ -668,6 +672,13 @@ export function createHttpClient(
     syncStopMove: () => del('/v1/sync/move'),
     syncPasskeys: () => get<SyncPasskey[]>('/v1/sync/passkeys'),
     syncRemovePasskey: (id: string) => del(`/v1/sync/passkeys/${enc(id)}`),
+    syncTwoStep: () => get<SyncTwoStep>('/v1/sync/two-step'),
+    syncTwoStepSecret: () => post<SyncStepSecret>('/v1/sync/two-step/secret'),
+    /** Gives the backup codes. */
+    syncTwoStepOn: (secret: string, code: string) =>
+      post<{ codes: string[] }>('/v1/sync/two-step', { secret, code }),
+    syncTwoStepCodes: () => post<{ codes: string[] }>('/v1/sync/two-step/codes'),
+    syncTwoStepOff: () => del('/v1/sync/two-step'),
     syncDevices: () => get<SyncDevice[]>('/v1/sync/devices'),
     syncRevokeDevice: (id: string) => del(`/v1/sync/devices/${enc(id)}`),
     /** Signs a computer out and replaces the key (needs the password). */

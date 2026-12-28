@@ -1234,6 +1234,20 @@ export interface SyncPasskey {
   used: number
 }
 
+/** Whether signing in with a password or a recovery key also takes a code. */
+export interface SyncTwoStep {
+  /** False when the server is too old for it. */
+  available: boolean
+  on: boolean
+  backup_left: number
+}
+
+/** What an authenticator app needs: to type, and as the text of a QR code. */
+export interface SyncStepSecret {
+  secret: string
+  uri: string
+}
+
 export interface SyncApproval {
   id: string
   label: string
@@ -1275,6 +1289,8 @@ export interface SyncCredentials {
   password: string
   invite?: string
   device_name?: string
+  /** For an account with two-step verification. */
+  code?: string
 }
 
 /** How far the import of all older messages of a network is, see docs/api.md. */

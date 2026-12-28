@@ -1,5 +1,5 @@
 import { ApiError } from '@/api/client'
-import type { SyncCloud, SyncCodeSent, SyncPairStatus } from '@/api/types'
+import type { SyncCloud, SyncCodeSent, SyncPairStatus, SyncTwoStep } from '@/api/types'
 import {
   cloudKey,
   equal,
@@ -203,6 +203,7 @@ export async function logIn(
   password: string,
   name: string,
   headers: Record<string, string> = {},
+  code?: string,
 ): Promise<WebSession> {
   const account = normalizeUser(user)
   const pre = await call<{ salt: string; kdf: Kdf }>('POST', '/v1/prelogin', {
@@ -215,7 +216,7 @@ export async function logIn(
     )
   const keys = await fromPassword(password, fromBase64(pre.salt), pre.kdf)
   const out = await call<LoginAnswer>('POST', '/v1/login', {
-    body: { user: account, auth_key: toBase64(keys.auth) },
+    body: { user: account, auth_key: toBase64(keys.auth), code },
     headers,
   })
   const same =
@@ -313,12 +314,12 @@ export class SignIn {
     this.done(session)
   }
 
-  async withRecoveryKey(typed: string): Promise<void> {
+  async withRecoveryKey(typed: string, code?: string): Promise<void> {
     const key = formatRecoveryKey(typed)
     if (!key) throw new Error('That recovery key has a typo. Check it against the one you saved.')
     const { user, headers, name } = this.identity()
     try {
-      this.finish(await logIn(user, key, name, headers))
+      this.finish(await logIn(user, key, name, headers, code))
     } catch (e) {
       if (e instanceof ApiError && e.code === 'sync_unauthorized')
         throw refused('wrong_key', 'That is not the current recovery key of this account')
@@ -326,8 +327,8 @@ export class SignIn {
     }
   }
 
-  async withPassword(user: string, password: string): Promise<void> {
-    this.finish(await logIn(user, password, user.trim()))
+  async withPassword(user: string, password: string, code?: string): Promise<void> {
+    this.finish(await logIn(user, password, user.trim(), {}, code))
   }
 
   async askComputer(): Promise<void> {
@@ -423,6 +424,13 @@ async function callCloud(
     throw e
   }
 }
+
+/** Whether signing in takes a code too. A server from before that does not know the question. */
+export const twoStep = (s: WebSession): Promise<SyncTwoStep> =>
+  call<Omit<SyncTwoStep, 'available'>>('GET', '/v1/two-step', { token: s.token }).then((t) => ({
+    available: true,
+    ...t,
+  }))
 
 export async function cloudStatus(s: WebSession): Promise<SyncCloud> {
   const { cloud } = await authInfo()

@@ -8,6 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Security
 
+- You can turn on two-step verification for your Atrium account: signing in with your password or recovery key then also asks for a code of an authenticator app. You get backup codes for when you do not have your phone. Turn it on in Settings, Account and sync, in the app on your computer. The sync server has to be updated for it ([docs/sync.md](docs/sync.md#how-it-is-protected)).
 - Atrium in the cloud keeps accounts further apart: the process of an account can only open its own folder, its memory is closed to the others, and it only connects to addresses on the internet. The owner of a server can limit how much room the files of one account take ([docs/cloud.md](docs/cloud.md#how-it-is-protected)).
 - Turning on Atrium in the cloud from a browser now asks you to sign in again when you signed in there more than 15 minutes ago. Whoever gets hold of an open browser can then no longer get at what your account syncs that way. The app on your computer still turns it on at any time.
 - The sync server stays within its memory when somebody asks for much and does not read it, small records count for the room they really take, and asking to approve a device no longer tells whether an account exists.
@@ -41,6 +42,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- Add a passkey for Atrium in the browser from the settings there, shortly after you signed in, and not only when the page asks for it. The app has a button that opens the browser for it.
 - Split screen: two to four pages of Atrium beside each other in one window, such as your mail and your chats, or two chats. Choose **Split screen** in **More** (<kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>S</kbd>), or **Open beside** in the menu of a chat or with a right click on a page in the side bar. Drag the border to change the widths. Also in the browser ([docs/web.md](docs/web.md#split-screen-and-more-windows)).
 - Several windows: **New window** in **More** (<kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>N</kbd>), or **Open in own window** on a page in the side bar, opens any page in a window of its own, so your mail can be on one screen and your chats on another. The app puts the windows back at the next start.
 - See the chats of the Cloud and those of your computer in one list, so you no longer switch between them. Turn on **Also show the chats of this computer** in the More menu of the side bar, or in Settings, Cloud and browser. Snapchat, which does not work in the Cloud, then shows beside the rest, in the app and in the browser ([docs/cloud.md](docs/cloud.md#the-chats-of-this-computer-beside-it)).

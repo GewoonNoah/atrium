@@ -10,6 +10,7 @@ import {
   type StartOverNote,
   MIN_PASSWORD,
 } from './forms'
+import { useSignIn } from './SecondStep'
 import { platformLabel } from './server'
 import { refreshSyncStatus } from './syncState'
 
@@ -193,18 +194,19 @@ function CreateForm({
 function SignInForm({ server, onMode }: { server: string; onMode: (mode: Mode) => void }) {
   const [user, setUser] = useState('')
   const [password, setPassword] = useState('')
-  const { busy, error, setError, run } = useSubmit()
+  const { busy, error, setError, signIn, step } = useSignIn()
 
   const submit = (e: React.FormEvent): void => {
     e.preventDefault()
     if (!user.trim() || !password) return setError('Enter your account name and password.')
-    void run(async () => {
-      await getClient().syncSignIn({ server, user: user.trim(), password })
+    void signIn(async (code) => {
+      await getClient().syncSignIn({ server, user: user.trim(), password, code })
       await refreshSyncStatus()
       useStore.getState().showToast('Signed in. Your settings are on their way.')
     })
   }
 
+  if (step) return step
   return (
     <form className="sync-form" onSubmit={submit} noValidate>
       <Field label="Account name">
@@ -254,7 +256,7 @@ function ForgotPassword({
   const [key, setKey] = useState('')
   const [password, setPassword] = useState('')
   const [again, setAgain] = useState('')
-  const { busy, error, setError, run } = useSubmit()
+  const { busy, error, setError, run, signIn, step } = useSignIn()
   const [over, setOver] = useState<StartOverNote | null>(loadStartOver)
   const [confirming, setConfirming] = useState(false)
   const [done, setDone] = useState(false)
@@ -264,12 +266,13 @@ function ForgotPassword({
     if (!user.trim() || !key.trim()) return setError('Enter your account name and recovery key.')
     const problem = passwordProblem(password, again)
     if (problem) return setError(problem)
-    void run(async () => {
+    void signIn(async (code) => {
       const { recovery_key } = await getClient().syncRecover({
         server,
         user: user.trim(),
         password,
         recovery_key: key,
+        code,
       })
       await refreshSyncStatus()
       onRecoveryKey(
@@ -301,6 +304,7 @@ function ForgotPassword({
   }
 
   const now = Date.now()
+  if (step) return step
   return (
     <div className="sync-form">
       <h3 className="sync-h">If you have your recovery key</h3>
