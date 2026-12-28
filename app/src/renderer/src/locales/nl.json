@@ -5047,5 +5047,18 @@
   "Agents can also make, change and delete events. Atrium shows you each change first and asks.": "Agents kunnen ook afspraken maken, wijzigen en verwijderen. Atrium laat je elke wijziging eerst zien en vraagt het.",
   "Agents can do all of that without asking. The other people in an event can get a message about a change.": "Agents kunnen dat allemaal zonder te vragen. De anderen in een afspraak kunnen bericht krijgen van een wijziging.",
   "What agents may do with your calendar": "Wat agents met je agenda mogen",
-  "What an agent reads goes to the company behind its model. An event can also hold text from others that tries to mislead an agent, so only allow what you need.": "Wat een agent leest, gaat naar het bedrijf achter zijn model. In een afspraak kan ook tekst van anderen staan die een agent probeert te misleiden, dus sta alleen toe wat je nodig hebt."
+  "What an agent reads goes to the company behind its model. An event can also hold text from others that tries to mislead an agent, so only allow what you need.": "Wat een agent leest, gaat naar het bedrijf achter zijn model. In een afspraak kan ook tekst van anderen staan die een agent probeert te misleiden, dus sta alleen toe wat je nodig hebt.",
+  "Delete this mail folder?": "Deze mailmap verwijderen?",
+  "Delete folder": "Map verwijderen",
+  "Folder deleted": "Map verwijderd",
+  "Folder": "Map",
+  "In it": "Erin",
+  "Your AI agent asks for this. The mail in it stays in All Mail.": "Je AI-agent vraagt dit. De mail erin blijft in Alle e-mail staan.",
+  "Your AI agent asks for this. The mail in it goes to the trash.": "Je AI-agent vraagt dit. De mail erin gaat naar de prullenbak.",
+  "New mail came in this folder in the meantime, so nothing was removed. Look again and try once more": "Er kwam intussen nieuwe mail in deze map, dus er is niets verwijderd. Kijk opnieuw en probeer het nog eens",
+  "There are folders in this folder. Remove those first": "Er zitten mappen in deze map. Verwijder die eerst",
+  "The rule “{0}” moves mail to this folder. Change or remove that rule first": "De regel ‘{0}’ verplaatst mail naar deze map. Wijzig of verwijder die regel eerst",
+  "The mail server did not remove this folder: {0}": "De mailserver heeft deze map niet verwijderd: {0}",
+  "The mail server did not move the mail in this folder to the trash, so the folder is still there: {0}": "De mailserver heeft de mail in deze map niet naar de prullenbak verplaatst, dus de map is er nog: {0}",
+  "The mailbox needs this folder, so it stays as it is": "De mailbox heeft deze map nodig, dus die blijft zoals hij is"
 }

@@ -33,7 +33,7 @@ A route that changes something and has nothing to give back answers `204`, or `{
 | `PUT /v1/mail/mailboxes/{id}/recent` | `{tab, complete, messages: [{key, from, subject, snippet, date, unread, files?, starred?}]}` | Only for a web mailbox: the start of the inbox as its page shows it, newest first, at most 200. `tab` is `focused` or `other` when Outlook splits the inbox. `complete` says that there is no more, so what is missing is gone. |
 | `DELETE /v1/mail/mailboxes/{id}/recent` | | Forgets that, for when somebody signs out |
 | `GET /v1/mail/mailboxes/{id}/folders` | | A list of `{id, mailbox_id, name, role?, unread, total}` |
-| `POST /v1/mail/mailboxes/{id}/folders` | `{name, parent_id?}` | The new folder, inside `parent_id` or at the top. Not for web mailboxes, and not for agents |
+| `POST /v1/mail/mailboxes/{id}/folders` | `{name, parent_id?}` | The new folder, inside `parent_id` or at the top. Not for web mailboxes. Agents have [their own route](#for-agents) |
 | `GET /v1/mail/guess` | `email` | The provider and servers for an address, and in `app_password` the page about app passwords when the normal password does not work |
 
 - `provider` is `microsoft`, `gmail`, `imap`, `outlook`, `outlook-live`, `gmail-web` or `owa`. `kind` is `web` for the last four and `imap` for the others.
@@ -335,9 +335,9 @@ An agent uses the same functions under `/v1/agent/mail`, with its own key; see [
 | --- | --- |
 | Any, also off | `GET /mailboxes` (with `allowed`: the level), `PATCH /mailboxes/{id}` (`sender` from `ask`), `POST /mailboxes/{id}/reconnect`, `POST /requests` (`mail_add`, `mail_remove`) |
 | `read` | `GET /mailboxes/{id}/folders`, `/messages`, `/messages/{id}`, `/messages/{id}/insight`, `/messages/{id}/conversation`, `/messages/{id}/invite`, `/messages/{id}/file` (`name=`), `/overview`, `/outbox`, `/snoozed`, `/followups`, `/rules`, `/rules/log`, `/newsletters`, `/people`, `/people/{email}`, `/files`, `/templates`, `/mailboxes/{id}/signature`; `POST /rules/try`, `/templates/{id}/fill` |
-| `ask` | `POST /change` (`{ids, change, folder_id?}`), `/tidy`, `/drafts`, `/mailboxes/{id}/folders` (`{name, parent_id?}`, also by name), `/snooze`, `/followups`, `/rules/undo`, `/templates`; `PATCH` and `DELETE /followups/{id}`; `PUT` and `DELETE /templates/{id}`; `PUT /rules/order` (`{ids}`); `DELETE /outbox/{id}` (always keeps it with the drafts) |
+| `ask` | `POST /change` (`{ids, change, folder_id?}`), `/tidy`, `/drafts`, `/mailboxes/{id}/folders` (`{name, parent_id?}`, also by name), `/snooze`, `/followups`, `/rules/undo`, `/templates`; `PATCH /mailboxes/{id}/folders/{folder}` (`{name}`; gives the folder, with another id); `PATCH` and `DELETE /followups/{id}`; `PUT` and `DELETE /templates/{id}`; `PUT /rules/order` (`{ids}`); `DELETE /outbox/{id}` (always keeps it with the drafts) |
 | `ask`, with a question | `POST /send`, `POST /messages/{id}/invite` (`{answer, lang?}`), `POST /outbox` (`Outgoing` with `send_at`), `PATCH /outbox/{id}` (`{send_at}`; without it the mail goes now), `PUT /mailboxes/{id}/signature`. At level `full` these work at once, at most 30 an hour; sending an `unsure` mail again, and a new mail with files, always ask. |
-| `ask`, always with a question | `POST /rules`, `DELETE /rules/{id}`, `POST /messages/{id}/unsubscribe` |
+| `ask`, always with a question | `POST /rules`, `DELETE /rules/{id}`, `POST /messages/{id}/unsubscribe`, `DELETE /mailboxes/{id}/folders/{folder}` (an empty folder goes at once: `{status: "removed", name}`) |
 
 A question is an `agent.request`. The person answers with `POST /v1/agent-requests/{id}`, and `accepted` makes the core do exactly what it stored:
 
@@ -349,6 +349,7 @@ A question is an `agent.request`. The person answers with `POST /v1/agent-reques
 | `mail_rule_remove` | `rule` |
 | `mail_unsubscribe` | `unsubscribe`: a `Leaving`. Only the `way` that was shown is used. When the way is `web` there is no question: the agent gets the `url` for the person. |
 | `mail_invite` | `invite` and `answer`. It goes to `invite.organizer`. |
+| `mail_folder_remove` | `folder`: `{folder_id, name, total, stays?}`. The mail in it goes to the trash; with `stays` (Gmail) it stays in All Mail. With more mail than `total` the request fails. |
 | `mail_add`, `mail_remove` | `mailboxes` or `mailbox_id` |
 
 `/send`, `/outbox` and `/drafts` take `files` (`[{name, type, data}]`, base64, 25 MB together) and `forward_id`. The text of the forwarded mail then comes below `text`, and its files go along; without a `subject` it gets the one of that mail with `Fwd:`. A mail of a web mailbox can only be forwarded with `/drafts`.

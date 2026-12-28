@@ -30,6 +30,8 @@ const (
 	ActionMailLeave      = "mail_unsubscribe"
 	ActionMailInvite     = "mail_invite" // answer an invitation
 	ActionMailSignature  = "mail_signature"
+
+	ActionMailFolderRemove = "mail_folder_remove"
 )
 
 // The states of a Request.
@@ -93,6 +95,8 @@ type Request struct {
 	Lang   string       `json:"-"`
 	// Signature is what the agent wants under every mail of the mailbox.
 	Signature *Signature `json:"signature,omitempty"`
+	// Folder is the mail folder to remove, with how much mail is in it.
+	Folder *mail.Removal `json:"folder,omitempty"`
 	// Signed is the signature that a web mailbox can put under Mail, which is not in its text yet.
 	Signed    string `json:"signed,omitempty"`
 	Status    string `json:"status"`

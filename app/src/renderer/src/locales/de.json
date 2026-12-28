@@ -5047,5 +5047,18 @@
   "Agents can also make, change and delete events. Atrium shows you each change first and asks.": "Agenten können auch Termine anlegen, ändern und löschen. Atrium zeigt dir jede Änderung zuerst und fragt nach.",
   "Agents can do all of that without asking. The other people in an event can get a message about a change.": "Agenten können all das, ohne zu fragen. Die anderen in einem Termin können eine Nachricht über eine Änderung bekommen.",
   "What agents may do with your calendar": "Was Agenten mit deinem Kalender dürfen",
-  "What an agent reads goes to the company behind its model. An event can also hold text from others that tries to mislead an agent, so only allow what you need.": "Was ein Agent liest, geht an die Firma hinter seinem Modell. Ein Termin kann auch Text von anderen enthalten, der einen Agenten in die Irre führen soll. Erlaube also nur, was du brauchst."
+  "What an agent reads goes to the company behind its model. An event can also hold text from others that tries to mislead an agent, so only allow what you need.": "Was ein Agent liest, geht an die Firma hinter seinem Modell. Ein Termin kann auch Text von anderen enthalten, der einen Agenten in die Irre führen soll. Erlaube also nur, was du brauchst.",
+  "Delete this mail folder?": "Diesen Mail-Ordner löschen?",
+  "Delete folder": "Ordner löschen",
+  "Folder deleted": "Ordner gelöscht",
+  "Folder": "Ordner",
+  "In it": "Darin",
+  "Your AI agent asks for this. The mail in it stays in All Mail.": "Dein KI-Agent bittet darum. Die E-Mails darin bleiben in „Alle Nachrichten“.",
+  "Your AI agent asks for this. The mail in it goes to the trash.": "Dein KI-Agent bittet darum. Die E-Mails darin kommen in den Papierkorb.",
+  "New mail came in this folder in the meantime, so nothing was removed. Look again and try once more": "Inzwischen kam neue Mail in diesen Ordner, deshalb wurde nichts gelöscht. Sieh noch einmal nach und versuche es erneut",
+  "There are folders in this folder. Remove those first": "In diesem Ordner sind weitere Ordner. Lösche zuerst diese",
+  "The rule “{0}” moves mail to this folder. Change or remove that rule first": "Die Regel „{0}“ verschiebt E-Mails in diesen Ordner. Ändere oder entferne zuerst diese Regel",
+  "The mail server did not remove this folder: {0}": "Der Mail-Server hat diesen Ordner nicht gelöscht: {0}",
+  "The mail server did not move the mail in this folder to the trash, so the folder is still there: {0}": "Der Mail-Server hat die E-Mails in diesem Ordner nicht in den Papierkorb verschoben, deshalb ist der Ordner noch da: {0}",
+  "The mailbox needs this folder, so it stays as it is": "Das Postfach braucht diesen Ordner, deshalb bleibt er, wie er ist"
 }

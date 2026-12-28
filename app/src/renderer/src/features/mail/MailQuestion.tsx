@@ -22,6 +22,8 @@ function isComplete(r: AgentRequest): boolean {
       return !!r.mail
     case 'mail_signature':
       return !!r.signature
+    case 'mail_folder_remove':
+      return !!r.folder
     case 'mail_rule':
     case 'mail_rule_remove':
       return !!r.rule
@@ -42,6 +44,7 @@ const YES: Record<string, string> = {
   mail_unsubscribe: 'Unsubscribe',
   mail_invite: 'Send answer',
   mail_signature: 'Change signature',
+  mail_folder_remove: 'Delete folder',
 }
 const DONE: Record<string, string> = {
   mail_add: 'Added',
@@ -51,6 +54,7 @@ const DONE: Record<string, string> = {
   mail_unsubscribe: 'Unsubscribed',
   mail_invite: 'Your answer was sent',
   mail_signature: 'Signature changed',
+  mail_folder_remove: 'Folder deleted',
 }
 
 /** What an AI agent wants with mail. Everything but adding a mailbox has the focus on "No". */
@@ -100,6 +104,10 @@ export function MailQuestion({ request }: { request: AgentRequest }) {
     text = `Your AI agent asks for this. ${request.unsubscribe ? leavingText(request.unsubscribe) : ''}`
   else if (request.action === 'mail_invite')
     text = 'Your AI agent asks to send this answer. It is a mail to the organiser of the event.'
+  else if (request.action === 'mail_folder_remove')
+    text = request.folder?.stays
+      ? 'Your AI agent asks for this. The mail in it stays in All Mail.'
+      : 'Your AI agent asks for this. The mail in it goes to the trash.'
   else if (request.action === 'mail_signature')
     text = `Your AI agent asks for this. It comes under every mail that you send from ${box ? `${box.name} (${box.email})` : 'this mailbox'}.`
   else if (send)
@@ -228,6 +236,15 @@ export function MailQuestion({ request }: { request: AgentRequest }) {
         </div>
       ) : request.signature ? (
         <SignatureShown signature={request.signature} />
+      ) : request.folder ? (
+        <dl className="mail-people mail-ask-facts">
+          <dt>Folder</dt>
+          <dd dir="auto">{request.folder.name}</dd>
+          <dt>Mailbox</dt>
+          <dd>{box ? `${box.name} <${box.email}>` : request.mailbox_id}</dd>
+          <dt>In it</dt>
+          <dd>{request.folder.total === 1 ? '1 mail' : `${request.folder.total} mails`}</dd>
+        </dl>
       ) : request.rule ? (
         <RuleShown request={request} rule={request.rule} />
       ) : request.unsubscribe ? (

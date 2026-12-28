@@ -12,17 +12,26 @@ import (
 
 const maxFolderName = 100
 
-// NewFolder makes a folder on the server, inside the folder with the id parentID or else at the
-// top. The name is one name, never a path: a sign that separates folders is refused.
-func (s *Service) NewFolder(ctx context.Context, mailboxID, parentID, name string) (Folder, error) {
+// folderName cleans up the name of a folder and says what is wrong with it.
+func folderName(name string) (string, error) {
 	name = strings.TrimSpace(name)
 	switch {
 	case name == "":
-		return Folder{}, invalid("Give the folder a name")
+		return "", invalid("Give the folder a name")
 	case utf8.RuneCountInString(name) > maxFolderName:
-		return Folder{}, invalid("That name is too long")
+		return "", invalid("That name is too long")
 	case strings.ContainsFunc(name, unicode.IsControl), strings.ContainsAny(name, "*%"):
-		return Folder{}, invalid("A folder name cannot have * or %% in it")
+		return "", invalid("A folder name cannot have * or %% in it")
+	}
+	return name, nil
+}
+
+// NewFolder makes a folder on the server, inside the folder with the id parentID or else at the
+// top. The name is one name, never a path: a sign that separates folders is refused.
+func (s *Service) NewFolder(ctx context.Context, mailboxID, parentID, name string) (Folder, error) {
+	name, err := folderName(name)
+	if err != nil {
+		return Folder{}, err
 	}
 	m, err := s.db.mailbox(ctx, mailboxID)
 	if err != nil {

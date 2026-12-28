@@ -109,6 +109,20 @@ func (s *Server) agentMailRoutes(mux *http.ServeMux, route func(string, handlerF
 		}
 		return s.Mail.NewFolder(r.Context(), r.PathValue("id"), in.Parent, in.Name)
 	}))
+	route("PATCH /v1/agent/mail/mailboxes/{id}/folders/{folder}", needs(changing, func(w http.ResponseWriter, r *http.Request) (any, error) {
+		var in struct {
+			Name string `json:"name"`
+		}
+		if err := decode(w, r, &in); err != nil {
+			return nil, err
+		}
+		id, err := s.folderNamed(r.Context(), r.PathValue("id"), r.PathValue("folder"))
+		if err != nil {
+			return nil, err
+		}
+		return s.Mail.RenameFolder(r.Context(), r.PathValue("id"), id, in.Name)
+	}))
+	route("DELETE /v1/agent/mail/mailboxes/{id}/folders/{folder}", needs(changing, s.agentRemoveFolder))
 	route("POST /v1/agent/mail/tidy", needs(changing, s.agentTidyMail))
 	route("GET /v1/agent/mail/messages", needs(reading, s.agentListMail))
 	route("GET /v1/agent/mail/messages/{id}", needs(reading, s.agentReadMail))
@@ -526,6 +540,27 @@ func withSignature(done map[string]any, by any) map[string]any {
 		done["signature"] = "unknown"
 	}
 	return done
+}
+
+// agentRemoveFolder removes an empty folder at once. With mail in it the person decides, at every
+// level: the mail can come back from the trash, but not to where it was.
+func (s *Server) agentRemoveFolder(_ http.ResponseWriter, r *http.Request) (any, error) {
+	box := r.PathValue("id")
+	id, err := s.folderNamed(r.Context(), box, r.PathValue("folder"))
+	if err != nil {
+		return nil, err
+	}
+	folder, err := s.Mail.CheckRemoval(r.Context(), box, id)
+	if err != nil {
+		return nil, err
+	}
+	if folder.Total > 0 {
+		return s.askPerson(agent.Request{Action: agent.ActionMailFolderRemove, MailboxID: box, Folder: &folder})
+	}
+	if err = s.Mail.RemoveFolder(r.Context(), box, folder); err != nil {
+		return nil, err
+	}
+	return map[string]any{"status": "removed", "name": folder.Name}, nil
 }
 
 // folderNamed finds a folder of a mailbox by its id, and else by its name.

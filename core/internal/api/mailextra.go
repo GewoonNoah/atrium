@@ -644,6 +644,8 @@ func (s *Server) acceptMailExtra(ctx context.Context, ask agent.Request) error {
 		_, err = s.Mail.AnswerInvite(ctx, ask.Invite.MessageID, ask.Answer, ask.Lang, false)
 	case agent.ActionMailSignature:
 		err = s.keepSignature(ctx, ask.MailboxID, *ask.Signature)
+	case agent.ActionMailFolderRemove:
+		err = s.Mail.RemoveFolder(ctx, ask.MailboxID, *ask.Folder)
 	default:
 		err = errors.New("Atrium does not know this request")
 	}

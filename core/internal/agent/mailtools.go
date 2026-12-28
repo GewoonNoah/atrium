@@ -433,6 +433,37 @@ var mailTools = []tool{
 			}
 			return c.call(ctx, "POST", "/mail/mailboxes/"+id+"/folders", map[string]string{"name": name, "parent_id": in.FolderID})
 		}),
+	mailTool("rename_mail_folder", "Rename a mail folder",
+		"Gives a folder on the mail server another name, in the place where it is. Rules that move mail to it keep working. The folder and the mails in it get other ids: use the id in the result, and list the mail again. Not in a web mailbox, and not for the inbox, sent, drafts, archive, junk or trash.",
+		object([]string{"mailbox_id", "folder_id", "name"}, props{
+			"mailbox_id": typed("string", mailboxHelp),
+			"folder_id":  typed("string", "The folder: its id from list_mail_folders, or its name."),
+			"name":       typed("string", "The new name, not a path: for \"Clients / Halden\" give only the last part."),
+		}), hints(false, false),
+		func(ctx context.Context, c *client, in mailInput) (any, error) {
+			path, err := folderPath(in)
+			if err != nil {
+				return nil, err
+			}
+			name := ""
+			if in.Name != nil {
+				name = *in.Name
+			}
+			return c.call(ctx, "PATCH", path, map[string]string{"name": name})
+		}),
+	mailTool("delete_mail_folder", "Delete a mail folder",
+		"Removes a folder from the mail server. An empty one goes at once. With mail in it the user is asked in the Atrium window, with how much mail it is: the result is then a request to follow with check_request. After a yes that mail goes to the trash; in Gmail it stays in All Mail. It does not work while there are folders in it or a rule moves mail to it. Not in a web mailbox, and not for the inbox, sent, drafts, archive, junk or trash. Only when the user asked for it.",
+		object([]string{"mailbox_id", "folder_id"}, props{
+			"mailbox_id": typed("string", mailboxHelp),
+			"folder_id":  typed("string", "The folder: its id from list_mail_folders, or its name."),
+		}), hints(false, true),
+		func(ctx context.Context, c *client, in mailInput) (any, error) {
+			path, err := folderPath(in)
+			if err != nil {
+				return nil, err
+			}
+			return c.call(ctx, "DELETE", path, nil)
+		}),
 	mailTool("draft_mail", "Save a draft",
 		"Puts a mail with the drafts of a mailbox, for the user to check and send. Works in every mailbox. Prefer this over send_mail unless the user asked to send. To answer a mail give reply_to_id and the text, without to, cc, bcc and subject: those are filled in. The result says in \"to\" who it is for; tell the user. The signature of the user, and below an answer the old mail, are added by themselves: write only the new text, and no closing such as \"Kind regards\". \"signature\" in the result says whether there is one; when it is none, tell the user. \"[image: name]\" in a text is the logo of the signature: leave it. To forward a mail give forward_id with to. files attaches files of this computer. To change a draft give draft_id with what should be different; it gets a new id.",
 		object([]string{"mailbox_id"}, with(writeProps, props{
@@ -566,4 +597,17 @@ func withoutLogos(v any, err error) (any, error) {
 		}
 	}
 	return v, err
+}
+
+// folderPath is the route of one folder of a mailbox.
+func folderPath(in mailInput) (string, error) {
+	box, err := needID("mailbox_id", in.MailboxID)
+	if err != nil {
+		return "", err
+	}
+	folder, err := needID("folder_id", in.FolderID)
+	if err != nil {
+		return "", err
+	}
+	return "/mail/mailboxes/" + box + "/folders/" + folder, nil
 }

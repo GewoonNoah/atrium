@@ -20,6 +20,7 @@ export function mailQuestionTitle(request: AgentRequest): string {
       : 'Unsubscribe from a newsletter?'
   if (request.action === 'mail_invite') return 'Answer this invitation?'
   if (request.action === 'mail_signature') return 'Change the signature of a mailbox?'
+  if (request.action === 'mail_folder_remove') return 'Delete this mail folder?'
   if (request.action === 'mail_remove') return 'Remove a mailbox?'
   if (request.action !== 'mail_add') return 'Your AI agent asks something new'
   return count > 1 ? `Add ${count} mailboxes?` : 'Add a mailbox?'

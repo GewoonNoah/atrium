@@ -758,6 +758,8 @@ export interface AgentRequest {
   answer?: MailAnswer
   /** For mail_signature: what comes under every mail, and what is there now. */
   signature?: { text: string; was?: string; pictures?: number }
+  /** For mail_folder_remove. With `stays` the mail in it is not thrown away. */
+  folder?: { folder_id: string; name: string; total: number; stays?: boolean }
   /** For mail_send from a web mailbox: the signature that can still come under it. */
   signed?: string
   mailbox_id?: string

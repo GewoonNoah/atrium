@@ -1309,7 +1309,21 @@ func (w *worker) move(ctx context.Context, f, to Folder, list []Message) error {
 	if err := w.openFor(ctx, f, list...); err != nil {
 		return err
 	}
-	set := uidsOf(list)
+	if err := w.moveUIDs(uidsOf(list), to); err != nil {
+		return err
+	}
+	return w.s.db.tx(ctx, func(tx *sql.Tx) error {
+		for _, m := range list {
+			if _, err := tx.ExecContext(ctx, `DELETE FROM messages WHERE id = ?`, m.ID); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// moveUIDs moves messages of the open folder on the server.
+func (w *worker) moveUIDs(set imap.UIDSet, to Folder) error {
 	caps := w.c.Caps()
 	if caps.Has(imap.CapMove) || caps.Has(imap.CapIMAP4rev2) {
 		if _, err := w.c.Move(set, to.path).Wait(); err != nil {
@@ -1330,14 +1344,7 @@ func (w *worker) move(ctx context.Context, f, to Folder, list []Message) error {
 			}
 		}
 	}
-	return w.s.db.tx(ctx, func(tx *sql.Tx) error {
-		for _, m := range list {
-			if _, err := tx.ExecContext(ctx, `DELETE FROM messages WHERE id = ?`, m.ID); err != nil {
-				return err
-			}
-		}
-		return nil
-	})
+	return nil
 }
 
 func (w *worker) create(ctx context.Context, name, role string) (Folder, error) {
