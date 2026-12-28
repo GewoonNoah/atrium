@@ -30,8 +30,8 @@ func (m *Manager) connectedLogin(ctx context.Context, accountID string) (*netBri
 	return nb, ul, nil
 }
 
-func person(r *provisionutil.RespResolveIdentifier) model.Person {
-	p := model.Person{ID: string(r.ID), Name: r.Name, AvatarURL: model.MediaURL(mediaIDFromURI(r.AvatarURL))}
+func (mx *localMX) person(r *provisionutil.RespResolveIdentifier) model.Person {
+	p := model.Person{ID: string(r.ID), Name: r.Name, AvatarURL: model.MediaURL(mx.realPhoto(mediaIDFromURI(r.AvatarURL)))}
 	p.Handle = bestHandle(r.Identifiers)
 	if r.DMRoomID != "" {
 		p.ChatID = store.ChatIDFromRoom(string(r.DMRoomID))
@@ -41,7 +41,7 @@ func person(r *provisionutil.RespResolveIdentifier) model.Person {
 
 // AccountPeople returns the address book of an account, when the network has one.
 func (m *Manager) AccountPeople(ctx context.Context, accountID string) ([]model.Person, error) {
-	_, ul, err := m.connectedLogin(ctx, accountID)
+	nb, ul, err := m.connectedLogin(ctx, accountID)
 	if err != nil {
 		return nil, err
 	}
@@ -55,7 +55,7 @@ func (m *Manager) AccountPeople(ctx context.Context, accountID string) ([]model.
 	}
 	for _, c := range resp.Contacts {
 		if c.Name != "" {
-			out = append(out, person(c))
+			out = append(out, nb.mx.person(c))
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return strings.ToLower(out[i].Name) < strings.ToLower(out[j].Name) })
@@ -78,14 +78,14 @@ func (m *Manager) FindPerson(ctx context.Context, accountID, identifier string) 
 	if resp == nil {
 		return nil, store.ErrNotFound
 	}
-	p := person(resp)
+	p := nb.mx.person(resp)
 	return &p, nil
 }
 
 // SearchPeople finds people by name, on networks that can search beyond the address book. The
 // list is empty on the others.
 func (m *Manager) SearchPeople(ctx context.Context, accountID, query string) ([]model.Person, error) {
-	_, ul, err := m.connectedLogin(ctx, accountID)
+	nb, ul, err := m.connectedLogin(ctx, accountID)
 	if err != nil {
 		return nil, err
 	}
@@ -99,7 +99,7 @@ func (m *Manager) SearchPeople(ctx context.Context, accountID, query string) ([]
 	}
 	for _, r := range resp.Results {
 		if r != nil && (r.Name != "" || len(r.Identifiers) > 0) {
-			p := person(r)
+			p := nb.mx.person(r)
 			p.Name = firstNonEmpty(p.Name, p.Handle)
 			out = append(out, p)
 		}
@@ -184,7 +184,7 @@ func (m *Manager) Members(ctx context.Context, chat *model.Chat) ([]model.Person
 		if p.Name == "" {
 			if ghost, err := nb.br.GetExistingGhostByID(ctx, networkid.UserID(p.ID)); err == nil && ghost != nil {
 				p.Name, p.Handle = ghost.Name, ghostHandle(ghost)
-				p.AvatarURL = model.MediaURL(mediaIDFromURI(ghost.AvatarMXC))
+				p.AvatarURL = model.MediaURL(nb.mx.realPhoto(mediaIDFromURI(ghost.AvatarMXC)))
 			}
 		}
 		if p.Name == "" {

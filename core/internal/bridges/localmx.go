@@ -79,6 +79,7 @@ type localMX struct {
 	stopOnce   sync.Once
 	resolvedMu sync.Mutex
 	resolved   map[id.RoomID]bool
+	nobody     sync.Map // by media ID, see isNobody
 }
 
 // room is the minimal Matrix room state the bridge needs to read back.
@@ -292,6 +293,7 @@ func (mx *localMX) SendBridgeStatus(ctx context.Context, st *status.BridgeState)
 	if _, later := parseLater(photo); later {
 		photo = "" // an address, not a file: resolveOwnPhoto gets the photo itself
 	}
+	photo = mx.realPhoto(photo)
 	accountID := AccountID(mx.network, st.RemoteID)
 	mx.m.accountMu.Lock()
 	defer mx.m.accountMu.Unlock()
@@ -591,6 +593,7 @@ func (mx *localMX) createRoom(ctx context.Context, req *mautrix.ReqCreateRoom) (
 		if _, later := parseLater(photo); later {
 			photo = "" // resolve gets it
 		}
+		photo = mx.realPhoto(photo)
 		_ = mx.m.store.SetChatProfile(ctx, string(roomID), r.Name, photo)
 	}
 	mx.queueResolve(roomID)
@@ -781,7 +784,7 @@ func (mx *localMX) queueChildren(ctx context.Context, community *bridgev2.Portal
 func (mx *localMX) portalPhoto(ctx context.Context, portal *bridgev2.Portal) string {
 	mid := mediaIDFromURI(portal.AvatarMXC)
 	if _, later := parseLater(mid); !later {
-		return mid
+		return mx.realPhoto(mid)
 	}
 	var known string
 	mx.mu.Lock()
@@ -790,7 +793,7 @@ func (mx *localMX) portalPhoto(ctx context.Context, portal *bridgev2.Portal) str
 	}
 	mx.mu.Unlock()
 	if _, later := parseLater(known); known != "" && !later {
-		return known
+		return mx.realPhoto(known)
 	}
 	if mid = mx.avatarID(ctx, portal.AvatarMXC); mid != "" {
 		_ = mx.withRoom(ctx, portal.MXID, func(r *room) { r.Avatar = contentURI(mid) })

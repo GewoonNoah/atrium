@@ -96,6 +96,9 @@ func (mx *localMX) saveOwnPhoto(ctx context.Context, receiver networkid.UserLogi
 }
 
 func (mx *localMX) setOwnPhoto(ctx context.Context, receiver networkid.UserLoginID, photo string) error {
+	if mx.isNobody(photo) {
+		return mx.m.store.SetAccountPhoto(ctx, AccountID(mx.network, receiver), "")
+	}
 	if photo == "" || strings.HasPrefix(photo, refusedPrefix) {
 		return nil // too large, or no space left: the photo of before stays
 	}

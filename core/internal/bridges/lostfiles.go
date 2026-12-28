@@ -81,6 +81,7 @@ func (mx *localMX) fetchLostPhotos(ctx context.Context, receiver networkid.UserL
 		mx.log.Warn().Err(err).Msg("Could not look for lost profile photos")
 		return false
 	}
+	mx.forgetNobody(ctx, receiver, people, chats)
 	var inChats, others []store.PersonPhoto
 	for _, p := range people {
 		switch {

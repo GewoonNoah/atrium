@@ -50,7 +50,7 @@ func (m *Manager) JoinRequests(ctx context.Context, chat *model.Chat) ([]model.P
 	for _, w := range waiting {
 		p := model.Person{ID: string(waid.MakeUserID(w.JID))}
 		if ghost, err := nb.br.GetExistingGhostByID(ctx, networkid.UserID(p.ID)); err == nil && ghost != nil {
-			p.Name, p.AvatarURL = ghost.Name, model.MediaURL(mediaIDFromURI(ghost.AvatarMXC))
+			p.Name, p.AvatarURL = ghost.Name, model.MediaURL(nb.mx.realPhoto(mediaIDFromURI(ghost.AvatarMXC)))
 			p.Handle = bestHandle(ghost.Identifiers)
 		}
 		if p.Handle == "" && w.JID.Server == types.DefaultUserServer {

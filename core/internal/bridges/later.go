@@ -504,18 +504,18 @@ func (m *Manager) askLater(ctx context.Context, msg *model.Message, ref string) 
 	return nil, store.ErrNotFound
 }
 
-// avatarID is the stored file behind the address of a profile photo, which is fetched when the
-// connector only gave an address for later.
+// avatarID is the stored file behind the address of a profile photo, empty when it shows nobody. The
+// file is fetched when the connector only gave an address for later.
 func (mx *localMX) avatarID(ctx context.Context, uri id.ContentURIString) string {
 	mid := mediaIDFromURI(uri)
 	mediaID, ok := parseLater(mid)
 	if !ok {
-		return mid
+		return mx.realPhoto(mid)
 	}
 	meta, err := mx.m.downloadLater(ctx, &netBridge{network: mx.network, br: mx.br, mx: mx}, mediaID, 0)
 	if err != nil {
 		mx.log.Debug().Err(err).Msg("Could not get a profile photo")
 		return ""
 	}
-	return meta.ID
+	return mx.realPhoto(meta.ID)
 }

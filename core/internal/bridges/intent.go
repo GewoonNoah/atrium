@@ -3,6 +3,7 @@ package bridges
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"errors"
 	"io"
 	"net/http"
@@ -83,8 +84,12 @@ func (in *intent) SendState(ctx context.Context, roomID id.RoomID, evtType event
 				_ = in.mx.withRoom(ctx, roomID, func(r *room) { r.Avatar = contentURI(mid) }) // get it once
 			}
 		}
+		nobody := in.mx.isNobody(mid)
+		if nobody {
+			mid = ""
+		}
 		_ = in.mx.m.store.SetChatProfile(ctx, string(roomID), name, mid)
-		if evtType == event.StateRoomAvatar && avatar == "" {
+		if evtType == event.StateRoomAvatar && (avatar == "" || nobody) {
 			_ = in.mx.m.store.ClearChatAvatar(ctx, string(roomID))
 		}
 	}
@@ -281,6 +286,13 @@ func (in *intent) SetDisplayName(ctx context.Context, name string) error {
 
 func (in *intent) SetAvatarURL(ctx context.Context, avatarURL id.ContentURIString) error {
 	if in.kind == kindGhost && avatarURL != "" {
+		if in.mx.isNobody(mediaIDFromURI(avatarURL)) {
+			// The photo is gone. Somebody who is not known yet has none to remove.
+			if err := in.mx.m.store.ClearPersonPhoto(ctx, in.mx.network, string(in.ghost)); err != nil && !errors.Is(err, sql.ErrNoRows) {
+				return err
+			}
+			return nil
+		}
 		in.mx.saveGhost(ctx, in.ghost, "", avatarURL, "", "")
 	}
 	return nil
