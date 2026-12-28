@@ -274,6 +274,11 @@ func (s *Service) withState(m *Mailbox) {
 	if w := s.worker(m.ID); w != nil {
 		m.State, m.Error = w.status()
 	}
+	// A mailbox that came through sync is marked as in the file before there is a password, and a
+	// shared one never gets its own. Then the app must not say that a password is there.
+	if m.SecretIn == keychain.InFile && s.secrets.FileLacks(m.ID) {
+		m.SecretIn = ""
+	}
 }
 
 func (s *Service) publishMailbox(id string) {

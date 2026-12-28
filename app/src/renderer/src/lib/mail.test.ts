@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { MailBody, MailMessage } from '@/api/mail'
+import type { Mailbox, MailBody, MailMessage } from '@/api/mail'
 import { contact } from '@/testing/fixtures'
 import {
   boxLetters,
@@ -20,6 +20,7 @@ import {
   viewKey,
   viewQuery,
   webMailOf,
+  waitsFor,
 } from './mail'
 
 const mail = (id: string, patch: Partial<MailMessage> = {}): MailMessage => ({
@@ -214,5 +215,18 @@ describe('boxLetters', () => {
     expect(letters('alex@home.co.uk')).toBe('AH')
     expect(letters('alex@student.college.example')).toBe('AC')
     expect(letters('Studio | Office')).toBe('SO')
+  })
+})
+
+describe('waitsFor', () => {
+  const box = (id: string, state: string, session_of?: string): Mailbox =>
+    ({ id, state, session_of }) as Mailbox
+  it('sends a shared mailbox to the one with the sign-in, only while that one waits too', () => {
+    const own = box('me', 'needs_password')
+    const info = box('info', 'needs_password', 'me')
+    expect(waitsFor('info', [own, info])).toBe(own)
+    expect(waitsFor('me', [own, info])).toBeNull()
+    expect(waitsFor('info', [box('me', 'connected'), info])).toBeNull()
+    expect(waitsFor('info', [own, box('info', 'connected', 'me')])).toBeNull()
   })
 })

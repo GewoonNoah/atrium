@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import type { Mailbox, MailIndex } from '@/api/mail'
 import { getClient } from '@/api/session'
 import { td } from '@/lib/i18n'
+import { waitsFor } from '@/lib/mail'
 import { CHECK_MINUTES } from '@/lib/mailPrefs'
 import { useHome } from '@/lib/home'
 import { askForMailLinks, canTakeMailLinks } from '@/lib/mailLinks'
@@ -296,6 +297,7 @@ function MailboxRow({ box }: { box: Mailbox }) {
   const web = useStore((s) => s.mail.web[box.id])
   const [error, setError] = useState<string | null>(null)
   const problem = boxProblem(box, web)
+  const first = useStore((s) => waitsFor(box.id, s.mail.boxes))
   const { openDialog, openMailboxPage } = useStore.getState()
   return (
     <div className="srow account">
@@ -305,10 +307,11 @@ function MailboxRow({ box }: { box: Mailbox }) {
           <bdi>{box.name}</bdi>
         </b>
         <span className="truncate">
-          <span className={`status-dot${problem ? ' warn' : ' ok'}`} /> {boxStatus(box, web)}
+          <span className={`status-dot${problem ? ' warn' : ' ok'}`} />{' '}
+          {first ? `Opens with the sign-in of ${first.name}` : boxStatus(box, web)}
           {box.email !== box.name && ` · ${box.email}`}
         </span>
-        {problem && box.error && <span>{td(box.error)}</span>}
+        {problem && !first && box.error && <span>{td(box.error)}</span>}
         {box.secret_in === 'file' && (
           <span>No keychain on this computer: the password is in a file only you can read.</span>
         )}
@@ -316,7 +319,8 @@ function MailboxRow({ box }: { box: Mailbox }) {
       </div>
       <div className="srow-actions">
         {box.state === 'needs_password' ? (
-          !isWebVersion && (
+          !isWebVersion &&
+          !first && (
             <button type="button" className="btn" onClick={() => signInAtBox(box)}>
               {box.provider === 'microsoft' ? 'Sign in' : 'New password'}
             </button>

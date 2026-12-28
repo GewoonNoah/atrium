@@ -1031,7 +1031,7 @@ export class MailWeb {
 
     const view = new WebContentsView({
       webPreferences: {
-        ...pagePreferences(ses),
+        ...pagePreferences(ses, box),
         // A page that opens by itself must not take the keyboard from someone who is typing.
         focusOnNavigation: this.visible?.id === box.id,
       },
@@ -1470,7 +1470,7 @@ export class MailWeb {
       show: false,
       ...HELPER_SIZE,
       webPreferences: {
-        ...pagePreferences(ses),
+        ...pagePreferences(ses, box),
         offscreen: true,
         backgroundThrottling: false,
         images: false,

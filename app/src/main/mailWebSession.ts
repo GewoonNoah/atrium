@@ -14,7 +14,13 @@ import type { MailWebBox } from '../shared/ipc'
 import { hideWithTheLock } from './beside'
 import { applyProxy } from './proxy'
 import { openExternalSafely } from './security'
-import { isHttps, mailPartition, partitionFolder, popupTarget } from './util/mailWebUrls'
+import {
+  canUsePasskeys,
+  isHttps,
+  mailPartition,
+  partitionFolder,
+  popupTarget,
+} from './util/mailWebUrls'
 import { sanitizeFileName } from './util/names'
 import { privateTemp } from './util/tempDir'
 import { browserUserAgent } from './util/userAgent'
@@ -95,8 +101,9 @@ function opensFile(contents: WebContents, url: string): boolean {
 }
 
 /** Everything a page of a mailbox gets: no preload, so never the bridge of Atrium. */
-export const pagePreferences = (ses: Session): WebPreferences => ({
+export const pagePreferences = (ses: Session, box: MailWebBox): WebPreferences => ({
   session: ses,
+  ...(!canUsePasskeys(box, process.platform) && { disableBlinkFeatures: 'WebAuth' }),
   sandbox: true,
   contextIsolation: true,
   nodeIntegration: false,
@@ -211,7 +218,7 @@ export function guardUserPage(
           height: 720,
           title: box.name,
           autoHideMenuBar: true,
-          webPreferences: pagePreferences(contents.session),
+          webPreferences: pagePreferences(contents.session, box),
         },
       }
     })

@@ -2574,6 +2574,7 @@
   "Sign-in": "Anmeldung",
   "Its own sign-in": "Eigene Anmeldung",
   "Shared mailbox, opens with {0}": "Geteiltes Postfach, öffnet sich mit {0}",
+  "Opens with the sign-in of {0}": "Öffnet sich mit der Anmeldung von {0}",
   "A shared mailbox has no password of its own: it opens with the account that has access.": "Ein geteiltes Postfach hat kein eigenes Passwort: Es öffnet sich mit dem Konto, das Zugriff hat.",
   "People you write to see this name. Leave it empty to show only your address.": "Wer E-Mails von dir bekommt, sieht diesen Namen. Leer lassen, um nur deine Adresse zu zeigen.",
   "Only you see this name.": "Nur du siehst diesen Namen.",

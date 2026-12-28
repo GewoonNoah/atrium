@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   atSentItems,
+  canUsePasskeys,
   composeUrl,
   folderUrl,
   gmailSearchUrl,
@@ -34,6 +35,15 @@ describe('atSentItems', () => {
     expect(atSentItems(outlook, url)).toBe(false)
     expect(atSentItems(shared, url + '-old')).toBe(false)
     expect(atSentItems(shared, url.replace('outlook.cloud.microsoft', 'example.com'))).toBe(false)
+  })
+})
+
+describe('canUsePasskeys', () => {
+  it('keeps Microsoft from waiting for a passkey that Atrium cannot get', () => {
+    expect(canUsePasskeys(outlook, 'win32')).toBe(true)
+    expect(canUsePasskeys(outlook, 'darwin')).toBe(false)
+    expect(canUsePasskeys(live, 'linux')).toBe(false)
+    expect(canUsePasskeys(gmail, 'linux')).toBe(true)
   })
 })
 

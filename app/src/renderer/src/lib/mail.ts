@@ -372,3 +372,13 @@ export const emailsIn = (text: string): string[] => [
       .map((e) => e.toLowerCase()),
   ),
 ]
+
+/**
+ * The mailbox to sign in to first, for a shared one that only waits for that: then it opens by
+ * itself. Null when this mailbox needs something of its own.
+ */
+export function waitsFor(id: string, boxes: readonly Mailbox[]): Mailbox | null {
+  const box = boxes.find((b) => b.id === id)
+  if (!box?.session_of || box.state !== 'needs_password') return null
+  return boxes.find((b) => b.id === box.session_of && b.state === 'needs_password') ?? null
+}

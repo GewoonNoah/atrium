@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { getClient } from '@/api/session'
 import type { SyncMailSignIn, SyncStatus } from '@/api/types'
 import { td } from '@/lib/i18n'
+import { waitsFor } from '@/lib/mail'
 import { useStore } from '@/store'
 import { MicrosoftAgain } from '../mail/microsoft'
 import { Row, Switch } from '../settings-parts/kit'
@@ -97,6 +98,14 @@ function WebRow({ box }: { box: SyncMailSignIn }) {
 }
 
 function MicrosoftRow({ box }: { box: SyncMailSignIn }) {
+  const first = useStore((s) => waitsFor(box.id, s.mail.boxes))
+  if (first) {
+    return (
+      <div className="srow">
+        <BoxText box={box}>{`Opens with the sign-in of ${first.name}`}</BoxText>
+      </div>
+    )
+  }
   return (
     <div className="srow stacked">
       <BoxText box={box}>Sign in once at Microsoft, in your browser.</BoxText>

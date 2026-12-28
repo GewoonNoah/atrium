@@ -202,3 +202,13 @@ export function viewBounds(
     height: edge(bounds.y + bounds.height, content.height) - y,
   }
 }
+
+/**
+ * Whether the sign-in page of a mailbox may ask for a passkey. Only Windows has a window for that. On
+ * macOS and Linux an app like this gets no passkeys of the computer or of a password manager, and no
+ * PIN for a security key, so the page of Microsoft would wait for good. When it hears that there are
+ * none, it offers another way by itself. Google shows another way next to it, and takes a security
+ * key without a PIN.
+ */
+export const canUsePasskeys = (box: Pick<MailWebBox, 'provider'>, platform: string): boolean =>
+  platform === 'win32' || box.provider === 'gmail-web'

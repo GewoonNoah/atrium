@@ -126,6 +126,14 @@ func (s *Store) Get(id, where string) (string, error) {
 	return ask(func() (string, error) { return keyring.Get(s.Service, id) })
 }
 
+// FileLacks says whether the file is surely without a password under that name.
+func (s *Store) FileLacks(id string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	all, err := s.read()
+	return err == nil && all[id] == ""
+}
+
 func (s *Store) Remove(id, where string) error {
 	if where == InFile {
 		s.mu.Lock()

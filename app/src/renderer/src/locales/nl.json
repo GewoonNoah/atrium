@@ -2574,6 +2574,7 @@
   "Sign-in": "Inloggen",
   "Its own sign-in": "Eigen inlog",
   "Shared mailbox, opens with {0}": "Gedeelde mailbox, opent met {0}",
+  "Opens with the sign-in of {0}": "Opent met de login van {0}",
   "A shared mailbox has no password of its own: it opens with the account that has access.": "Een gedeelde mailbox heeft geen eigen wachtwoord: hij opent met het account dat toegang heeft.",
   "People you write to see this name. Leave it empty to show only your address.": "Wie mail van je krijgt, ziet deze naam. Laat leeg om alleen je adres te tonen.",
   "Only you see this name.": "Alleen jij ziet deze naam.",

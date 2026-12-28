@@ -122,7 +122,7 @@ type Mailbox struct {
 	Unread int    `json:"unread"`
 	// PageUnread is what the page of a web mailbox counts, with what is snoozed here. 0 for the others.
 	PageUnread int `json:"page_unread"`
-	// SecretIn says where the password is: "keychain" or "file".
+	// SecretIn says where the password is: "keychain" or "file". The app gets it empty when there is none.
 	SecretIn string `json:"secret_in,omitempty"`
 }
 

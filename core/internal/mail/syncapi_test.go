@@ -5,6 +5,8 @@ import (
 	"testing"
 
 	"github.com/zalando/go-keyring"
+
+	"github.com/IAMichan/atrium/core/internal/keychain"
 )
 
 func synced(m Mailbox) Synced {
@@ -113,6 +115,16 @@ func TestASyncedMailboxAsksForItsPasswordWithoutAKeychain(t *testing.T) {
 		t.Fatal(err)
 	}
 	eventually(t, "the question for a password", func() bool { b, _ := s.Mailbox(t.Context(), m.ID); return b.State == StateNeedsPassword })
+	in := func() string { b, _ := s.Mailbox(t.Context(), m.ID); return b.SecretIn }
+	if m.SecretIn != "" || in() != "" {
+		t.Errorf("there is no password yet, but it is said to be in %q and %q", m.SecretIn, in())
+	}
+	if err = s.SetSyncedPassword(t.Context(), m.ID, m.Place(), "abcdabcdabcdabcd"); err != nil {
+		t.Fatal(err)
+	}
+	if in() != keychain.InFile {
+		t.Errorf("the password is in the file, but it is said to be in %q", in())
+	}
 }
 
 func TestCapitalsAndSharedSignIns(t *testing.T) {
