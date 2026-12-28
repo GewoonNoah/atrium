@@ -159,6 +159,15 @@ type Answer = Signature & Formatted & Pick<MailWebJob, 'reply_all' | 'forward' |
  */
 type Signed = 'page' | 'atrium' | 'text' | 'none' | 'unknown'
 
+interface ShownMessage {
+  html?: string
+  draft?: boolean
+  subject: string
+  from: string
+  date: string
+  text: string
+}
+
 /** Why a mail does not go out that another try cannot change. */
 export class Final extends Error {
   /** `keep`: the draft stays in the page, for the person to go on with. */
@@ -379,11 +388,8 @@ export class MailJob {
     return tabs && tabs.selected !== 'focused' ? this.openTab(tabs.focused) : rows
   }
 
-  /** List Sent Items on an idle Outlook page, without loading Outlook again. */
-  async sentHere(
-    limit: number,
-    path?: string,
-  ): Promise<{ messages: MailRow[]; complete: false } | null> {
+  /** Switch an idle Outlook page to Sent Items. Check both the folder and the address. */
+  private async openSent(path: string | undefined, limit: number) {
     const facts = await this.page.facts()
     if (!facts || facts.composing || !showsInbox(this.box, facts) || !inboxKey(facts)) return null
     const sent = sentFolder(facts)
@@ -406,6 +412,34 @@ export class MailJob {
       return !!folder?.selected && folder.key === sent.key
     }
     if (!(await this.page.poll(selected, this.by(1500), 50))) return null
+    return selected
+  }
+
+  /** Only press an exact conversation that is already in view. Leave scrolling to the hidden page. */
+  async readSentHere(key: string, path?: string): Promise<MailWebWhole | null> {
+    const selected = await this.openSent(path, 1)
+    if (!selected) return null
+    const rows = await this.page.poll(
+      async () => {
+        this.goOn()
+        if (!(await this.page.call<boolean>('replaced', this.page.kind))) return null
+        return this.rows()
+      },
+      this.by(500),
+      TALK_STEP_MS,
+    )
+    const row = rows?.find((r) => r.key === key)
+    if (!row || !(await selected())) return null
+    return this.wholeOfRow(row)
+  }
+
+  /** List Sent Items on an idle Outlook page, without loading Outlook again. */
+  async sentHere(
+    limit: number,
+    path?: string,
+  ): Promise<{ messages: MailRow[]; complete: false } | null> {
+    const selected = await this.openSent(path, limit)
+    if (!selected) return null
     const rows = await this.settledRows(
       async (now) =>
         (await selected()) &&
@@ -855,6 +889,7 @@ export class MailJob {
   private async pressRow(key: string): Promise<void> {
     this.state.opened = true
     await this.page.call('remember', this.page.kind)
+    this.goOn()
     await this.page.call('open', this.page.kind, key)
   }
 
@@ -865,7 +900,7 @@ export class MailJob {
   private async whole(key: string, near?: MailWebJob['near']): Promise<MailWebWhole> {
     if (this.page.kind === 'gmail') {
       await this.openByAddress(key)
-      return this.shownWhole(key, null, false)
+      return this.shownWhole(key, null, await this.message(key, false))
     }
     const row = await this.locate(key, near)
     if (!row) throw this.notFound()
@@ -899,31 +934,47 @@ export class MailJob {
     )
     const shows = !!open?.here && open.fresh
     if (!shows) await this.pressRow(key)
+    const fresh = !shows && !open?.here
+    const fromPage = shows || !this.page.data.works
+    const until = this.by(fromPage ? TALK_MS / 5 : TALK_MS)
+    // Without list data Outlook may only give us the reading pane. Watch for the new body
+    // instead of waiting for the whole timeout, but prefer a conversation if one came too.
+    if (!this.page.data.works && !known) {
+      const shown = await this.page.call<ShownMessage>('waitMessage', this.page.kind, key, subject)
+      this.goOn()
+      if (shown) {
+        const talk = await this.page.talk(key)
+        if (!talk) return this.shownWhole(key, row, shown)
+        if (isWhole(talk, date)) return wholeOf(subject, talk.parts)
+      }
+    }
     let late = known
     const talk = await this.page.poll(
       async () => {
+        this.goOn()
         const next = await this.page.talk(key, late?.at ?? 0)
         if (next) late = next
         return next && isWhole(next, date) ? next : null
       },
-      // It may have been loaded before Atrium looked along, or never be seen in this page.
-      this.by(shows || !this.page.data.works ? TALK_MS / 5 : TALK_MS),
+      until,
       TALK_STEP_MS,
     )
     if (talk) return wholeOf(subject, talk.parts)
     // It came just now, so its date only looks older than what the row says.
     if (late && late !== known && isWhole(late, 0)) return wholeOf(subject, late.parts)
-    return this.shownWhole(key, row, !shows && !open?.here)
+    return this.shownWhole(key, row, await this.message(key, fresh))
   }
 
   /** The mail that is open, as one part, from the page itself. */
   private async shownWhole(
     key: string,
     row: MailRow | null,
-    fresh: boolean,
+    message: ShownMessage,
   ): Promise<MailWebWhole> {
-    const message = await this.message(key, fresh)
-    const page = await this.page.call<{ html: string; draft: boolean }>('html', this.page.kind)
+    const page =
+      message.html !== undefined
+        ? message
+        : await this.page.call<{ html: string; draft: boolean }>('html', this.page.kind)
     const from = row?.from ?? message.from
     const email = /<([^<>]*)>$/.exec(from)?.[1] ?? (/^\S+@\S+$/.test(from) ? from : '')
     const subject = row?.subject || message.subject
@@ -1131,20 +1182,14 @@ export class MailJob {
     await this.ready()
   }
 
-  private async message(
-    key: string,
-    fresh: boolean,
-  ): Promise<{ subject: string; from: string; date: string; text: string }> {
+  private async message(key: string, fresh: boolean): Promise<ShownMessage> {
     let before = ''
     const message = await this.page.poll(async () => {
-      const now = await this.page.call<{
-        here: boolean
-        fresh: boolean
-        subject: string
-        from: string
-        date: string
-        text: string
-      }>('message', this.page.kind, key)
+      const now = await this.page.call<ShownMessage & { here: boolean; fresh: boolean }>(
+        'message',
+        this.page.kind,
+        key,
+      )
       if (!now?.here || !now.text || (fresh && !now.fresh)) return null
       const same = now.text === before
       before = now.text

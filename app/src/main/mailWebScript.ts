@@ -544,6 +544,36 @@ return {
       text: list.map((el) => el.innerText.replace(ICONS, '').replace(/\n{3,}/g, '\n\n').trim()).filter(Boolean).join('\n\n---\n\n').slice(0, 100000),
     }
   },
+  /** Outlook can select the next row while the old body is still on screen. */
+  waitMessage(kind, id, subject) {
+    return new Promise((resolve) => {
+      let confirm
+      const ready = (message) => message.selected && message.fresh && message.text &&
+        (!subject || !message.subject || message.subject === subject)
+      const done = (message) => {
+        observer.disconnect()
+        clearTimeout(timeout)
+        clearTimeout(confirm)
+        resolve(message)
+      }
+      const check = () => {
+        if (confirm) return
+        const now = this.message(kind, id)
+        if (!ready(now)) return
+        confirm = setTimeout(() => {
+          confirm = undefined
+          const next = this.message(kind, id)
+          if (ready(next) && next.text === now.text && !this.busy())
+            done({ ...next, ...this.html(kind) })
+          else if (next.text !== now.text) check()
+        }, 20)
+      }
+      const observer = new MutationObserver(check)
+      const timeout = setTimeout(() => done(null), 500)
+      observer.observe(document.body, { childList: true, subtree: true, characterData: true })
+      check()
+    })
+  },
   /** The open mail as its sender made it, as far as the page shows that. */
   html(kind) {
     const list = openText(kind)
@@ -915,6 +945,7 @@ export type MailCall =
   | 'nudge'
   | 'open'
   | 'message'
+  | 'waitMessage'
   | 'html'
   | 'command'
   | 'button'

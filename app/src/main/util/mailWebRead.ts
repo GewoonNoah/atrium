@@ -363,9 +363,14 @@ export function inboxKey(facts: PageFacts): string | null {
 const SENT_ITEMS =
   /^(sent ?items|verzonden items|gesendete elemente|éléments envoyés|elementos enviados|posta inviata|itens enviados)$/i
 
-/** The app refreshes a folder by its path, the command line can also ask for it by role. */
-export function isSentList(job: Pick<MailWebJob, 'action' | 'folder' | 'path'>): boolean {
-  return job.action === 'list' && (job.path ? SENT_ITEMS.test(job.path) : job.folder === 'sent')
+/** The app knows the path, the command line can also ask for the folder by role. */
+export function inSentItems(
+  job: Pick<MailWebJob, 'action' | 'folder' | 'path' | 'whole' | 'near'>,
+): boolean {
+  const place = job.action === 'list' ? job : job.near
+  if (job.action !== 'list' && !(job.action === 'read' && job.whole && !job.near?.text))
+    return false
+  return place?.path ? SENT_ITEMS.test(place.path) : place?.folder === 'sent'
 }
 
 /** A candidate only. Outlook must also confirm the standard Sent Items address after the click. */

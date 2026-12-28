@@ -9,7 +9,7 @@ import {
   inboxTabs,
   inboxTotal,
   isSentIn,
-  isSentList,
+  inSentItems,
   missingIn,
   notAsAsked,
   parseRow,
@@ -112,10 +112,20 @@ describe('readFacts', () => {
 describe('the inbox', () => {
   const tab = (name: string, selected = false) => ({ name, selected })
   it('recognises sent mail by role or by the full path of a top-level folder', () => {
-    expect(isSentList({ action: 'list', folder: 'sent' })).toBe(true)
-    expect(isSentList({ action: 'list', path: 'Verzonden items' })).toBe(true)
-    expect(isSentList({ action: 'list', path: 'Archive > Sent Items' })).toBe(false)
-    expect(isSentList({ action: 'search', folder: 'sent' })).toBe(false)
+    expect(inSentItems({ action: 'list', folder: 'sent' })).toBe(true)
+    expect(inSentItems({ action: 'list', path: 'Verzonden items' })).toBe(true)
+    expect(inSentItems({ action: 'list', path: 'Archive > Sent Items' })).toBe(false)
+    expect(inSentItems({ action: 'search', folder: 'sent' })).toBe(false)
+  })
+  it('only opens a whole conversation from Sent Items on the idle page', () => {
+    const read = { action: 'read', whole: true } as const
+    const near = { path: 'Verzonden items', subject: 'Letter' }
+    expect(inSentItems({ ...read, near })).toBe(true)
+    expect(inSentItems({ ...read, near: { folder: 'sent' } })).toBe(true)
+    expect(inSentItems({ ...read, near: { ...near, text: 'Letter' } })).toBe(false)
+    expect(inSentItems({ ...read, near: { path: 'Archive > Sent Items' } })).toBe(false)
+    expect(inSentItems({ action: 'read', near })).toBe(false)
+    expect(inSentItems({ action: 'seen', near })).toBe(false)
   })
   it('only picks a single top-level Sent Items folder', () => {
     const inbox = folder({ text: 'Postvak IN', level: 2 })

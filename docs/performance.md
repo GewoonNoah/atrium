@@ -387,6 +387,13 @@ the folder is still fresh after any changes already queued for that mailbox.
 
 ## Web mailboxes
 
+Run `ATRIUM_ONLY=ahead node scripts/mail-web.mjs` in `app` with the desktop app and core built
+to measure opening six different messages in Sent Items. The local Outlook fixture takes two
+seconds to start a new page and 300 ms to show a message. The test times the read request up
+to the return of the body, checks the subject, text and HTML, and verifies that the two original
+pages are back in their inboxes. It reports the first read separately from the median of the
+next five. These timings exclude the renderer and the connection from a remote browser.
+
 With the desktop app and core built, run `ATRIUM_ONLY=speed node scripts/mail-web.mjs` in `app`.
 It checks the message IDs and order on every read and reports the median of five reads after
 the first one. It covers Outlook with and without list data, a split inbox, a small inbox and

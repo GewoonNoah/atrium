@@ -40,7 +40,7 @@ import { pagesFor, pagesNow, pagesToEnd } from './util/mailWebPool'
 import {
   inboxTabs,
   inboxTotal,
-  isSentList,
+  inSentItems,
   missingIn,
   parseRow,
   readFacts,
@@ -572,7 +572,7 @@ export class MailWeb {
       }
     }
     const awake =
-      job.action === 'search' || isSentList(job)
+      job.action === 'search' || inSentItems(job)
         ? this.browseAwake(box, job)
         : job.action === 'recent'
           ? this.inAwake(box, Date.now() + RECENT_MS, true, (work) =>
@@ -806,13 +806,12 @@ export class MailWeb {
   }
 
   /**
-   * Searches or lists sent mail in a page nobody is looking at, which then goes back to the
-   * inbox. Much faster than a page that has to load first. No mail opens: that would load pictures,
-   * and tell the sender. null when the hidden page has to do it.
+   * Searches or visits Sent Items in an idle page, then returns to the inbox. Only an explicit
+   * read may open a message. The hidden page handles anything we cannot do here.
    */
   private async browseAwake(box: MailWebBox, job: MailWebJob): Promise<unknown> {
     const page = this.awake.get(box.id)
-    const sent = job.action === 'list'
+    const sent = job.action !== 'search'
     if (!page || page.page.kind === 'gmail' || (sent ? box.provider === 'owa' : job.folder))
       return null
     const taken = (): boolean => this.visible?.id === box.id || this.awake.get(box.id) !== page
@@ -823,7 +822,8 @@ export class MailWeb {
       if (taken() || page.reading || page.composing || page.windows.size > 0) return null
       if (this.state(box.id).status !== 'ready') return null
       page.reading = true
-      if (!(await this.drawNow(page, sent))) {
+      // Reading checks that Outlook replaced the rows and drew the requested key itself.
+      if (!(job.whole ? this.draw(page) : await this.drawNow(page, sent))) {
         page.reading = false
         return null
       }
@@ -833,11 +833,15 @@ export class MailWeb {
           ...{ page: page.page, at: sent ? 'inbox' : 'browsing', pressedSend: false },
           stopped: taken,
         }
-        const work = new MailJob(box, state, Date.now() + (sent ? AWAKE_SENT_MS : AWAKE_SEARCH_MS))
-        const found = await (sent ? work.sentHere(job.limit ?? 25, job.path) : work.run(job)).catch(
-          () => null,
-        )
-        if (state.at !== 'inbox' && this.awake.get(box.id) === page) {
+        const ms = job.whole ? AWAKE_READ_MS : sent ? AWAKE_SENT_MS : AWAKE_SEARCH_MS
+        const work = new MailJob(box, state, Date.now() + ms)
+        const result = job.whole
+          ? work.readSentHere(job.key ?? '', job.near?.path)
+          : sent
+            ? work.sentHere(job.limit ?? 25, job.path)
+            : work.run(job)
+        const found = await result.catch(() => null)
+        if (state.at !== 'inbox' && !taken()) {
           const back = new MailJob(box, state, Date.now() + AWAKE_SEARCH_MS)
           await back.toInbox().catch(() => undefined)
         }

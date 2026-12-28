@@ -1023,6 +1023,8 @@ const testData = jobPart(
       checkWhole(first, mail)
       const next = await whole('data', server.user('data').inbox[4])
       checkWhole(next, server.user('data').inbox[4])
+      const sent = server.user('data').sent[0]
+      checkWhole(await whole('data', sent, { path: 'Verzonden items' }), sent)
       await page.evaluate('window.atrium.mailWebHide()')
       const old = server.user('data').nested.Years[90]
       const deep = await whole('data', old, { path: 'Postvak IN > Customers > Years' })
@@ -1534,7 +1536,8 @@ async function testAhead(display) {
   const app = await start('ahead', port, display, { a: slow, b: slow, c: slow })
   const { server, step } = app
   const sent = server.user('b').sent
-  for (let i = 1; i < 105; i++) sent.push({ ...sent[0], key: sent[0].key + i })
+  for (let i = 1; i < 105; i++)
+    sent.push({ ...sent[0], key: sent[0].key + i, subject: `Sent ${i}`, body: `Letter ${i}` })
   let page = await app.open()
   const boxes = ['a', 'b', 'c'].map((id) => box(id))
   const timed = async (fn) => {
@@ -1633,6 +1636,31 @@ async function testAhead(display) {
       )
       same(complete, false, 'more mail remains')
       same((await targets(port)).length, 2, 'pages')
+    })
+    await step('open different mails in Sent Items from an idle inbox', async () => {
+      const times = []
+      for (const { key, subject, body } of sent.slice(3, 9)) {
+        const start = Date.now()
+        const result = await page.run('b', 'read', {
+          key,
+          whole: true,
+          near: { path: 'Sent Items', subject },
+        })
+        times.push(Date.now() - start)
+        same([result.subject, result.parts.at(-1)?.text], [subject, body], 'opened mail')
+        assert(result.parts.at(-1).html.includes(body), 'another mail in the reading pane')
+      }
+      const pages = await targets(port)
+      same(pages.length, 2, 'no extra Outlook page')
+      for (const target of pages) {
+        const inbox = await inTarget(
+          target,
+          `window.same && document.querySelector('[role=treeitem][aria-selected=true]')?.title.startsWith('Inbox')`,
+        )
+        assert(inbox, 'did not return to the inbox')
+      }
+      const first = times.shift()
+      return `first ${first} ms, median of the next five ${times.sort((a, b) => a - b)[2]} ms`
     })
     await step('a search there needs no other page, and leaves the inbox as it was', async () => {
       let most = 0
