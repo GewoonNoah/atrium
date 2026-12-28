@@ -317,7 +317,10 @@ function Form({ draft: d }: { draft: MailDraft }) {
   }
 
   const discard = (): void => {
-    if (isUntouched(d)) return dropDraft(d.id)
+    // What was typed a moment ago is not in the draft yet.
+    editor.current?.flush()
+    const kept = current()
+    if (isUntouched(kept)) return dropDraft(d.id)
     if (planned)
       return openDialog({
         type: 'confirm',
@@ -326,14 +329,9 @@ function Form({ draft: d }: { draft: MailDraft }) {
         action: 'Forget changes',
         run: () => dropDraft(d.id),
       })
-    openDialog({
-      type: 'confirm',
-      title: 'Throw this mail away?',
-      text: 'What you wrote here is gone after this.',
-      action: 'Throw away',
-      danger: true,
-      run: () => dropDraft(d.id),
-    })
+    dropDraft(d.id)
+    const { showToast, restoreDraft } = useStore.getState()
+    showToast('Thrown away', { undo: () => restoreDraft(kept) })
   }
 
   const problem = error ?? d.problem

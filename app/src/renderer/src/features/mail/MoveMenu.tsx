@@ -138,7 +138,7 @@ function Choices({
             className="menu-item"
             onClick={() => {
               close()
-              useStore.getState().openDialog({ type: 'mail-folder', mailbox })
+              useStore.getState().openDialog({ type: 'mail-folder', mailbox, ids })
             }}
           >
             <FolderPlus size={15} aria-hidden="true" /> New folder…

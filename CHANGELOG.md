@@ -253,6 +253,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- Forwarding a message takes two clicks: **Forward** is one of the buttons that show when you point at a message, and every chat in the list has a **Forward** button that sends at once. To forward to more chats, click their names first, as before. If you chose your own buttons in Settings, they stay as they are.
+- Fewer clicks in more places: a time such as **Tomorrow** sets a reminder or schedules a message at once, a click on a chat opens it with what you share from a mail or another program, and a label that you make from a chat is put on that chat. The menu of a chat has your labels, so one click puts one on or takes it off. Throwing away a mail you were writing no longer asks first, but has an **Undo**. A folder that you make while moving mail gets that mail, and an invite link that you paste shows the group right away.
 - The app and the browser no longer call it your always-on Atrium, but simply the Cloud. When the Cloud is full, the browser now says so when it finds none of your computers.
 - The time of a message is now inside its bubble, at the bottom right, in every look and not only in that of Infaris. With the message style **Plain lines** it stays where it was. In a group the photo of the sender stands beside the message itself, no longer beside the time or the reactions under it.
 - The side bar starts with your chats, then Mail, and then Today and Calendar.

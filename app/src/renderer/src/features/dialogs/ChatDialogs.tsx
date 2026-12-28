@@ -973,10 +973,9 @@ function SendToChats({
       return next
     })
 
-  const go = (): void => {
-    if (picked.size === 0) return
+  const go = (targets: Chat[]): void => {
+    if (targets.length === 0) return
     void run(async () => {
-      const targets = [...picked.values()]
       const results = await Promise.allSettled(
         targets.map(async (c) => {
           // One after the other, so they arrive in this order.
@@ -991,7 +990,11 @@ function SendToChats({
         closeDialog()
         useStore
           .getState()
-          .showToast(targets.length === 1 ? 'Forwarded' : `Forwarded to ${targets.length} chats`)
+          .showToast(
+            targets.length === 1
+              ? `Forwarded to ${targets[0]!.title}`
+              : `Forwarded to ${targets.length} chats`,
+          )
         return
       }
       setPicked(new Map(failed.map((c) => [c.id, c])))
@@ -1009,7 +1012,7 @@ function SendToChats({
       width={480}
       fill
       onClose={closeDialog}
-      onSubmit={go}
+      onSubmit={() => go([...picked.values()])}
       busy={busy}
       error={error}
       foot={
@@ -1027,6 +1030,7 @@ function SendToChats({
       <ChatPicker
         selected={ids}
         onToggle={toggle}
+        onSend={(chat) => go([chat])}
         limit={SEND_LIMIT}
         disabled={busy}
         fits={writable}

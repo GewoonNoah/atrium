@@ -115,6 +115,25 @@ function label(hours: number): string {
   return hours === 24 ? '1 day' : `${hours / 24} days`
 }
 
+/** Gives every chat of a conversation these labels. */
+export async function setLabels(chatIds: readonly string[], ids: string[]): Promise<void> {
+  const updated = await Promise.all(chatIds.map((id) => getClient().setChatLabels(id, ids)))
+  useStore.setState((s) => ({
+    chats: { ...s.chats, ...Object.fromEntries(updated.map((c) => [c.id, c])) },
+  }))
+}
+
+/** Puts one label on a conversation, or takes it off. */
+export async function toggleLabel(c: Conversation, id: string): Promise<void> {
+  const ids = c.labels.includes(id) ? c.labels.filter((x) => x !== id) : [...c.labels, id]
+  try {
+    await setLabels(c.chatIds, ids)
+  } catch (e) {
+    const { showToast } = useStore.getState()
+    showToast(errorMessage(e, 'Could not change the labels. Try again.'), { tone: 'error' })
+  }
+}
+
 export function unmute(c: Conversation): void {
   void useStore.getState().patchChats(c.chatIds, { muted_until: null, mentions_only: false })
 }

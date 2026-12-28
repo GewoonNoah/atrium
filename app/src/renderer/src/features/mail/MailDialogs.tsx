@@ -44,7 +44,7 @@ export function MailDialogs() {
     case 'mail-template':
       return <TemplateDialog start={dialog.start} />
     case 'mail-folder':
-      return <FolderDialog mailbox={dialog.mailbox} parent={dialog.parent} />
+      return <FolderDialog mailbox={dialog.mailbox} parent={dialog.parent} ids={dialog.ids} />
     case 'mail-share':
       return <ShareDialog share={dialog.share} />
     case 'mail-paste':

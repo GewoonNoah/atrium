@@ -131,7 +131,7 @@ export type DialogState =
   | { type: 'message-info'; message: Message }
   | { type: 'poll-votes'; message: Message }
   | { type: 'labels'; key: string }
-  | { type: 'label'; label?: Label }
+  | { type: 'label'; label?: Label; chat?: { key: string; labels: string[] } }
   | { type: 'rename'; key: string }
   | { type: 'topic'; chatId: string }
   | { type: 'join-requests'; chatId: string }
@@ -157,7 +157,8 @@ export type DialogState =
   | { type: 'chat-rule'; rule: ChatRule | NewChatRule }
   | { type: 'mail-rule'; rule: MailRule | NewMailRule }
   | { type: 'mail-template'; start: Partial<MailTemplate> }
-  | { type: 'mail-folder'; mailbox: string; parent?: string }
+  /** With `ids` this mail goes into the folder once it is made. */
+  | { type: 'mail-folder'; mailbox: string; parent?: string; ids?: readonly string[] }
   | { type: 'mail-share'; share: MailShare }
   | { type: 'calendar-event'; event: CalendarItem }
   /** Without an event a new one; `start` is what is filled in already. */

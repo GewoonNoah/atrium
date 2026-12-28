@@ -116,15 +116,15 @@ export function RemindDialog({ message }: { message: Message }) {
   const [note, setNote] = useState(existing?.note ?? '')
   const { busy, error, run } = useAction()
 
-  const save = (): void => {
-    if (!at || at <= Date.now()) return
+  const save = (when = at): void => {
+    if (!when || when <= Date.now()) return
     void run(async () => {
       const id = existing?.id ?? newTxnId()
       const saved = await getClient().saveReminder(id, {
         chat_id: message.chat_id,
         message_id: message.id,
         note: note.trim() || undefined,
-        at,
+        at: when,
         if_no_reply: ifNoReply,
       })
       const { showToast } = useStore.getState()
@@ -141,7 +141,7 @@ export function RemindDialog({ message }: { message: Message }) {
       sub="Atrium brings the chat back to the top at that time."
       width={420}
       onClose={closeDialog}
-      onSubmit={save}
+      onSubmit={() => save()}
       busy={busy}
       error={error}
       foot={
@@ -155,7 +155,6 @@ export function RemindDialog({ message }: { message: Message }) {
       }
     >
       <MessageQuote message={message} />
-      <WhenPicker value={at} onChange={setAt} autoFocusText={false} />
       <Check checked={ifNoReply} onChange={setIfNoReply}>
         Only if nobody replies first
       </Check>
@@ -169,6 +168,7 @@ export function RemindDialog({ message }: { message: Message }) {
           onChange={(e) => setNote(e.target.value)}
         />
       </label>
+      <WhenPicker value={at} onChange={setAt} onCommit={save} autoFocusText={false} />
     </Modal>
   )
 }
@@ -189,14 +189,14 @@ export function ScheduleDialog({
   const [cancelOnReply, setCancelOnReply] = useState(false)
   const { busy, error, run } = useAction()
 
-  const save = (): void => {
-    if (!at || at <= Date.now()) return
+  const save = (when = at): void => {
+    if (!when || when <= Date.now()) return
     void run(async () => {
       const saved = await getClient().schedule(chatId, {
         client_txn_id: newTxnId(),
         text,
         mentions: mentions.length > 0 ? mentions : undefined,
-        send_at: at,
+        send_at: when,
         cancel_on_reply: cancelOnReply,
       })
       useStore.setState((s) => ({ scheduled: { ...s.scheduled, [saved.id]: saved } }))
@@ -213,7 +213,7 @@ export function ScheduleDialog({
       sub="Atrium sends it at that time, as long as it is running."
       width={420}
       onClose={closeDialog}
-      onSubmit={save}
+      onSubmit={() => save()}
       busy={busy}
       error={error}
       foot={
@@ -230,10 +230,10 @@ export function ScheduleDialog({
         <b>Your message</b>
         <span>{clip(text, 240)}</span>
       </blockquote>
-      <WhenPicker value={at} onChange={setAt} />
       <Check checked={cancelOnReply} onChange={setCancelOnReply}>
         Only send if nobody replies first
       </Check>
+      <WhenPicker value={at} onChange={setAt} onCommit={save} />
     </Modal>
   )
 }
@@ -265,12 +265,12 @@ export function RescheduleDialog({ id }: { id: string }) {
   }
 
   const changed = text.trim() !== item.text || at !== item.send_at
-  const save = (): void => {
-    if (!at || !text.trim() || !changed) return
+  const save = (when = at): void => {
+    if (!when || !text.trim() || (text.trim() === item.text && when === item.send_at)) return
     void run(async () => {
       const saved = await getClient().patchScheduled(item.id, {
         text: text.trim() !== item.text ? text.trim() : undefined,
-        send_at: at !== item.send_at ? at : undefined,
+        send_at: when !== item.send_at ? when : undefined,
       })
       useStore.setState((s) => ({ scheduled: { ...s.scheduled, [saved.id]: saved } }))
       closeDialog()
@@ -307,7 +307,7 @@ export function RescheduleDialog({ id }: { id: string }) {
       sub={item.error ? undefined : `Now set for ${describeWhen(item.send_at, Date.now())}.`}
       width={420}
       onClose={closeDialog}
-      onSubmit={removing ? remove : save}
+      onSubmit={() => (removing ? remove() : save())}
       busy={busy}
       error={error ?? (item.error ? `It could not be sent: ${td(item.error)}` : null)}
       foot={
@@ -367,7 +367,7 @@ export function RescheduleDialog({ id }: { id: string }) {
       {item.cancel_on_reply && (
         <p className="dlg-note">Not sent if the other side replies first.</p>
       )}
-      <WhenPicker value={at} onChange={setAt} autoFocusText={false} />
+      <WhenPicker value={at} onChange={setAt} onCommit={save} autoFocusText={false} />
     </Modal>
   )
 }

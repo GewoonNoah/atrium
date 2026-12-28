@@ -137,8 +137,8 @@ function ReminderEditor({
   const [note, setNote] = useState(reminder.note ?? '')
   const { busy, run } = useAction()
 
-  const save = (): void => {
-    if (!at || at <= Date.now()) return
+  const save = (when = at): void => {
+    if (!when || when <= Date.now()) return
     onError(null)
     void run(async () => {
       try {
@@ -146,7 +146,7 @@ function ReminderEditor({
           chat_id: reminder.chat_id,
           message_id: reminder.message_id,
           note: note.trim() || undefined,
-          at,
+          at: when,
           if_no_reply: ifNoReply,
         })
         useStore.setState((s) => ({ reminders: { ...s.reminders, [saved.id]: saved } }))
@@ -160,7 +160,6 @@ function ReminderEditor({
   return (
     <li className="dlg-item editing">
       <div className="dlg-edit">
-        <WhenPicker value={at} onChange={setAt} autoFocusText={false} />
         <label className="dlg-check">
           <input
             type="checkbox"
@@ -177,11 +176,17 @@ function ReminderEditor({
           placeholder="Note (optional)"
           onChange={(e) => setNote(e.target.value)}
         />
+        <WhenPicker value={at} onChange={setAt} onCommit={save} autoFocusText={false} />
         <div className="dlg-inline-actions">
           <button type="button" className="btn" onClick={onDone}>
             Cancel
           </button>
-          <button type="button" className="btn primary" disabled={busy || !at} onClick={save}>
+          <button
+            type="button"
+            className="btn primary"
+            disabled={busy || !at}
+            onClick={() => save()}
+          >
             {busy ? 'Saving…' : 'Save'}
           </button>
         </div>

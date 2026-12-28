@@ -5,8 +5,15 @@ import { useStore } from '@/store'
 import { useFolders } from '@/store/mailFolders'
 import { Buttons, closeDialog, Modal, useAction } from '../dialogs/kit'
 
+interface Props {
+  mailbox: string
+  parent?: string
+  /** Mail that goes into the folder. */
+  ids?: readonly string[]
+}
+
 /** A new folder on the mail server, at the top or inside another one. */
-export function FolderDialog({ mailbox, parent }: { mailbox: string; parent?: string }) {
+export function FolderDialog({ mailbox, parent, ids }: Props) {
   const folders = useStore((s) => s.mail.folders[mailbox])
   const box = useStore((s) => s.mail.boxes.find((b) => b.id === mailbox)?.name ?? '')
   const [name, setName] = useState('')
@@ -19,14 +26,15 @@ export function FolderDialog({ mailbox, parent }: { mailbox: string; parent?: st
   const places = useMemo(() => allFolders(folderTree(folders ?? [])), [folders])
   const save = (): void =>
     void run(async () => {
-      await getClient().mail.addFolder(mailbox, {
+      const folder = await getClient().mail.addFolder(mailbox, {
         name: name.trim(),
         parent_id: inside || undefined,
       })
       await useStore.getState().loadMailFolders(mailbox)
       if (inside) useFolders.getState().setOpen({ [inside]: true })
       closeDialog()
-      useStore.getState().showToast('Folder made')
+      if (ids) void useStore.getState().moveMail(ids, { folder })
+      else useStore.getState().showToast('Folder made')
     })
   return (
     <Modal
@@ -41,7 +49,7 @@ export function FolderDialog({ mailbox, parent }: { mailbox: string; parent?: st
       foot={
         <Buttons
           onClose={closeDialog}
-          label="Make folder"
+          label={ids ? 'Make folder and move' : 'Make folder'}
           busy={busy}
           busyLabel="One moment…"
           disabled={!name.trim()}

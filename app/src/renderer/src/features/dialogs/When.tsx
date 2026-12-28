@@ -36,7 +36,7 @@ const ICONS = { 'later-today': Clock, tomorrow: Sun, 'next-week': CalendarClock 
 interface Props {
   value: number | null
   onChange: (at: number | null) => void
-  /** Makes the presets act at once, for dialogs that have nothing else to ask. */
+  /** Makes the presets act at once. What else a dialog asks then stands above them. */
   onCommit?: (at: number) => void
   autoFocusText?: boolean
 }
@@ -52,13 +52,14 @@ export function WhenPicker({ value, onChange, onCommit, autoFocusText = true }: 
   return (
     <div className="when">
       <div className="when-presets" role="group" aria-label="Quick choices">
-        {presets.map((p) => {
+        {presets.map((p, i) => {
           const Icon = ICONS[p.id]
           return (
             <button
               key={p.id}
               type="button"
               className="menu-item"
+              data-autofocus={onCommit && !autoFocusText && i === 0 ? '' : undefined}
               aria-pressed={!typed && value === p.at}
               onClick={() => {
                 setText('')

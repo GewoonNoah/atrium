@@ -276,15 +276,20 @@ function ChatRow({
   chat,
   picked,
   onToggle,
+  onSend,
+  sendable,
   disabled,
 }: {
   chat: Chat
   picked: boolean
   onToggle: () => void
+  onSend?: () => void
+  /** Whether the button for onSend shows. The row stays the same element, so it keeps the focus. */
+  sendable?: boolean
   disabled?: boolean
 }) {
   const network = useNetwork(chat.network)
-  return (
+  const row = (
     <button
       type="button"
       className="palette-row"
@@ -307,11 +312,30 @@ function ChatRow({
       {picked && <Check size={16} aria-hidden="true" />}
     </button>
   )
+  if (!onSend) return row
+  return (
+    <div className="palette-send">
+      {row}
+      {sendable && (
+        <button
+          type="button"
+          className="btn"
+          aria-label={`Forward to ${chat.title}`}
+          disabled={disabled}
+          onClick={onSend}
+        >
+          Forward
+        </button>
+      )}
+    </div>
+  )
 }
 
 interface ChatPickerProps {
   selected: Set<string>
   onToggle: (chat: Chat) => void
+  /** Forwards to one chat at once, with a button on every row until a chat is ticked. */
+  onSend?: (chat: Chat) => void
   limit: number
   placeholder?: string
   disabled?: boolean
@@ -323,6 +347,7 @@ interface ChatPickerProps {
 export function ChatPicker({
   selected,
   onToggle,
+  onSend,
   limit,
   placeholder = 'Search chats…',
   disabled,
@@ -380,6 +405,8 @@ export function ChatPicker({
               picked={selected.has(c.id)}
               disabled={disabled || (full && !selected.has(c.id))}
               onToggle={() => onToggle(c)}
+              onSend={onSend && (() => onSend(c))}
+              sendable={selected.size === 0}
             />
           ))}
           {results.length > 150 && (

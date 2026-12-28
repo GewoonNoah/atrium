@@ -280,7 +280,7 @@ export const defaultPrefs: Prefs = {
   hotkeys: {},
   quickReactions: ['👍', '❤️', '😂', '😮', '😢', '🙏'],
   hoverEmoji: 3,
-  hoverButtons: ['react', 'reply', 't3'],
+  hoverButtons: ['react', 'reply', 'forward', 't3'],
   doubleClick: 'reply',
   doubleClickText: 'none',
   middleClick: 't3',

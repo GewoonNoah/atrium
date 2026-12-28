@@ -107,7 +107,7 @@ export function Dialogs() {
     case 'labels':
       return <LabelsDialog chatKey={dialog.key} />
     case 'label':
-      return <LabelDialog label={dialog.label} />
+      return <LabelDialog label={dialog.label} chat={dialog.chat} />
     case 'spaces':
       return <SpacesDialog accountId={dialog.accountId} />
     case 'work-status':

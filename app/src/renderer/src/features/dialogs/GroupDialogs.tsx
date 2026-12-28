@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { getClient } from '@/api/session'
 import type { Account, Invite, Person } from '@/api/types'
 import { Avatar } from '@/components/Avatar'
@@ -65,11 +65,15 @@ export function JoinForm({ account }: { account: Account }) {
   const [link, setLink] = useState('')
   const [invite, setInvite] = useState<Invite | null>(null)
   const { busy, error, setError, run } = useAction()
+  /** What is in the field now: an answer about another link is of no use. */
+  const latest = useRef('')
+  const pasted = useRef(false)
 
-  const look = (): void => {
-    if (!link.trim()) return
+  const look = (url = link.trim()): void => {
+    if (!url) return
     void run(async () => {
-      setInvite(await getClient().lookAtInvite(account.id, link.trim()))
+      const found = await getClient().lookAtInvite(account.id, url)
+      if (latest.current === url) setInvite(found)
     }, 'Could not open this link. Check it and try again.')
   }
   const join = (): void =>
@@ -96,10 +100,18 @@ export function JoinForm({ account }: { account: Account }) {
             value={link}
             maxLength={500}
             placeholder={`Paste an invite link of ${name}`}
+            onPaste={() => {
+              pasted.current = true
+            }}
             onChange={(e) => {
+              const url = e.target.value.trim()
+              latest.current = url
               setLink(e.target.value)
               setInvite(null)
               setError(null)
+              // A link comes in one piece, so there is nothing to wait for.
+              if (pasted.current && /^https?:\/\/\S+$/i.test(url)) look(url)
+              pasted.current = false
             }}
             onKeyDown={(e) => {
               if (e.key !== 'Enter' || isComposing(e.nativeEvent)) return
@@ -145,7 +157,7 @@ export function JoinForm({ account }: { account: Account }) {
             type="button"
             className="btn primary"
             disabled={busy || !link.trim()}
-            onClick={look}
+            onClick={() => look()}
           >
             {busy ? 'Looking…' : 'Look'}
           </button>

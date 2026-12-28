@@ -22,6 +22,7 @@ import {
   PenLine,
   Pin,
   PinOff,
+  Plus,
   ShieldAlert,
   Sparkles,
   Tag,
@@ -51,6 +52,7 @@ import { privacyOf } from '@/lib/prefs'
 import { snoozePresets } from '@/lib/time'
 import { safeArea } from '@/lib/safeArea'
 import { useStore } from '@/store'
+import { LabelIcon } from './labelIcon'
 import {
   acceptRequest,
   askAbout,
@@ -65,12 +67,16 @@ import {
   muteFor,
   onlyMentions,
   openOwnWindow,
+  toggleLabel,
   toggleRead,
   unmute,
   useAiReady,
 } from './chatActions'
 
-type View = 'main' | 'mute' | 'later' | 'more' | 'export'
+type View = 'main' | 'mute' | 'later' | 'labels' | 'more' | 'export'
+
+/** With more labels than this the menu gets too long; the others are in the dialog. */
+const LABELS_SHOWN = 10
 
 interface ItemProps {
   icon: LucideIcon
@@ -190,6 +196,50 @@ export function ChatMenu({
           label="Pick a date and time…"
           onClick={done(() => s.openDialog({ type: 'snooze', key: c.key }))}
         />
+      </div>
+    )
+  }
+
+  if (view === 'labels') {
+    const labels = Object.values(s.labels).sort(
+      (a, b) => a.position - b.position || a.name.localeCompare(b.name),
+    )
+    return (
+      <div ref={root}>
+        {back('Labels')}
+        {labels.slice(0, LABELS_SHOWN).map((l) => {
+          const on = c.labels.includes(l.id)
+          return (
+            <button
+              key={l.id}
+              type="button"
+              className="menu-item"
+              aria-pressed={on}
+              onClick={done(() => void toggleLabel(c, l.id))}
+            >
+              <LabelIcon label={l} size={15} />
+              <span className="truncate">{l.name}</span>
+              {on && <Check size={14} className="menu-check" aria-hidden="true" />}
+              <Tick />
+            </button>
+          )
+        })}
+        {labels.length > 0 && <Separator />}
+        <Item
+          icon={Plus}
+          label="New label…"
+          onClick={done(() =>
+            s.openDialog({ type: 'label', chat: { key: c.key, labels: c.labels } }),
+          )}
+        />
+        {labels.length > 1 && (
+          <Item
+            icon={Tag}
+            label="Choose several…"
+            hotkey="labels"
+            onClick={done(() => s.openDialog({ type: 'labels', key: c.key }))}
+          />
+        )}
       </div>
     )
   }
@@ -328,12 +378,7 @@ export function ChatMenu({
         more
         onClick={() => setView('later')}
       />
-      <Item
-        icon={Tag}
-        label="Labels…"
-        hotkey="labels"
-        onClick={done(() => s.openDialog({ type: 'labels', key: c.key }))}
-      />
+      <Item icon={Tag} label="Labels" hotkey="labels" more onClick={() => setView('labels')} />
       <Item
         icon={c.archived ? ArchiveRestore : Archive}
         label={c.archived ? 'Move to inbox' : 'Archive'}
