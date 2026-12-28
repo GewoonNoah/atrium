@@ -3,6 +3,10 @@ package sync_test
 import (
 	"bytes"
 	"encoding/base64"
+	"image"
+	"image/color"
+	"image/draw"
+	"image/png"
 	"os"
 	"path/filepath"
 	"strings"
@@ -136,6 +140,121 @@ func TestAMailboxOfAnOlderAtriumKeepsItsSender(t *testing.T) {
 	settle(a.device, b.device)
 	if m := b.box(work); m.Sender != "Alex Vos" {
 		t.Errorf("%+v", m)
+	}
+}
+
+// square is a picture in one colour.
+func square(t *testing.T, size int, c color.Color) []byte {
+	t.Helper()
+	img := image.NewRGBA(image.Rect(0, 0, size, size))
+	draw.Draw(img, img.Bounds(), image.NewUniform(c), image.Point{}, draw.Src)
+	var b bytes.Buffer
+	if err := png.Encode(&b, img); err != nil {
+		t.Fatal(err)
+	}
+	return b.Bytes()
+}
+
+func TestTheLogoOfAMailboxTravels(t *testing.T) {
+	red, blue := square(t, 200, color.RGBA{200, 0, 0, 255}), square(t, 200, color.RGBA{0, 0, 200, 255})
+	// Black on white: that one has another picture for dark themes.
+	ink := image.NewRGBA(image.Rect(0, 0, 200, 200))
+	draw.Draw(ink, ink.Bounds(), image.White, image.Point{}, draw.Src)
+	draw.Draw(ink, image.Rect(60, 60, 140, 140), image.Black, image.Point{}, draw.Src)
+	var paper bytes.Buffer
+	if err := png.Encode(&paper, ink); err != nil {
+		t.Fatal(err)
+	}
+	const org, plain = "me@org.example", "info@org.example"
+	startMail(t, secret, host)
+	a, b := newComputer(t, "alpha"), newComputer(t, "beta")
+	a.add(web(boxes.ProviderOutlook, org, "Org"))
+	a.add(web(boxes.ProviderOutlook, plain, "Info"))
+	a.add(imapBox(work, "Work", secret, host))
+	a.update(org, boxes.Patch{Logo: ptr(paper.Bytes())})
+	e := pair(t, a, b)
+	alike := func(when, email string, some bool) {
+		t.Helper()
+		x, y := a.box(email), b.box(email)
+		if x.Logo != y.Logo || x.LogoDark != y.LogoDark || (x.Logo != "") != some {
+			t.Fatalf("%s: alpha has %.60q, beta %.60q", when, x.Logo, y.Logo)
+		}
+	}
+	alike("a new computer", org, true)
+	alike("none", plain, false)
+	if b.box(org).LogoDark == "" {
+		t.Error("the picture for dark themes stayed behind")
+	}
+
+	// Both ways, together with an edit of something else.
+	b.update(org, boxes.Patch{Logo: ptr(red)})
+	b.update(work, boxes.Patch{Logo: ptr(red)})
+	a.update(org, boxes.Patch{Name: ptr("Mine")})
+	settle(a.device, b.device)
+	alike("another one", org, true)
+	alike("a first one", work, true)
+	if b.box(org).Name != "Mine" {
+		t.Error("the name was lost")
+	}
+	b.update(org, boxes.Patch{Logo: ptr([]byte{})})
+	settle(b.device, a.device)
+	alike("taken away", org, false)
+
+	// A computer that gets the update later has another logo, or none. The account goes first.
+	for _, mine := range [][]byte{blue, {}} {
+		b.update(work, boxes.Patch{Logo: ptr(mine)})
+		b.eng.Unlearn("mbox", "imap|"+work, "logo")
+		settle(b.device, a.device)
+		alike("after the update", work, true)
+	}
+
+	// It stays when the mailbox goes to another server.
+	was := a.box(work).Logo
+	place := a.box(work).Place()
+	place.IMAP = &boxes.Server{Host: evil, Port: 993, Security: boxes.SecurityTLS}
+	c := newDevice(t, "gamma") // an Atrium without mail, so that nothing corrects it
+	signIn(t, e, c, pass1)
+	settle(c)
+	c.eng.Forge("mbox", "imap|"+work, map[string]any{"at": place})
+	settle(c, a.device, b.device)
+	if alike("another server", work, true); b.box(work).Logo != was || b.box(work).IMAP.Host != evil {
+		t.Errorf("beta: %+v", b.box(work).IMAP)
+	}
+	a.quiet()
+	b.quiet()
+}
+
+func TestALogoThatAtriumDidNotMakeIsNotUsed(t *testing.T) {
+	const org = "me@org.example"
+	a, b := newComputer(t, "alpha"), newComputer(t, "beta")
+	a.add(web(boxes.ProviderOutlook, org, "Org"))
+	a.update(org, boxes.Patch{Logo: ptr(square(t, 200, color.RGBA{200, 0, 0, 255}))})
+	pair(t, a, b)
+	was := b.box(org).Logo
+	address := func(data []byte) string {
+		return "data:image/png;base64," + base64.StdEncoding.EncodeToString(data)
+	}
+	good := square(t, 96, color.Black)
+	for name, logo := range map[string]any{
+		"an address on the internet": map[string]string{"light": "https://example.com/logo.png"},
+		"another kind":               map[string]string{"light": "data:image/svg+xml;base64,PHN2Zy8+"},
+		"no picture":                 map[string]string{"light": address([]byte("hello"))},
+		"another size":               map[string]string{"light": address(square(t, 97, color.Black))},
+		"half a picture":             map[string]string{"light": address(good[:len(good)-20])},
+		"too much":                   map[string]string{"light": address(append(good[:len(good):len(good)], make([]byte, 64<<10)...))},
+		"only for dark themes":       map[string]string{"dark": address(good)},
+		"a wrong one for dark":       map[string]string{"light": address(good), "dark": "x"},
+		"something of a newer one":   map[string]string{"light": address(good), "round": "yes"},
+		"no object":                  "x",
+	} {
+		a.eng.Forge("mbox", "web|"+org+"|https://outlook.office.com/mail/", map[string]any{"logo": logo, "name": name})
+		if err := a.eng.PushForged(a.ctx); err != nil {
+			t.Fatal(err)
+		}
+		b.sync()
+		if m := b.box(org); m.Logo != was || m.Name != name {
+			t.Errorf("%s: %q has %.60q", name, m.Name, m.Logo)
+		}
 	}
 }
 
@@ -606,6 +725,12 @@ func TestMailboxChangesWakeTheSync(t *testing.T) {
 	for end := time.Now().Add(10 * time.Second); b.names() != "Org"; time.Sleep(20 * time.Millisecond) {
 		if time.Now().After(end) {
 			t.Fatal("it never arrived")
+		}
+	}
+	a.update("me@org.example", boxes.Patch{Logo: ptr(square(t, 100, color.RGBA{200, 0, 0, 255}))})
+	for end := time.Now().Add(10 * time.Second); b.box("me@org.example").Logo == ""; time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("the logo never arrived")
 		}
 	}
 }

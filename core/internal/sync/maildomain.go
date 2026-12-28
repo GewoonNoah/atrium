@@ -168,6 +168,14 @@ func (d *mailboxDomain) scan(context.Context) (map[string]map[string]json.RawMes
 				f["sender"] = jb(m.Sender)
 			}
 		}
+		// The two pictures of a logo are one value. The same goes as for the sender: what the account
+		// already has goes first. That there is none is only said when one was taken away here, because
+		// a computer that did not find a logo says nothing about the one of another.
+		r := d.rec(key)
+		used := r != nil && r.Fields["logo"].A != nil
+		if used || m.Logo != "" && (r == nil || r.Fields["logo"].V == nil) {
+			f["logo"] = jb(mail.Logo{Light: m.Logo, Dark: m.LogoDark})
+		}
 		if owner := byID[m.SessionOf]; owner != "" {
 			f["share"] = jb(owner)
 		}
@@ -323,6 +331,9 @@ func (d *mailboxDomain) read(it item, n mail.Synced) (out mail.Synced, ok map[st
 	} else if v, good := exact[string](raw); good && v != "" && mail.ColorOK(v) {
 		n.Color, ok["color"] = v, true
 	}
+	if v, good := exact[mail.Logo](it.vals["logo"]); good && mail.LogoOK(v) {
+		n.Logo, ok["logo"] = &v, true
+	}
 	if v, good := exact[int64](it.vals["pos"]); good && v >= 0 && v <= maxMailboxPlace {
 		ok["pos"] = true
 	}
@@ -392,6 +403,11 @@ func (d *mailboxDomain) change(ctx context.Context, have mail.Mailbox, it item) 
 		if err := d.e.Mail.SetSession(ctx, have.ID, n.SessionOf); refused(err) {
 			ok["share"] = false
 		} else if err != nil {
+			return nil, err
+		}
+	}
+	if n.Logo != nil && *n.Logo != (mail.Logo{Light: have.Logo, Dark: have.LogoDark}) {
+		if err := d.e.Mail.SetLogo(ctx, have.ID, *n.Logo); err != nil {
 			return nil, err
 		}
 	}
@@ -837,7 +853,7 @@ func (w *mailWatch) changed(data any) bool {
 		return false
 	}
 	now := strings.Join([]string{
-		string(jb(m.Place())), m.Email, m.Name, m.Sender, m.Color, m.SessionOf,
+		string(jb(m.Place())), m.Email, m.Name, m.Sender, m.Color, m.Logo, m.LogoDark, m.SessionOf,
 		fmt.Sprint(m.Position, m.Notify, m.State == mail.StateNeedsPassword, w.e.Mail.Connection(m.ID)),
 	}, "\x00")
 	if w.last[m.ID] == now {

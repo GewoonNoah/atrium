@@ -6,6 +6,7 @@ import (
 	"image"
 	rgb "image/color"
 	"image/png"
+	"strings"
 
 	"golang.org/x/image/draw"
 )
@@ -19,6 +20,41 @@ const (
 )
 
 const logoAddress = "data:image/png;base64,"
+
+// maxLogoAddress is more than makeLogo can make: a square of logoSize that does not compress.
+const maxLogoAddress = 64 << 10
+
+// Logo is the picture of a mailbox as it goes to the other computers of the person: what makeLogo
+// made, so that all of them show the same. Both are empty when there is none.
+type Logo struct {
+	Light string `json:"light,omitempty"`
+	Dark  string `json:"dark,omitempty"` // empty: Light is good in dark themes too
+}
+
+// LogoOK says whether a logo is one that Atrium could have made; none is fine.
+func LogoOK(l Logo) bool {
+	if l.Light == "" {
+		return l.Dark == ""
+	}
+	return logoAddressOK(l.Light) && (l.Dark == "" || logoAddressOK(l.Dark))
+}
+
+func logoAddressOK(address string) bool {
+	text, ok := strings.CutPrefix(address, logoAddress)
+	if !ok || len(address) > maxLogoAddress {
+		return false
+	}
+	data, err := base64.StdEncoding.Strict().DecodeString(text)
+	if err != nil || base64.StdEncoding.EncodeToString(data) != text { // line breaks are skipped
+		return false
+	}
+	// The size goes first: a small file can claim to be enormous.
+	if size, err := png.DecodeConfig(bytes.NewReader(data)); err != nil || size.Width != logoSize || size.Height != logoSize {
+		return false
+	}
+	_, err = png.Decode(bytes.NewReader(data))
+	return err == nil
+}
 
 // What comes behind a logo that has nothing there itself.
 var (

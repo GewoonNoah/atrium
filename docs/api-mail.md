@@ -38,7 +38,7 @@ A route that changes something and has nothing to give back answers `204`, or `{
 
 - `provider` is `microsoft`, `gmail`, `imap`, `outlook`, `outlook-live`, `gmail-web` or `owa`. `kind` is `web` for the last four and `imap` for the others.
 - `name` is what the person sees. `sender` is the name that others see on a mail, empty for only the address; a web mailbox has none.
-- `logo` in a change is a PNG, JPEG or GIF of at most 5 MB in base64, or empty to take it away. In a `Mailbox` it is a small square PNG as a data address. It is not synced to other computers. `logo_dark` is the same for dark themes; without it `logo` is good there too. A new mailbox gets its logo a little later, with a `mail.mailbox` event, when the site of its domain has one.
+- `logo` in a change is a PNG, JPEG or GIF of at most 5 MB in base64, or empty to take it away. In a `Mailbox` it is a small square PNG as a data address. It syncs to the other computers of the Atrium account. `logo_dark` is the same for dark themes; without it `logo` is good there too. A new mailbox gets its logo a little later, with a `mail.mailbox` event, when the site of its domain has one.
 - A server is `{host, port, security}`, with `tls`, `starttls`, or `none` for a server on this computer.
 - `state` is `connecting`, `connected`, `needs_password`, `offline` or `web`; `error` says why.
 - `role` of a folder is `inbox`, `sent`, `drafts`, `archive`, `junk` or `trash`.

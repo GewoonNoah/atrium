@@ -48,7 +48,7 @@ Synced, per item, so two computers can change different things at once:
 | Scheduled messages | sent exactly once, by the computer that made them (see below) |
 | Settings and snippets | one key at a time, from a fixed list of known settings (look, notifications, privacy choices, snippets, per-chat choices). Settings that belong to one screen or computer (text size, compact mode, hotkeys, quiet hours) stay local unless you switch "Sync computer-specific settings" on. The address of an AI service is never synced this way, and neither is anything that looks like a key, token or password: with your chats in the cloud [those are kept there](cloud.md#keys-and-settings). Which accounts you hide from All chats does sync. A key that is not on the list, or a value of the wrong kind, is refused when you save it and ignored when it arrives. Versions up to 0.3.0-beta.131 remove a setting they do not know; newer versions ignore such a removal |
 | Drafts | text only, not attachments. A draft you are typing in is never overwritten |
-| Mailboxes | provider, name, sender name, address, colour, order, notifications, username, servers or web address, and whose sign-in a shared mailbox uses. Not the mail, and not the password unless you turn that on (see [Mailboxes](#mailboxes)) |
+| Mailboxes | provider, name, sender name, address, colour, logo, order, notifications, username, servers or web address, and whose sign-in a shared mailbox uses. Not the mail, and not the password unless you turn that on (see [Mailboxes](#mailboxes)) |
 | Networks you use | name, kind and on which of your computers each is connected |
 
 Not synced, on purpose:

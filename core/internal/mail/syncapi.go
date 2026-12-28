@@ -78,6 +78,7 @@ type Synced struct {
 	Name      string
 	Sender    string
 	Color     string
+	Logo      *Logo // nil: the other computer did not say
 	Notify    bool
 	Place     Place
 	SessionOf string // the id on this computer
@@ -94,10 +95,13 @@ func (n Synced) box() (Mailbox, error) {
 	if err != nil {
 		return m, err
 	}
-	if m.Email != n.Email || m.Key() != n.Key || !m.Place().Equal(n.Place) || len(m.URL) > maxWebAddress || !NameOK(n.Name) || m.Sender != n.Sender || !ColorOK(n.Color) {
+	if m.Email != n.Email || m.Key() != n.Key || !m.Place().Equal(n.Place) || len(m.URL) > maxWebAddress || !NameOK(n.Name) || m.Sender != n.Sender || !ColorOK(n.Color) || n.Logo != nil && !LogoOK(*n.Logo) {
 		return m, invalid("This mailbox from another computer does not look right")
 	}
 	m.Color, m.Notify = n.Color, n.Notify
+	if n.Logo != nil {
+		m.Logo, m.LogoDark = n.Logo.Light, n.Logo.Dark
+	}
 	return m, nil
 }
 
@@ -169,7 +173,10 @@ func (s *Service) AddSynced(ctx context.Context, n Synced, replace string) (*Mai
 	}
 	err = s.db.tx(ctx, func(tx *sql.Tx) error {
 		if old != nil {
-			m.Position, m.Logo, m.LogoDark = old.Position, old.Logo, old.LogoDark
+			m.Position = old.Position
+			if n.Logo == nil {
+				m.Logo, m.LogoDark = old.Logo, old.LogoDark
+			}
 		} else if err := tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(position), 0) + 1 FROM mailboxes`).Scan(&m.Position); err != nil {
 			return err
 		}
@@ -202,7 +209,9 @@ func (s *Service) AddSynced(ctx context.Context, n Synced, replace string) (*Mai
 	}
 	s.withState(&m)
 	s.publishMailbox(m.ID)
-	s.findLogo(m)
+	if n.Logo == nil { // none can be what the person chose
+		s.findLogo(m)
+	}
 	return &m, nil
 }
 
@@ -272,6 +281,22 @@ func (s *Service) SetEmailCase(ctx context.Context, id, email string) error {
 	}
 	if _, err = s.db.w.ExecContext(ctx, `UPDATE mailboxes SET email = ?, username = ? WHERE id = ?`, email, m.Username, id); err != nil {
 		return err
+	}
+	s.publishMailbox(id)
+	return nil
+}
+
+// SetLogo takes over the logo that a mailbox has on another computer.
+func (s *Service) SetLogo(ctx context.Context, id string, l Logo) error {
+	if !LogoOK(l) {
+		return invalid("This logo from another computer does not look right")
+	}
+	res, err := s.db.w.ExecContext(ctx, `UPDATE mailboxes SET logo = ?, logo_dark = ? WHERE id = ?`, l.Light, l.Dark, id)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
 	}
 	s.publishMailbox(id)
 	return nil

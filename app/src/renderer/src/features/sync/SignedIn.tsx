@@ -171,7 +171,7 @@ export function SignedIn({ status, onRecoveryKey }: Props) {
       <Group title="What syncs">
         <Row
           title="Synced"
-          hint="Settings, labels, merged contacts, your own chat names, pins, mutes, snoozes, archive, low priority, reminders, scheduled messages, snippets, bookmarks, drafts (text only), your mailboxes with their names, colours and order, and the list of networks you use."
+          hint="Settings, labels, merged contacts, your own chat names, pins, mutes, snoozes, archive, low priority, reminders, scheduled messages, snippets, bookmarks, drafts (text only), your mailboxes with their names, colours, logos and order, and the list of networks you use."
         />
         <Row
           title="Not synced"
