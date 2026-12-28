@@ -315,6 +315,7 @@ function SideRail() {
   const communityFilter = useStore((s) => s.communityFilter)
   const view = useStore((s) => s.view)
   const hotkeys = useStore((s) => s.prefs.hotkeys)
+  const newChat = useStore((s) => s.prefs.railNewChat)
   const photos = useStore((s) => s.prefs.accountPhotos)
   const hiddenAccounts = useStore((s) => s.prefs.hiddenAccounts)
   const tab = useStore((s) => s.tab)
@@ -403,16 +404,18 @@ function SideRail() {
       <span className="rail-logo">
         <Logo />
       </span>
-      <RailButton
-        label="New chat"
-        tip={`New chat  ${showCombo(keysOf('newChat', hotkeys))}`}
-        onClick={() => openDialog({ type: 'new-chat' })}
-        onTip={setTip}
-      >
-        <span className="rail-new">
-          <SquarePen size={16} />
-        </span>
-      </RailButton>
+      {newChat && (
+        <RailButton
+          label="New chat"
+          tip={`New chat  ${showCombo(keysOf('newChat', hotkeys))}`}
+          onClick={() => openDialog({ type: 'new-chat' })}
+          onTip={setTip}
+        >
+          <span className="rail-new">
+            <SquarePen size={16} />
+          </span>
+        </RailButton>
+      )}
       <div
         ref={scroller}
         className={`rail-scroll scroll ${edges.top ? 'fade-top' : ''} ${edges.bottom ? 'fade-bottom' : ''}`}

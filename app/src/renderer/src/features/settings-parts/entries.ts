@@ -167,7 +167,7 @@ const ENTRIES: SettingEntry[] = [
     id: 'side-bar',
     section: 'appearance',
     title: 'Pages in the side bar',
-    words: 'navigation menu buttons customize order sidebar',
+    words: 'navigation menu buttons customize order sidebar new chat',
   },
   {
     id: 'phone-bar',

@@ -159,6 +159,8 @@ export interface Prefs {
   phoneTabs: PhoneTab[]
   /** The pages in the side bar, in their order. Empty: Atrium chooses. */
   railPages: RailPage[]
+  /** The button for a new chat at the top of the side bar. */
+  railNewChat: boolean
 
   /** Seconds to take back a message before it goes out. */
   undoSend: number
@@ -278,6 +280,7 @@ export const defaultPrefs: Prefs = {
   calendarMerged: {},
   phoneTabs: [],
   railPages: [],
+  railNewChat: true,
   undoSend: 0,
   snippets: [],
   hotkeys: {},

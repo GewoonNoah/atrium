@@ -290,6 +290,7 @@ const APP: Record<AppName, Setting<any>> = {
     RAIL_PAGES.length,
     RAIL_PAGES,
   ),
+  railNewChat: onOff('Show the button for a new chat at the top of the side bar.'),
   clock: oneOf('Clock with 12 or 24 hours.', 'system', '12', '24'),
   inboxWidth: width,
   panelSide: oneOf('Side of the details panel.', 'right', 'left'),
