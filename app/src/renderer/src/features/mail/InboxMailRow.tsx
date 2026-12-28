@@ -82,7 +82,6 @@ export const InboxMailRow = memo(function InboxMailRow({ id, tabbable, onMenu }:
     <>
       {m.starred && <Star size={12} className="row-star" aria-label="Starred" />}
       {m.has_files && <Paperclip size={12} className="row-muted" aria-label="Has files" />}
-      {m.unread && <span className="mail-dot" role="img" aria-label="Unread" />}
     </>
   )
 
@@ -105,7 +104,10 @@ export const InboxMailRow = memo(function InboxMailRow({ id, tabbable, onMenu }:
         onClick={() => openInboxMail(id)}
         onKeyDown={onKeyDown}
       >
-        <MailFace who={m.from} size={face} />
+        <span className="row-face">
+          {m.unread && <span className="mail-dot" role="img" aria-label="Unread" />}
+          <MailFace who={m.from} size={face} />
+        </span>
         <span className="row-text">
           <span className="row-line">
             <span className="row-name truncate">

@@ -474,13 +474,13 @@ img.box-mark {
 .mail-row-wrap .mail-row {
   height: 100%;
   margin: 0;
-  padding: 9px 12px;
+  padding: 9px 12px 9px 16px;
   gap: 11px;
 }
 
 .mail-row-wrap.mail-compact .mail-row {
   align-items: center;
-  padding: 6px 12px;
+  padding: 6px 12px 6px 16px;
 }
 
 .mail-row .row-text {
@@ -492,10 +492,7 @@ img.box-mark {
 }
 
 .mail-pick {
-  position: relative;
-  flex-shrink: 0;
   align-self: flex-start;
-  height: fit-content;
   border-radius: 50%;
 }
 
@@ -523,6 +520,11 @@ img.box-mark {
 
 :root[data-theme='dark'] .mail-dot {
   background: var(--link);
+}
+
+/* Of a muted chat. */
+:root .mail-dot.quiet {
+  background: var(--muted);
 }
 
 .mail-subject {
@@ -1708,6 +1710,16 @@ button.mail-file:hover:not(:disabled) {
   content: '';
 }
 
+/* Room for the dot of what is unread; the picture stays where it is. */
+.mail-line:has(> .mail-line-main > .row-face:first-child) {
+  margin-left: -16px;
+  padding-left: 6px;
+}
+
+.mail-line + .mail-line:has(> .mail-line-main > .row-face:first-child)::before {
+  left: 62px;
+}
+
 .mail-line:not(:has(.avatar, .mail-mark, .mail-thumb, .box-mark, .rule-switch))::before {
   left: 10px;
 }
@@ -1756,12 +1768,6 @@ button.mail-file:hover:not(:disabled) {
 .mail-line-top b {
   min-width: 0;
   font-weight: var(--fw-medium);
-}
-
-.mail-line-top .mail-dot {
-  display: inline-block;
-  margin-right: 6px;
-  vertical-align: 1px;
 }
 
 .mail-line-sub {
@@ -2674,7 +2680,7 @@ button.mail-file:hover:not(:disabled) {
 
 :root[data-variant='zinc'] .mail-row {
   margin: 0;
-  padding: 8px 10px;
+  padding: 8px 10px 8px 16px;
 }
 
 :root[data-variant='infaris'] .mail-boxes-list {

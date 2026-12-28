@@ -650,7 +650,8 @@ const Row = memo(function Row({ id, tabbable, mixed }: RowProps) {
         onClick={onClick}
         onKeyDown={onKeyDown}
       >
-        <span className="mail-pick" title="Select">
+        <span className="row-face mail-pick" title="Select">
+          {m.unread && <span className="mail-dot" role="img" aria-label="Unread" />}
           {selected ? (
             <span className="row-check">
               <Check size={compact ? 15 : 18} aria-hidden="true" />
@@ -661,7 +662,6 @@ const Row = memo(function Row({ id, tabbable, mixed }: RowProps) {
         </span>
         <span className="row-text">
           <span className="row-line">
-            {m.unread && <span className="mail-dot" role="img" aria-label="Unread" />}
             <span className="row-name truncate">
               <bdi>{name}</bdi>
             </span>

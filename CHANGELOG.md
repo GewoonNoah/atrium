@@ -258,6 +258,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- The dot of unread mail stands before the photo, so all names start at the same place. Unread chats have the same dot, grey when the chat is muted, and keep the number at the end.
 - Writing from an Outlook mailbox on the web works as in Outlook: your signature is under the text, with its formatting and logo, and you can change it for that one mail. What you see is what goes out. Below an answer or a forward you see the old mail ([docs/mail.md](docs/mail.md)).
 - The side bar of Mail is shorter: Snoozed, Outbox, No answer yet, Files, Newsletters, Rules, Templates and **Add mailbox** are behind **More** at the bottom, which stays open or closed as you leave it. Closed, it still shows when mail did not go out or an answer did not come ([docs/mail.md](docs/mail.md#what-you-can-do-with-it)).
 - **Backspace** moves the open or marked mail to the trash, as **Delete** and `#` already did. Holding it down removes one mail only, and **Undo** puts it back.

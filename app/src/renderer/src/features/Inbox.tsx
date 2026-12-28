@@ -1067,21 +1067,27 @@ const Row = memo(function Row({ conversation: c, tabbable, jump, onMenu }: RowPr
         onDoubleClick={() => gesture(useStore.getState().prefs.rowDoubleClick)}
         onKeyDown={onKeyDown}
       >
-        {selected ? (
-          <span className="row-check" aria-hidden="true">
-            <Check size={compact ? 16 : 20} />
-          </span>
-        ) : above && c.inCommunity ? (
-          <GroupAvatar conversation={c} size={face} />
-        ) : (
-          <Avatar
-            name={title}
-            seed={c.contactId ?? c.key}
-            url={c.avatarUrl}
-            size={face}
-            networks={compact ? undefined : c.networks}
-          />
-        )}
+        <span className="row-face">
+          {/* The number at the end of the row says it to a screen reader. */}
+          {c.unread > 0 && (
+            <span className={`mail-dot${c.muted ? ' quiet' : ''}`} aria-hidden="true" />
+          )}
+          {selected ? (
+            <span className="row-check" aria-hidden="true">
+              <Check size={compact ? 16 : 20} />
+            </span>
+          ) : above && c.inCommunity ? (
+            <GroupAvatar conversation={c} size={face} />
+          ) : (
+            <Avatar
+              name={title}
+              seed={c.contactId ?? c.key}
+              url={c.avatarUrl}
+              size={face}
+              networks={compact ? undefined : c.networks}
+            />
+          )}
+        </span>
         <span className={`row-text${above ? ' in-community' : ''}`}>
           {above && (
             <span className="row-community">

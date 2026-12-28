@@ -203,13 +203,13 @@ export function MailLine({
     <Line
       mail={m.id}
       at={at}
-      mark={<MailFace who={m.from} size={34} />}
-      title={
-        <>
+      mark={
+        <span className="row-face">
           {unread && <span className="mail-dot" role="img" aria-label="Unread" />}
-          <bdi>{personName(m.from)}</bdi>
-        </>
+          <MailFace who={m.from} size={34} />
+        </span>
       }
+      title={<bdi>{personName(m.from)}</bdi>}
       sub={
         <>
           <span className="mail-line-subject">{m.subject || 'No subject'}</span>

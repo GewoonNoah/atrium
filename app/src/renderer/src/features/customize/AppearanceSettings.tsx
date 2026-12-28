@@ -375,7 +375,10 @@ function Preview() {
           {rows.map((r) => (
             <div key={r.title} className={`row-wrap ${compact ? 'compact' : ''}`}>
               <div className={`row ${r.active ? 'active' : ''} ${r.unread ? 'unread' : ''}`}>
-                <Avatar name={r.title} size={avatar} networks={compact ? undefined : r.nets} />
+                <span className="row-face">
+                  {r.unread > 0 && <span className="mail-dot" />}
+                  <Avatar name={r.title} size={avatar} networks={compact ? undefined : r.nets} />
+                </span>
                 <span className="row-text">
                   <span className="row-line">
                     <span className="row-name truncate">{r.title}</span>
