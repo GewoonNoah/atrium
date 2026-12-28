@@ -5002,5 +5002,13 @@
   "Update Atrium on your computer to remove a chat only there": "Werk Atrium op je computer bij om een chat alleen daar te verwijderen",
   "Delete the chat {0}, also on the network?": "De chat {0} verwijderen, ook op het netwerk?",
   "Delete the chat {0} only from Atrium?": "De chat {0} alleen uit Atrium verwijderen?",
-  "Status updates cannot be removed": "Statusupdates kun je niet verwijderen"
+  "Status updates cannot be removed": "Statusupdates kun je niet verwijderen",
+  "Edit signature": "Handtekening bewerken",
+  "Edit with formatting": "Bewerken met opmaak",
+  "Signature of {0}": "Handtekening van {0}",
+  "Make the picture smaller": "Afbeelding kleiner maken",
+  "Make the picture larger": "Afbeelding groter maken",
+  "Click a picture and drag a corner to make it smaller or larger, or use the buttons above.": "Klik op een afbeelding en sleep aan een hoek om hem kleiner of groter te maken, of gebruik de knoppen hierboven.",
+  "The formatting of this signature could not be read": "De opmaak van deze handtekening kon niet worden gelezen",
+  "That is too large for a signature": "Dat is te groot voor een handtekening"
 }

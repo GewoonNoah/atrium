@@ -5002,5 +5002,13 @@
   "Update Atrium on your computer to remove a chat only there": "Actualiza Atrium en tu ordenador para eliminar un chat solo ahí",
   "Delete the chat {0}, also on the network?": "¿Eliminar el chat {0}, también en la red?",
   "Delete the chat {0} only from Atrium?": "¿Eliminar el chat {0} solo de Atrium?",
-  "Status updates cannot be removed": "Los estados no se pueden eliminar"
+  "Status updates cannot be removed": "Los estados no se pueden eliminar",
+  "Edit signature": "Editar firma",
+  "Edit with formatting": "Editar con formato",
+  "Signature of {0}": "Firma de {0}",
+  "Make the picture smaller": "Reducir la imagen",
+  "Make the picture larger": "Ampliar la imagen",
+  "Click a picture and drag a corner to make it smaller or larger, or use the buttons above.": "Haz clic en una imagen y arrastra una esquina para hacerla más pequeña o más grande, o usa los botones de arriba.",
+  "The formatting of this signature could not be read": "No se pudo leer el formato de esta firma",
+  "That is too large for a signature": "Es demasiado grande para una firma"
 }

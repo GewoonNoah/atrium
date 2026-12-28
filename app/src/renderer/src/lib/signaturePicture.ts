@@ -25,6 +25,22 @@ export const readPicture = (file: File): Promise<MailPicture> =>
 /** The same for a picture between the text of a mail, which may be larger. */
 export const readInline = (file: File): Promise<MailPicture> => read(file, 2000, 3_000_000, 600)
 
+/** Makes the pictures in a signature ready for the core: a photo that was cropped is a large PNG. */
+export async function fitPictures(html: string): Promise<string> {
+  const doc = new DOMParser().parseFromString(html, 'text/html')
+  for (const img of doc.querySelectorAll('img')) {
+    const [, type = '', data = ''] =
+      /^data:(image\/[\w.+-]+);base64,(.+)$/s.exec(img.getAttribute('src') ?? '') ?? []
+    if (!data || (KINDS.includes(type) && data.length * 0.75 <= MAX_BYTES)) continue
+    const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0))
+    const file = new File([bytes], img.alt, { type })
+    const p = await read(file, MAX_WIDTH, MAX_BYTES, Infinity)
+    img.setAttribute('src', `data:${p.type};base64,${p.data}`)
+    if (!img.style.width && !img.hasAttribute('width')) img.style.width = `${p.width}px`
+  }
+  return doc.body.innerHTML
+}
+
 async function read(
   file: File,
   maxWidth: number,

@@ -15,7 +15,7 @@ import { hasMod, isComposing } from '@/lib/keys'
 import { addPeople, formatAddress, mailPeople, parseAddresses, writesHere } from '@/lib/mail'
 import { firstGap } from '@/lib/mailAnswers'
 import { draftText, draftWords, isUntouched, type MailDraft } from '@/lib/mailDrafts'
-import { QUOTE_ID, SIGN_ID, draftHtml, elementText, escapeHtml, readHtml } from '@/lib/mailRich'
+import { QUOTE_ID, SIGN_ID, draftHtml, elementText, pictureHtml, readHtml } from '@/lib/mailRich'
 import { readInline } from '@/lib/signaturePicture'
 import { td } from '@/lib/i18n'
 import { formatFileSize } from '@/lib/time'
@@ -227,9 +227,7 @@ function Form({ draft: d }: { draft: MailDraft }) {
     try {
       for (const file of files) {
         const p = await readInline(file)
-        editor.current?.insertHtml(
-          `<img src="data:${p.type};base64,${p.data}" alt="${escapeHtml(p.name)}" width="${p.width}" style="width:${p.width}px">`,
-        )
+        editor.current?.insertHtml(pictureHtml(p))
       }
     } catch (e) {
       setError(errorMessage(e, 'This picture could not be read'))

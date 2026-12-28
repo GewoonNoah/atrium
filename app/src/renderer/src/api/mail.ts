@@ -498,6 +498,8 @@ export interface MailSignature {
   html?: string
   /** This core sends mail with formatting. An older one only sends the text. */
   rich?: boolean
+  /** This core takes a signature with formatting from the editor. */
+  editable?: boolean
 }
 
 export interface MailTemplate {
@@ -640,10 +642,13 @@ export function mailClient(http: Http) {
       get<{ files: MailFile[]; more: boolean }>('/v1/mail/files', { ...query }),
 
     signature: (mailbox: string) => get<MailSignature>(box(mailbox, '/signature')),
-    /** Without a picture the one that is there stays; null takes it away. */
+    /**
+     * Without a picture the one that is there stays; null takes it away. `html` is one with
+     * formatting, and goes alone.
+     */
     setSignature: (
       mailbox: string,
-      change: { text?: string; picture?: MailPicture | null; formatted?: false },
+      change: { text?: string; picture?: MailPicture | null; formatted?: false } | { html: string },
     ) => put<MailSignature>(box(mailbox, '/signature'), change),
     /** Takes over the one in the mail that was sent before, with its formatting. */
     signatureFromSent: (mailbox: string) => post<MailSignature>(box(mailbox, '/signature/sent')),

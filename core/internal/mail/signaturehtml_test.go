@@ -128,3 +128,58 @@ func TestTheNameOfAMailboxWithoutOne(t *testing.T) {
 		t.Errorf("the name from the sent mail: %q %v", b.Sender, err)
 	}
 }
+
+func TestASignatureFromTheEditor(t *testing.T) {
+	s := open(t, t.TempDir())
+	p := startProvider(t, modern...)
+	m := p.add(t, s)
+	src := `src="data:image/png;base64,` + base64.StdEncoding.EncodeToString(logo(t)) + `"`
+	edit := func(page string) Signature {
+		t.Helper()
+		if err := s.EditSignature(t.Context(), m.ID, page); err != nil {
+			t.Fatal(err)
+		}
+		now, err := s.Signature(t.Context(), m.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return now
+	}
+	now := edit(`<div><br></div><div onclick="x()">Alex</div><script>x()</script><img ` + src + ` id="image_0" data-editing-info="{}" alt="Our logo" style="width: 90px; height: auto;"><div><br></div>`)
+	if now.Text != "Alex" || now.HTML != `<div>Alex</div><img `+src+` alt="Our logo" style="width: 90px; height: auto;"/>` {
+		t.Errorf("%q %s", now.Text, now.HTML)
+	}
+	if _, pictures := now.Nodes(); len(pictures) != 1 {
+		t.Errorf("%d pictures for the page of a web mailbox", len(pictures))
+	}
+
+	if now = edit(`<div>Regards,</div><div><br></div><div>Alex</div><div>Studio</div>`); now.Text != "Regards,\n\nAlex\nStudio" {
+		t.Errorf("lines: %q", now.Text)
+	}
+
+	// Only a picture still has a line that says where it goes.
+	if now = edit(`<div><img ` + src + ` alt="Our logo"></div>`); now.Text != "[image: Our logo]" {
+		t.Errorf("only a picture: %q", now.Text)
+	}
+	c, err := s.compose(t.Context(), Outgoing{MailboxID: m.ID, To: []Address{{Email: "x@example.com"}}, Text: "Hi\n\n" + now.Full()}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := parse(c.raw); len(got.files) != 1 || !strings.Contains(got.html, `<div id="Signature">`) {
+		t.Errorf("the mail: %+v %s", got.files, got.html)
+	}
+
+	// What does not fit changes nothing.
+	large := base64.StdEncoding.EncodeToString(make([]byte, maxPicture+1))
+	for _, page := range []string{`<img src="data:image/png;base64,` + large + `">`, `<img src="data:image/webp;base64,AAAA">`, strings.Repeat("a", maxSignature+1)} {
+		if err := s.EditSignature(t.Context(), m.ID, page); err == nil {
+			t.Errorf("%.40s was taken", page)
+		}
+	}
+	if kept, _ := s.Signature(t.Context(), m.ID); kept.HTML != now.HTML {
+		t.Errorf("it changed: %.200s", kept.HTML)
+	}
+	if now = edit(`<div><br></div>`); now.Full() != "" || now.HTML != "" {
+		t.Errorf("an empty one: %+v", now)
+	}
+}

@@ -4,6 +4,7 @@ import {
   AlignRight,
   Baseline,
   Bold,
+  Crop,
   Highlighter,
   ImagePlus,
   IndentDecrease,
@@ -15,8 +16,11 @@ import {
   Redo2,
   RemoveFormatting,
   Strikethrough,
+  Trash2,
   Underline,
   Undo2,
+  ZoomIn,
+  ZoomOut,
   type LucideIcon,
 } from 'lucide-react'
 import { useState } from 'react'
@@ -28,6 +32,7 @@ import {
   setBackgroundColor,
   setFontName,
   setFontSize,
+  setImageSize,
   setIndentation,
   setTextColor,
   toggleBold,
@@ -37,9 +42,11 @@ import {
   toggleStrikethrough,
   toggleUnderline,
 } from 'roosterjs-content-model-api'
+import { deleteSelection, normalizeContentModel } from 'roosterjs-content-model-dom'
 import type { ContentModelFormatState, IEditor } from 'roosterjs-content-model-types'
 import { Popover } from '@/components/Popover'
 import { MAIL_FONT } from '@/lib/mailRich'
+import { PICTURE_WIDTHS } from '@/lib/signaturePicture'
 
 /** Fonts that most computers have, with what comes in their place elsewhere. */
 const FONTS = [
@@ -130,10 +137,25 @@ function Colors({
   )
 }
 
+/** The picture that is selected, and how wide it is shown. */
+function pictureIn(
+  editor: IEditor | null,
+  dragged?: number,
+): { width: number; natural: number } | null {
+  const at = editor && !editor.isDisposed() ? editor.getDOMSelection() : null
+  if (at?.type !== 'image') return null
+  const { image } = at
+  const width = dragged ?? (parseFloat(image.style.width) || image.width || image.naturalWidth)
+  return { width: Math.round(width), natural: image.naturalWidth }
+}
+
 /** The bar with formatting above the text of a mail. */
 export function RichTools({
   editor,
   format: f,
+  pictureWidth,
+  onSettle,
+  onCrop,
   onStart,
   onPicture,
   onUndo,
@@ -141,6 +163,11 @@ export function RichTools({
 }: {
   editor: IEditor | null
   format: ContentModelFormatState
+  /** The width of a picture while the mouse changes it. */
+  pictureWidth: () => number | undefined
+  /** Keeps what was done to the picture with the mouse. */
+  onSettle: () => void
+  onCrop: () => void
   /** Puts the caret in the text, when it was not there yet. */
   onStart: () => void
   onPicture: () => void
@@ -172,6 +199,25 @@ export function RichTools({
   )
   const font = fontName(f.fontName)
   const size = Math.round(parseFloat(f.fontSize ?? '') * (f.fontSize?.endsWith('px') ? 0.75 : 1))
+  const picture = pictureIn(editor, pictureWidth())
+  // The height follows, so that a logo keeps its shape.
+  const resize = (to: (width: number) => number): void => {
+    onSettle()
+    const now = pictureIn(editor)
+    if (editor && now) setImageSize(editor, `${Math.max(10, Math.round(to(now.width)))}px`, 'auto')
+  }
+  const removePicture = (): void => {
+    onSettle()
+    editor?.formatContentModel((model, context) => {
+      deleteSelection(model, [], context)
+      normalizeContentModel(model)
+      return true
+    })
+    editor?.focus()
+  }
+  const widths = picture
+    ? [...PICTURE_WIDTHS.filter((w) => w < picture.natural), picture.natural, picture.width]
+    : []
   return (
     <div className="rich-tools" role="toolbar" aria-label="Formatting">
       <select
@@ -284,6 +330,32 @@ export function RichTools({
       <span className="rich-sep" />
       {tool(Undo2, 'Undo', onUndo)}
       {tool(Redo2, 'Redo', onRedo)}
+      {picture && (
+        <>
+          <span className="rich-sep" />
+          <select
+            aria-label="Width of the picture"
+            title="Width of the picture"
+            value={picture.width}
+            onChange={(e) => {
+              const width = Number(e.target.value)
+              resize(() => width)
+            }}
+          >
+            {[...new Set(widths)]
+              .sort((a, b) => a - b)
+              .map((w) => (
+                <option key={w} value={w}>
+                  {`${w} pixels wide`}
+                </option>
+              ))}
+          </select>
+          {tool(ZoomOut, 'Make the picture smaller', () => resize((w) => w * 0.9))}
+          {tool(ZoomIn, 'Make the picture larger', () => resize((w) => w / 0.9))}
+          {tool(Crop, 'Crop', onCrop)}
+          {tool(Trash2, 'Remove picture', removePicture)}
+        </>
+      )}
       {link !== null && (
         <form
           className="rich-link"

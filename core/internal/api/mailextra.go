@@ -115,6 +115,7 @@ type signatureChange struct {
 	Text      *string         `json:"text"`
 	Formatted *bool           `json:"formatted"` // false takes the formatting away
 	Picture   json.RawMessage `json:"picture"`   // left out it stays, null takes it away
+	HTML      *string         `json:"html"`      // one with formatting, from the editor of the app
 	// FromMail is a mail that the person sent, to take the signature of. StartsWith is how its
 	// first line starts.
 	FromMail   string `json:"from_mail_id"`
@@ -125,6 +126,10 @@ func decodeSignature(w http.ResponseWriter, r *http.Request, forAgent bool) (in 
 	switch err = decodeLarge(w, r, &in); {
 	case err != nil:
 		return in, err
+	case forAgent && in.HTML != nil:
+		return in, badRequest("Only the user can change the formatting, in Atrium under Mail, Signatures and templates")
+	case in.HTML != nil && (in.FromMail != "" || in.Text != nil || in.Formatted != nil || len(in.Picture) > 0):
+		return in, badRequest("Give html alone: the text and the pictures are in it")
 	case in.FromMail != "" && (in.Text != nil || len(in.Picture) > 0):
 		return in, badRequest("Give a text or a mail to take the signature of, not both")
 	case forAgent && len(in.Picture) > 0:
@@ -201,6 +206,12 @@ func (s *Server) mailSignature(w http.ResponseWriter, r *http.Request) (any, err
 			}
 			return s.signatureNow(ctx, id, forAgent)
 		}
+		if in.HTML != nil {
+			if err := s.Mail.EditSignature(ctx, id, *in.HTML); err != nil {
+				return nil, err
+			}
+			return s.signatureNow(ctx, id, forAgent)
+		}
 		if in.Formatted != nil && !*in.Formatted {
 			if err := s.Mail.PlainSignature(ctx, id); err != nil {
 				return nil, err
@@ -248,7 +259,8 @@ func (s *Server) signatureNow(ctx context.Context, id string, forAgent bool) (an
 	}
 	out := map[string]any{"text": signature.Text, "full": signature.Full()}
 	if !forAgent {
-		out["rich"] = true // this core sends mail with formatting, see Outgoing.HTML
+		out["rich"] = true     // this core sends mail with formatting, see Outgoing.HTML
+		out["editable"] = true // it takes html for the signature too
 	}
 	if signature.HTML != "" {
 		out["formatted"] = true

@@ -84,6 +84,60 @@ func (s *Service) FindSignature(ctx context.Context, mailboxID, id, start string
 	return Signature{Text: text, HTML: page}, nil
 }
 
+// nextLine is where one line of the editor ends and the next starts: one new line, and not an empty one.
+var nextLine = regexp.MustCompile(`</div>\s*<div`)
+
+// EditSignature stores a signature that the person made in the editor of the app. Nothing in it is none.
+func (s *Service) EditSignature(ctx context.Context, mailboxID, source string) error {
+	if _, err := s.db.mailbox(ctx, mailboxID); err != nil {
+		return err
+	}
+	doc, err := parseHTML(source)
+	if err != nil {
+		return invalid("The formatting of this signature could not be read")
+	}
+	(&cleaner{inline: func(string) string { return "" }}).walk(doc, 0)
+	first := ""
+	eachElement(doc, func(n *html.Node) {
+		src := attr(n, "src")
+		if n.DataAtom != atom.Img || err != nil || !strings.HasPrefix(strings.ToLower(src), "data:") {
+			return
+		}
+		p := Picture{Name: attr(n, "alt")}
+		p.Data, _ = base64.StdEncoding.DecodeString(afterComma(src))
+		if err = checkPicture(&p); err == nil {
+			first = cmp.Or(first, p.Line())
+		}
+	})
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(ctx, time.Minute)
+	defer cancel()
+	s.ownPictures(ctx, doc)
+	eachElement(doc, func(n *html.Node) {
+		if n.DataAtom == atom.Body {
+			trimBlank(n)
+		}
+	})
+	page := innerHTML(doc, false)
+	if page == "" {
+		if err = s.SetSignaturePicture(ctx, mailboxID, nil); err != nil {
+			return err
+		}
+		if err = s.PlainSignature(ctx, mailboxID); err != nil {
+			return err
+		}
+		return s.SetSignature(ctx, mailboxID, "")
+	}
+	// In the text of a mail something has to say where the signature goes, also when it is only a picture.
+	text := cmp.Or(htmlText(nextLine.ReplaceAllString(page, "<div")), first, (&Picture{Name: "Logo"}).Line())
+	if utf8.RuneCountInString(text) > maxSignature || len(page) > maxSignatureHTML {
+		return invalid("That is too large for a signature")
+	}
+	return s.setFormatted(ctx, mailboxID, text, page)
+}
+
 func (s *Service) setFormatted(ctx context.Context, mailboxID, text, page string) error {
 	return s.db.tx(ctx, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, `INSERT OR REPLACE INTO signatures (mailbox_id, text) VALUES (?, ?)`, mailboxID, text); err != nil {

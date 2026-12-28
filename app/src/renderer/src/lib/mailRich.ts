@@ -1,4 +1,4 @@
-import type { MailSignature } from '@/api/mail'
+import type { MailPicture, MailSignature } from '@/api/mail'
 import { hasSignature, ownWords, quoteStart } from './mailText'
 
 /**
@@ -51,13 +51,17 @@ export function textToHtml(text: string): string {
   return out
 }
 
+/** A picture between the text of a mail or a signature. */
+export const pictureHtml = (p: MailPicture): string =>
+  `<img src="data:${p.type};base64,${p.data}" alt="${escapeHtml(p.name)}" width="${p.width}" style="width:${p.width}px">`
+
 /** The signature of a mailbox the way it goes out. Empty without one. */
 export function signatureHtml(s: MailSignature): string {
   if (s.formatted && s.html) return s.html
   const text = s.text.trim() ? textToHtml(s.text.trimEnd()) : ''
   const p = s.picture
   if (!p) return text
-  const image = `<div><img src="data:${p.type};base64,${p.data}" alt="${escapeHtml(p.name)}" width="${p.width}" style="width:${p.width}px"></div>`
+  const image = `<div>${pictureHtml(p)}</div>`
   return text ? `${text}<div><br></div>${image}` : image
 }
 

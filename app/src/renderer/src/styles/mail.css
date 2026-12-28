@@ -1902,6 +1902,30 @@ button.mail-file:hover:not(:disabled) {
   color-scheme: light;
 }
 
+.mail-sign-edit {
+  flex: none;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+}
+
+.mail-sign-edit > .rich-tools {
+  padding: 6px 10px;
+}
+
+/* As people get it, also in dark mode. */
+.mail-rich.paper {
+  min-height: 160px;
+  max-height: 60vh;
+  background: #fff;
+  color: #1a1a1a;
+  color-scheme: light;
+}
+
+.mail-rich.paper a {
+  color: #0563c1;
+}
+
 .mail-sign:hover,
 .mail-sign:focus-within {
   background: none;

@@ -1,11 +1,13 @@
-import { ImagePlus, MailCheck, Plus, Trash2, Type } from 'lucide-react'
+import { ImagePlus, MailCheck, Pencil, Plus, Trash2, Type } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { getClient } from '@/api/session'
 import type { Mailbox, MailPicture, MailSignature, MailTemplate } from '@/api/mail'
-import { PICTURE_WIDTHS, readPicture } from '@/lib/signaturePicture'
+import { signatureHtml } from '@/lib/mailRich'
+import { PICTURE_WIDTHS, fitPictures, readPicture } from '@/lib/signaturePicture'
 import { useStore } from '@/store'
 import { errorMessage, useAction } from '../../dialogs/kit'
 import { BoxMark } from '../BoxMark'
+import { SignatureEditor } from '../SignatureEditor'
 import { SignatureFrame } from '../SignatureFrame'
 import { mailTextsChanged } from '../templates'
 import { Line, LineTool, Page, PageState, Section, useMailData } from './kit'
@@ -80,6 +82,8 @@ function Signature({ box }: { box: Mailbox }) {
   const [saved, setSaved] = useState<MailSignature | null>(null)
   const [text, setText] = useState('')
   const [picture, setPicture] = useState<MailPicture | null>(null)
+  /** What the editor starts with, while it is open. */
+  const [editing, setEditing] = useState<string | null>(null)
   const picker = useRef<HTMLInputElement>(null)
   const { busy, error, setError, run } = useAction()
   const take = (now: MailSignature): void => {
@@ -134,6 +138,38 @@ function Signature({ box }: { box: Mailbox }) {
               ),
       })
     })
+  const saveRich = (html: string): void =>
+    void run(async () => {
+      const old = saved
+      take(await getClient().mail.setSignature(box.id, { html: await fitPictures(html) }))
+      setEditing(null)
+      useStore.getState().showToast('Signature saved', {
+        undo: () =>
+          void run(async () =>
+            take(
+              await getClient().mail.setSignature(
+                box.id,
+                old?.html
+                  ? { html: old.html }
+                  : { formatted: false, text: old?.text ?? '', picture: old?.picture ?? null },
+              ),
+            ),
+          ),
+      })
+    })
+  const edit = saved?.editable && (
+    <button
+      className="btn"
+      disabled={busy}
+      onClick={() => {
+        setError(null)
+        setEditing(signatureHtml(saved.formatted ? saved : { text, picture: picture ?? undefined }))
+      }}
+    >
+      <Pencil size={15} aria-hidden="true" />
+      {saved.formatted ? 'Edit signature' : 'Edit with formatting'}
+    </button>
+  )
   const plain = (): void =>
     void run(async () => take(await getClient().mail.setSignature(box.id, { formatted: false })))
   const choose = (file?: File): void =>
@@ -149,10 +185,23 @@ function Signature({ box }: { box: Mailbox }) {
         <label htmlFor={`sign-${box.id}`}>
           <b>{box.name}</b> <span>{box.email}</span>
         </label>
-        {saved?.formatted ? (
+        {editing !== null ? (
+          <SignatureEditor
+            html={editing}
+            label={`Signature of ${box.name}`}
+            busy={busy}
+            onError={setError}
+            onSave={saveRich}
+            onCancel={() => {
+              setError(null)
+              setEditing(null)
+            }}
+          />
+        ) : saved?.formatted ? (
           <>
-            <SignatureFrame key={saved.text} mailboxId={box.id} />
+            <SignatureFrame key={saved.html ?? saved.text} mailboxId={box.id} />
             <div className="mail-sign-picture">
+              {edit}
               {box.kind === 'imap' && (
                 <button className="btn" disabled={busy} onClick={fromSent}>
                   <MailCheck size={15} aria-hidden="true" /> Use the one from my sent mail
@@ -209,6 +258,7 @@ function Signature({ box }: { box: Mailbox }) {
                   </button>
                 </>
               )}
+              {edit}
               {box.kind === 'imap' && (
                 <button className="btn" disabled={saved === null || busy} onClick={fromSent}>
                   <MailCheck size={15} aria-hidden="true" /> Use the one from my sent mail
@@ -238,7 +288,7 @@ function Signature({ box }: { box: Mailbox }) {
           </p>
         )}
       </div>
-      {!saved?.formatted && (
+      {!saved?.formatted && editing === null && (
         <button className="btn" disabled={!changed || busy} onClick={save}>
           {busy ? 'Saving…' : 'Save'}
         </button>

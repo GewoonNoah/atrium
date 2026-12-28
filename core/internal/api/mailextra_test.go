@@ -1,6 +1,7 @@
 package api_test
 
 import (
+	"net/http"
 	"strings"
 	"testing"
 	"time"
@@ -13,7 +14,7 @@ func later(d time.Duration) int64 { return time.Now().Add(d).UnixMilli() }
 
 func TestASignatureWithFormattingOverTheAPI(t *testing.T) {
 	t.Parallel()
-	ts, _, _ := serveMail(t)
+	ts, dir, _ := serveMail(t)
 	const at = "/v1/mail/mailboxes/mdemo-work/signature"
 	// The mail of the demo has none, and there is nothing to show then.
 	if code := call(t, ts, "POST", at+"/sent", nil, nil); code != 400 {
@@ -28,6 +29,26 @@ func TestASignatureWithFormattingOverTheAPI(t *testing.T) {
 	}
 	if code := call(t, ts, "PUT", at, map[string]any{"formatted": false}, &now); code != 200 || now.Formatted {
 		t.Errorf("plain: %d %+v", code, now)
+	}
+	setAgent(t, ts, "full")
+	page := map[string]any{"html": "<p><b>Alex</b></p>"}
+	if code := call(t, ts, "PUT", at, page, &now); code != 200 || !now.Formatted || now.Text != "Alex" {
+		t.Errorf("from the editor: %d %+v", code, now)
+	}
+	if code := call(t, ts, "GET", at+"/frame", nil, nil); code != 200 {
+		t.Errorf("the frame of it: %d", code)
+	}
+	if code := call(t, ts, "PUT", at, map[string]any{"html": "x", "text": "y"}, nil); code != 400 {
+		t.Errorf("html and a text: %d", code)
+	}
+	req, _ := http.NewRequest("PUT", ts.URL+"/v1/agent/mail/mailboxes/mdemo-work/signature", strings.NewReader(`{"html":"<p>Something else</p>"}`))
+	req.Header.Set("Authorization", "Bearer "+agentKey(t, dir))
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _ = res.Body.Close(); res.StatusCode != 400 {
+		t.Errorf("formatting from an agent: %d", res.StatusCode)
 	}
 	if code := call(t, ts, "POST", "/v1/agent/mail/mailboxes/mdemo-work/signature/sent", nil, nil); code != 404 && code != 405 {
 		t.Errorf("an agent: %d", code)

@@ -67,6 +67,17 @@ export interface RichHandle {
   partText: (id: typeof SIGN_ID | typeof QUOTE_ID) => string | null
 }
 
+/** Tells what was done to a picture that is still selected, such as another size. */
+class PictureEdit extends ImageEditPlugin {
+  settle(): void {
+    if (this.editor && this.isEditing) this.applyFormatWithContentModel(this.editor, false, true)
+  }
+  /** How wide the picture is that has handles now. */
+  width(): number | undefined {
+    return this.isEditing ? this.imageEditInfo?.widthPx : undefined
+  }
+}
+
 const isDark = (): boolean => document.documentElement.dataset.theme === 'dark'
 /** The mail is on the background of Atrium, which is darker than that of Outlook. */
 const DARK_BASE = 7
@@ -136,6 +147,7 @@ export default function RichText({
   html,
   handle,
   label,
+  paper = false,
   onReady,
   onChange,
   onCaret,
@@ -145,6 +157,8 @@ export default function RichText({
   handle: RefObject<RichHandle | null>
   onReady: (handle: RichHandle) => void
   label: string
+  /** Always on white, the way people get it. */
+  paper?: boolean
   onChange: (change: RichChange) => void
   onCaret: () => void
   onPicture: () => void
@@ -160,7 +174,8 @@ export default function RichText({
     calls.current = { onChange, onCaret, onReady }
   })
   const flush = useRef<(own?: boolean) => void>(() => undefined)
-  const first = useRef(html)
+  const pictures = useRef<PictureEdit | null>(null)
+  const first = useRef({ html, paper })
 
   useEffect(() => {
     const div = host.current
@@ -171,6 +186,7 @@ export default function RichText({
     let timer: ReturnType<typeof setTimeout> | undefined
     let frame = 0
     let last = ''
+    const dark = (): boolean => !first.current.paper && isDark()
     const tell = (own = false): void => {
       clearTimeout(timer)
       timer = undefined
@@ -188,6 +204,11 @@ export default function RichText({
         calls.current.onCaret()
       })
     }
+    // The handles of a picture keep their events to themselves.
+    const dragged = (): void => {
+      if (pictures.current?.width() !== undefined) look()
+    }
+    document.addEventListener('pointerup', dragged, true)
     const watcher: EditorPlugin = {
       getName: () => 'Atrium',
       initialize: () => undefined,
@@ -201,6 +222,7 @@ export default function RichText({
       },
     }
     const styles = ownStyles()
+    pictures.current = new PictureEdit({ borderColor: '#16877a' })
     made = new Editor(div, {
       plugins: [
         new AutoFormatPlugin({
@@ -224,26 +246,27 @@ export default function RichText({
         new ShortcutPlugin(),
         new TableEditPlugin(),
         new HyperlinkPlugin(undefined, '_blank'),
-        new ImageEditPlugin({ borderColor: '#16877a' }),
+        pictures.current,
         watcher,
       ],
-      initialModel: toModel(first.current),
+      initialModel: toModel(first.current.html),
       defaultSegmentFormat: { fontFamily: MAIL_FONT, fontSize: MAIL_SIZE },
       trustedHTMLHandler: dom,
       coreApiOverride: { setEditorStyle: styles.set },
-      inDarkMode: isDark(),
+      inDarkMode: dark(),
       doNotAdjustEditorColor: true,
       getDarkColor: (color) => getDarkColor(color, DARK_BASE),
     })
     setEditor(made)
     flush.current = tell
     tell(true)
-    const theme = new MutationObserver(() => made?.setDarkModeState(isDark()))
+    const theme = new MutationObserver(() => made?.setDarkModeState(dark()))
     theme.observe(document.documentElement, { attributeFilter: ['data-theme'] })
     return () => {
       if (timer !== undefined) tell()
       cancelAnimationFrame(frame)
       theme.disconnect()
+      document.removeEventListener('pointerup', dragged, true)
       made?.dispose()
       styles.end()
       flush.current = () => undefined
@@ -271,7 +294,10 @@ export default function RichText({
         return true
       })
     return {
-      flush: () => flush.current(),
+      flush: () => {
+        pictures.current?.settle()
+        flush.current()
+      },
       focus: () => editor?.focus(),
       focusStart: start,
       beforeCaret: () => {
@@ -368,6 +394,9 @@ export default function RichText({
       <RichTools
         editor={editor}
         format={format}
+        pictureWidth={() => pictures.current?.width()}
+        onSettle={() => pictures.current?.settle()}
+        onCrop={() => pictures.current?.cropImage()}
         onStart={() => handle.current?.focusStart()}
         onPicture={onPicture}
         onUndo={() => editor && undo(editor)}
@@ -375,7 +404,7 @@ export default function RichText({
       />
       <div
         ref={host}
-        className="mail-body mail-rich scroll"
+        className={`mail-body mail-rich scroll${paper ? ' paper' : ''}`}
         contentEditable
         suppressContentEditableWarning
         role="textbox"
