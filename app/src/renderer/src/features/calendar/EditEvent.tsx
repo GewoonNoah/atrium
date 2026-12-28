@@ -14,8 +14,9 @@ const clock = (at: number): string => {
   const d = new Date(at)
   return `${pad(d.getHours())}:${pad(d.getMinutes())}`
 }
-/** NaN while a field is empty. */
-const moment = (day: string, time: string): number => new Date(`${day}T${time}`).getTime()
+/** NaN while a field is empty, and while a year is being typed: that goes by way of the year 2. */
+const moment = (day: string, time: string): number =>
+  day >= '1900' ? new Date(`${day}T${time}`).getTime() : NaN
 
 const REPEATS: { value: CalendarRepeat; label: string }[] = [
   { value: '', label: 'Does not repeat' },
@@ -67,28 +68,33 @@ export function EditEvent({
   const [link, setLink] = useState(from.link ?? '')
   const [notes, setNotes] = useState(from.notes ?? '')
   const [error, setError] = useState<string | null>(null)
+  /** The last start that was a real moment. */
+  const [began, setBegan] = useState(() => moment(day, time))
+  // An event that has no name can be changed without giving it one.
+  const nameless = !!event && !event.title
 
   /** Another start takes the end along, so the event stays as long as it was. */
   const moveTo = (nextDay: string, nextTime: string): void => {
-    const by = moment(nextDay, nextTime) - moment(day, time)
-    const end = moment(lastDay, endTime) + by
     setDay(nextDay)
     setTime(nextTime)
+    const next = moment(nextDay, nextTime)
+    if (Number.isNaN(next)) return
+    setBegan(next)
+    const end = moment(lastDay, endTime) + next - began
     if (Number.isNaN(end)) return
     setLastDay(dayKey(end))
     setEndTime(clock(end))
   }
 
   const submit = (): void => {
-    if (!title.trim()) return setError('Give the event a name')
+    if (!title.trim() && !nameless) return setError('Give the event a name')
     if (!calendarId) return setError('Choose a calendar')
-    const begins = allDay ? dayOf(day) : moment(day, time)
-    const ends = allDay ? addDays(dayOf(lastDay), 1) : moment(lastDay, endTime)
-    if (!day || !lastDay || Number.isNaN(begins) || Number.isNaN(ends))
-      return setError('Fill in when it is')
+    const begins = moment(day, allDay ? '00:00' : time)
+    const ends = allDay ? addDays(moment(lastDay, '00:00'), 1) : moment(lastDay, endTime)
+    if (Number.isNaN(begins) || Number.isNaN(ends)) return setError('Fill in when it is')
     if (ends < begins || (allDay && lastDay < day))
       return setError('The event ends before it starts')
-    if (link.trim() && !/^https?:\/\/\S+$/i.test(link.trim()))
+    if (link.trim() && !/^https:\/\/[^\s/]+\.\S+$/i.test(link.trim()))
       return setError('The link has to start with https://')
     localStorage.setItem(LAST_KEY, calendarId)
     void useCalendar.getState().save(
@@ -134,7 +140,7 @@ export function EditEvent({
       onClose={closeDialog}
       onSubmit={submit}
       error={error}
-      foot={<Buttons onClose={closeDialog} label="Save" disabled={!title.trim()} />}
+      foot={<Buttons onClose={closeDialog} label="Save" disabled={!title.trim() && !nameless} />}
     >
       <label className="mail-form-field">
         <span className="dlg-label">Name</span>

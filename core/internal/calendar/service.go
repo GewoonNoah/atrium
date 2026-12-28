@@ -29,6 +29,8 @@ const (
 	// freshFor is how long nobody has to be asked again when the person opens the calendar.
 	freshFor = 15 * time.Second
 	syncFor  = 3 * time.Minute
+	// changeFor is for each step of a change that may not stop halfway.
+	changeFor = 45 * time.Second
 )
 
 // every is how often an account is looked at while nothing happens.
@@ -259,6 +261,11 @@ func (s *Service) syncNow(ctx context.Context, w *worker) error {
 		s.changed()
 	}
 	return err
+}
+
+// stops says whether an error is about the whole account, and not about one calendar of it.
+func stops(ctx context.Context, err error) bool {
+	return errors.Is(err, ErrSignIn) || err != nil && ctx.Err() != nil
 }
 
 // kindOf is what the log may know of an error: never an address or what a server wrote.
@@ -593,11 +600,12 @@ func (s *Service) editable(ctx context.Context, id string) (*Account, *Calendar,
 // Update changes an event; of one that repeats only this time.
 func (s *Service) Update(ctx context.Context, id string, d Draft) error {
 	d.Repeat = ""
-	if err := d.check(); err != nil {
-		return err
-	}
 	a, c, e, err := s.editable(ctx, id)
 	if err != nil {
+		return err
+	}
+	d.unnamed = e.Title == ""
+	if err = d.check(); err != nil {
 		return err
 	}
 	if s.demo {

@@ -205,37 +205,42 @@ func (p *microsoft) sync(ctx context.Context, a *Account, from, to time.Time) (b
 	if err != nil {
 		return false, err
 	}
+	var failed error // of one calendar; the others go on
 	for i := range list {
-		c := &list[i]
-		next := p.graph + "/me/calendars/" + url.PathEscape(c.remote) + "/calendarView?" + url.Values{
-			"startDateTime": {from.UTC().Format(time.RFC3339)}, "endDateTime": {to.UTC().Format(time.RFC3339)}, "$top": {"250"},
-			"$select": {"id,subject,body,start,end,isAllDay,isCancelled,isOrganizer,type,seriesMasterId,location,onlineMeeting,attendees"},
-		}.Encode()
-		var got []Event
-		for range microsoftPages {
-			var page struct {
-				Value []graphEvent `json:"value"`
-				Next  string       `json:"@odata.nextLink"`
-			}
-			if err = p.do(ctx, a, http.MethodGet, next, nil, &page); err != nil {
-				return changed, err
-			}
-			for _, g := range page.Value {
-				if e := g.event(c); !g.Off && e.Start != 0 {
-					got = append(got, e)
-				}
-			}
-			if next = page.Next; next == "" {
-				break
-			}
-		}
-		more, err := p.s.db.putEvents(ctx, c, got)
-		if err != nil {
+		more, err := p.syncOne(ctx, a, &list[i], from, to)
+		if stops(ctx, err) {
 			return changed, err
 		}
+		failed = cmp.Or(failed, err)
 		changed = changed || more
 	}
-	return changed, nil
+	return changed, failed
+}
+
+func (p *microsoft) syncOne(ctx context.Context, a *Account, c *Calendar, from, to time.Time) (bool, error) {
+	next := p.graph + "/me/calendars/" + url.PathEscape(c.remote) + "/calendarView?" + url.Values{
+		"startDateTime": {from.UTC().Format(time.RFC3339)}, "endDateTime": {to.UTC().Format(time.RFC3339)}, "$top": {"250"},
+		"$select": {"id,subject,body,start,end,isAllDay,isCancelled,isOrganizer,type,seriesMasterId,location,onlineMeeting,attendees"},
+	}.Encode()
+	var got []Event
+	for range microsoftPages {
+		var page struct {
+			Value []graphEvent `json:"value"`
+			Next  string       `json:"@odata.nextLink"`
+		}
+		if err := p.do(ctx, a, http.MethodGet, next, nil, &page); err != nil {
+			return false, err
+		}
+		for _, g := range page.Value {
+			if e := g.event(c); !g.Off && e.Start != 0 {
+				got = append(got, e)
+			}
+		}
+		if next = page.Next; next == "" {
+			break
+		}
+	}
+	return p.s.db.putEvents(ctx, c, got)
 }
 
 func (g *graphEvent) event(c *Calendar) Event {

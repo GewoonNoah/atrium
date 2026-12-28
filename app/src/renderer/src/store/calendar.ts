@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import type { CalendarDraft, CalendarItem, CalendarOverview } from '@/api/calendar'
 import { ApiError } from '@/api/client'
 import { getClient } from '@/api/session'
-import { CALENDAR_VIEWS, monthsOf, monthSpan, type CalendarView } from '@/lib/agenda'
+import { CALENDAR_VIEWS, monthKey, monthsOf, monthSpan, type CalendarView } from '@/lib/agenda'
 import { td } from '@/lib/i18n'
 import { addDays, startOfDay } from '@/lib/time'
 import { useStore } from '.'
@@ -28,6 +28,8 @@ interface CalendarState {
   load(): Promise<void>
   /** Makes sure that this time is there, and then what is around it. */
   need(from: number, to: number): Promise<void>
+  /** Reads the month of this day when it is not there. The page stays about what it was. */
+  peek(at: number): void
   /** Something is different in the core. */
   changed(): void
   go(at: number, view?: CalendarView): void
@@ -53,6 +55,8 @@ const asked = new Map<string, number>()
 let asks = 0
 let timer: ReturnType<typeof setTimeout> | undefined
 let last: [from: number, to: number] | null = null
+/** The last change per event. The next one waits for it, because it goes on with what that one left. */
+const queue = new Map<string, Promise<boolean>>()
 
 const itemOf = (draft: CalendarDraft, id: string, from?: CalendarItem): CalendarItem => ({
   ...from,
@@ -67,7 +71,8 @@ const itemOf = (draft: CalendarDraft, id: string, from?: CalendarItem): Calendar
   notes: draft.notes,
   link: draft.link,
   repeats: from?.repeats ?? !!draft.repeat,
-  can_edit: true,
+  // A new event gets its own id from the core, and one time of a series can get another one.
+  ...(from && !from.repeats ? { can_edit: true } : { can_edit: false, saving: true }),
 })
 
 export const useCalendar = create<CalendarState>((set, get) => {
@@ -101,32 +106,41 @@ export const useCalendar = create<CalendarState>((set, get) => {
   }
 
   /** Shows a change at once and takes it back when the server says no. */
-  const during = async (
+  const during = (
     id: string,
     item: CalendarItem | null,
     run: () => Promise<void>,
     failed: { text: string; label?: string; retry?: () => void },
   ): Promise<boolean> => {
-    let ok = true
     set((s) => ({ waiting: { ...s.waiting, [id]: item } }))
-    const { showToast } = useStore.getState()
-    try {
-      await run()
-    } catch (error) {
-      ok = false
-      showToast(errorMessage(error, failed.text), {
-        tone: 'error',
-        ...(failed.retry && {
-          action: { label: failed.label ?? 'Try again', run: failed.retry },
-        }),
-      })
+    const before = queue.get(id)
+    const work = async (): Promise<boolean> => {
+      let ok = true
+      await before
+      try {
+        await run()
+      } catch (error) {
+        ok = false
+        useStore.getState().showToast(errorMessage(error, failed.text), {
+          tone: 'error',
+          ...(failed.retry && {
+            action: { label: failed.label ?? 'Try again', run: failed.retry },
+          }),
+        })
+      }
+      await again().catch(() => undefined)
+      if (queue.get(id) === mine) {
+        queue.delete(id)
+        set((s) => {
+          const { [id]: _done, ...waiting } = s.waiting
+          return { waiting }
+        })
+      }
+      return ok
     }
-    await again().catch(() => undefined)
-    set((s) => {
-      const { [id]: _done, ...waiting } = s.waiting
-      return { waiting }
-    })
-    return ok
+    const mine = work()
+    queue.set(id, mine)
+    return mine
   }
 
   return {
@@ -163,6 +177,12 @@ export const useCalendar = create<CalendarState>((set, get) => {
       } catch (error) {
         set({ error: errorMessage(error, 'Your calendars could not be loaded') })
       }
+    },
+
+    peek(at) {
+      const key = monthKey(at)
+      if (get().overview && !(key in get().months) && !asked.has(key))
+        void read([key]).catch(() => undefined) // only the dots in the small month miss
     },
 
     changed() {

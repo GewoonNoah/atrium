@@ -117,7 +117,8 @@ type Draft struct {
 	Repeat     string `json:"repeat"` // day, week, month, year or empty
 	Zone       string `json:"zone"`   // the time zone of the person, such as Europe/Amsterdam
 
-	key string // the same for every attempt to make it
+	key     string // the same for every attempt to make it
+	unnamed bool   // it has no name now either, so it can stay without
 }
 
 const dayShape = "2006-01-02"
@@ -126,7 +127,7 @@ func (d *Draft) check() error {
 	d.Title = oneLine(d.Title, 300)
 	d.Place = oneLine(d.Place, 500)
 	d.Notes = manyLines(d.Notes, maxNotes)
-	if d.Title == "" {
+	if d.Title == "" && !d.unnamed {
 		return invalid("Give the event a name")
 	}
 	if d.Link = strings.TrimSpace(d.Link); d.Link != "" && safeLink(d.Link) == "" {

@@ -155,14 +155,6 @@ var remoteRoutes = map[string]bool{
 	"GET /v1/storage":                            true,
 	"GET /v1/media/{id}":                         true,
 	"PUT /v1/media/{id}/poster":                  true,
-	"GET /v1/calendar":                           true,
-	"GET /v1/calendar/events":                    true,
-	"POST /v1/calendar/refresh":                  true,
-	"PATCH /v1/calendar/calendars/{id}":          true,
-	"POST /v1/calendar/events":                   true,
-	"PUT /v1/calendar/events/{id}":               true,
-	"DELETE /v1/calendar/events/{id}":            true,
-	"POST /v1/calendar/accounts/{id}/reconnect":  true,
 	"GET /v1/sync/status":                        true,
 	"POST /v1/sync/now":                          true,
 	"GET /v1/sync/chat-keys":                     true,
@@ -202,6 +194,20 @@ var webRoutes = map[string]bool{
 	"GET /v1/web":                true,
 	"POST /v1/web/window/{call}": true,
 	"POST /v1/web/mail/ask":      true, // only asks: the yes is in PUT /v1/sync/options, which stays closed
+}
+
+// calendarRoutes are open to a browser too, but the app never asks them elsewhere: like the mail, the
+// calendars are those of this computer, wherever the chats come from. Closed stay connecting, removing
+// and signing in, and the list of mailboxes.
+var calendarRoutes = map[string]bool{
+	"GET /v1/calendar":                          true,
+	"GET /v1/calendar/events":                   true,
+	"POST /v1/calendar/refresh":                 true,
+	"PATCH /v1/calendar/calendars/{id}":         true,
+	"POST /v1/calendar/events":                  true,
+	"PUT /v1/calendar/events/{id}":              true,
+	"DELETE /v1/calendar/events/{id}":           true,
+	"POST /v1/calendar/accounts/{id}/reconnect": true,
 }
 
 // mailRoutes are open as well once the person allowed mail in the browser on this computer. Closed
@@ -321,7 +327,7 @@ func (s *Server) webRoutes(route func(string, handlerFunc)) {
 }
 
 func (s *Server) openToBrowser(pattern string) bool {
-	return remoteRoutes[pattern] || webRoutes[pattern] || mailRoutes[pattern] && s.webMail() ||
+	return remoteRoutes[pattern] || webRoutes[pattern] || calendarRoutes[pattern] || mailRoutes[pattern] && s.webMail() ||
 		s.AlwaysOn && (connectRoutes[pattern] || moveInRoutes[pattern] || keyRoutes[pattern])
 }
 

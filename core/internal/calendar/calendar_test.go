@@ -1,6 +1,7 @@
 package calendar
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
@@ -31,6 +32,7 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
+// open is not for tests that run at the same time: the keychain of the tests is one plain map.
 func open(t *testing.T, o Options) *Service {
 	t.Helper()
 	o.Log, o.Hub, o.Dir = zerolog.Nop(), events.NewHub(), t.TempDir()
@@ -242,6 +244,8 @@ type fakeInfaris struct {
 	made      map[string]bool
 	except    []string
 	body      map[string]any // of the last PUT
+	refuse    func() bool    // whether a new event is refused; the app may be gone by then
+	restored  int
 }
 
 func token(email string) string {
@@ -326,6 +330,10 @@ func (f *fakeInfaris) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			answer(in)
 			return
 		}
+		if f.refuse != nil && f.refuse() {
+			w.WriteHeader(500)
+			return
+		}
 		if key := r.Header.Get("Idempotency-Key"); !f.made[key] {
 			f.made[key] = true
 			in["id"] = fmt.Sprint("new", len(f.list))
@@ -334,6 +342,9 @@ func (f *fakeInfaris) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		answer(in)
 	case "DELETE /api/events":
 		f.list = slices.DeleteFunc(f.list, func(e map[string]any) bool { return e["id"] == r.URL.Query().Get("id") })
+		answer(map[string]bool{"success": true})
+	case "DELETE /api/events/exception":
+		f.restored++
 		answer(map[string]bool{"success": true})
 	case "POST /api/events/exception":
 		var in map[string]string
@@ -439,6 +450,22 @@ func TestInfaris(t *testing.T) {
 	if _, there := f.body["description"]; there || find("Second review").ID != e.ID {
 		t.Errorf("%+v", f.body)
 	}
+	// The app goes away halfway a change of one time of a series, and Calendar says no: it is put back.
+	e = find("Stand-up")
+	gone, leave := context.WithCancel(t.Context())
+	f.mu.Lock()
+	f.refuse = func() bool { leave(); return true }
+	f.mu.Unlock()
+	if err = s.Update(gone, e.ID, Draft{Title: "Later", Start: e.Start, End: e.End}); err == nil || f.restored != 1 {
+		t.Errorf("%v, put back %d times", err, f.restored)
+	}
+	f.mu.Lock()
+	f.refuse, f.except = nil, nil
+	f.list = append(f.list, map[string]any{"id": "rep:" + stamp(3), "recurringEventId": "rep", "isRecurring": true, "title": "Stand-up", "startTime": stamp(3), "endTime": stamp(4), "calendarId": "work"})
+	f.mu.Unlock()
+	if err = s.syncNow(t.Context(), s.worker(id)); err != nil {
+		t.Fatal(err)
+	}
 	if err = s.Delete(t.Context(), find("Stand-up").ID, false); err != nil || len(f.except) != 1 || f.except[0] != "rep "+stamp(3) {
 		t.Errorf("%v %v", err, f.except)
 	}
@@ -482,6 +509,8 @@ type fakeDAV struct {
 	tag   int
 	tags  map[string]int
 	asked map[string]int
+	home  string // where it says the calendars are
+	shut  bool   // the first calendar of the list cannot be read
 }
 
 func (f *fakeDAV) put(name, text string) { f.tag++; f.files[name], f.tags[name] = text, f.tag }
@@ -508,9 +537,15 @@ func (f *fakeDAV) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.Method == "PROPFIND" && r.URL.Path == "/":
 		many(one("/", `<D:resourcetype><D:collection/></D:resourcetype><D:current-user-principal><D:href>/me/</D:href></D:current-user-principal>`))
 	case r.Method == "PROPFIND" && r.URL.Path == "/me/":
-		many(one("/me/", `<C:calendar-home-set><D:href>/cal/</D:href></C:calendar-home-set>`))
+		many(one("/me/", `<C:calendar-home-set><D:href>`+cmp.Or(f.home, "/cal/")+`</D:href></C:calendar-home-set>`))
+	case r.URL.Path == "/cal/shut/":
+		w.WriteHeader(403)
 	case r.Method == "PROPFIND" && r.URL.Path == "/cal/":
-		many(one("/cal/", `<D:resourcetype><D:collection/></D:resourcetype>`),
+		first := one("/cal/", `<D:resourcetype><D:collection/></D:resourcetype>`)
+		if f.shut {
+			first += one("/cal/shut/", `<D:displayname>Shared</D:displayname><D:resourcetype><C:calendar/></D:resourcetype>`)
+		}
+		many(first,
 			one("/cal/a/", fmt.Sprintf(`<D:displayname>Mine</D:displayname><D:resourcetype><D:collection/><C:calendar/></D:resourcetype><A:calendar-color>#FF0000FF</A:calendar-color><S:getctag>%d</S:getctag>
 				<C:supported-calendar-component-set><C:comp name="VEVENT"/></C:supported-calendar-component-set><D:current-user-privilege-set><D:privilege><D:write/></D:privilege></D:current-user-privilege-set>`, f.tag)),
 			one("/cal/todo/", `<D:displayname>Tasks</D:displayname><D:resourcetype><C:calendar/></D:resourcetype><C:supported-calendar-component-set><C:comp name="VTODO"/></C:supported-calendar-component-set>`))
@@ -552,7 +587,6 @@ func (f *fakeDAV) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func TestCalDAV(t *testing.T) {
-	t.Parallel()
 	f := &fakeDAV{files: map[string]string{}, tags: map[string]int{}, asked: map[string]int{}}
 	f.Server = httptest.NewServer(f)
 	defer f.Close()
@@ -566,6 +600,15 @@ func TestCalDAV(t *testing.T) {
 		t.Fatal(err)
 	}
 	n.Password = "app-password"
+	// The server names a place for the calendars that is not its own: the password does not go there.
+	var elsewhere int
+	other := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { elsewhere++ }))
+	defer other.Close()
+	f.home = other.URL + "/cal/"
+	if _, err := s.Add(t.Context(), n); !errors.As(err, &no) || elsewhere != 0 {
+		t.Fatalf("%v, %d requests elsewhere", err, elsewhere)
+	}
+	f.home = ""
 	a, err := s.Add(t.Context(), n)
 	if err != nil {
 		t.Fatal(err)
@@ -625,6 +668,26 @@ func TestCalDAV(t *testing.T) {
 	if err = s.Delete(t.Context(), lunch.ID, true); err != nil || titles(all(t, s)) != "Cocoa" {
 		t.Error(err, titles(all(t, s)))
 	}
+
+	// A calendar that cannot be read does not stop the ones after it.
+	f.mu.Lock()
+	f.shut = true
+	f.put("c.ics", ics("BEGIN:VEVENT", "UID:c", "DTSTART:"+today+"T100000Z", "DTEND:"+today+"T110000Z", "END:VEVENT"))
+	f.mu.Unlock()
+	if err = s.syncNow(t.Context(), w); !errors.As(err, &no) || len(all(t, s)) != 2 {
+		t.Error(err, titles(all(t, s)))
+	}
+	f.mu.Lock()
+	f.shut = false
+	f.mu.Unlock()
+
+	// What has no name can be moved without one; what has one keeps it.
+	for _, e := range all(t, s) {
+		err = s.Update(t.Context(), e.ID, Draft{Start: e.Start + 60_000, End: e.End + 60_000})
+		if named := e.Title != ""; named != errors.As(err, &no) || !named && err != nil {
+			t.Errorf("%q: %v", e.Title, err)
+		}
+	}
 }
 
 func TestWhoMayHaveThePassword(t *testing.T) {
@@ -653,7 +716,6 @@ func TestWhoMayHaveThePassword(t *testing.T) {
 // --- iCal address, Microsoft, demo --------------------------------------------
 
 func TestFeed(t *testing.T) {
-	t.Parallel()
 	today := time.Now().UTC().Format("20060102")
 	var asked, sent int
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -692,7 +754,6 @@ func TestFeed(t *testing.T) {
 }
 
 func TestMicrosoft(t *testing.T) {
-	t.Parallel()
 	now := time.Now().UTC().Truncate(time.Hour)
 	at := func(t time.Time) graphTime { return graphTime{t.Format("2006-01-02T15:04:05.0000000"), "UTC"} }
 	var base string
@@ -705,7 +766,9 @@ func TestMicrosoft(t *testing.T) {
 		case r.URL.Path == "/token":
 			answer(map[string]any{"access_token": "a", "refresh_token": "r2", "expires_in": 3600})
 		case r.URL.Path == "/me/calendars":
-			answer(map[string]any{"value": []any{map[string]any{"id": "c1", "name": "Calendar", "hexColor": "", "canEdit": true, "isDefaultCalendar": true}}})
+			answer(map[string]any{"value": []any{map[string]any{"id": "c0", "name": "Shared"}, map[string]any{"id": "c1", "name": "Calendar", "hexColor": "", "canEdit": true, "isDefaultCalendar": true}}})
+		case r.URL.Path == "/me/calendars/c0/calendarView": // it does not stop the next one
+			w.WriteHeader(403)
 		case r.URL.Path == "/me/calendars/c1/calendarView" && r.URL.Query().Get("page") == "":
 			answer(map[string]any{"@odata.nextLink": base + "/me/calendars/c1/calendarView?page=2", "value": []any{
 				map[string]any{"id": "i1", "seriesMasterId": "s1", "type": "occurrence", "subject": "Weekly", "isOrganizer": true, "start": at(now), "end": at(now.Add(time.Hour))}}})
@@ -742,7 +805,7 @@ func TestMicrosoft(t *testing.T) {
 	if in, err = s.SignInState(in.ID); err != nil || in.State != SignInDone {
 		t.Fatalf("%+v %v", in, err)
 	}
-	connected(t, s, in.Account.ID)
+	eventually(t, "the events", func() bool { return len(all(t, s)) == 3 })
 	list := all(t, s)
 	if titles(list) != "Day off, Of another, Weekly" {
 		t.Fatal(titles(list))
@@ -769,7 +832,6 @@ func TestMicrosoft(t *testing.T) {
 }
 
 func TestDemo(t *testing.T) {
-	t.Parallel()
 	s := open(t, Options{Demo: true})
 	start(t, s)
 	o, err := s.Overview(t.Context())

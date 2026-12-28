@@ -27,6 +27,13 @@ export function eventWhen(e: CalendarItem): string {
   return `${dayText(start)}, ${formatClock(start)} to ${dayText(end)}, ${formatClock(end)}`
 }
 
+/** The times next to an event in the list of one day. */
+export function timesOn(e: CalendarItem, on: number): [first: string, then?: string] {
+  if (e.day || (e.start <= on && e.end >= addDays(on, 1))) return ['All day']
+  if (e.start < on) return [`Until ${formatClock(e.end)}`]
+  return e.end > e.start ? [formatClock(e.start), formatClock(e.end)] : [formatClock(e.start)]
+}
+
 /** How far away the start is: "in 25 min". Empty when it is more than half a day. */
 export function untilText(start: number, now: number): string {
   const minutes = Math.ceil((start - now) / 60_000)

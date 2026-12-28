@@ -118,7 +118,7 @@ export function EventDialog({ event: e }: { event: CalendarItem }) {
           </Detail>
         )}
       </dl>
-      {!e.can_edit && (
+      {!e.can_edit && !e.saving && (
         <p className="dlg-meta">
           {calendar?.read_only
             ? 'You can only look at this calendar.'

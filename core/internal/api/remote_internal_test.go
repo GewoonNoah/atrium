@@ -18,7 +18,7 @@ func TestRemoteRoutesExist(t *testing.T) {
 	s := &Server{Options: Options{Sync: &sync.Engine{}, Mail: &mail.Service{}, Calendar: &calendar.Service{}}}
 	mux := s.routes()
 	all := map[string]bool{}
-	for _, list := range []map[string]bool{remoteRoutes, webRoutes, mailRoutes} {
+	for _, list := range []map[string]bool{remoteRoutes, webRoutes, mailRoutes, calendarRoutes} {
 		maps.Copy(all, list)
 	}
 	for pattern := range all {

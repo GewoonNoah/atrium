@@ -1,12 +1,12 @@
 import type { CalendarItem } from '@/api/calendar'
 import { isOn } from '@/lib/agenda'
-import { dayDiff, formatClock } from '@/lib/time'
+import { dayDiff } from '@/lib/time'
 import { MapPin, Repeat, Video } from 'lucide-react'
 import { useNow } from '@/hooks/useNow'
 import { useStore } from '@/store'
 import { useCalendar } from '@/store/calendar'
 import { useEventColor } from './colors'
-import { titleOf } from './text'
+import { timesOn, titleOf } from './text'
 
 const weekday = new Intl.DateTimeFormat('en-GB', { weekday: 'long' })
 const month = new Intl.DateTimeFormat('en-GB', { month: 'long' })
@@ -47,41 +47,42 @@ export function DayList(props: {
             <small>{day === today ? weekday.format(day) : month.format(day)}</small>
           </h2>
           <ul>
-            {list.map((e) => (
-              <li key={e.id}>
-                <button
-                  type="button"
-                  className={dimPast && !e.day && e.end <= now ? 'past' : ''}
-                  style={colorOf(e)}
-                  onClick={() =>
-                    useStore.getState().openDialog({ type: 'calendar-event', event: e })
-                  }
-                >
-                  <time>
-                    {e.day || e.start < day ? 'All day' : formatClock(e.start)}
-                    {!e.day && e.end > e.start && e.start >= day && (
-                      <span>{formatClock(e.end)}</span>
-                    )}
-                  </time>
-                  <span className="cal-agenda-text">
-                    <b className="truncate">
-                      <bdi>{titleOf(e)}</bdi>
-                    </b>
-                    <span className="truncate">
-                      {calendars?.find((c) => c.id === e.calendar_id)?.name}
-                      {e.place && (
-                        <>
-                          {' · '}
-                          <MapPin size={11} aria-hidden="true" /> <bdi>{e.place}</bdi>
-                        </>
-                      )}
+            {list.map((e) => {
+              const [first, then] = timesOn(e, day)
+              return (
+                <li key={e.id}>
+                  <button
+                    type="button"
+                    className={dimPast && !e.day && e.end <= now ? 'past' : ''}
+                    style={colorOf(e)}
+                    onClick={() =>
+                      useStore.getState().openDialog({ type: 'calendar-event', event: e })
+                    }
+                  >
+                    <time>
+                      {first}
+                      {then && <span>{then}</span>}
+                    </time>
+                    <span className="cal-agenda-text">
+                      <b className="truncate">
+                        <bdi>{titleOf(e)}</bdi>
+                      </b>
+                      <span className="truncate">
+                        {calendars?.find((c) => c.id === e.calendar_id)?.name}
+                        {e.place && (
+                          <>
+                            {' · '}
+                            <MapPin size={11} aria-hidden="true" /> <bdi>{e.place}</bdi>
+                          </>
+                        )}
+                      </span>
                     </span>
-                  </span>
-                  {e.repeats && <Repeat size={14} aria-label="Repeats" />}
-                  {e.link && <Video size={15} aria-label="With a link to a meeting" />}
-                </button>
-              </li>
-            ))}
+                    {e.repeats && <Repeat size={14} aria-label="Repeats" />}
+                    {e.link && <Video size={15} aria-label="With a link to a meeting" />}
+                  </button>
+                </li>
+              )
+            })}
           </ul>
         </section>
       ))}

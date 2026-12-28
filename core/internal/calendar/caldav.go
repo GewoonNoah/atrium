@@ -101,6 +101,10 @@ func allowed(base, to *url.URL) bool {
 	return err == nil && berr == nil && a == b
 }
 
+func elsewhere(to *url.URL) error {
+	return invalid("This server sends Atrium to another one, %s. Fill in that address when you trust it", to.Hostname())
+}
+
 func isHere(host string) bool {
 	ip := net.ParseIP(host)
 	return host == "localhost" || ip != nil && ip.IsLoopback()
@@ -118,7 +122,7 @@ func (p *caldav) do(ctx context.Context, l login, base, method, address, depth, 
 	}
 	for range 6 {
 		if !allowed(from, at) {
-			return nil, nil, invalid("This server sends Atrium to another one, %s. Fill in that address when you trust it", at.Hostname())
+			return nil, nil, elsewhere(at)
 		}
 		req, err := http.NewRequestWithContext(ctx, method, at.String(), strings.NewReader(body))
 		if err != nil {
@@ -207,6 +211,17 @@ func (p *caldav) home(ctx context.Context, l login, base string) (string, error)
 	if u.Path == "" || u.Path == "/" {
 		tries = append(tries, u.Scheme+"://"+u.Host+"/.well-known/caldav", u.Scheme+"://"+u.Host+"/remote.php/dav/")
 	}
+	// Every later request with the password goes to what comes out of here.
+	found := func(at string) (string, error) {
+		to, err := url.Parse(at)
+		if err != nil {
+			return "", err
+		}
+		if !allowed(u, to) {
+			return "", elsewhere(to)
+		}
+		return at, nil
+	}
 	var last error
 	for _, t := range tries {
 		list, err := p.ask(ctx, l, base, "PROPFIND", t, "0", askWho)
@@ -226,7 +241,7 @@ func (p *caldav) home(ctx context.Context, l login, base string) (string, error)
 			return ""
 		}
 		if got.Home.Href != "" {
-			return whole(got.Home.Href), nil
+			return found(whole(got.Home.Href))
 		}
 		if got.Principal != "" {
 			who := whole(got.Principal)
@@ -236,12 +251,12 @@ func (p *caldav) home(ctx context.Context, l login, base string) (string, error)
 			}
 			if len(list) > 0 {
 				if got, _ = list[0].prop(); got.Home.Href != "" {
-					return whole(got.Home.Href), nil
+					return found(whole(got.Home.Href))
 				}
 			}
 		}
 		if got.Type.Calendar != nil {
-			return list[0].Href, nil // the address of one calendar
+			return found(list[0].Href) // the address of one calendar
 		}
 	}
 	if last != nil && !errors.Is(last, ErrNotFound) {
@@ -367,6 +382,7 @@ func (p *caldav) sync(ctx context.Context, a *Account, from, to time.Time) (bool
 		return false, err
 	}
 	period := from.Format(dayShape) + " "
+	var failed error // of one calendar; the others go on
 	for i := range list {
 		c := &list[i]
 		mark := marks[c.remote]
@@ -374,8 +390,12 @@ func (p *caldav) sync(ctx context.Context, a *Account, from, to time.Time) (bool
 			continue
 		}
 		more, err := p.syncOne(ctx, l, a, c, from, to)
-		if err != nil {
+		if stops(ctx, err) {
 			return changed, err
+		}
+		if err != nil {
+			failed = cmp.Or(failed, err)
+			continue
 		}
 		changed = changed || more
 		if mark != "" {
@@ -384,7 +404,7 @@ func (p *caldav) sync(ctx context.Context, a *Account, from, to time.Time) (bool
 			}
 		}
 	}
-	return changed, nil
+	return changed, failed
 }
 
 func (p *caldav) syncOne(ctx context.Context, l login, a *Account, c *Calendar, from, to time.Time) (bool, error) {

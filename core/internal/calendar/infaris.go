@@ -417,7 +417,10 @@ func (p *infaris) update(ctx context.Context, a *Account, c *Calendar, e *Event,
 	if e.Guests > 0 {
 		return invalid("People are invited to this series. Change one time of it in Calendar itself, so that they hear about it")
 	}
-	// One time of a series is taken out and put back as an event of its own, as Calendar does it.
+	// One time of a series is taken out and put back as an event of its own, as Calendar does it. Once
+	// that starts it goes on, also when the app no longer waits: halfway the event would be gone.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), changeFor)
+	defer cancel()
 	out := map[string]string{"eventId": e.remote, "exceptionDate": e.one}
 	if _, err := p.do(ctx, a, http.MethodPost, "/api/events/exception", out, "", nil); err != nil {
 		return err
@@ -425,7 +428,9 @@ func (p *infaris) update(ctx context.Context, a *Account, c *Calendar, e *Event,
 	body["calendarId"] = c.remote
 	key := "atrium-" + idOf(e.ID, fmt.Sprint(body), newID(""))
 	if _, err := p.do(ctx, a, http.MethodPost, "/api/events", body, "", map[string]string{"Idempotency-Key": key}); err != nil {
-		if _, undo := p.do(ctx, a, http.MethodDelete, "/api/events/exception", out, "", nil); undo != nil {
+		back, done := context.WithTimeout(context.WithoutCancel(ctx), changeFor)
+		defer done()
+		if _, undo := p.do(back, a, http.MethodDelete, "/api/events/exception", out, "", nil); undo != nil {
 			return invalid("That went halfway: %s is gone from the series and was not put back. Make it again", d.Title)
 		}
 		return err

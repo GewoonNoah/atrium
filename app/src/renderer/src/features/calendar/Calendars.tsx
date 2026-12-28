@@ -1,5 +1,5 @@
 import { ChevronLeft, ChevronRight, Palette, Plus, RotateCcw } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { Calendar, CalendarOverview } from '@/api/calendar'
 import { dayKey, daysOf, isOn, monthKey, movedBy } from '@/lib/agenda'
 import { isWebVersion } from '@/lib/web'
@@ -29,6 +29,10 @@ export function MiniMonth(props: {
   const grid = daysOf('month', shown, { first, weekends: true })
   const events = useCalendar((s) => s.months[monthKey(shown)])
   const calendars = useCalendar((s) => s.overview?.calendars)
+  const missing = !events && !!calendars
+  useEffect(() => {
+    if (missing) useCalendar.getState().peek(shown)
+  }, [missing, shown])
   const busy = useMemo(() => {
     const seen = new Set(calendars?.filter((c) => c.visible).map((c) => c.id))
     const list = events?.filter((e) => seen.has(e.calendar_id)) ?? []

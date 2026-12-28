@@ -73,8 +73,18 @@ func TestFollowedRoutes(t *testing.T) {
 			t.Errorf("agent, %s: %d %v", path, w.Code, there.paths)
 		}
 	}
-	if !localEvent("mail.new") || !localEvent("mail.job") || localEvent("message.upserted") {
+	if !localEvent("mail.new") || !localEvent("mail.job") || !localEvent("calendar.changed") || localEvent("message.upserted") {
 		t.Error("the events of the wrong Atrium")
+	}
+
+	// So are the calendars, also those routes that a browser may use.
+	for pattern := range calendarRoutes {
+		if opensThere(pattern) {
+			t.Errorf("%s goes elsewhere", pattern)
+		}
+		if !s.openToBrowser(pattern) {
+			t.Errorf("%s is closed to the browser", pattern)
+		}
 	}
 
 	// Without a token nothing is passed on.

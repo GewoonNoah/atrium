@@ -101,9 +101,11 @@ func (c *checked) WriteHeader(status int) {
 // sourceChanged tells every window to start again: all it shows came from somewhere else.
 const sourceChanged = "source.changed"
 
-// localEvent says which events are about this computer. Mailboxes are, wherever the chats come from.
+// localEvent says which events are about this computer. Mailboxes and calendars are, wherever the chats
+// come from.
 func localEvent(typ string) bool {
-	return strings.HasPrefix(typ, "sync.") || strings.HasPrefix(typ, "agent.") || strings.HasPrefix(typ, "mail.") || typ == sourceChanged
+	return strings.HasPrefix(typ, "sync.") || strings.HasPrefix(typ, "agent.") || strings.HasPrefix(typ, "mail.") ||
+		strings.HasPrefix(typ, "calendar.") || typ == sourceChanged
 }
 
 // followStream is stream with the changes of the followed Atrium. Events of this computer go in
