@@ -854,7 +854,7 @@
   padding-top: var(--space-2);
 }
 
-/* The pages in the bar of a phone */
+/* The pages in the side bar, and in the bar of a phone */
 .bar-editor {
   display: flex;
   flex-direction: column;

@@ -15,6 +15,7 @@ import {
 } from 'lucide-react'
 import { useMemo } from 'react'
 import { phoneTabs, type PhoneTab } from '@/lib/phoneTabs'
+import { railPages, type RailPage } from '@/lib/railPages'
 import { useStore } from '@/store'
 import { useRail } from './useRail'
 
@@ -33,16 +34,16 @@ export const PHONE_PAGES: Record<PhoneTab, { icon: LucideIcon; label: string }> 
   settings: { icon: Settings, label: 'Settings' },
 }
 
-/** The pages in the bar of a phone, and those with nothing in them. */
-export function usePhoneTabs(): {
-  tabs: PhoneTab[]
+interface Pages {
+  /** The pages with nothing in them. */
   empty: ReadonlySet<PhoneTab>
   rail: ReturnType<typeof useRail>
-} {
+}
+
+function usePages(): Pages {
   const rail = useRail()
   const { hasStatus, hasChannels, hasCommunities } = rail
   const hasMail = useStore((s) => s.mail.boxes.length > 0)
-  const chosen = useStore((s) => s.prefs.phoneTabs)
   const empty = useMemo(() => {
     const out = new Set<PhoneTab>()
     if (!hasMail) out.add('mail')
@@ -51,6 +52,21 @@ export function usePhoneTabs(): {
     if (!hasCommunities) out.add('communities')
     return out
   }, [hasMail, hasStatus, hasChannels, hasCommunities])
+  return { empty, rail }
+}
+
+/** The pages in the bar of a phone. */
+export function usePhoneTabs(): Pages & { tabs: PhoneTab[] } {
+  const { empty, rail } = usePages()
+  const chosen = useStore((s) => s.prefs.phoneTabs)
   const tabs = useMemo(() => phoneTabs(chosen, empty), [chosen, empty])
   return { tabs, empty, rail }
+}
+
+/** The pages in the side bar. */
+export function useRailPages(): Pages & { pages: RailPage[] } {
+  const { empty, rail } = usePages()
+  const chosen = useStore((s) => s.prefs.railPages)
+  const pages = useMemo(() => railPages(chosen, empty), [chosen, empty])
+  return { pages, empty, rail }
 }

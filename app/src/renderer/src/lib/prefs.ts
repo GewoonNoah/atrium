@@ -3,6 +3,7 @@ import type { ThemeMode } from '@shared/ipc'
 import { DEFAULT_ACCENT } from './palette'
 import type { OwnColors } from './ownColors'
 import type { PhoneTab } from './phoneTabs'
+import type { RailPage } from './railPages'
 import { storedLanguage, type UiLanguage } from './i18n'
 import {
   cleanReactions,
@@ -154,6 +155,8 @@ export interface Prefs {
 
   /** The pages in the bar at the bottom of a phone, in their order. Empty: Atrium chooses. */
   phoneTabs: PhoneTab[]
+  /** The pages in the side bar, in their order. Empty: Atrium chooses. */
+  railPages: RailPage[]
 
   /** Seconds to take back a message before it goes out. */
   undoSend: number
@@ -271,6 +274,7 @@ export const defaultPrefs: Prefs = {
   calendarDimPast: true,
   calendarColors: {},
   phoneTabs: [],
+  railPages: [],
   undoSend: 0,
   snippets: [],
   hotkeys: {},

@@ -157,6 +157,12 @@ const ENTRIES: SettingEntry[] = [
     words: 'card url website picture',
   },
   {
+    id: 'side-bar',
+    section: 'appearance',
+    title: 'Pages in the side bar',
+    words: 'navigation menu buttons customize order sidebar',
+  },
+  {
     id: 'phone-bar',
     section: 'appearance',
     title: 'Bar at the bottom of a phone',

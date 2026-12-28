@@ -1,41 +1,37 @@
 import {
-  Archive,
   AudioLines,
-  CalendarCheck,
   CalendarDays,
-  ChartNoAxesColumn,
   Check,
   CircleDashed,
   Ellipsis,
   Eye,
   EyeOff,
-  Images,
   Inbox,
   Lock,
   Mail,
-  Megaphone,
   Moon,
-  Phone,
   Plus,
   Settings,
+  SlidersHorizontal,
   Sparkles,
   SquarePen,
   Sun,
-  Users,
   type LucideIcon,
 } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { usePhoto } from '@/components/Avatar'
 import { Logo } from '@/components/Logo'
 import { NetworkBadge } from '@/components/NetworkBadge'
 import { Popover } from '@/components/Popover'
 import { usePhone } from '@/hooks/useNarrow'
-import { useRail, type RailNetwork } from '@/hooks/useRail'
+import { PHONE_PAGES, useRailPages } from '@/hooks/usePhoneTabs'
+import type { RailNetwork } from '@/hooks/useRail'
 import { useStatusGroups } from '@/hooks/useStatusGroups'
 import { ALL_INBOXES } from '@/lib/mail'
 import { lockNow, useLock } from '@/lib/appLock'
 import { useHands } from '@/lib/handsfree'
 import { keysOf, showCombo } from '@/lib/hotkeys'
+import { RAIL_PAGES, type RailPage } from '@/lib/railPages'
 import { resolveTheme } from '@/lib/theme'
 import { isWebVersion } from '@/lib/web'
 import { useStore } from '@/store'
@@ -162,7 +158,7 @@ function StatusButton(props: Pick<ButtonProps, 'pressed' | 'onClick' | 'onTip'>)
 }
 
 /** On its own, so new mail renders this button and not the whole rail. */
-function MailButton(props: Pick<ButtonProps, 'pressed' | 'onTip'>) {
+function MailButton(props: Pick<ButtonProps, 'pressed' | 'onClick' | 'onTip'>) {
   const unread = useStore((s) => s.mail.boxes.reduce((n, b) => n + b.unread, 0))
   const warn = useStore((s) => s.mail.boxes.some((b) => b.state === 'needs_password'))
   const hotkeys = useStore((s) => s.prefs.hotkeys)
@@ -173,7 +169,6 @@ function MailButton(props: Pick<ButtonProps, 'pressed' | 'onTip'>) {
       tip={`Mail  ${showCombo(keysOf('mail', hotkeys))}`}
       unread={unread}
       warn={warn}
-      onClick={() => useStore.getState().openMail(ALL_INBOXES)}
     >
       <Mail size={18} />
     </RailButton>
@@ -197,12 +192,13 @@ function CalendarButton(props: Pick<ButtonProps, 'pressed' | 'onClick' | 'onTip'
 
 /** What you need now and then, so the side bar is about your chats. */
 function MoreButton(props: {
-  archived: boolean
-  communities: boolean
-  onArchived: () => void
+  /** The pages that are not in the side bar. */
+  pages: readonly RailPage[]
+  current: RailPage | null
+  onPage: (page: RailPage) => void
   onTip: (tip: Tip | null) => void
 }) {
-  const { archived, communities: hasCommunities, onArchived, onTip } = props
+  const { pages, current, onPage, onTip } = props
   const view = useStore((s) => s.view)
   const hotkeys = useStore((s) => s.prefs.hotkeys)
   const dark = useStore((s) => resolveTheme(s.prefs.theme) === 'dark')
@@ -210,10 +206,6 @@ function MoreButton(props: {
   const canLock = useLock((s) => s.on)
   const { setView, toggleTheme } = useStore.getState()
   const ai = useAiReady()
-  const numbers = view === 'stats'
-  const files = view === 'files'
-  const calls = view === 'calls'
-  const communities = view === 'communities'
   const asking = view === 'ask'
   const adding = view === 'add-account' || view === 'move-accounts'
   return (
@@ -225,7 +217,7 @@ function MoreButton(props: {
       trigger={({ onClick, ...menu }) => (
         <RailButton
           label="More"
-          pressed={archived || files || calls || communities || asking || numbers || adding}
+          pressed={asking || adding || (current !== null && pages.includes(current))}
           menu={menu}
           onClick={onClick}
           onTip={onTip}
@@ -262,16 +254,17 @@ function MoreButton(props: {
         )
         return (
           <>
-            {item('Archived', Archive, onArchived, archived)}
-            {item('Calls', Phone, () => setView(calls ? 'inbox' : 'calls'), calls)}
-            {hasCommunities &&
-              item(
-                'Communities',
-                Users,
-                () => setView(communities ? 'inbox' : 'communities'),
-                communities,
-              )}
-            {item('Files', Images, () => setView(files ? 'inbox' : 'files'), files)}
+            {pages.map((id) => (
+              <Fragment key={id}>
+                {item(
+                  PHONE_PAGES[id].label,
+                  PHONE_PAGES[id].icon,
+                  () => onPage(id),
+                  id === current,
+                  id === 'mail' || id === 'calendar' ? showCombo(keysOf(id, hotkeys)) : '',
+                )}
+              </Fragment>
+            ))}
             {ai &&
               item(
                 'Ask your messages',
@@ -279,12 +272,6 @@ function MoreButton(props: {
                 () => useStore.setState({ view: asking ? 'inbox' : 'ask', askIn: null }),
                 asking,
               )}
-            {item(
-              'Numbers',
-              ChartNoAxesColumn,
-              () => setView(numbers ? 'inbox' : 'stats'),
-              numbers,
-            )}
             {!isWebVersion &&
               item(
                 'Hands-free',
@@ -302,6 +289,9 @@ function MoreButton(props: {
               false,
               showCombo(keysOf('theme', hotkeys)),
             )}
+            {item('Change this bar', SlidersHorizontal, () =>
+              useStore.getState().openSettings('appearance', 'side-bar'),
+            )}
             {canLock &&
               item('Lock', Lock, () => void lockNow(), false, showCombo(keysOf('lock', hotkeys)))}
           </>
@@ -317,7 +307,8 @@ export function Rail() {
 }
 
 function SideRail() {
-  const { networkList, labelList, unread, hasStatus, hasChannels, hasCommunities } = useRail()
+  const { pages, empty, rail } = useRailPages()
+  const { networkList, labelList, unread, hasChannels } = rail
   const networkFilter = useStore((s) => s.networkFilter)
   const accountFilter = useStore((s) => s.accountFilter)
   const labelFilter = useStore((s) => s.labelFilter)
@@ -343,7 +334,7 @@ function SideRail() {
     setEdges((e) => (e.top === top && e.bottom === bottom ? e : { top, bottom }))
   }, [])
 
-  useEffect(measure, [measure, networkList.length, labelList.length])
+  useEffect(measure, [measure, networkList.length, labelList.length, pages.length])
   useEffect(() => {
     window.addEventListener('resize', measure)
     return () => window.removeEventListener('resize', measure)
@@ -366,6 +357,47 @@ function SideRail() {
     setLabelFilter(null)
   }
 
+  // With the channels between the other chats they have no list of their own.
+  const shown = pages.filter((id) => id !== 'channels' || hasChannels)
+  const others = RAIL_PAGES.filter((id) => !pages.includes(id) && (id === 'mail' || !empty.has(id)))
+  const current: RailPage | null = everything
+    ? 'chats'
+    : apart
+      ? place
+      : (RAIL_PAGES.find((id) => id === view) ?? null)
+  // A second click on a page goes back to the chats.
+  const openPage = (id: RailPage): void => {
+    if (id === 'chats') showAll()
+    else if (id === 'channels' || id === 'archived') showPlace(id)
+    else if (id === 'mail') useStore.getState().openMail(ALL_INBOXES)
+    else setView(view === id ? 'inbox' : id)
+  }
+  const pageButton = (id: RailPage): ReactNode => {
+    const props = { pressed: current === id, onClick: () => openPage(id), onTip: setTip }
+    if (id === 'mail') return <MailButton key={id} {...props} />
+    if (id === 'calendar') return <CalendarButton key={id} {...props} />
+    if (id === 'status') return <StatusButton key={id} {...props} />
+    if (id === 'chats')
+      return (
+        <RailButton key={id} {...props} label="All chats" unread={unread.total}>
+          <Inbox size={18} />
+        </RailButton>
+      )
+    const { icon: Icon, label } = PHONE_PAGES[id]
+    const channels = id === 'channels'
+    return (
+      <RailButton
+        key={id}
+        {...props}
+        label={label}
+        unread={channels ? unread.channels : 0}
+        onMenu={channels ? (x, y) => setChannelMenu({ x, y }) : undefined}
+      >
+        <Icon size={18} />
+      </RailButton>
+    )
+  }
+
   return (
     <nav className="rail" aria-label="Networks and labels">
       <span className="rail-logo">
@@ -386,48 +418,7 @@ function SideRail() {
         className={`rail-scroll scroll ${edges.top ? 'fade-top' : ''} ${edges.bottom ? 'fade-bottom' : ''}`}
         onScroll={measure}
       >
-        <RailButton
-          label="All chats"
-          pressed={everything}
-          unread={unread.total}
-          onClick={showAll}
-          onTip={setTip}
-        >
-          <Inbox size={18} />
-        </RailButton>
-        <MailButton pressed={view === 'mail'} onTip={setTip} />
-        <RailButton
-          label="Today"
-          pressed={view === 'today'}
-          onClick={() => setView(view === 'today' ? 'inbox' : 'today')}
-          onTip={setTip}
-        >
-          <CalendarCheck size={18} />
-        </RailButton>
-        <CalendarButton
-          pressed={view === 'calendar'}
-          onClick={() => setView(view === 'calendar' ? 'inbox' : 'calendar')}
-          onTip={setTip}
-        />
-        {hasStatus && (
-          <StatusButton
-            pressed={view === 'status'}
-            onClick={() => setView(view === 'status' ? 'inbox' : 'status')}
-            onTip={setTip}
-          />
-        )}
-        {hasChannels && (
-          <RailButton
-            label="Channels"
-            pressed={place === 'channels'}
-            unread={unread.channels}
-            onMenu={(x, y) => setChannelMenu({ x, y })}
-            onClick={() => showPlace('channels')}
-            onTip={setTip}
-          >
-            <Megaphone size={18} />
-          </RailButton>
-        )}
+        {shown.map(pageButton)}
         {networkList.length > 0 && <div className="rail-sep" role="separator" />}
         {networkList.map((item) => {
           const { id, account, accountId, name, mark, color, photo, problem } = item
@@ -467,12 +458,7 @@ function SideRail() {
         ))}
       </div>
       <div className="rail-foot">
-        <MoreButton
-          archived={place === 'archived'}
-          communities={hasCommunities}
-          onArchived={() => showPlace('archived')}
-          onTip={setTip}
-        />
+        <MoreButton pages={others} current={current} onPage={openPage} onTip={setTip} />
         <RailButton
           label="Settings"
           tip={`Settings  ${showCombo(keysOf('settings', hotkeys))}`}

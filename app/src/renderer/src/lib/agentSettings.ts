@@ -9,6 +9,7 @@ import { newTxnId } from './id'
 import { cleanColors, OWN_COLORS } from './ownColors'
 import { ACCENTS, accentHex } from './palette'
 import { MAX_PHONE_TABS, PHONE_TABS } from './phoneTabs'
+import { RAIL_PAGES } from './railPages'
 import { UNDO_SECONDS, clockMinutes, snippetName, type Prefs, type Snippet } from './prefs'
 import {
   CHAT_ACTIONS,
@@ -283,6 +284,11 @@ const APP: Record<AppName, Setting<any>> = {
     'Pages in the bar at the bottom of a phone, in their order; the others are under More. Empty: Atrium chooses.',
     MAX_PHONE_TABS,
     PHONE_TABS,
+  ),
+  railPages: someOf(
+    'Pages in the side bar, in their order; the others are under More. Empty: Atrium chooses.',
+    RAIL_PAGES.length,
+    RAIL_PAGES,
   ),
   clock: oneOf('Clock with 12 or 24 hours.', 'system', '12', '24'),
   inboxWidth: width,
