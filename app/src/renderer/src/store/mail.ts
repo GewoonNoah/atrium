@@ -535,23 +535,49 @@ export function createMailActions(set: SetState, get: Get): MailActions {
     return !!web && !pageDoesMore(mail().boxes.find((b) => b.id === web.mailbox))
   }
 
+  /** Checks the inbox of every mailbox, and gives the names of those where that did not work. */
+  async function checkInboxes(): Promise<string[]> {
+    const { boxes } = mail()
+    const missed = new Set<string>()
+    const check = async (box: Mailbox): Promise<void> => {
+      try {
+        if (box.state === 'needs_password') throw new Error('It has no password')
+        const web = box.kind === 'web'
+        await getClient().mail.refresh({ mailbox: box.id, ...(web && { check: 1 as const }) })
+      } catch {
+        missed.add(box.id)
+      }
+    }
+    // The pages of web mailboxes share one hidden window, and waiting for it counts as their time.
+    const pages = async (): Promise<void> => {
+      for (const box of boxes) if (box.kind === 'web') await check(box)
+    }
+    await Promise.all([pages(), ...boxes.filter((b) => b.kind !== 'web').map(check)])
+    return boxes.filter((b) => missed.has(b.id)).map((b) => b.name)
+  }
+
   /** Asks the servers for news. An explicit check of Outlook waits for the page, even with no unread mail. */
   async function refresh(place: MailPlace, check = false): Promise<void> {
     const own = mail().boxes.some((b) => b.kind === 'imap')
-    if (isWeb(place) || !(place.mailbox || place.role || own)) return
+    const every = check && !place.mailbox && !place.role
+    if (isWeb(place) || !(place.mailbox || place.role || own || every)) return
     const all: MailView = { ...place, filter: 'all', search: '' }
     const key = viewKey(all)
     const web = boxOf(place)?.kind === 'web'
     const askPage = web && (check || !place.folder)
     // The trash of a web mailbox is only read now, which takes seconds. Until then it is not empty.
-    const slow = !!place.role || web
+    const slow = check || !!place.role || web
     if (slow && mail().reading === key) return
     const turn = ++latestRefresh
     patch({ reading: slow ? key : null, refreshProblem: null })
     try {
-      await getClient().mail.refresh({ ...queryOf(all), ...(askPage && { check: 1 }) })
+      if (every) {
+        const missed = await checkInboxes()
+        if (missed.length > 0 && turn === latestRefresh)
+          patch({ refreshProblem: { key, message: `Could not check: ${missed.join(', ')}` } })
+      } else await getClient().mail.refresh({ ...queryOf(all), ...(askPage && { check: 1 }) })
     } catch (error) {
-      if (web && turn === latestRefresh)
+      if ((web || check) && turn === latestRefresh)
         patch({ refreshProblem: { key, message: reason(error, 'Could not load your mail') } })
     } finally {
       if (slow && turn === latestRefresh) {

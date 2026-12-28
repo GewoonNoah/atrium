@@ -370,6 +370,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- **Check for new mail** in all inboxes now checks every mailbox, also Outlook and Gmail on the web when you use Atrium in the browser. It shows that it is busy, and names the mailboxes that it could not check.
 - New mail in a web mailbox makes one sound: the page of Outlook or Gmail in Atrium no longer plays its own next to the notification of Atrium.
 - A click on the notification of a chat always opens that chat. On Omarchy a notification that a newer message had replaced only brought Atrium to the front, and a chat that was not loaded yet, such as an archived one or a new one on a phone that was asleep, did not open.
 - Deleting, archiving or moving a mail no longer fails at once when the mail server refuses it without a reason, as Gmail does with “System Error (Failure)”. Atrium asks again twice, sees it as done when the mail is gone already, and otherwise says in words what went wrong.

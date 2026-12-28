@@ -2556,6 +2556,7 @@
   "Searching on the server…": "Buscando en el servidor…",
   "Also searched on the server": "También se ha buscado en el servidor",
   "Not everything was searched: {0}": "No se ha buscado en todo: {0}",
+  "Could not check: {0}": "No se ha podido comprobar: {0}",
   "You can also use from:noor, to:me, subject:offer, after:2026-01-31, before:2026-03-01, has:file and \"exact words\"": "También puedes usar from:noor, to:me, subject:offer, after:2026-01-31, before:2026-03-01, has:file y \"palabras exactas\"",
   "Also search on the server": "Buscar también en el servidor",
   "Selected mail": "Correo seleccionado",

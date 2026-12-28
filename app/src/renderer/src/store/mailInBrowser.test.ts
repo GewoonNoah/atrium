@@ -71,6 +71,31 @@ describe('web mailboxes in a browser', () => {
     ])
     expect(list).toHaveBeenCalledOnce()
   })
+  it('checks every mailbox when somebody asks in all inboxes, and names the ones that failed', async () => {
+    const own = { ...box('i1'), kind: 'imap', state: 'connected' } as Mailbox
+    const locked = { ...own, id: 'i2', name: 'i2', state: 'needs_password' } as Mailbox
+    useStore.setState((s) => ({ mail: { ...s.mail, boxes: [...s.mail.boxes, own, locked] } }))
+    useStore.getState().openMail({ mailbox: null, folder: null })
+    refresh.mockClear()
+    refresh.mockImplementation(async ({ mailbox }) => {
+      if (mailbox === 'w1') throw new Error('You are signed out')
+    })
+    const checked = useStore.getState().loadMailList()
+    expect(useStore.getState().mail.reading).toBe(useStore.getState().mail.showing)
+    await checked
+    refresh.mockImplementation(async () => undefined)
+    expect(refresh.mock.calls.map(([query]) => query)).toEqual(
+      expect.arrayContaining([
+        { mailbox: 'w1', check: 1 },
+        { mailbox: 'g1', check: 1 },
+        { mailbox: 'i1' },
+      ]),
+    )
+    expect(refresh).toHaveBeenCalledTimes(3)
+    const { reading, refreshProblem } = useStore.getState().mail
+    expect(reading).toBeNull()
+    expect(refreshProblem?.message).toBe('Could not check: w1, i2')
+  })
   it('leaves Gmail to its page', () => {
     useStore.getState().openMail({ mailbox: 'g1', folder: null })
     expect(list).not.toHaveBeenCalled()

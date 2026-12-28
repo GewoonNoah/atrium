@@ -68,6 +68,8 @@ const ROW = 80
 const COMPACT_ROW = 58
 /** How far from the end the next page is asked for. */
 const AHEAD = 900
+/** How long the button to check for mail turns at least. */
+const CHECK_SHOWN_MS = 600
 
 export function MailList() {
   const list = useStore((s) => s.mail.lists[s.mail.showing])
@@ -78,6 +80,8 @@ export function MailList() {
   const problem = useStore((s) =>
     s.mail.refreshProblem?.key === folderKey ? s.mail.refreshProblem.message : null,
   )
+  const [asked, setAsked] = useState(false)
+  const checking = reading || asked
   const compactMail = useCompactMail()
   const cursorId = useStore((s) => s.mail.cursorId)
   const openId = useStore((s) => s.mail.openId)
@@ -136,6 +140,13 @@ export function MailList() {
     }
   }, [])
 
+  // A quick answer still shows that something happened.
+  const check = async (): Promise<void> => {
+    setAsked(true)
+    await Promise.all([loadMailList(), new Promise((done) => setTimeout(done, CHECK_SHOWN_MS))])
+    setAsked(false)
+  }
+
   const onScroll = (offset: number): void => {
     const h = handle.current
     if (h && offset > 0 && offset + h.viewportSize > h.scrollSize - AHEAD) void loadMoreMail()
@@ -168,11 +179,11 @@ export function MailList() {
             className="icon-btn small"
             aria-label="Check for new mail"
             title="Check for new mail"
-            disabled={reading}
-            aria-busy={reading}
-            onClick={() => void loadMailList()}
+            disabled={checking}
+            aria-busy={checking}
+            onClick={() => void check()}
           >
-            {reading ? <span className="spinner" aria-hidden="true" /> : <RefreshCw size={15} />}
+            {checking ? <span className="spinner" aria-hidden="true" /> : <RefreshCw size={15} />}
           </button>
         </div>
         <SearchField />

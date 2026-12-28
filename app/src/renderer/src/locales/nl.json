@@ -2556,6 +2556,7 @@
   "Searching on the server…": "Zoeken op de server…",
   "Also searched on the server": "Ook op de server gezocht",
   "Not everything was searched: {0}": "Niet alles is doorzocht: {0}",
+  "Could not check: {0}": "Niet gecontroleerd: {0}",
   "You can also use from:noor, to:me, subject:offer, after:2026-01-31, before:2026-03-01, has:file and \"exact words\"": "Je kunt ook van:noor, aan:mij, onderwerp:offerte, na:2026-01-31, voor:2026-03-01, heeft:bijlage en \"exacte woorden\" gebruiken",
   "Also search on the server": "Ook op de server zoeken",
   "Selected mail": "Geselecteerde mail",
