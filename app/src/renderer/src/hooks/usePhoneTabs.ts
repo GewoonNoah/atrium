@@ -1,6 +1,7 @@
 import {
   Archive,
   CalendarCheck,
+  CalendarDays,
   ChartNoAxesColumn,
   CircleDashed,
   Images,
@@ -23,6 +24,7 @@ export const PHONE_PAGES: Record<PhoneTab, { icon: LucideIcon; label: string }> 
   communities: { icon: Users, label: 'Communities' },
   status: { icon: CircleDashed, label: 'Status' },
   today: { icon: CalendarCheck, label: 'Today' },
+  calendar: { icon: CalendarDays, label: 'Calendar' },
   calls: { icon: Phone, label: 'Calls' },
   channels: { icon: Megaphone, label: 'Channels' },
   files: { icon: Images, label: 'Files' },

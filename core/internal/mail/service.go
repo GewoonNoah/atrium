@@ -22,10 +22,14 @@ import (
 	"github.com/zalando/go-keyring"
 
 	"github.com/IAMichan/atrium/core/internal/events"
+	"github.com/IAMichan/atrium/core/internal/keychain"
 )
 
 // testRoots is nil outside tests: then the certificates of the system count.
 var testRoots *x509.CertPool
+
+// keyringService is the name in the keychain of the system.
+const keyringService = "Atrium mail"
 
 const (
 	maxMailboxes = 50
@@ -52,7 +56,7 @@ type Service struct {
 	log     zerolog.Logger
 	hub     *events.Hub
 	db      *db
-	secrets *secrets
+	secrets *keychain.Store
 	demo    bool
 	rich    bool
 	jobs    *Jobs
@@ -92,7 +96,7 @@ func Open(ctx context.Context, o Options) (*Service, error) {
 	}
 	s := &Service{
 		log: o.Log.With().Str("part", "mail").Logger(), hub: o.Hub, db: d, demo: o.Demo, rich: o.Rich,
-		secrets: &secrets{file: filepath.Join(o.Dir, "mail-passwords.json")},
+		secrets: &keychain.Store{Service: keyringService, File: filepath.Join(o.Dir, "mail-passwords.json")},
 		workers: map[string]*worker{}, web: map[string]string{},
 		microsoft: microsoftNow,
 		busy:      map[string]bool{}, looked: map[string]bool{}, nudged: make(chan struct{}, 1),
@@ -463,12 +467,12 @@ func (s *Service) Add(ctx context.Context, n New) (*Mailbox, error) {
 		if err = check(ctx, &m, password); err != nil {
 			return nil, err
 		}
-		if m.SecretIn, err = s.secrets.set(m.ID, password); err != nil {
+		if m.SecretIn, err = s.secrets.Set(m.ID, password); err != nil {
 			return nil, err
 		}
 	}
 	if err = s.keep(ctx, &m); err != nil {
-		_ = s.secrets.remove(m.ID, m.SecretIn)
+		_ = s.secrets.Remove(m.ID, m.SecretIn)
 		return nil, err
 	}
 	if m.Kind == KindIMAP && !s.demo {
@@ -584,7 +588,7 @@ func (s *Service) Update(ctx context.Context, id string, p Patch) (*Mailbox, err
 		if err = check(ctx, &m, password); err != nil {
 			return nil, err
 		}
-		if m.SecretIn, err = s.secrets.set(m.ID, password); err != nil {
+		if m.SecretIn, err = s.secrets.Set(m.ID, password); err != nil {
 			return nil, err
 		}
 	}
@@ -664,7 +668,7 @@ func (s *Service) Drop(ctx context.Context, id string) error {
 	}
 	s.stopWorker(id)
 	s.tokens.forget(id)
-	if err = s.secrets.remove(id, m.SecretIn); err != nil {
+	if err = s.secrets.Remove(id, m.SecretIn); err != nil {
 		s.log.Warn().Err(err).Msg("A password stayed in the keychain")
 	}
 	if _, err = s.db.w.ExecContext(ctx, `DELETE FROM mailboxes WHERE id = ?`, id); err != nil {

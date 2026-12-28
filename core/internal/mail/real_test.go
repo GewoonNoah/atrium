@@ -40,7 +40,7 @@ func TestARealServer(t *testing.T) {
 	}
 
 	s := open(t, t.TempDir())
-	if m.SecretIn, err = s.secrets.set(m.ID, pass); err != nil {
+	if m.SecretIn, err = s.secrets.Set(m.ID, pass); err != nil {
 		t.Fatal(err)
 	}
 	if err = s.db.addMailbox(t.Context(), &m); err != nil {

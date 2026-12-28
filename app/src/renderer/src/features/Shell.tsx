@@ -22,6 +22,10 @@ const MoveAccounts = later(() => import('./MoveAccounts').then((m) => m.MoveAcco
 const StatusPage = later(() => import('./Status').then((m) => m.StatusPage), LoadFailed)
 const StatsPage = later(() => import('./stats/StatsPage').then((m) => m.StatsPage), LoadFailed)
 const TodayPage = later(() => import('./TodayPage').then((m) => m.TodayPage), LoadFailed)
+const CalendarPage = later(
+  () => import('./calendar/CalendarPage').then((m) => m.CalendarPage),
+  LoadFailed,
+)
 const AllFiles = later(() => import('./AllFiles').then((m) => m.AllFiles), LoadFailed)
 const CallsPage = later(() => import('./CallsPage').then((m) => m.CallsPage), LoadFailed)
 const CommunitiesPage = later(
@@ -110,6 +114,8 @@ export function Shell() {
             <MailPage />
           ) : view === 'today' ? (
             <TodayPage />
+          ) : view === 'calendar' ? (
+            <CalendarPage />
           ) : view === 'files' ? (
             <AllFiles />
           ) : view === 'calls' ? (

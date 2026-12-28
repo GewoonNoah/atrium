@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"github.com/emersion/go-message"
+
+	"github.com/IAMichan/atrium/core/internal/ical"
 )
 
 // The samples have the shape that these programs really send, with other names.
@@ -171,7 +173,7 @@ func TestInvitationsOfTheBigPrograms(t *testing.T) {
 	if a.Day != "2026-07-31" || a.LastDay != "2026-08-02" || a.Start != 0 || a.Place != "Lake house Lakeside 1" || a.Link != "" || a.Organizer.Email != "2_GEZDGNBVGY3TQOJQGE@imip.me.com" {
 		t.Errorf("Apple: %+v %+v", a, a.Organizer)
 	}
-	if !a.organizer.is("sanne@icloud.com") {
+	if !isPerson(a.organizer, "sanne@icloud.com") {
 		t.Error("the organiser of iCloud is not known by the own address")
 	}
 }
@@ -279,7 +281,7 @@ func TestOddInvitations(t *testing.T) {
 		t.Errorf("signs: %q", got.Title)
 	}
 	for _, raw := range []string{"", "hello", "BEGIN:VCALENDAR\nEND:VCALENDAR", "BEGIN:VCALENDAR\nBEGIN:VTODO\nEND:VTODO\nEND:VCALENDAR",
-		strings.Repeat("BEGIN:VCALENDAR\n", 100), "BEGIN:VCALENDAR\n" + strings.Repeat("BEGIN:VEVENT\nEND:VEVENT\n", icalParts+1), strings.Repeat("A:b\n", icalLines+1), strings.Repeat("x", icalMax+1)} {
+		strings.Repeat("BEGIN:VCALENDAR\n", 100), "BEGIN:VCALENDAR\n" + strings.Repeat("BEGIN:VEVENT\nEND:VEVENT\n", ical.MaxParts+1), strings.Repeat("A:b\n", ical.MaxLines+1), strings.Repeat("x", ical.MaxSize+1)} {
 		if got := readInvite([]byte(raw)); got != nil {
 			t.Errorf("%.40q is an invitation", raw)
 		}
@@ -317,13 +319,13 @@ func FuzzInvite(f *testing.F) {
 			return
 		}
 		out := inv.reply(SayYes, "nl", time.Now())
-		again := readICal(out.calendar)
-		if again == nil || len(again.parts) != 1 || again.word("METHOD") != "REPLY" {
+		again := ical.Read(out.calendar)
+		if again == nil || len(again.Parts) != 1 || again.Word("METHOD") != "REPLY" {
 			t.Fatalf("not one answer:\n%s", out.calendar)
 		}
 		n := 0
-		for _, p := range again.parts[0].props {
-			if p.name == "ATTENDEE" {
+		for _, p := range again.Parts[0].Props {
+			if p.Name == "ATTENDEE" {
 				n++
 			}
 		}
@@ -405,19 +407,19 @@ func TestAnsweringAnInvitation(t *testing.T) {
 	if label != "REPLY utf-8" || strings.Join(p.rcpt, " ") != "Noor@example.com" || !strings.Contains(string(raw), "In-Reply-To: <invite@example.com>") {
 		t.Errorf("mail to %v labelled %q:\n%s", p.rcpt, label, raw)
 	}
-	cal := readICal([]byte(text))
-	if cal == nil || len(cal.parts) != 1 {
+	cal := ical.Read([]byte(text))
+	if cal == nil || len(cal.Parts) != 1 {
 		t.Fatalf("answer:\n%s", text)
 	}
-	e := cal.parts[0]
+	e := cal.Parts[0]
 	get := func(name string) string {
-		if v := e.get(name); v != nil {
-			return v.value
+		if v := e.Get(name); v != nil {
+			return v.Value
 		}
 		return ""
 	}
-	if cal.word("METHOD") != "REPLY" || get("UID") != inv.uid || get("SEQUENCE") != "0" || get("DTSTART") != "20260707T080000Z" || get("ORGANIZER") != "mailto:Noor@example.com" || get("ATTENDEE") != "mailto:Me@Example.com" ||
-		e.get("ATTENDEE").params["PARTSTAT"] != "ACCEPTED" || get("DTSTAMP") == "" || get("SUMMARY") != `Overleg\, planning\; Q1` || strings.Contains(text, "jonas") {
+	if cal.Word("METHOD") != "REPLY" || get("UID") != inv.uid || get("SEQUENCE") != "0" || get("DTSTART") != "20260707T080000Z" || get("ORGANIZER") != "mailto:Noor@example.com" || get("ATTENDEE") != "mailto:Me@Example.com" ||
+		e.Get("ATTENDEE").Params["PARTSTAT"] != "ACCEPTED" || get("DTSTAMP") == "" || get("SUMMARY") != `Overleg\, planning\; Q1` || strings.Contains(text, "jonas") {
 		t.Errorf("answer:\n%s", text)
 	}
 	for line := range strings.SplitSeq(text, "\r\n") {

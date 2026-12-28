@@ -119,6 +119,13 @@ switch keeps working as well, and a computer with an older Atrium only has the s
 - New mail shows while the page is open. For a notification while it is closed, turn on **Also for new
   mail**, see [below](#notifications).
 
+## Calendar
+
+Your [calendars](calendar.md) are there too, without a switch of their own: you see them, make, change and
+delete events, and choose what to show. They stay on the computer, which has to be on. When your chats are in
+the cloud or on an always-on Atrium, the browser connects to that computer as well, as it does for mail.
+Connecting, signing in to and removing a calendar only works in the app.
+
 ## What your computer does for the browser
 
 Ask your messages, help with writing, translations, GIFs and voice messages as text need a key or a
@@ -161,6 +168,8 @@ These only work in the app on the computer, and the computer refuses them when a
 - connecting, signing in to or removing networks, and importing accounts. The PIN for old encrypted
   Messenger messages and the robot check of Signal are such a sign-in too
 - adding, removing and signing in to mailboxes, and the page of a web mailbox
+- connecting, removing and signing in to calendars, and the list of mailboxes in Calendar by Infaris. The
+  passwords and keys of those accounts stay on the computer
 - the keys of the AI service and GIF search, unless your chats are in the cloud, and the speech model
 - AI agents, hands-free, backups and cleaning up files
 - keeping view-once and disappearing messages, and showing who typed but sent nothing, unless your chats

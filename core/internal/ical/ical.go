@@ -1,4 +1,5 @@
-package mail
+// Package ical reads iCalendar files (RFC 5545), for invitations in mail and for calendars.
+package ical
 
 import (
 	"bytes"
@@ -15,53 +16,59 @@ import (
 	"github.com/emersion/go-message/charset"
 )
 
-// A small reader for iCalendar (RFC 5545), only for what an invitation needs. The file is from a
-// stranger: it has hard limits, it never fails on odd lines and it asks nothing from the network.
+// A small reader for iCalendar. The file is from a stranger: it has hard limits, it never fails on
+// odd lines and it asks nothing from the network.
 const (
-	icalMax   = 512 << 10
-	icalLines = 20_000
-	icalParts = 500
-	icalDepth = 6
+	MaxSize  = 512 << 10
+	MaxLines = 20_000
+	MaxParts = 500
+	maxDepth = 6
 )
 
-type icalProp struct {
-	name   string // in capitals
-	params map[string]string
-	value  string // still escaped, on one line
+// Limits are the most that a file may have.
+type Limits struct{ Size, Lines, Parts int }
+
+// Feed is for a whole calendar, which is a lot larger than one invitation.
+var Feed = Limits{Size: 32 << 20, Lines: 2_000_000, Parts: 200_000}
+
+type Prop struct {
+	Name   string // in capitals
+	Params map[string]string
+	Value  string // still escaped, on one line
 }
 
-type icalPart struct {
-	name  string
-	props []icalProp
-	parts []*icalPart
+type Part struct {
+	Name  string
+	Props []Prop
+	Parts []*Part
 }
 
-func (p *icalPart) get(name string) *icalProp {
-	for i := range p.props {
-		if p.props[i].name == name {
-			return &p.props[i]
+func (p *Part) Get(name string) *Prop {
+	for i := range p.Props {
+		if p.Props[i].Name == name {
+			return &p.Props[i]
 		}
 	}
 	return nil
 }
 
 // word is a value in capitals, such as that of METHOD.
-func (p *icalPart) word(name string) string {
-	if v := p.get(name); v != nil {
-		return strings.ToUpper(strings.TrimSpace(v.value))
+func (p *Part) Word(name string) string {
+	if v := p.Get(name); v != nil {
+		return strings.ToUpper(strings.TrimSpace(v.Value))
 	}
 	return ""
 }
 
 // text is a value for people: without escapes, on one line and without signs that change its order.
-func (p *icalPart) text(name string, max int) string {
-	if v := p.get(name); v != nil {
-		return shownText(unescapeText(v.value), max)
+func (p *Part) Text(name string, max int) string {
+	if v := p.Get(name); v != nil {
+		return ShownText(Unescape(v.Value), max)
 	}
 	return ""
 }
 
-func shownText(s string, max int) string {
+func ShownText(s string, max int) string {
 	s = strings.Map(func(r rune) rune {
 		if unicode.IsControl(r) || r == '\u2028' || r == '\u2029' {
 			return ' '
@@ -74,7 +81,7 @@ func shownText(s string, max int) string {
 	return clip(strings.Join(strings.Fields(s), " "), max)
 }
 
-func unescapeText(s string) string {
+func Unescape(s string) string {
 	if !strings.Contains(s, `\`) {
 		return s
 	}
@@ -98,9 +105,12 @@ func unescapeText(s string) string {
 	return b.String()
 }
 
-// readICal gives the VCALENDAR of a file, or nil.
-func readICal(raw []byte) *icalPart {
-	if len(raw) > icalMax {
+// Read gives the VCALENDAR of a file, or nil.
+func Read(raw []byte) *Part { return ReadUpTo(raw, Limits{MaxSize, MaxLines, MaxParts}) }
+
+// ReadUpTo is Read with other limits.
+func ReadUpTo(raw []byte, most Limits) *Part {
+	if len(raw) > most.Size {
 		return nil
 	}
 	raw = bytes.TrimPrefix(raw, []byte("\xef\xbb\xbf"))
@@ -114,46 +124,46 @@ func readICal(raw []byte) *icalPart {
 			}
 		}
 	}
-	root := &icalPart{}
-	open := []*icalPart{root}
+	root := &Part{}
+	open := []*Part{root}
 	lines, parts := 0, 0
 	for line := range strings.SplitSeq(strings.ToValidUTF8(string(raw), "�"), "\n") {
-		if lines++; lines > icalLines {
+		if lines++; lines > most.Lines {
 			return nil
 		}
-		p, ok := icalLine(line)
+		p, ok := readLine(line)
 		if !ok {
 			continue
 		}
 		top := open[len(open)-1]
-		switch p.name {
+		switch p.Name {
 		case "BEGIN":
-			if parts++; parts > icalParts || len(open) > icalDepth {
+			if parts++; parts > most.Parts || len(open) > maxDepth {
 				return nil
 			}
-			child := &icalPart{name: strings.ToUpper(strings.TrimSpace(p.value))}
-			top.parts = append(top.parts, child)
+			child := &Part{Name: strings.ToUpper(strings.TrimSpace(p.Value))}
+			top.Parts = append(top.Parts, child)
 			open = append(open, child)
 		case "END":
-			if name := strings.ToUpper(strings.TrimSpace(p.value)); len(open) > 1 && top.name == name {
+			if name := strings.ToUpper(strings.TrimSpace(p.Value)); len(open) > 1 && top.Name == name {
 				open = open[:len(open)-1]
 			}
 		default:
-			top.props = append(top.props, p)
+			top.Props = append(top.Props, p)
 		}
 	}
-	for _, c := range root.parts {
-		if c.name == "VCALENDAR" {
+	for _, c := range root.Parts {
+		if c.Name == "VCALENDAR" {
 			return c
 		}
 	}
 	return nil
 }
 
-var icalName = regexp.MustCompile(`^[A-Za-z0-9-]{1,60}$`)
+var propName = regexp.MustCompile(`^[A-Za-z0-9-]{1,60}$`)
 
-// icalLine reads NAME;PARAM=value;PARAM="value":value.
-func icalLine(line string) (icalProp, bool) {
+// readLine reads NAME;PARAM=value;PARAM="value":value.
+func readLine(line string) (Prop, bool) {
 	line = strings.Map(func(r rune) rune {
 		if unicode.IsControl(r) && r != '\t' {
 			return -1
@@ -165,10 +175,10 @@ func icalLine(line string) (icalProp, bool) {
 		colon = strings.IndexByte(line, ':') // a quote that nobody closed
 	}
 	if colon < 0 {
-		return icalProp{}, false
+		return Prop{}, false
 	}
 	head := line[:colon]
-	p := icalProp{value: line[colon+1:]}
+	p := Prop{Value: line[colon+1:]}
 	for first := true; head != ""; first = false {
 		part := head
 		if i := outside(head, ';'); i >= 0 {
@@ -177,19 +187,19 @@ func icalLine(line string) (icalProp, bool) {
 			head = ""
 		}
 		if first {
-			p.name = strings.ToUpper(strings.TrimSpace(part))
+			p.Name = strings.ToUpper(strings.TrimSpace(part))
 			continue
 		}
 		k, v, _ := strings.Cut(part, "=")
-		if k = strings.ToUpper(strings.TrimSpace(k)); k == "" || len(p.params) >= 40 {
+		if k = strings.ToUpper(strings.TrimSpace(k)); k == "" || len(p.Params) >= 40 {
 			continue
 		}
-		if p.params == nil {
-			p.params = map[string]string{}
+		if p.Params == nil {
+			p.Params = map[string]string{}
 		}
-		p.params[k] = caret.Replace(strings.Trim(strings.TrimSpace(v), `"`))
+		p.Params[k] = caret.Replace(strings.Trim(strings.TrimSpace(v), `"`))
 	}
-	return p, icalName.MatchString(p.name)
+	return p, propName.MatchString(p.Name)
 }
 
 // caret undoes RFC 6868.
@@ -210,20 +220,20 @@ func outside(s string, c byte) int {
 
 // --- time -------------------------------------------------------------------
 
-// icalTime is a moment, or a day.
-type icalTime struct {
+// Time is a moment, or a day.
+type Time struct {
 	time.Time
-	day      bool
-	floating bool   // the time on the clock wherever you are
-	unknown  string // a time zone that nobody knows; the time is then read as floating
+	AllDay   bool
+	Floating bool   // the time on the clock wherever you are
+	Unknown  string // a time zone that nobody knows; the time is then read as floating
 }
 
-var icalMoment = regexp.MustCompile(`^(\d{4})(\d\d)(\d\d)(?:T(\d\d)(\d\d)(\d\d)?(Z)?)?$`)
+var momentShape = regexp.MustCompile(`^(\d{4})(\d\d)(\d\d)(?:T(\d\d)(\d\d)(\d\d)?(Z)?)?$`)
 
 // wall reads the numbers of a time, without a zone.
-func wall(v string) (t time.Time, day, utc, ok bool) {
+func Wall(v string) (t time.Time, day, utc, ok bool) {
 	v = strings.NewReplacer("-", "", ":", "").Replace(strings.ToUpper(strings.TrimSpace(v)))
-	m := icalMoment.FindStringSubmatch(v)
+	m := momentShape.FindStringSubmatch(v)
 	if m == nil {
 		return t, false, false, false
 	}
@@ -236,29 +246,45 @@ func wall(v string) (t time.Time, day, utc, ok bool) {
 }
 
 // moment gives the time in a property. Nil is none, or one that makes no sense.
-func (cal *icalPart) moment(p *icalProp) *icalTime {
+func (cal *Part) Moment(p *Prop) *Time {
 	if p == nil {
 		return nil
 	}
-	t, day, utc, ok := wall(p.value)
+	t, day, utc, ok := Wall(p.Value)
 	if !ok || t.Year() < 1900 || t.Year() > 2200 {
 		return nil
 	}
-	if day || p.params["VALUE"] == "DATE" {
-		return &icalTime{Time: time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC), day: true}
+	if day || p.Params["VALUE"] == "DATE" {
+		return &Time{Time: time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC), AllDay: true}
 	}
 	if utc {
-		return &icalTime{Time: t}
+		return &Time{Time: t}
 	}
 	here := time.Date(t.Year(), t.Month(), t.Day(), t.Hour(), t.Minute(), t.Second(), 0, time.Local)
-	zone := p.params["TZID"]
+	zone := p.Params["TZID"]
 	if zone == "" {
-		return &icalTime{Time: here, floating: true}
+		return &Time{Time: here, Floating: true}
 	}
 	if at, ok := cal.inZone(zone, t); ok {
-		return &icalTime{Time: at}
+		return &Time{Time: at}
 	}
-	return &icalTime{Time: here, floating: true, unknown: shownText(zone, 80)}
+	return &Time{Time: here, Floating: true, Unknown: ShownText(zone, 80)}
+}
+
+// At is the moment when a clock in the zone of a property shows this time. It is for events that
+// repeat: those follow the clock, also after it changes for the summer.
+func (cal *Part) At(like *Prop, clock time.Time) time.Time {
+	if like.Params["VALUE"] != "DATE" {
+		if _, _, utc, ok := Wall(like.Value); ok && utc {
+			return clock
+		}
+		if zone := like.Params["TZID"]; zone != "" {
+			if at, ok := cal.inZone(zone, clock); ok {
+				return at
+			}
+		}
+	}
+	return time.Date(clock.Year(), clock.Month(), clock.Day(), clock.Hour(), clock.Minute(), clock.Second(), 0, time.Local)
 }
 
 var (
@@ -268,7 +294,7 @@ var (
 
 // inZone puts a time in a zone. A name that everybody knows goes first, then what the file itself
 // says about the zone, then the names of Windows.
-func (cal *icalPart) inZone(name string, t time.Time) (time.Time, bool) {
+func (cal *Part) inZone(name string, t time.Time) (time.Time, bool) {
 	in := func(loc *time.Location) time.Time {
 		return time.Date(t.Year(), t.Month(), t.Day(), t.Hour(), t.Minute(), t.Second(), 0, loc)
 	}
@@ -285,8 +311,8 @@ func (cal *icalPart) inZone(name string, t time.Time) (time.Time, bool) {
 			path = rest
 		}
 	}
-	for _, z := range cal.parts {
-		if id := z.get("TZID"); z.name == "VTIMEZONE" && id != nil && strings.Trim(id.value, `" `) == strings.TrimSpace(name) {
+	for _, z := range cal.Parts {
+		if id := z.Get("TZID"); z.Name == "VTIMEZONE" && id != nil && strings.Trim(id.Value, `" `) == strings.TrimSpace(name) {
 			if offset, ok := z.offset(t); ok {
 				return t.Add(-offset), true
 			}
@@ -306,23 +332,23 @@ func (cal *icalPart) inZone(name string, t time.Time) (time.Time, bool) {
 }
 
 // offset works out the difference with UTC from the rules of a VTIMEZONE, for a time on the clock.
-func (p *icalPart) offset(at time.Time) (time.Duration, bool) {
+func (p *Part) offset(at time.Time) (time.Duration, bool) {
 	var last time.Time
 	var found, any bool
 	var out, standard time.Duration
-	for _, part := range p.parts {
-		if part.name != "STANDARD" && part.name != "DAYLIGHT" {
+	for _, part := range p.Parts {
+		if part.Name != "STANDARD" && part.Name != "DAYLIGHT" {
 			continue
 		}
-		to := part.get("TZOFFSETTO")
+		to := part.Get("TZOFFSETTO")
 		if to == nil {
 			continue
 		}
-		offset, ok := readOffset(to.value)
+		offset, ok := readOffset(to.Value)
 		if !ok {
 			continue
 		}
-		if !any || part.name == "STANDARD" {
+		if !any || part.Name == "STANDARD" {
 			standard = offset
 		}
 		any = true
@@ -331,30 +357,30 @@ func (p *icalPart) offset(at time.Time) (time.Duration, bool) {
 				last, found, out = t, true, offset
 			}
 		}
-		start := part.get("DTSTART")
+		start := part.Get("DTSTART")
 		if start == nil {
 			continue
 		}
-		from, _, _, ok := wall(start.value)
+		from, _, _, ok := Wall(start.Value)
 		if !ok {
 			continue
 		}
 		try(from)
-		if rule := part.get("RRULE"); rule != nil {
-			r := readRule(rule.value)
-			until, _, _, ends := wall(r["UNTIL"])
+		if rule := part.Get("RRULE"); rule != nil {
+			r := ReadRule(rule.Value)
+			until, _, _, ends := Wall(r["UNTIL"])
 			for year := at.Year() - 1; year <= at.Year(); year++ {
 				if t, ok := yearly(r, from, year); ok && !t.Before(from) && (!ends || !t.After(until.Add(24*time.Hour))) {
 					try(t)
 				}
 			}
 		}
-		for _, more := range part.props {
-			if more.name != "RDATE" {
+		for _, more := range part.Props {
+			if more.Name != "RDATE" {
 				continue
 			}
-			for v := range strings.SplitSeq(more.value, ",") {
-				if t, _, _, ok := wall(v); ok {
+			for v := range strings.SplitSeq(more.Value, ",") {
+				if t, _, _, ok := Wall(v); ok {
 					try(t)
 				}
 			}
@@ -382,8 +408,8 @@ func readOffset(v string) (time.Duration, bool) {
 	return d, true
 }
 
-// readRule splits FREQ=WEEKLY;BYDAY=MO,WE.
-func readRule(v string) map[string]string {
+// ReadRule splits FREQ=WEEKLY;BYDAY=MO,WE.
+func ReadRule(v string) map[string]string {
 	out := map[string]string{}
 	for part := range strings.SplitSeq(strings.ToUpper(v), ";") {
 		if k, v, ok := strings.Cut(part, "="); ok && len(out) < 30 {
@@ -394,8 +420,8 @@ func readRule(v string) map[string]string {
 }
 
 var (
-	weekdays = []string{"SU", "MO", "TU", "WE", "TH", "FR", "SA"}
-	ruleDay  = regexp.MustCompile(`^([+-]?\d{1,2})?(SU|MO|TU|WE|TH|FR|SA)$`)
+	Weekdays = []string{"SU", "MO", "TU", "WE", "TH", "FR", "SA"}
+	RuleDay  = regexp.MustCompile(`^([+-]?\d{1,2})?(SU|MO|TU|WE|TH|FR|SA)$`)
 )
 
 // yearly is the moment in a year when a zone changes its clock.
@@ -410,11 +436,11 @@ func yearly(r map[string]string, from time.Time, year int) (time.Time, bool) {
 	on := func(day int) time.Time {
 		return time.Date(year, month, day, from.Hour(), from.Minute(), from.Second(), 0, time.UTC)
 	}
-	m := ruleDay.FindStringSubmatch(r["BYDAY"])
+	m := RuleDay.FindStringSubmatch(r["BYDAY"])
 	if m == nil {
 		return on(from.Day()), true
 	}
-	weekday := time.Weekday(slices.Index(weekdays, m[2]))
+	weekday := time.Weekday(slices.Index(Weekdays, m[2]))
 	if m[1] == "" {
 		// "The Sunday from the 8th to the 14th", as older programs write it.
 		for v := range strings.SplitSeq(r["BYMONTHDAY"], ",") {
@@ -433,11 +459,11 @@ func yearly(r map[string]string, from time.Time, year int) (time.Time, bool) {
 	return last.AddDate(0, 0, -(int(last.Weekday()-weekday)+7)%7+7*(nth+1)), true
 }
 
-var icalSpan = regexp.MustCompile(`^\+?P(?:(\d{1,4})W)?(?:(\d{1,5})D)?(?:T(?:(\d{1,6})H)?(?:(\d{1,7})M)?(?:(\d{1,8})S)?)?$`)
+var spanShape = regexp.MustCompile(`^\+?P(?:(\d{1,4})W)?(?:(\d{1,5})D)?(?:T(?:(\d{1,6})H)?(?:(\d{1,7})M)?(?:(\d{1,8})S)?)?$`)
 
 // span reads a DURATION such as PT1H30M, as days and the rest.
-func span(v string) (days int, rest time.Duration, ok bool) {
-	m := icalSpan.FindStringSubmatch(strings.ToUpper(strings.TrimSpace(v)))
+func Span(v string) (days int, rest time.Duration, ok bool) {
+	m := spanShape.FindStringSubmatch(strings.ToUpper(strings.TrimSpace(v)))
 	if m == nil {
 		return 0, 0, false
 	}
@@ -463,4 +489,28 @@ var windowsZones = map[string]string{
 	"central standard time": "America/Chicago", "canada central standard time": "America/Regina", "central america standard time": "America/Guatemala",
 	"central standard time (mexico)": "America/Mexico_City", "mountain standard time": "America/Denver", "us mountain standard time": "America/Phoenix",
 	"pacific standard time": "America/Los_Angeles", "alaskan standard time": "America/Anchorage", "hawaiian standard time": "Pacific/Honolulu",
+}
+
+func clip(s string, max int) string {
+	r := []rune(s)
+	if len(r) <= max {
+		return s
+	}
+	return string(r[:max-1]) + "…"
+}
+
+// Fold cuts a line in pieces of at most 75 bytes, never in the middle of a letter.
+func Fold(line string) string {
+	var b strings.Builder
+	size := 0
+	for _, r := range line {
+		n := utf8.RuneLen(r)
+		if size+n > 74 {
+			b.WriteString("\r\n ")
+			size = 0
+		}
+		b.WriteRune(r)
+		size += n
+	}
+	return b.String()
 }

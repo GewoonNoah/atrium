@@ -76,11 +76,20 @@ function freeColor(): string {
   return LABEL_COLORS.reduce((best, c) => (count(c) < count(best) ? c : best))
 }
 
-export function AddMailbox({ ask, insteadId }: { ask?: AgentRequest; insteadId?: string }) {
+export function AddMailbox({
+  ask,
+  insteadId,
+  email = '',
+}: {
+  ask?: AgentRequest
+  insteadId?: string
+  /** Filled in already. */
+  email?: string
+}) {
   const asked = ask?.mailboxes?.[0]
   const boxes = useStore((s) => s.mail.boxes)
   const [instead] = useState(() => boxes.find((b) => b.id === insteadId))
-  const [text, setText] = useState(asked?.email ?? instead?.email ?? '')
+  const [text, setText] = useState(asked?.email ?? instead?.email ?? email)
   const [picked, setPicked] = useState<MailProvider | null>(
     asked?.provider ?? (instead ? fasterWay(instead, boxes) : null),
   )

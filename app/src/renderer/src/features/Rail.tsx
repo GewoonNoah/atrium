@@ -2,6 +2,7 @@ import {
   Archive,
   AudioLines,
   CalendarCheck,
+  CalendarDays,
   ChartNoAxesColumn,
   Check,
   CircleDashed,
@@ -38,6 +39,7 @@ import { keysOf, showCombo } from '@/lib/hotkeys'
 import { resolveTheme } from '@/lib/theme'
 import { isWebVersion } from '@/lib/web'
 import { useStore } from '@/store'
+import { useCalendar } from '@/store/calendar'
 import { useAiReady } from './chatActions'
 import { LabelIcon } from './labelIcon'
 import { PhoneBar } from './PhoneBar'
@@ -174,6 +176,21 @@ function MailButton(props: Pick<ButtonProps, 'pressed' | 'onTip'>) {
       onClick={() => useStore.getState().openMail(ALL_INBOXES)}
     >
       <Mail size={18} />
+    </RailButton>
+  )
+}
+
+function CalendarButton(props: Pick<ButtonProps, 'pressed' | 'onClick' | 'onTip'>) {
+  const warn = useCalendar((s) => !!s.overview?.accounts.some((a) => a.state === 'needs_sign_in'))
+  const hotkeys = useStore((s) => s.prefs.hotkeys)
+  return (
+    <RailButton
+      {...props}
+      label="Calendar"
+      tip={`Calendar  ${showCombo(keysOf('calendar', hotkeys))}`}
+      warn={warn}
+    >
+      <CalendarDays size={18} />
     </RailButton>
   )
 }
@@ -378,6 +395,7 @@ function SideRail() {
         >
           <Inbox size={18} />
         </RailButton>
+        <MailButton pressed={view === 'mail'} onTip={setTip} />
         <RailButton
           label="Today"
           pressed={view === 'today'}
@@ -386,7 +404,11 @@ function SideRail() {
         >
           <CalendarCheck size={18} />
         </RailButton>
-        <MailButton pressed={view === 'mail'} onTip={setTip} />
+        <CalendarButton
+          pressed={view === 'calendar'}
+          onClick={() => setView(view === 'calendar' ? 'inbox' : 'calendar')}
+          onTip={setTip}
+        />
         {hasStatus && (
           <StatusButton
             pressed={view === 'status'}

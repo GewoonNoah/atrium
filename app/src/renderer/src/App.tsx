@@ -35,6 +35,11 @@ const MailDialogs = later(
   () => <Closed close={closeDialog} />,
 )
 
+const CalendarDialogs = later(
+  () => import('./features/calendar/CalendarDialogs').then((m) => m.CalendarDialogs),
+  () => <Closed close={closeDialog} />,
+)
+
 const ZOOM: Record<TextSize, number> = { small: 0.9, normal: 1, large: 1.12, huge: 1.25 }
 
 export function App() {
@@ -43,6 +48,7 @@ export function App() {
   const loaded = useStore((s) => s.loaded)
   const solo = useStore((s) => s.soloKey !== null)
   const mailDialog = useStore((s) => !!s.dialog?.type.startsWith('mail-'))
+  const calendarDialog = useStore((s) => !!s.dialog?.type.startsWith('calendar-'))
   const calls = useCalls(
     (s) => !!s.mine || !!s.starting || !!s.over || Object.keys(s.calls).length > 0,
   )
@@ -82,6 +88,11 @@ export function App() {
       {!solo && mailDialog && (
         <OverlayBoundary close={closeDialog}>
           <MailDialogs />
+        </OverlayBoundary>
+      )}
+      {!solo && calendarDialog && (
+        <OverlayBoundary close={closeDialog}>
+          <CalendarDialogs />
         </OverlayBoundary>
       )}
       <Overlays />

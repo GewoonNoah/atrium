@@ -133,6 +133,22 @@ export interface Prefs {
   mailInInbox: boolean
   /** Pictures from the internet show when a mail opens, except in junk. */
   mailImages: boolean
+
+  /** The calendar. Damaged values fall back in lib/calendarLook.ts. */
+  calendarStyle: string
+  calendarHour: string
+  calendarWeekStart: string
+  calendarWeekends: boolean
+  calendarWeekNumbers: boolean
+  /** The working day, "09:00" to "17:00"; the hours outside it are a little darker. */
+  calendarFrom: string
+  calendarTo: string
+  /** Minutes of a new event. */
+  calendarLength: number
+  calendarDimPast: boolean
+  /** Your own colour for a calendar, "#rrggbb" by its id. Only in Atrium. */
+  calendarColors: Record<string, string>
+
   /** The pages in the bar at the bottom of a phone, in their order. Empty: Atrium chooses. */
   phoneTabs: PhoneTab[]
 
@@ -240,6 +256,16 @@ export const defaultPrefs: Prefs = {
   channelsInInbox: false,
   mailInInbox: false,
   mailImages: true,
+  calendarStyle: 'soft',
+  calendarHour: 'normal',
+  calendarWeekStart: 'monday',
+  calendarWeekends: true,
+  calendarWeekNumbers: false,
+  calendarFrom: '09:00',
+  calendarTo: '17:00',
+  calendarLength: 60,
+  calendarDimPast: true,
+  calendarColors: {},
   phoneTabs: [],
   undoSend: 0,
   snippets: [],

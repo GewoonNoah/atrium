@@ -41,6 +41,7 @@ import { withHistory } from '@/lib/history'
 import { isSwitching, settleSample } from '@/lib/sample'
 import { playSound } from '@/lib/sound'
 import { applyEvent, applyEvents, indexById, patchPast } from './reducers'
+import { useCalendar } from './calendar'
 import { chatKey } from './conversations'
 import { conversationByKey, conversationKeyOfChat } from './selectors'
 import { answerAgentApp } from './agentApp'
@@ -400,6 +401,7 @@ export function createConnectionActions(set: Set, get: Get): ConnectionActions {
           void useHands.getState().connected()
         }
         void get().loadMail()
+        void useCalendar.getState().load()
       }
       try {
         if (!get().loaded || get().copied) {
@@ -481,6 +483,10 @@ export function createConnectionActions(set: Set, get: Get): ConnectionActions {
       if (event.type === 'source.changed') {
         // Everything on screen came from somewhere else. Unsent text goes out or is kept first.
         location.reload()
+        return
+      }
+      if (event.type === 'calendar.changed') {
+        if (!state.soloKey) useCalendar.getState().changed()
         return
       }
       if (event.type.startsWith('mail.')) {

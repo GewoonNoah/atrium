@@ -1,3 +1,4 @@
+import { EVENT_STYLES, LENGTHS } from './calendarLook'
 import type { DesktopSettings } from '@shared/ipc'
 import { languages } from '@shared/languages'
 import { INBOX_WIDTH } from './appearance'
@@ -210,7 +211,10 @@ const colors = (theme: string): Setting<Prefs['lightColors']> => ({
   },
 })
 
-type AppName = Exclude<keyof Prefs, 'chats' | 'aiUrl' | 'panelOpen' | 'hiddenAccounts'>
+type AppName = Exclude<
+  keyof Prefs,
+  'chats' | 'aiUrl' | 'panelOpen' | 'hiddenAccounts' | 'calendarColors'
+>
 type DesktopName = Exclude<keyof DesktopSettings, 'proxy' | 'proxyLocked'>
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- every parse gives the type of its setting */
@@ -256,6 +260,20 @@ const APP: Record<AppName, Setting<any>> = {
   mailImages: onOff(
     'Load pictures from the internet when a mail opens, except in junk. They tell the sender that it was opened.',
   ),
+  calendarStyle: oneOf('How events look in the calendar.', ...EVENT_STYLES),
+  calendarHour: oneOf('Height of an hour in the calendar.', 'compact', 'normal', 'roomy'),
+  calendarWeekStart: oneOf(
+    'The day a week starts on in the calendar.',
+    'monday',
+    'sunday',
+    'saturday',
+  ),
+  calendarWeekends: onOff('Show weekends in the calendar.'),
+  calendarWeekNumbers: onOff('Show week numbers in the calendar.'),
+  calendarFrom: clock('When the working day starts in the calendar.'),
+  calendarTo: clock('When the working day ends in the calendar.'),
+  calendarLength: oneOf('Minutes that a new event takes.', ...LENGTHS),
+  calendarDimPast: onOff('Fade events that are over.'),
   phoneTabs: someOf(
     'Pages in the bar at the bottom of a phone, in their order; the others are under More. Empty: Atrium chooses.',
     MAX_PHONE_TABS,

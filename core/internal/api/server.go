@@ -19,6 +19,7 @@ import (
 
 	"github.com/IAMichan/atrium/core/internal/agent"
 	"github.com/IAMichan/atrium/core/internal/beeper"
+	"github.com/IAMichan/atrium/core/internal/calendar"
 	"github.com/IAMichan/atrium/core/internal/calls"
 	"github.com/IAMichan/atrium/core/internal/events"
 	"github.com/IAMichan/atrium/core/internal/handsfree"
@@ -161,7 +162,9 @@ type Options struct {
 	// Triggers start agents on this computer for messages of other agents; nil when not available.
 	Triggers *triggers.Service
 	// Mail is the part for mailboxes; nil when not available.
-	Mail           *mail.Service
+	Mail *mail.Service
+	// Calendar is the part for calendars; nil when not available.
+	Calendar       *calendar.Service
 	Token          string
 	AllowedOrigins []string
 	Demo           bool
@@ -369,6 +372,7 @@ func (s *Server) routes() *http.ServeMux {
 	s.handsfreeRoutes(mux, route)
 	s.triggerRoutes(route)
 	s.mailRoutes(mux, route)
+	s.calendarRoutes(route)
 	s.pushRoutes(route)
 	s.keyRoutes(route)
 	mux.HandleFunc("GET /v1/media/{id}", s.serveMedia)

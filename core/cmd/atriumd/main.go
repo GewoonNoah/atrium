@@ -32,6 +32,7 @@ import (
 	"github.com/IAMichan/atrium/core/internal/atrest"
 	"github.com/IAMichan/atrium/core/internal/backup"
 	"github.com/IAMichan/atrium/core/internal/bridges"
+	"github.com/IAMichan/atrium/core/internal/calendar"
 	"github.com/IAMichan/atrium/core/internal/demo"
 	"github.com/IAMichan/atrium/core/internal/events"
 	"github.com/IAMichan/atrium/core/internal/handsfree"
@@ -241,6 +242,27 @@ func run(o options) error {
 		syncedMail = mails // made-up mailboxes never go into an account
 	}
 
+	// Calendars are an extra as well, and stay on the computers of the person for the same reason.
+	var calendars *calendar.Service
+	if !o.alwaysOn {
+		client := func(ctx context.Context) (string, error) {
+			if mails == nil {
+				return mail.MicrosoftClientID, nil
+			}
+			app, err := mails.MicrosoftApp(ctx)
+			return app.ClientID, err
+		}
+		if calendars, err = calendar.Open(ctx, calendar.Options{Log: log, Hub: hub, Dir: o.dataDir, Demo: o.demo, MicrosoftClient: client}); err != nil {
+			calendars = nil
+			log.Error().Err(err).Msg("The calendar is not available")
+		} else {
+			defer func() { _ = calendars.Close() }()
+			if err = calendars.Start(ctx); err != nil {
+				log.Error().Err(err).Msg("The calendar could not start")
+			}
+		}
+	}
+
 	// Optional account and sync; it does nothing until the person signs in.
 	syncer, err := openSync(o.dataDir, "", log, st, hub, syncedMail, o.vault)
 	if err != nil {
@@ -365,7 +387,7 @@ func run(o options) error {
 		return fmt.Errorf("open the triggers for agents: %w", err)
 	}
 	srv, err := api.New(api.Options{
-		Log: log, Store: st, Media: md, Vault: keys, Hub: hub, Backend: backend, Scheduler: sched, Sync: syncer, Agent: agents, Push: pusher, Mail: mails, Handsfree: voice, Triggers: starts, Token: token, Demo: o.demo, DataDir: o.dataDir,
+		Log: log, Store: st, Media: md, Vault: keys, Hub: hub, Backend: backend, Scheduler: sched, Sync: syncer, Agent: agents, Push: pusher, Mail: mails, Calendar: calendars, Handsfree: voice, Triggers: starts, Token: token, Demo: o.demo, DataDir: o.dataDir,
 		WebHost:        bridges.WebHost,
 		Source:         source,
 		Move:           moveOut,

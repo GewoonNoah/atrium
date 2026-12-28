@@ -103,6 +103,10 @@ All of these are in the installers. A core you build yourself needs [an extra st
 
 Ten mailboxes with ten different sign-ins are fine: only the pages you use stay in memory. More in [docs/mail.md](docs/mail.md).
 
+### Calendar
+
+Your appointments next to your chats and mail: Calendar by Infaris, Google, iCloud, Microsoft, any CalDAV server and iCal addresses. They are on your computer, so the page opens at once. More in [docs/calendar.md](docs/calendar.md).
+
 ## Install
 
 Not sure yet? Atrium can show sample chats first, so you can look around before you connect an account.
@@ -196,7 +200,7 @@ Contributions are welcome, and testing a network with a real account helps a lot
 
 ## Documentation
 
-- **Use Atrium:** [FAQ](docs/faq.md) · [Switching](docs/switching.md) · [Mail](docs/mail.md) · [AI agents](docs/ai-agents.md) · [T3 Code](docs/t3code.md) · [Hands-free](docs/hands-free.md) · [Privacy](docs/privacy.md)
+- **Use Atrium:** [FAQ](docs/faq.md) · [Switching](docs/switching.md) · [Mail](docs/mail.md) · [Calendar](docs/calendar.md) · [AI agents](docs/ai-agents.md) · [T3 Code](docs/t3code.md) · [Hands-free](docs/hands-free.md) · [Privacy](docs/privacy.md)
 - **On more devices:** [Sync](docs/sync.md) · [Browser](docs/web.md) · [Always-on](docs/always-on.md) · [Cloud](docs/cloud.md)
 - **Build on it:** [Architecture](docs/architecture.md) · [Local API](docs/api.md) · [Mail API](docs/api-mail.md) · [Adding a network](docs/adding-a-network.md) · [Signal](docs/signal.md) · [Performance](docs/performance.md)
 

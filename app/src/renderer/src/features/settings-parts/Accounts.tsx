@@ -13,6 +13,7 @@ import { useStore } from '@/store'
 import { errorMessage } from '../dialogs/kit'
 import { hasSpaces } from '../dialogs/SpacesDialog'
 import { hasWorkStatus } from '../dialogs/WorkStatusDialog'
+import { CalendarSettings } from '../calendar/CalendarSettings'
 import { MailSettings } from '../mail/MailSettings'
 import { showPlace, useOtherComputer } from '../sync/elsewhere'
 import { OLD_MESSAGES_FLOW } from './connect/Steps'
@@ -65,6 +66,7 @@ export function AccountsSettings() {
         </div>
       </Group>
       <MailSettings />
+      <CalendarSettings />
       <Group title="On the network itself">
         <Switch
           id="mirror"

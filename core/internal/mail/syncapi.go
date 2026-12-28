@@ -8,6 +8,8 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+
+	"github.com/IAMichan/atrium/core/internal/keychain"
 )
 
 // This file is what the sync of the Atrium account needs. Everything that comes in here was written
@@ -154,7 +156,7 @@ func (s *Service) AddSynced(ctx context.Context, n Synced, replace string) (*Mai
 	if m.Kind == KindIMAP {
 		// There is no password yet. This makes the mailbox ask for one, also on a computer without
 		// a keychain, where looking in the keychain fails in another way.
-		m.SecretIn = inFile
+		m.SecretIn = keychain.InFile
 	}
 	if old != nil {
 		s.stopWorker(old.ID)
@@ -190,7 +192,7 @@ func (s *Service) AddSynced(ctx context.Context, n Synced, replace string) (*Mai
 		return nil, err
 	}
 	if old != nil {
-		if err = s.secrets.remove(old.ID, old.SecretIn); err != nil {
+		if err = s.secrets.Remove(old.ID, old.SecretIn); err != nil {
 			s.log.Warn().Err(err).Msg("A password stayed in the keychain")
 		}
 		s.hub.Publish("mail.removed", map[string]string{"id": old.ID})
@@ -317,7 +319,7 @@ func (s *Service) Password(ctx context.Context, id string) (string, error) {
 	if err != nil || m.Kind != KindIMAP {
 		return "", err
 	}
-	password, err := s.secrets.get(m.ID, m.SecretIn)
+	password, err := s.secrets.Get(m.ID, m.SecretIn)
 	if isMissingSecret(err) {
 		return "", nil
 	}
@@ -337,7 +339,7 @@ func (s *Service) SetSyncedPassword(ctx context.Context, id string, at Place, pa
 	if clean, err := cleanPassword(m.Provider, password); err != nil || clean != password {
 		return invalid("That password does not look right")
 	}
-	if m.SecretIn, err = s.secrets.set(m.ID, password); err != nil {
+	if m.SecretIn, err = s.secrets.Set(m.ID, password); err != nil {
 		return err
 	}
 	res, err := s.db.w.ExecContext(ctx, `UPDATE mailboxes SET secret_in = ? WHERE id = ?`, m.SecretIn, id)
@@ -346,7 +348,7 @@ func (s *Service) SetSyncedPassword(ctx context.Context, id string, at Place, pa
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
 		// Removed in the meantime: then its password goes too.
-		return errors.Join(ErrNotFound, s.secrets.remove(id, m.SecretIn))
+		return errors.Join(ErrNotFound, s.secrets.Remove(id, m.SecretIn))
 	}
 	s.stopWorker(id)
 	s.startWorker(m)

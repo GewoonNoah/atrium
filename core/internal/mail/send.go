@@ -266,7 +266,7 @@ func (s *Service) deliver(ctx context.Context, c *composed) error {
 		s.sent(ctx, c)
 		return nil
 	}
-	password, err := s.secrets.get(c.box.ID, c.box.SecretIn)
+	password, err := s.secrets.Get(c.box.ID, c.box.SecretIn)
 	if isMissingSecret(err) {
 		return ErrPassword
 	}

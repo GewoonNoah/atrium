@@ -9,6 +9,7 @@ New here? Start with the [README](../README.md) and the [FAQ](faq.md).
 | [FAQ](faq.md) | Short answers to common questions |
 | [Switching](switching.md) | Bring your accounts over from Beeper or another app |
 | [Mail](mail.md) | Gmail, IMAP and Outlook next to your chats |
+| [Calendar](calendar.md) | Your appointments: Calendar by Infaris, Google, iCloud, Outlook and CalDAV |
 | [AI agents](ai-agents.md) | Let Claude Code, Codex or another agent work in Atrium |
 | [T3 Code](t3code.md) | Your coding agents as chats |
 | [Hands-free](hands-free.md) | Hear and answer messages by voice |

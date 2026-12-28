@@ -440,7 +440,7 @@ Only for [Atrium in the browser](web.md).
 
 | Route | Body | Answer |
 | --- | --- | --- |
-| `GET /v1/web` | | `{window, has_mail, mail, mail_ask?}`: whether this Atrium has an app window that can help, has mail, and lets browsers use it. `mail_ask` is how it goes with asking for that: `none`, `waiting` or `denied`. |
+| `GET /v1/web` | | `{window, has_mail, has_calendar, mail, mail_ask?}`: whether this Atrium has an app window that can help, has mail and calendars, and lets browsers use it. `mail_ask` is how it goes with asking for that: `none`, `waiting` or `denied`. |
 | `POST /v1/web/mail/ask` | | `{mail_ask}`. Asks the person on this computer whether browsers may use its mail. It changes nothing by itself: the answer is `web_mail` or `web_mail_deny` in `PUT /v1/sync/options`, which a browser cannot use. `404` without mail and on an always-on Atrium. |
 | `POST /v1/web/window/{call}` | what the call needs | What the window answered. `call` is `can`, `ai`, `transcribe`, `gifs`, `gif-preview` or `gif`. `404` on an always-on Atrium, which has no window. |
 
@@ -469,6 +469,28 @@ Only an [always-on Atrium](always-on.md) has these; elsewhere they answer `404`.
 | `PUT /v1/typed` | `{on: bool, stay_online: bool}`. The new values. Turning `on` off removes what was remembered. |
 | `GET /v1/storage` | `{media_bytes, unused_bytes}`. Unused files are not used by any message or person and are older than an hour. |
 | `POST /v1/storage/clean` | `{freed_bytes}`. Removes the unused files. |
+
+### Calendar
+
+Calendars of the person: Calendar by Infaris, Google, iCloud, Microsoft, CalDAV and iCal addresses. They are read from a database on this computer, so these routes answer at once; the servers are asked in the background. Not on an always-on Atrium: there these routes give `404`. The shapes are in `core/internal/calendar/model.go`.
+
+| Route | Body | Answer |
+| --- | --- | --- |
+| `GET /v1/calendar` | | `{accounts, calendars, from, to}`. `from` and `to` are the time of which events are kept here: 3 months back to about a year ahead. The `state` of an account is `connecting`, `connected`, `offline` or `needs_sign_in`. |
+| `GET /v1/calendar/events` | | Query `from` and `to`, at most 800 days. Every event in that time, also of calendars that are not `visible`. Each time of an event that repeats is an event of its own. Whole days have `day` and `last_day` ("2026-12-28", both included). |
+| `POST /v1/calendar/refresh` | | `204` at once. Looks at every account that was not looked at in the last 15 seconds. |
+| `PATCH /v1/calendar/calendars/{id}` | `{visible}` | the calendar. Only for Atrium: nothing changes at the provider. |
+| `POST /v1/calendar/events` | `{calendar_id, title, start, end, day?, last_day?, place?, notes?, link?, repeat?, zone, key}` | `204`, when it is in the calendar at the provider and here. `repeat` is `day`, `week`, `month` or `year`. The same `key` makes it once. |
+| `PUT /v1/calendar/events/{id}` | the same, without `repeat` and `key` | `204`. Of an event that repeats only this time. It stays in its calendar. `409 conflict` when somebody changed it in the meantime. |
+| `DELETE /v1/calendar/events/{id}` | | `204`. Of an event that repeats only this time, or with `?series=1` all of them. |
+| `POST /v1/calendar/accounts` | `{provider, email?, username?, password?, url?, name?}` | the account, after signing in worked. `provider` is `google` or `icloud` (`email` and an app password), `caldav` (`url`, `username`, `password`) or `feed` (`url`). |
+| `PATCH /v1/calendar/accounts/{id}` | `{name?, password?}` | the account |
+| `DELETE /v1/calendar/accounts/{id}` | | `204`. Forgets the sign-in and the copy here. |
+| `POST /v1/calendar/accounts/{id}/reconnect` | | the account. Tries again now. |
+| `GET /v1/calendar/accounts/{id}/mailboxes` | | `[{email, name?}]`: the mailboxes in Calendar by Infaris, without passwords. Empty for other accounts. |
+| `POST /v1/calendar/sign-ins` | `{provider}` or `{account_id}` | `{id, url, state}`. For `infaris` and `microsoft`. Open `url` in the browser of the person; the core waits ten minutes for the answer on a port of this computer. |
+| `GET /v1/calendar/sign-ins/{id}` | | `{id, state, error?, account?}`; `state` is `waiting`, `done` or `failed`. |
+| `DELETE /v1/calendar/sign-ins/{id}` | | `204`. Stops waiting. |
 
 ### Status updates
 
@@ -591,6 +613,7 @@ The first frame is always `hello`:
 | `label.updated` | the `Label` |
 | `rules.updated` | `{}`: the rules, their log or the words changed. |
 | `typed.updated` | `{chat_id}`: ask again who began to write in that chat and sent nothing. An empty `chat_id` means every chat, and the settings. |
+| `calendar.changed` | `{}`: accounts, calendars or events are different. Load them again. |
 | `status.seen` | `{seen: {sender_id: timestamp}}`: until when the status updates of these people were looked at, only what changed. |
 | `label.removed` | `{id}` |
 | `reminder.updated` | the `Reminder` |

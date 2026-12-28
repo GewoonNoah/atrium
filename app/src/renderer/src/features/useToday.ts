@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import type { MailOverview } from '@/api/mail'
 import { getClient } from '@/api/session'
@@ -7,10 +7,12 @@ import { isMissed } from '@/calls/text'
 import { useAllConversations } from '@/hooks/useConversations'
 import { useNow } from '@/hooks/useNow'
 import { filterConversations, type Conversation, type InboxTab } from '@/lib/merge'
-import { startOfDay } from '@/lib/time'
+import { addDays, startOfDay } from '@/lib/time'
+import { shownItems } from '@/lib/agenda'
 import {
   agendaOf,
   appointmentsOf,
+  COMING_DAYS,
   missedOf,
   saidIn,
   todayOf,
@@ -18,6 +20,7 @@ import {
   type TodayChats,
 } from '@/lib/today'
 import { useStore } from '@/store'
+import { useCalendar } from '@/store/calendar'
 import { inboxFilter, sentLast } from '@/store/selectors'
 import { recentInvites } from './mail/invites'
 import { useMailData } from './mail/pages/kit'
@@ -112,6 +115,16 @@ export function useToday(o: MailOverview | null): Today {
     String(hasMail),
   ).data
 
+  const overview = useCalendar((s) => s.overview)
+  const months = useCalendar((s) => s.months)
+  const changing = useCalendar((s) => s.waiting)
+  const until = addDays(today, COMING_DAYS + 1)
+  useEffect(() => void useCalendar.getState().need(today, until), [today, until])
+  const calendar = useMemo(
+    () => shownItems(months, changing, overview?.calendars ?? [], today, until),
+    [months, changing, overview, today, until],
+  )
+
   const agenda = useMemo(
     () =>
       agendaOf(
@@ -123,10 +136,11 @@ export function useToday(o: MailOverview | null): Today {
           snoozed: o?.snoozed.today ?? NONE,
           events: appointmentsOf(invites ?? NONE, now),
           said: saidIn(said ?? NONE, now),
+          calendar,
         },
         now,
       ),
-    [reminders, scheduled, lists.later, o, invites, said, now],
+    [reminders, scheduled, lists.later, o, invites, said, calendar, now],
   )
   const talk = useMemo(
     () => todayOf({ shown: lists.shown, scheduled: Object.values(scheduled), sent }, now),
