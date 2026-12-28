@@ -90,6 +90,7 @@ func openDB(ctx context.Context, path string) (*db, error) {
 		_ = w.Close()
 		return nil, fmt.Errorf("calendar tables: %w", err)
 	}
+	sqlitedb.Private(path)
 	r, err := sql.Open(sqlitedb.Name, dsn(true))
 	if err != nil {
 		_ = w.Close()

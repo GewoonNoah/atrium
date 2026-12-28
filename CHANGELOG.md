@@ -8,6 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Security
 
+- On macOS and Linux the databases with your chats, mail, calendars and settings that sync are now readable only by you, each by itself. Until now only the folder around them kept other people on the computer out.
 - AI agents can no longer send files from the folder of the Atrium app itself, such as the sign-ins of web mailboxes, or the saved sign-ins of GitHub CLI, Google Cloud, Claude Code and Codex.
 - Photos and files of disappearing messages, removed chats and removed accounts now also go from your computer, and removing a mailbox removes its words from the search index.
 - The log no longer has phone numbers, names or tokens that the networks put in it.

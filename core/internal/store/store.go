@@ -149,6 +149,7 @@ func OpenSealed(ctx context.Context, path string, hub *events.Hub, v *atrest.Vau
 		_ = w.Close()
 		return nil, fmt.Errorf("search index: %w", err)
 	}
+	sqlitedb.Private(path)
 	r, err := openDB(driverName, v, DBName, path, true)
 	if err != nil {
 		_ = w.Close()

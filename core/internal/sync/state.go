@@ -14,6 +14,7 @@ import (
 	_ "modernc.org/sqlite"
 
 	"github.com/IAMichan/atrium/core/internal/atrest"
+	"github.com/IAMichan/atrium/core/internal/sqlitedb"
 	"github.com/IAMichan/atrium/core/internal/sync/crypt"
 	"github.com/IAMichan/atrium/core/internal/sync/merge"
 	"github.com/IAMichan/atrium/core/internal/sync/proto"
@@ -242,6 +243,7 @@ func openState(dir string, v *atrest.Vault) (*db, error) {
 		_ = d.Close()
 		return nil, err
 	}
+	sqlitedb.Private(filepath.Join(dir, "sync.db"))
 	return &db{d}, nil
 }
 
