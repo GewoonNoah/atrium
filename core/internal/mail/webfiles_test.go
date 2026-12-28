@@ -64,7 +64,7 @@ func TestPicturesInsideWebMail(t *testing.T) {
 	id := WebID(box, "k")
 	show := func() string {
 		t.Helper()
-		body, _, err := s.HTML(ctx, id, func(part string) string { return "http://here/" + part })
+		body, _, err := s.HTML(ctx, id, "", func(part string) string { return "http://here/" + part })
 		if err != nil {
 			t.Fatal(err)
 		}

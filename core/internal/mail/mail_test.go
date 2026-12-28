@@ -541,7 +541,7 @@ func TestHTMLFilesAndPictures(t *testing.T) {
 	if len(m.Attachments) != 2 || !m.Attachments[0].Inline || m.Attachments[1].Name != "menu.pdf" || m.Attachments[1].Part != "2" {
 		t.Fatalf("files: %+v", m.Attachments)
 	}
-	body, _, err := s.HTML(t.Context(), m.ID, func(part string) string { return "/part/" + part })
+	body, _, err := s.HTML(t.Context(), m.ID, "", func(part string) string { return "/part/" + part })
 	if err != nil {
 		t.Fatal(err)
 	}

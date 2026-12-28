@@ -425,7 +425,8 @@ func (s *Server) mailFrame(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	own := "http://" + r.Host
 	token := url.QueryEscape(r.URL.Query().Get("token"))
-	body, _, err := s.Mail.HTML(r.Context(), id, func(part string) string {
+	dark := mail.DarkPage(r.URL.Query().Get("dark"))
+	body, _, err := s.Mail.HTML(r.Context(), id, dark, func(part string) string {
 		return fmt.Sprintf("%s/v1/mail/messages/%s/files/%s?token=%s", own, url.PathEscape(id), part, token)
 	})
 	if err != nil {
@@ -436,7 +437,7 @@ func (s *Server) mailFrame(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Query().Get("images") == "1" {
 		pictures += " https: http:"
 	}
-	s.writeFrame(w, body, pictures)
+	s.writeFrame(w, body, pictures, dark)
 }
 
 // frameLayout keeps long words and wide pictures inside the frame. Mail is laid out with tables, and a
@@ -444,14 +445,19 @@ func (s *Server) mailFrame(w http.ResponseWriter, r *http.Request) {
 // only max-width:100% a picture in it can shrink to nothing. SignatureFrame.tsx measures with the same.
 const frameLayout = `font:14px/1.5 system-ui,sans-serif;overflow-wrap:break-word}img{max-width:100%}td img,th img{max-width:max(100%,min(150px,25vw))}`
 
-// writeFrame gives HTML that can do nothing, with pictures from the given places only.
-func (s *Server) writeFrame(w http.ResponseWriter, body, pictures string) {
+// writeFrame gives HTML that can do nothing, with pictures from the given places only. dark is the color
+// of the page in the dark theme, or nothing.
+func (s *Server) writeFrame(w http.ResponseWriter, body, pictures, dark string) {
+	scheme, page := "light", "background:#fff;color:#1a1a1a"
+	if dark != "" {
+		scheme, page = "dark", "background:#"+dark+";color:#e8eaee}hr{border-color:#3a3f4b"
+	}
 	h := w.Header()
 	h.Set("Content-Type", "text/html; charset=utf-8")
 	h.Set("Cache-Control", "no-store")
 	h.Set("Content-Security-Policy", "default-src 'none'; img-src "+pictures+"; style-src 'unsafe-inline'; font-src data:; form-action 'none'; base-uri 'none'; frame-ancestors "+
 		strings.Join(s.AllowedOrigins, " ")+"; sandbox allow-popups allow-popups-to-escape-sandbox")
-	_, _ = fmt.Fprint(w, `<!doctype html><meta charset="utf-8"><meta name="color-scheme" content="light"><style>html{background:#fff;color:#1a1a1a}body{margin:16px 20px;`+frameLayout+`pre{white-space:pre-wrap}</style>`, body)
+	_, _ = fmt.Fprint(w, `<!doctype html><meta charset="utf-8"><meta name="color-scheme" content="`+scheme+`"><style>html{`+page+`}body{margin:16px 20px;`+frameLayout+`pre{white-space:pre-wrap}</style>`, body)
 }
 
 // shown are the kinds of file a browser may show by itself. SVG is not one of them: it can hold scripts.

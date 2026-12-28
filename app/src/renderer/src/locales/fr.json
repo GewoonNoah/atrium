@@ -79,6 +79,8 @@
   "Send all Atrium traffic directly, without the proxy {0}.": "Faire passer tout le trafic d’Atrium en direct, sans le proxy {0}.",
   "Show {0} as {1}, only for you?": "Afficher {0} sous le nom {1}, seulement pour vous ?",
   "Logos of senders": "Logos des expéditeurs",
+  "Show in dark colors": "Afficher en couleurs sombres",
+  "Show the original colors": "Afficher les couleurs d’origine",
   "One of them is in the Cloud and the other on your computer. Atrium cannot put those together yet.": "L’un est dans le Cloud et l’autre sur votre ordinateur. Atrium ne peut pas encore les fusionner.",
   "On this computer": "Sur cet ordinateur",
   "on this computer": "sur cet ordinateur",

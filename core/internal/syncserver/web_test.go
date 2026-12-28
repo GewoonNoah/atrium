@@ -210,3 +210,14 @@ func TestThePublicAddressIsPlain(t *testing.T) {
 		}
 	}
 }
+
+func TestDarkFrame(t *testing.T) {
+	t.Parallel()
+	for path, dark := range map[string]bool{"/frame": false, "/frame?images=1&dark=1": true, "/frame?dark=%22%3E": false} {
+		w := httptest.NewRecorder()
+		serveFrame(w, httptest.NewRequest(http.MethodGet, path, nil))
+		if strings.Contains(w.Body.String(), `name="color-scheme" content="dark"`) != dark {
+			t.Errorf("%s: %s", path, w.Body.String())
+		}
+	}
+}

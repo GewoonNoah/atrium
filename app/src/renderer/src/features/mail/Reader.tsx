@@ -22,6 +22,7 @@ import {
   Star,
   Trash2,
   Undo2,
+  SunMoon,
   type LucideIcon,
 } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
@@ -36,6 +37,7 @@ import {
   personName,
   webMailOf,
 } from '@/lib/mail'
+import { useDarkPage } from '@/hooks/useDarkPage'
 import { isReadyAnswer } from '@/lib/mailAnswers'
 import { showMailKey, type MailKey } from '@/lib/mailKeys'
 import { plainText } from '@/lib/richtext'
@@ -68,6 +70,7 @@ export function Reader({ id }: { id: string }) {
   const problem = useStore((s) => s.mail.problems[id])
   const box = useStore((s) => s.mail.boxes.find((b) => b.id === row?.mailbox_id))
   const [asked, setAsked] = useState(false)
+  const [original, setOriginal] = useState(false)
   const byItself = useStore((s) => s.prefs.mailImages)
   const images = asked || (byItself && !body?.junk)
   const about = useStore((s) => s.mail.about)
@@ -121,6 +124,8 @@ export function Reader({ id }: { id: string }) {
           mine={mine}
           about={about}
           page={web ? pageLabel(box) : null}
+          original={original}
+          onOriginal={() => setOriginal(!original)}
           onAbout={() => setAbout(!about)}
         />
         <header className="mail-head">
@@ -193,6 +198,7 @@ export function Reader({ id }: { id: string }) {
               id={id}
               title={m.subject || 'Mail'}
               images={images}
+              original={original}
             />
           ) : (
             <div className="mail-text scroll" tabIndex={0} dir="auto">
@@ -273,6 +279,8 @@ function Toolbar({
   mine,
   about,
   page,
+  original,
+  onOriginal,
   onAbout,
 }: {
   m: MailMessage
@@ -283,6 +291,9 @@ function Toolbar({
   about: boolean
   /** For a web mailbox: what the button that opens its page says. */
   page: string | null
+  /** In the dark theme: the colors as the sender chose them. */
+  original: boolean
+  onOriginal: () => void
   onAbout: () => void
 }) {
   const folder = useStore((s) => messageFolder(m, s.mail.folders[m.mailbox_id]))
@@ -294,6 +305,7 @@ function Toolbar({
   const { moveMail, closeMessageMail, loadMailFolders, snoozeMail, openDialog, openInPage } =
     useStore.getState()
   const web = page !== null
+  const dark = useDarkPage() !== ''
   const more = useStore((s) => pageDoesMore(s.mail.boxes.find((b) => b.id === m.mailbox_id)))
   // Opening a conversation from all inboxes should not wake the page to list its folders.
   useEffect(() => {
@@ -423,6 +435,16 @@ function Toolbar({
                 toggleUnread(ids)
               }}
             />
+            {dark && body?.has_html && (
+              <MenuButton
+                icon={SunMoon}
+                label={original ? 'Show in dark colors' : 'Show the original colors'}
+                onClick={() => {
+                  close()
+                  onOriginal()
+                }}
+              />
+            )}
             {canPlan() && role !== 'drafts' && (
               <MenuButton
                 icon={CalendarPlus}

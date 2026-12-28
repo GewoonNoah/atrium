@@ -855,6 +855,15 @@ button.mail-to:hover {
   border-radius: var(--r-lg);
 }
 
+/* A mail with dark colors is on the page itself, like in the light theme. */
+:root[data-theme='dark'] .mail-frame.dark {
+  margin: 0;
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+  background: var(--bg);
+  color-scheme: dark;
+}
+
 .mail-text {
   flex: 1;
   min-height: 0;
@@ -2358,7 +2367,7 @@ button.mail-file:hover:not(:disabled) {
   padding: 2px 10px 10px;
 }
 
-.mail-talk .mail-talk-text .mail-frame {
+:root .mail-talk .mail-talk-text .mail-frame {
   display: block;
   width: 100%;
   height: clamp(180px, 32vh, 420px);

@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"net/http"
+	"strings"
 )
 
 // A mail or a document is somebody else's HTML. The app shows it in a frame with this empty page,
@@ -32,5 +33,9 @@ func serveFrame(w http.ResponseWriter, r *http.Request) {
 	h.Set("Content-Security-Policy", framePolicy(r.URL.Query().Get("images") == "1"))
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("Referrer-Policy", "no-referrer")
-	_, _ = w.Write([]byte(framePage))
+	page := framePage
+	if r.URL.Query().Get("dark") == "1" { // no white page until the mail is there
+		page = strings.Replace(page, "<title>", `<meta name="color-scheme" content="dark"><title>`, 1)
+	}
+	_, _ = w.Write([]byte(page))
 }

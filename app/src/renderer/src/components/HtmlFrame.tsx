@@ -9,19 +9,23 @@ export function HtmlFrame({
   title,
   className,
   images = false,
+  dark = false,
 }: {
   html: string
   title: string
   className: string
   /** Pictures from the internet too. */
   images?: boolean
+  /** The HTML has a dark page. */
+  dark?: boolean
 }) {
+  const query = [images && 'images=1', dark && 'dark=1'].filter(Boolean).join('&')
   const given = useRef(false)
   return (
     <iframe
       className={className}
       title={title}
-      src={images ? '/frame?images=1' : '/frame'}
+      src={`/frame${query && `?${query}`}`}
       sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"
       referrerPolicy="no-referrer"
       onLoad={(e) => {

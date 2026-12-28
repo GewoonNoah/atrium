@@ -56,7 +56,7 @@ A route that changes something and has nothing to give back answers `204`, or `{
 | `GET /v1/mail/index` | | `{enabled, mailboxes: [{mailbox_id, name, done, messages, ready, total}]}`: how far each mailbox can be searched on this computer. Of `ready` messages the text is there. With `web: true` it is Outlook on the web: only the lines of its lists are there, and the numbers count the mail in its folders. A message that a search found there has a `folder`, such as `Inbox > Clients > Ann`. |
 | `PUT /v1/mail/index` | `{enabled}` | The same. Off stops getting more; what is there stays. |
 | `GET /v1/mail/messages/{id}` | `peek=1` | The message with `text`, `has_html`, `attachments`, `remote_images`, and `junk` when it is in the junk folder. It counts as opened, not as read. With `peek=1`, for loading ahead, it does not count as opened. Also for [web mail](#reading-web-mail). |
-| `GET /v1/mail/messages/{id}/frame` | `token` (media token), `images=1` | The HTML as a page for a frame, without scripts and connections |
+| `GET /v1/mail/messages/{id}/frame` | `token` (media token), `images=1`, `dark` | The HTML as a page for a frame, without scripts and connections. `dark` is the color of a dark page, such as `0f1115`: the colors of the mail are then made dark too |
 | `GET /v1/mail/messages/{id}/edit` | | `{html}`: the mail for an editor, to go on with a draft or to quote it |
 | `GET /v1/mail/messages/{id}/files/{part}` | `token` (media token) | A file |
 | `POST /v1/mail/messages/{id}/pictures` | | The message, with the pictures inside it from the page of its web mailbox, see [web mail](#reading-web-mail) |

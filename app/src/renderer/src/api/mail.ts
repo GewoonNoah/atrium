@@ -595,12 +595,16 @@ export function mailClient(http: Http) {
     /** Loads a mail that is not on screen yet, so it does not count as opened. */
     peek: (id: string) => get<MailBody>(message(id), { peek: 1 }),
     /** The cleaned HTML of a mail, for a frame. */
-    frameUrl: (id: string, images: boolean) =>
-      http.mediaUrl(message(id, '/frame'), images ? { images: 1 } : undefined),
+    frameUrl: (id: string, images: boolean, dark: string) =>
+      http.mediaUrl(message(id, '/frame'), {
+        ...(images && { images: 1 }),
+        ...(dark && { dark }),
+      }),
     /** Gets the pictures inside a mail from the page of its web mailbox, and gives the mail with them. */
     pictures: (id: string) => post<MailBody>(message(id, '/pictures'), {}),
     /** The same as text, for the browser version. */
-    frame: async (id: string) => (await http.blob(message(id, '/frame'))).text(),
+    frame: async (id: string, dark: string) =>
+      (await http.blob(message(id, `/frame${dark && `?dark=${dark}`}`))).text(),
     fileUrl: (id: string, part: string) => http.mediaUrl(file(id, part)),
     file: (id: string, part: string) => http.blob(file(id, part)),
     mark: (ids: string[], change: { unread?: boolean; starred?: boolean }) =>

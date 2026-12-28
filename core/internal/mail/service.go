@@ -959,12 +959,12 @@ func (s *Service) Get(ctx context.Context, id string) (*Message, error) {
 
 // HTML gives the cleaned HTML of a message. inline makes the address of a picture in the message
 // from its part.
-func (s *Service) HTML(ctx context.Context, id string, inline func(part string) string) (body string, remote bool, err error) {
+func (s *Service) HTML(ctx context.Context, id, dark string, inline func(part string) string) (body string, remote bool, err error) {
 	m, err := s.Get(ctx, id)
 	if err != nil {
 		return "", false, err
 	}
-	body, remote = cleanHTML(m.html, func(cid string) string {
+	body, remote = cleanDark(m.html, func(cid string) string {
 		for _, list := range [][]Attachment{m.Attachments, m.inside} {
 			for _, a := range list {
 				if a.CID != "" && strings.EqualFold(a.CID, cid) {
@@ -973,7 +973,7 @@ func (s *Service) HTML(ctx context.Context, id string, inline func(part string) 
 			}
 		}
 		return ""
-	})
+	}, newDarkPage(dark))
 	return body, remote, nil
 }
 

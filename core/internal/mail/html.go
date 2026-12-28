@@ -31,16 +31,23 @@ type cleaner struct {
 	inline func(cid string) string
 	// remote says whether there are pictures from the internet.
 	remote bool
+	// dark is the page in the dark theme; nil keeps the colors.
+	dark *darkPage
 }
 
 // cleanHTML gives the part that goes in the body of the frame.
 func cleanHTML(source string, inline func(cid string) string) (out string, remote bool) {
+	return cleanDark(source, inline, nil)
+}
+
+// cleanDark does the same, with the colors for a dark page when there is one.
+func cleanDark(source string, inline func(cid string) string, dark *darkPage) (out string, remote bool) {
 	doc, err := parseHTML(source)
 	if err != nil {
 		// Nested too deep to be safe, by mistake or on purpose. The words are still worth reading.
 		return "<pre>" + html.EscapeString(htmlText(source)) + "</pre>", false
 	}
-	c := &cleaner{inline: inline}
+	c := &cleaner{inline: inline, dark: dark}
 	c.walk(doc, 0)
 	var b strings.Builder
 	if err = html.Render(&b, doc); err != nil {
@@ -95,6 +102,8 @@ func (c *cleaner) attributes(n *html.Node) {
 			}
 		case key == "style":
 			a.Val = c.css(a.Val)
+		case c.dark != nil:
+			a.Val = c.dark.attribute(key, a.Val)
 		}
 		kept = append(kept, a)
 	}
@@ -151,6 +160,9 @@ func (c *cleaner) css(source string) string {
 		}
 	}
 	b.WriteString(cssLoads.ReplaceAllStringFunc(source[at:], noLoad))
+	if c.dark != nil {
+		return c.dark.css(b.String())
+	}
 	return b.String()
 }
 

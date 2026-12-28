@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { getClient } from '@/api/session'
 import { HtmlFrame } from '@/components/HtmlFrame'
+import { useDarkPage } from '@/hooks/useDarkPage'
 import { isWebVersion } from '@/lib/web'
 
 interface Shown {
@@ -10,14 +11,34 @@ interface Shown {
   images: boolean
 }
 
-/** A mail with formatting as its sender made it, in a frame that runs nothing of it. */
-export function MailFrame({ id, title, images }: Shown) {
-  if (isWebVersion) return <WebMailBody id={id} title={title} images={images} />
+interface Colored extends Shown {
+  /** The color of the page in the dark theme, or nothing. */
+  dark: string
+}
+
+/**
+ * A mail with formatting as its sender made it, in a frame that runs nothing of it. In the dark theme
+ * the core makes its colors dark too, unless somebody wants to see the original ones.
+ */
+export function MailFrame({ original, ...shown }: Shown & { original?: boolean }) {
+  const page = useDarkPage()
+  const dark = original ? '' : page
+  // A new frame for every address: changing it would add to the history of the window.
+  return isWebVersion ? (
+    <WebMailBody key={dark} {...shown} dark={dark} />
+  ) : (
+    <AppMailBody key={dark} {...shown} dark={dark} />
+  )
+}
+
+const look = (dark: string): string => `mail-frame${dark ? ' dark' : ''}`
+
+function AppMailBody({ id, title, images, dark }: Colored) {
   return (
     <iframe
-      className="mail-frame"
+      className={look(dark)}
       title={title}
-      src={getClient().mail.frameUrl(id, images)}
+      src={getClient().mail.frameUrl(id, images, dark)}
       sandbox="allow-popups allow-popups-to-escape-sandbox"
       referrerPolicy="no-referrer"
     />
@@ -25,14 +46,14 @@ export function MailFrame({ id, title, images }: Shown) {
 }
 
 /** The mail itself in the browser version, where the frame cannot get it from the computer. */
-function WebMailBody({ id, title, images }: Shown) {
+function WebMailBody({ id, title, images, dark }: Colored) {
   const [html, setHtml] = useState<string | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
   const [attempt, setAttempt] = useState(0)
   useEffect(() => {
     let live = true
     import('@/lib/mailFrame')
-      .then(({ mailHtml }) => mailHtml(getClient(), id))
+      .then(({ mailHtml }) => mailHtml(getClient(), id, dark))
       .then(
         (text) => live && setHtml(text),
         (e: unknown) => live && setProblem(e instanceof Error ? e.message : ''),
@@ -40,9 +61,11 @@ function WebMailBody({ id, title, images }: Shown) {
     return () => {
       live = false
     }
-  }, [id, attempt])
+  }, [id, dark, attempt])
   if (html !== null)
-    return <HtmlFrame className="mail-frame" html={html} title={title} images={images} />
+    return (
+      <HtmlFrame className={look(dark)} html={html} title={title} images={images} dark={!!dark} />
+    )
   return (
     <div className="empty">
       {problem !== null ? (

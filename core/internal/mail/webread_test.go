@@ -104,7 +104,7 @@ func TestReadingAWebMailbox(t *testing.T) {
 	if err != nil || !strings.HasPrefix(first.Text, "Can we have a stand?") || first.HiddenPictures || !first.HasRemote() {
 		t.Errorf("the first: %v %+v", err, first)
 	}
-	body, remote, err := s.HTML(ctx, parts[0].ID, func(string) string { return "" })
+	body, remote, err := s.HTML(ctx, parts[0].ID, "", func(string) string { return "" })
 	if err != nil || !remote || strings.Contains(body, "script") || !strings.Contains(body, "Can we have") {
 		t.Errorf("html: %v %v %s", err, remote, body)
 	}

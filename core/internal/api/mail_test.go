@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -103,6 +104,17 @@ func TestMailOverTheAPI(t *testing.T) {
 	}
 	if csp = get("/v1/mail/messages/" + id + "/frame?images=1&" + media).Header.Get("Content-Security-Policy"); !strings.Contains(csp, "https:") {
 		t.Errorf("with pictures: %q", csp)
+	}
+	for dark, want := range map[string]string{"0f1115": "background:#0f1115", "ffffff": "background:#fff", "0f1115}": "background:#fff"} {
+		res, err := http.Get(ts.URL + "/v1/mail/messages/" + id + "/frame?dark=" + url.QueryEscape(dark) + "&" + media)
+		if err != nil {
+			t.Fatal(err)
+		}
+		page, err := io.ReadAll(res.Body)
+		_ = res.Body.Close()
+		if err != nil || !strings.Contains(string(page), "html{"+want+";") {
+			t.Errorf("dark %q: %v %.200s", dark, err, page)
+		}
 	}
 	// The media token is in addresses of pictures, so it may open nothing else.
 	for _, path := range []string{"/v1/mail/messages/" + id + "?" + media, "/v1/mail/messages?" + media, "/v1/mail/mailboxes?" + media, "/v1/mail/messages/" + id + "/frame", "/v1/mail/messages/" + id + "/frame?token=" + token} {

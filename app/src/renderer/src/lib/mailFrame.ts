@@ -9,8 +9,8 @@ const MAX_PICTURES = 30 * 1024 * 1024
  * The HTML of a mail for a frame in the browser version. Its own pictures are on the computer, where
  * that frame cannot come, so they go into the HTML.
  */
-export async function mailHtml(client: AtriumClient, id: string): Promise<string> {
-  const html = await client.mail.frame(id)
+export async function mailHtml(client: AtriumClient, id: string, dark = ''): Promise<string> {
+  const html = await client.mail.frame(id, dark)
   // Only files of this very mail.
   const own = `/v1/mail/messages/${encodeURIComponent(id)}/files/`
   const address = new RegExp(
