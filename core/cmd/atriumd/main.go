@@ -113,6 +113,9 @@ func main() {
 			os.Exit(code)
 		}
 	}
+	if t, ok := http.DefaultTransport.(*http.Transport); ok { // of every client that has none of its own
+		dropDead(t, quietFor, answersIn)
+	}
 	if len(os.Args) > 1 && alwaysOnCommands[os.Args[1]] != nil {
 		if err := runAlwaysOn(os.Args[1], os.Args[2:]); err != nil {
 			fmt.Fprintln(os.Stderr, "atriumd "+os.Args[1]+":", err)

@@ -344,6 +344,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- Atrium connects again within half a minute when the network changes while it is open, such as when you turn a VPN off. It kept using the old connection, and said for many minutes that your always-on Atrium could not be reached.
 - Messages that somebody sends within the same second stay in the order they were sent, so the last one in a chat is also the one that the list of chats shows.
 - An emoji that a Slack workspace, Discord server or Telegram made itself shows as its picture in a reaction, instead of as an address, and you can join in with it.
 - Removing somebody from a small Telegram group works, and Atrium no longer offers to unblock somebody on LinkedIn, which only LinkedIn itself can do.
