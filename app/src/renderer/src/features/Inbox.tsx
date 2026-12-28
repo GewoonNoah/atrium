@@ -1280,7 +1280,7 @@ function Health() {
           {copied
             ? 'Connecting…'
             : hosted
-              ? 'Your always-on Atrium cannot be reached. Trying again…'
+              ? 'The Cloud cannot be reached. Trying again…'
               : elsewhere
                 ? 'Your computer cannot be reached. Trying again…'
                 : 'Reconnecting…'}

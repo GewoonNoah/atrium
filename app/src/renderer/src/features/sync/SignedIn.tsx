@@ -172,7 +172,7 @@ export function SignedIn({ status, onRecoveryKey }: Props) {
         />
         <Row
           title="Not synced"
-          hint="Network sign-ins and their keys, message history, mail and attachments. Each computer connects its networks itself, and history comes from the networks, so it can differ per computer. You can move accounts to an Atrium that is always on, but only when you ask for it."
+          hint="Network sign-ins and their keys, message history, mail and attachments. Each computer connects its networks itself, and history comes from the networks, so it can differ per computer. You can move accounts to the Cloud, but only when you ask for it."
         />
         <Row
           title="Mailboxes in their own web page"

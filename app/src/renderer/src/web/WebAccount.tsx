@@ -99,7 +99,7 @@ export function WebCloud() {
           title={mine?.name ?? 'Your computer'}
           hint={
             mine?.alwaysOn
-              ? 'Your chats come from this always-on Atrium. You can connect networks to it from here.'
+              ? 'Your chats come from the Cloud. You can connect networks to it from here.'
               : 'Your chats come from this computer. It has to be on, with Atrium running.'
           }
         >

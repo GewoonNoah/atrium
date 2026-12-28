@@ -42,8 +42,8 @@ export function ConnectHere({ read, busy }: { read: boolean; busy: boolean }) {
   if (away && !doors.away)
     return (
       <p className="fine">
-        T3 Code is on this computer. Turn on T3 Connect in its settings, so that your always-on
-        Atrium can reach it. Then open this page again.
+        T3 Code is on this computer. Turn on T3 Connect in its settings, so that the Cloud can reach
+        it. Then open this page again.
       </p>
     )
   return (

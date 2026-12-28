@@ -480,6 +480,9 @@ function NoComputer({
         </button>
       )}
       {offer && <p>Or use your computer:</p>}
+      {cloud?.state === 'off' && cloud.full && (
+        <p>Atrium in the cloud is full right now. Try again later.</p>
+      )}
       <ol className="web-steps">
         <li>Turn the computer on and open Atrium.</li>
         <li>Go to Settings, Cloud and browser.</li>
@@ -636,7 +639,7 @@ function Computers({
               )}
               <span>
                 <b>{c.name}</b>
-                {c.alwaysOn && <small>Always on</small>}
+                {c.alwaysOn && <small>Cloud</small>}
               </span>
               <ChevronRight size={16} aria-hidden="true" />
             </button>

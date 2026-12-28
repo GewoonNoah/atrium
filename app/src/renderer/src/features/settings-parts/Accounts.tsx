@@ -36,7 +36,7 @@ export function AccountsSettings() {
               <b>No accounts yet</b>
               <span>
                 {hosted
-                  ? 'Connect WhatsApp, Telegram and more. Your chats are kept on your always-on Atrium.'
+                  ? 'Connect WhatsApp, Telegram and more. Your chats are kept in the Cloud.'
                   : 'Connect WhatsApp, Telegram and more. Your chats stay on this computer.'}
               </span>
             </div>
@@ -253,7 +253,7 @@ function AccountRow({ account }: { account: Account }) {
                 type: 'confirm',
                 title: `Remove this ${name} account?`,
                 text: hosted
-                  ? `Your always-on Atrium signs out and deletes this account’s chats, so they are gone on all your computers and in the browser. Your messages stay on ${name} itself.`
+                  ? `The Cloud signs out and deletes this account’s chats, so they are gone on all your computers and in the browser. Your messages stay on ${name} itself.`
                   : `Atrium signs out and deletes this account’s chats from this computer. Your messages stay on ${name} itself.`,
                 action: 'Remove account',
                 danger: true,

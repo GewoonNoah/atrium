@@ -168,7 +168,7 @@ function Overview({
       <h1>{first ? 'Welcome to Atrium' : 'Add an account'}</h1>
       <p>
         {hosted
-          ? 'Pick a network. It is connected on your always-on Atrium, so its chats show up on all your computers and in the browser. Your messages and sign-ins are kept on that server.'
+          ? 'Pick a network. It is connected in the Cloud, so its chats show up on all your computers and in the browser. Your messages and sign-ins are kept on that server.'
           : first
             ? 'All your chats in one calm inbox. Atrium connects from this computer, so your messages and sign-ins stay here.'
             : 'Pick a network. You sign in from this computer. Your messages and sign-ins stay here. You can add more than one account per network.'}
