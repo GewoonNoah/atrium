@@ -182,6 +182,8 @@ type Manager struct {
 	docPages sync.Map
 	// book has the calls that are going on and callers what places them per account, see calls.go.
 	book *calls.Book
+	// hangingUp counts the calls that a network still has to hear the end of.
+	hangingUp sync.WaitGroup
 	// ownCalls has the message IDs of WhatsApp calls that rang here, see keepCall.
 	ownCalls sync.Map
 	callers  sync.Map

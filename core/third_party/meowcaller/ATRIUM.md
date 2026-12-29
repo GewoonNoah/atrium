@@ -19,6 +19,11 @@ Changed here:
   messages is that of [whatsapp-rust](https://github.com/oxidezap/whatsapp-rust), issue 1098.
 - A call is active from the first sound or picture, not only from sound (`engine_media.go`).
 - In a call with one person `screen_share` goes to that person, and `ScreenShareState` has `Own`.
+- Hanging up tells every device that still rings, and tries again when the connection is away for a
+  moment (`hangupTargets` and `sayHangup`). A call that rings here also stops when the message that it
+  is over looks like an offer.
+- The device that answers or declines is read from `participant` (`noteSender`), and when the stream
+  tells who answered the other devices stop ringing too. Else the phone goes on ringing.
 - The examples, the tools for researchers, the tests and their recordings are left out.
 
 To take a newer version: copy the Go files without `mlow`, keep the changes above, replace the import

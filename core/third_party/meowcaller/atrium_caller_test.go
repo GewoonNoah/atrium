@@ -2,7 +2,11 @@ package meowcaller
 
 import (
 	"context"
+	"errors"
+	"slices"
+	"sync"
 	"testing"
+	"time"
 
 	waBinary "go.mau.fi/whatsmeow/binary"
 	"go.mau.fi/whatsmeow/types"
@@ -130,5 +134,168 @@ func TestScreenGoesToThePerson(t *testing.T) {
 	e.calls[testCall].group = true
 	if to, err := e.screenShareTarget(testCall); err != nil || to.String() != testCall+"@call" {
 		t.Error(to, err)
+	}
+}
+
+// hungUp are the devices that heard that the call is over.
+func hungUp(sent []waBinary.Node) []types.JID {
+	var to []types.JID
+	for _, n := range sent {
+		if action := n.GetChildren()[0]; action.Tag == "terminate" && action.Attrs["reason"] == nil {
+			to = append(to, n.Attrs["to"].(types.JID))
+		}
+	}
+	return to
+}
+
+func TestHangupReachesWhoIsInTheCall(t *testing.T) {
+	number := types.JID{User: "31600000000", Server: types.DefaultUserServer, Device: 3}
+	unknown := types.JID{User: "31600000000", Server: types.DefaultUserServer, Device: 9}
+	accept := func(from types.JID) func(*engine) {
+		return func(e *engine) {
+			e.onAccept(&events.CallAccept{BasicCallMeta: types.BasicCallMeta{From: from, CallID: testCall}, Data: &waBinary.Node{Tag: "accept"}})
+		}
+	}
+	for name, tc := range map[string]struct {
+		before func(*engine)
+		want   []types.JID
+	}{
+		"while it rings":                {func(*engine) {}, []types.JID{phone, laptop}},
+		"after the laptop answered":     {accept(laptop), []types.JID{laptop}},
+		"after the phone answered":      {accept(phone), []types.JID{phone}},
+		"after a number answered":       {accept(number), []types.JID{number}},
+		"after an unknown one answered": {accept(unknown), []types.JID{phone, laptop, unknown}},
+		"a call that came in": {func(e *engine) {
+			m := e.calls[testCall]
+			m.direction, m.from, m.creator, m.rungDevices, m.offeredDevices = CallDirectionIncoming, laptop, laptop, nil, nil
+		}, []types.JID{laptop}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e, call, sent := ringingOut(t)
+			tc.before(e)
+			if err := call.Hangup(); err != nil {
+				t.Fatal(err)
+			}
+			if got := hungUp(*sent); !slices.Equal(got, tc.want) {
+				t.Errorf("%v heard it, not %v", got, tc.want)
+			}
+			if call.State() != CallPhaseEnded {
+				t.Error(call.State())
+			}
+		})
+	}
+}
+
+func TestHangupIsSentAgain(t *testing.T) {
+	was := hangupAgain
+	hangupAgain = time.Millisecond
+	t.Cleanup(func() { hangupAgain = was })
+	e, call, _ := ringingOut(t)
+	var mu sync.Mutex
+	tries := map[types.JID]int{}
+	done := make(chan struct{})
+	e.sendCallNode = func(_ context.Context, n waBinary.Node) error {
+		mu.Lock()
+		defer mu.Unlock()
+		to := n.Attrs["to"].(types.JID)
+		tries[to]++
+		if to == laptop && tries[to] < 3 {
+			return errors.New("not connected")
+		}
+		if to == laptop {
+			close(done)
+		}
+		return nil
+	}
+	if call.Hangup() == nil {
+		t.Error("it did not say that one device did not hear it")
+	}
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("it gave up")
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if tries[phone] != 1 {
+		t.Errorf("the phone heard it %d times", tries[phone])
+	}
+}
+
+func TestRingingStopsWhenTheCallIsOver(t *testing.T) {
+	for reason, want := range map[string]string{"": "timeout", "accepted_elsewhere": "accepted_elsewhere"} {
+		e, call, _ := ringingOut(t)
+		e.calls[testCall].direction = CallDirectionIncoming
+		call.phase = CallPhaseRinging
+		var got string
+		call.OnEnd(func(said string) { got = said })
+		attrs := waBinary.Attrs{"is_call_ended": "1"}
+		if reason != "" {
+			attrs["terminate_reason"] = reason
+		}
+		e.markStaleOffer(testCall)
+		e.onOffer(&events.CallOffer{BasicCallMeta: types.BasicCallMeta{CallID: testCall}, Data: &waBinary.Node{Tag: "offer", Attrs: attrs}})
+		if got != want || call.State() != CallPhaseEnded {
+			t.Errorf("%q: %q, %v", reason, got, call.State())
+		}
+	}
+}
+
+// stopped are the devices that were told to stop ringing, and why.
+func stopped(sent []waBinary.Node, reason string) []types.JID {
+	var to []types.JID
+	for _, n := range sent {
+		if action := n.GetChildren()[0]; action.Tag == "terminate" && action.Attrs["reason"] == reason {
+			to = append(to, n.Attrs["to"].(types.JID))
+		}
+	}
+	return to
+}
+
+func TestPhoneStopsRingingWhenAnotherDeviceAnswers(t *testing.T) {
+	number := types.JID{User: "31600000000", Server: types.DefaultUserServer, Device: 3}
+	for name, tc := range map[string]struct{ from, participant types.JID }{
+		"by its own name":     {laptop, types.EmptyJID},
+		"as a participant":    {phone, laptop},
+		"by the phone number": {number, types.EmptyJID},
+	} {
+		for tag, reason := range map[string]string{"accept": terminateReasonAcceptedElsewhere, "reject": terminateReasonRejectedElsewhere} {
+			t.Run(name+" "+tag, func(t *testing.T) {
+				e, _, sent := ringingOut(t)
+				action := waBinary.Node{Tag: tag, Attrs: waBinary.Attrs{"call-id": testCall}}
+				attrs := waBinary.Attrs{"from": tc.from}
+				if !tc.participant.IsEmpty() {
+					attrs["participant"] = tc.participant
+				}
+				if e.onCallRaw(&waBinary.Node{Tag: "call", Attrs: attrs, Content: []waBinary.Node{action}}) {
+					t.Fatal("whatsmeow has to see it too")
+				}
+				meta := types.BasicCallMeta{From: tc.from, CallID: testCall}
+				if tag == "accept" {
+					e.onAccept(&events.CallAccept{BasicCallMeta: meta, Data: &action})
+				} else {
+					e.onReject(&events.CallReject{BasicCallMeta: meta, Data: &action})
+				}
+				if got := stopped(*sent, reason); !slices.Equal(got, []types.JID{phone}) {
+					t.Errorf("%v stopped", got)
+				}
+			})
+		}
+	}
+}
+
+func TestPhoneStopsRingingWhenTheStreamTellsWhoAnswered(t *testing.T) {
+	e, _, sent := ringingOut(t)
+	e.calls[testCall].rekeyPeer = func(string) error { return nil }
+	e.calls[testCall].rungDevices = nil // the phone seemed to have answered
+	ssrc, err := rtp.DeriveWasmParticipantSsrc(testCall, rtp.FormatE2ESrtpParticipantID(laptop.String()), rtp.VideoSlotWord)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !e.answeredFrom(testCall, ssrc, map[uint32]bool{}) {
+		t.Fatal("the stream was not known")
+	}
+	if got := stopped(*sent, terminateReasonAcceptedElsewhere); !slices.Equal(got, []types.JID{phone}) {
+		t.Errorf("%v stopped", got)
 	}
 }

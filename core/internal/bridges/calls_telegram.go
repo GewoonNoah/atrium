@@ -517,7 +517,9 @@ func (l *tgCall) End(reason string) {
 	if !began.IsZero() {
 		req.Duration = int(time.Since(began).Seconds())
 	}
+	l.t.m.hangingUp.Add(1)
 	go func() {
+		defer l.t.m.hangingUp.Done()
 		ctx, stop := context.WithTimeout(l.t.m.ctx, tgWait)
 		defer stop()
 		news, err := l.t.api.PhoneDiscardCall(ctx, req)

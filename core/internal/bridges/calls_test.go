@@ -247,6 +247,27 @@ func TestTelegramCallGivenUp(t *testing.T) {
 	}
 }
 
+// Without this the other person stays in a call with nobody when Atrium stops.
+func TestStoppingHangsUp(t *testing.T) {
+	srv, ann, bob := twoOnTelegram(t)
+	if _, err := ann.t.request(t.Context(), 2, 9, model.Call{Outgoing: true, Client: "ann-app-1"}); err != nil {
+		t.Fatal(err)
+	}
+	in := ringing(t, bob)
+	bob.t.m.HangUp()
+	if in.Info().State != calls.Ringing {
+		t.Fatal("a call that only rings here was declined")
+	}
+	ann.t.m.HangUp()
+	srv.mu.Lock()
+	sent := len(srv.sent)
+	srv.mu.Unlock()
+	if sent != 1 {
+		t.Fatal("it did not wait until Telegram knew")
+	}
+	soon(t, "the end", func() bool { return in.Info().State == calls.Ended })
+}
+
 // TestTelegramCallTampered is about a server that gives the two different keys.
 func TestTelegramCallTampered(t *testing.T) {
 	for name, bend := range map[string]func(*tg.PhoneCall){

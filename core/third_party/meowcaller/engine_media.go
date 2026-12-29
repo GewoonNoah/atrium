@@ -16,7 +16,6 @@ import (
 	"github.com/purpshell/meowcaller/diag"
 	"github.com/purpshell/meowcaller/relay"
 	"github.com/purpshell/meowcaller/rtp"
-	"github.com/purpshell/meowcaller/signaling"
 	"github.com/purpshell/meowcaller/srtp"
 	"github.com/purpshell/meowcaller/stun"
 	"github.com/rs/zerolog"
@@ -123,16 +122,14 @@ func (e *engine) terminateAfterMediaLoss(callID string, owner *engineCall) {
 		e.mu.Unlock()
 		return
 	}
-	to, creator := m.from, m.creator
 	e.mu.Unlock()
+	to, creator := e.hangupTargets(callID)
 	e.c.log.Warn().Str("call_id", callID).Msg("media lost, ending call and telling the peer")
 	e.finishCall(callID, "media_lost")
-	if to.IsEmpty() || creator.IsEmpty() {
+	if creator.IsEmpty() {
 		return
 	}
-	term := signaling.BuildTerminate(&signaling.TerminateParams{CallID: callID, To: to, CallCreator: creator})
-	term.Attrs["id"] = e.nextCallNodeID()
-	if err := e.transmitCallNode(context.Background(), term); err != nil {
+	if err := e.sayHangup(callID, to, creator); err != nil {
 		e.c.log.Warn().Err(err).Str("call_id", callID).Msg("send terminate after media loss failed")
 	}
 }

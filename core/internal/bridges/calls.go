@@ -3,6 +3,7 @@ package bridges
 import (
 	"context"
 	"errors"
+	"sync"
 	"time"
 
 	"maunium.net/go/mautrix/bridgev2"
@@ -58,6 +59,31 @@ func (m *Manager) canCall(ul *bridgev2.UserLogin, portal *bridgev2.Portal) bool 
 	}
 	ghost, err := ul.Bridge.GetGhostByID(m.ctx, portal.OtherUserID)
 	return err == nil && ghost != nil && !ghost.IsBot
+}
+
+// hangUpWithin is how long Atrium waits, when it stops, until the others know that their call is over.
+const hangUpWithin = 2 * time.Second
+
+// HangUp ends the calls that somebody is in, for when Atrium stops: else the other person stays in a
+// call with nobody. A call that only rings here goes on, because the phone rings too. The networks
+// have to be connected still.
+func (m *Manager) HangUp() {
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		var all sync.WaitGroup
+		for _, info := range m.book.List() {
+			if c, err := m.book.Get(info.ID); err == nil && info.Client != "" {
+				all.Go(func() { c.HangUp(calls.HungUp) })
+			}
+		}
+		all.Wait()
+		m.hangingUp.Wait()
+	}()
+	select {
+	case <-done:
+	case <-time.After(hangUpWithin):
+	}
 }
 
 func (m *Manager) endCalls(accountID string) {

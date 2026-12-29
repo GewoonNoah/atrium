@@ -22,6 +22,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	gosync "sync"
 	"syscall"
 	"time"
 
@@ -350,10 +351,21 @@ func run(o options) error {
 		if err != nil {
 			return fmt.Errorf("go on with moving accounts: %w", err)
 		}
-		if err = mgr.Start(ctx); err != nil {
+		// The networks stay connected until the calls are hung up, also when Atrium has to stop.
+		online, offline := context.WithCancel(context.WithoutCancel(ctx))
+		leave := gosync.OnceFunc(func() {
+			mgr.HangUp()
+			offline()
+		})
+		defer leave()
+		context.AfterFunc(ctx, leave)
+		if err = mgr.Start(online); err != nil {
 			return err
 		}
-		defer mgr.Stop()
+		defer func() {
+			leave()
+			mgr.Stop()
+		}()
 		if moveIn != nil {
 			defer func() { stop(); moveIn.Close() }()
 		}

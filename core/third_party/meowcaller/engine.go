@@ -134,6 +134,8 @@ type engineCall struct {
 	rungDevices []types.JID
 	// offeredDevices are the same devices, kept for the whole call (see atrium_caller.go).
 	offeredDevices []types.JID
+	// routedFrom is the device that the last answer or decline came from, see noteSender.
+	routedFrom types.JID
 	// What a caller tells once: which relay it uses, and that it heard the answer.
 	saidRelay, saidTransport bool
 	// An outgoing call's peer has preaccepted, and our first RTP has gone out.
@@ -598,7 +600,11 @@ func (e *engine) onOffer(ev *events.CallOffer) {
 	// Source of truth: https://github.com/purpshell/meowcaller/blob/33854919e64bdd4b053054ac9764d8fc63027b57/datasheets/voip-group-invite-accept.md#L28-L40
 	// An offer replayed from the offline queue after the caller stopped ringing
 	// cannot be answered; WA Web does not ring it either.
-	if e.takeStaleOffer(ev.CallID) {
+	stale := e.takeStaleOffer(ev.CallID)
+	if e.endedWhileRinging(ev) {
+		return
+	}
+	if stale {
 		e.c.log.Info().Str("call_id", ev.CallID).Msg("ignoring offer replayed from the offline queue; not a live call")
 		return
 	}
@@ -842,15 +848,12 @@ func (e *engine) reject(c *Call) error {
 
 // hangup ends a call (either direction) and tears down its media.
 func (e *engine) hangup(c *Call) error {
-	m := e.lookup(c.id)
-	to, creator := c.peer, c.peer
-	if m != nil {
-		to, creator = m.from, m.creator
+	to, creator := e.hangupTargets(c.id)
+	if len(to) == 0 {
+		to, creator = []types.JID{c.peer}, c.peer
 	}
-	term := signaling.BuildTerminate(&signaling.TerminateParams{CallID: c.id, To: to, CallCreator: creator})
-	term.Attrs["id"] = e.nextCallNodeID()
 	e.finishCall(c.id, "hangup")
-	if err := e.transmitCallNode(context.Background(), term); err != nil {
+	if err := e.sayHangup(c.id, to, creator); err != nil {
 		return fmt.Errorf("send terminate: %w", err)
 	}
 	return nil
@@ -1033,6 +1036,9 @@ func (e *engine) onPreAccept(ev *events.CallPreAccept) {
 // onAccept records that the peer answered an outgoing call. Media may already be running
 // from relay allocation, but inbound RTP is still what marks the call ready/active.
 func (e *engine) onAccept(ev *events.CallAccept) {
+	routed := *ev // other listeners get the same event
+	routed.From = e.sender(ev.CallID, ev.From)
+	ev = &routed
 	m := e.lookup(ev.CallID)
 	if m == nil || m.direction != CallDirectionOutgoing {
 		return
@@ -1150,6 +1156,9 @@ const (
 // from another device of this account declining for itself (the caller's
 // <terminate> is what ends the call there).
 func (e *engine) onReject(ev *events.CallReject) {
+	routed := *ev
+	routed.From = e.sender(ev.CallID, ev.From)
+	ev = &routed
 	// Source of truth: https://github.com/oxidezap/whatsapp-rust/blob/694e8185d12493f7f3d5f09082e647da8b0f91ec/src/voip/direct_ingress.rs#L506-L520
 	m := e.lookup(ev.CallID)
 	if m == nil {
@@ -1197,6 +1206,9 @@ func (e *engine) dismissOtherCalleeDevices(callID string, answerer types.JID, re
 	m.rungDevices = nil
 	creator := m.creator
 	e.mu.Unlock()
+	if device, ok := e.rungAs(devices, answerer); ok {
+		answerer = device
+	}
 	if reason == terminateReasonAcceptedElsewhere && !sharesUserWithAny(devices, answerer) {
 		// The accept names its sender in another identity space than the devices we
 		// rang (a phone-number JID for a LID offer), so the answering device cannot
@@ -1293,6 +1305,9 @@ func (e *engine) onCallRaw(callNode *waBinary.Node) bool {
 		return false
 	}
 	switch kids[0].Tag {
+	case "accept", "reject":
+		e.noteSender(callNode, &kids[0])
+		return false
 	case "group_update", "enc_rekey", "waiting_room_update", "user_action", "screen_share":
 		// Source of truth: https://github.com/purpshell/meowcaller/blob/36d54857c74e45ccb08f6444a32d2afa13f20be9/datasheets/group-video-reactions.md#L31-L56
 		ack, ok := signaling.BuildCallControlAck(callNode, kids[0].Tag)
