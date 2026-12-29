@@ -77,7 +77,7 @@ CREATE TABLE IF NOT EXISTS settings (
 
 // shape is how much of an event is stored. Raise it when Event gets something new: a calendar that
 // did not change is not read again otherwise, and its events would never have it.
-const shape = 1
+const shape = 2
 
 // vaultDB is what the vault of an always-on Atrium calls this database.
 const vaultDB = "calendar"

@@ -113,6 +113,9 @@ type Event struct {
 	People []Person `json:"people,omitempty"`
 	// Answer is that of the person, for calendars that tell it apart from People.
 	Answer string `json:"answer,omitempty"`
+	// AnswersHidden means that the calendar does not tell what everybody answered: that somebody has no
+	// answer says nothing then.
+	AnswersHidden bool `json:"answers_hidden,omitempty"`
 	// Alerts are in minutes before the start, and below zero after it.
 	Alerts    []int         `json:"alerts,omitempty"`
 	Rule      *ical.Repeats `json:"rule,omitempty"`

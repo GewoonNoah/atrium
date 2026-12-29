@@ -188,15 +188,18 @@ func TestPeopleOfInfaris(t *testing.T) {
 	}
 	e := g.event(&Calendar{}, time.Local)
 	want := []Person{{Name: "Mila", Organizer: true}, {Name: "Noor", Email: "noor@example.com"}, {Email: "sam@example.com", Answer: AnswerYes}}
-	if !slices.Equal(e.People, want) || !slices.Equal(e.Alerts, []int{15}) || e.Rule == nil || e.Rule.Count != 3 || e.Task != "#12 Send it" || !e.Tentative || e.CanEdit {
+	if !slices.Equal(e.People, want) || !slices.Equal(e.Alerts, []int{15}) || e.Rule == nil || e.Rule.Count != 3 || e.Task != "#12 Send it" || !e.Tentative || e.CanEdit || !e.AnswersHidden {
 		t.Errorf("%+v", e)
+	}
+	if g.SharedFrom = nil; g.event(&Calendar{}, time.Local).AnswersHidden {
+		t.Error("the event of the organizer does tell the answers")
 	}
 }
 
 func TestReadsAgainAfterAnUpdate(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "calendar.db")
 	var mark string
-	for _, was := range []string{"0", "1"} {
+	for _, was := range []string{"0", fmt.Sprint(shape)} {
 		d, err := openDB(t.Context(), path, nil)
 		if err != nil {
 			t.Fatal(err)

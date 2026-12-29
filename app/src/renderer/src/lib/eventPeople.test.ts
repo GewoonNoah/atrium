@@ -45,6 +45,12 @@ describe('people of an event', () => {
     )
     expect(ownAnswer(event({}), own)).toBeNull()
   })
+  it('does not say that you did not answer when the calendar does not tell', () => {
+    const me = { email: 'me@example.com' }
+    expect(ownAnswer(event({ people: [me], answers_hidden: true }), own)).toBeNull()
+    const said = [{ ...me, answer: 'yes' as const }]
+    expect(ownAnswer(event({ people: said, answers_hidden: true }), own)).toBe('yes')
+  })
   it('counts the answers', () => {
     const people = [
       { name: 'Noor', organizer: true },
@@ -55,6 +61,7 @@ describe('people of an event', () => {
     ]
     expect(answersText(event({ people }))).toBe('1 yes, 1 no, 1 without an answer')
     expect(answersText(event({ people: [{ name: 'Alex' }] }))).toBe('')
+    expect(answersText(event({ people, answers_hidden: true }))).toBe('')
   })
 })
 

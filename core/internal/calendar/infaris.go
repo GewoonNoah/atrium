@@ -407,6 +407,8 @@ func (g *infarisEvent) describe(e *Event) {
 	}
 	if g.SharedFrom != nil {
 		e.addPerson(Person{Name: g.SharedFrom.Name, Organizer: true})
+		// Calendar keeps the answers with the event of the organizer. This copy has at most the own one.
+		e.AnswersHidden = true
 	}
 	if g.Reminder > 0 {
 		e.addAlert(g.Reminder)

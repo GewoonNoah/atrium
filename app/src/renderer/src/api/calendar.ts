@@ -105,6 +105,8 @@ export interface CalendarItem {
   people?: CalendarPerson[]
   /** Your own, for calendars that tell it apart from `people`. */
   answer?: CalendarAnswer
+  /** The calendar does not tell what everybody answered, so no answer says nothing. */
+  answers_hidden?: boolean
   /** Minutes before the start, and below zero after it. */
   alerts?: number[]
   rule?: MailRepeats

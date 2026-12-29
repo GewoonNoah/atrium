@@ -23,12 +23,12 @@ export function ownAddresses(
 export const isOwn = (own: ReadonlySet<string>, email: string | undefined): boolean =>
   !!email && own.has(email.toLowerCase())
 
-/** What the person answered; null when they are no guest of somebody else. */
+/** What the person answered; null when they are no guest of somebody else, or nobody can tell. */
 export function ownAnswer(e: CalendarItem, own: ReadonlySet<string>): CalendarAnswer | '' | null {
   const me = e.people?.find((p) => isOwn(own, p.email))
   if (me?.organizer) return null
   if (e.answer) return e.answer
-  return me ? (me.answer ?? '') : null
+  return me ? (me.answer ?? (e.answers_hidden ? null : '')) : null
 }
 
 /** "2 yes, 1 maybe, 1 no, 1 did not answer". Rooms do not count. */
@@ -37,7 +37,7 @@ export function answersText(e: CalendarItem): string {
   const count = (said: string): number => guests.filter((p) => (p.answer ?? '') === said).length
   const [yes, maybe, no, open] = [count('yes'), count('maybe'), count('no'), count('')]
   // Many calendars do not tell the answers of others.
-  if (yes + maybe + no === 0) return ''
+  if (e.answers_hidden || yes + maybe + no === 0) return ''
   return [
     yes ? `${yes} yes` : '',
     maybe ? `${maybe} maybe` : '',

@@ -66,6 +66,7 @@ function joined(copies: CalendarItem[]): CalendarItem {
     notes: first('notes'),
     people: people?.length ? people : undefined,
     answer: first('answer'),
+    answers_hidden: first('answers_hidden'),
     alerts: [...new Set(all.flatMap((e) => e.alerts ?? []))].sort((a, b) => a - b),
     rule: first('rule'),
     tags: [...new Set(all.flatMap((e) => e.tags ?? []))],
