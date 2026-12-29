@@ -238,6 +238,8 @@ func (s *Store) Close() error {
 // chat_rules, chat_rule_log and chat_rule_kept are in rules.go: the rules, what they changed, and
 // the chats where a person took that back. push_devices are the browsers that get notifications.
 const extraTables = `
+CREATE INDEX IF NOT EXISTS chats_search ON chats(hidden, last_activity_at DESC, title, custom_title, community, kind, network, other_remote_id);
+CREATE VIRTUAL TABLE IF NOT EXISTS message_terms USING fts5vocab(messages_fts, 'instance');
 CREATE TABLE IF NOT EXISTS read_times (
 	chat_id   TEXT NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
 	person_id TEXT NOT NULL,

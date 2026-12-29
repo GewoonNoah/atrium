@@ -364,17 +364,26 @@ func (s *Store) afterContactChange(ctx context.Context, id string) (*model.Conta
 func normalizeName(s string) string {
 	s = norm.NFKD.String(strings.ToLower(s))
 	var b strings.Builder
+	b.Grow(len(s))
+	space := false
 	for _, r := range s {
 		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			if space {
+				b.WriteByte(' ')
+				space = false
+			}
 			b.WriteRune(r)
 		} else if unicode.IsSpace(r) {
-			b.WriteRune(' ')
+			space = b.Len() > 0
 		}
 	}
-	return strings.Join(strings.Fields(b.String()), " ")
+	return b.String()
 }
 
 func normalizePhone(s string) string {
+	if len(s) < 8 {
+		return ""
+	}
 	var b strings.Builder
 	for _, r := range s {
 		if r >= '0' && r <= '9' {
@@ -467,12 +476,15 @@ func (s *Store) Suggestions(ctx context.Context) ([]model.MergeSuggestion, error
 	_ = drows.Close()
 
 	const sameName = "Same name on both networks"
+	const limit = 50
 	seen := map[string]bool{}
-	var out []model.MergeSuggestion
+	out := []model.MergeSuggestion{}
 	add := func(groups map[string][]ent, reason string) {
-		keys := make([]string, 0, len(groups))
-		for k := range groups {
-			keys = append(keys, k)
+		var keys []string
+		for k, group := range groups {
+			if len(group) > 1 {
+				keys = append(keys, k)
+			}
 		}
 		sort.Strings(keys)
 		for _, k := range keys {
@@ -497,17 +509,16 @@ func (s *Store) Suggestions(ctx context.Context) ([]model.MergeSuggestion, error
 						why = "Same name on two of your accounts"
 					}
 					out = append(out, model.MergeSuggestion{ID: id, ContactIDs: [2]string{x, y}, Reason: why})
+					if len(out) == limit {
+						return
+					}
 				}
 			}
 		}
 	}
 	add(byPhone, "Same phone number")
-	add(byName, sameName)
-	if out == nil {
-		out = []model.MergeSuggestion{}
-	}
-	if len(out) > 50 {
-		out = out[:50]
+	if len(out) < limit {
+		add(byName, sameName)
 	}
 	return out, nil
 }

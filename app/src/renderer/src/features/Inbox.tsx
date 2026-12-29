@@ -90,7 +90,7 @@ import { isTouch } from '@/lib/screen'
 import { formatRelative, formatWake } from '@/lib/time'
 import { touchGesture, type Direction } from '@/lib/touchSwipe'
 import { useStore } from '@/store'
-import { mixedMail, mixedMore, mixedView } from '@/store/selectors'
+import { mixedMail, mixedMore, mixedView, selectedConversations } from '@/store/selectors'
 import { groupCount } from './CommunitiesPage'
 import { InboxEdge } from './InboxEdge'
 import { InboxMailRow } from './mail/InboxMailRow'
@@ -594,7 +594,7 @@ const jumpNumber = (index: number): number => (index < 9 ? index + 1 : 0)
 function SelectionBar({ visible }: { visible: Conversation[] }) {
   const selected = useStore((s) => s.selected)
   const { changeSelected, clearSelection } = useStore.getState()
-  const picked = visible.filter((c) => selected.includes(c.key))
+  const picked = selectedConversations(visible, selected)
   const archived = picked.length > 0 && picked.every((c) => c.archived)
   const muted = picked.length > 0 && picked.every((c) => c.muted)
   const archiveLabel = archived ? 'Move to inbox' : 'Archive'

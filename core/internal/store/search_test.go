@@ -94,6 +94,9 @@ func asBefore(t *testing.T, s *Store, q SearchQuery) []string {
 	if q.Text != "" {
 		add("m.rowid IN ("+textMatches+")", ftsQuery(q.Text))
 	}
+	if q.Before > 0 {
+		add("m.ts < ?", q.Before)
+	}
 	if q.After > 0 {
 		add("m.ts >= ?", q.After)
 	}
@@ -103,7 +106,7 @@ func asBefore(t *testing.T, s *Store, q SearchQuery) []string {
 	rows, err := s.r.QueryContext(context.Background(), `SELECT m.id FROM messages m NOT INDEXED JOIN chats c ON c.id = m.chat_id
 		LEFT JOIN identities i ON i.network = c.network AND i.remote_id = m.sender_id
 		LEFT JOIN identities o ON c.kind = 'dm' AND o.network = c.network AND o.remote_id = c.other_remote_id
-		WHERE `+strings.Join(where, " AND ")+` ORDER BY m.ts DESC LIMIT ?`, append(args, q.Limit)...)
+		WHERE `+strings.Join(where, " AND ")+` ORDER BY m.ts DESC, m.rowid DESC LIMIT ?`, append(args, q.Limit)...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -129,6 +132,50 @@ func TestSearchFromDoesNotMeanMyOwnName(t *testing.T) {
 	_, n, err := s.valueList(ctx, sendersNamed, "%herself%")
 	if err != nil || n != 0 {
 		t.Fatalf("found %d senders by the name on my own messages: %v", n, err)
+	}
+}
+
+func TestSearchRecentSenderAndOlderMatches(t *testing.T) {
+	s, ctx := open(t), t.Context()
+	c := dm(t, s, "whatsapp", "anna", "Anna")
+	other := dm(t, s, "telegram", "bram", "Bram")
+	batch := make([]NewMessage, 4200)
+	for i := range batch {
+		m := NewMessage{ID: fmt.Sprint(i), ChatID: c.ID, SenderID: "anna", Timestamp: int64(i/10 + 1)}
+		if i%2 == 0 {
+			m.ChatID, m.SenderID = other.ID, "bram"
+		}
+		if i%100 == 0 || i < 10 {
+			m.SenderName = "Anna"
+		}
+		m.IsMe = i%5 == 0
+		batch[i] = m
+	}
+	must[int](t)(s.InsertMessages(ctx, batch))
+	waitForIndexes(t, s)
+	for _, q := range []SearchQuery{
+		{From: "Anna", Limit: 10}, {From: "Anna", Limit: 10, Before: 4},
+		{From: "Anna", Limit: 10, ChatIDs: []string{other.ID}},
+		{From: "Bram", Limit: 12, After: 420},
+	} {
+		want := asBefore(t, s, q)
+		got := []string{}
+		for _, m := range must[[]*model.Message](t)(s.SearchMessages(ctx, q)) {
+			got = append(got, m.ID)
+		}
+		if !slices.Equal(got, want) || len(want) == 0 {
+			t.Errorf("%+v: got %v, want %v", q, got, want)
+		}
+	}
+}
+
+func TestSearchChatNames(t *testing.T) {
+	s, ctx := searchable(t), t.Context()
+	for text, count := range map[string]int{"Anna": 2, "Hidden": 0, "100%": 1, "de_v": 1, "deXv": 0} {
+		found := must[[]*model.Chat](t)(s.SearchChats(ctx, text, 10))
+		if len(found) != count {
+			t.Errorf("%q: got %d chats, want %d", text, len(found), count)
+		}
 	}
 }
 
@@ -205,6 +252,38 @@ func TestSearchFindsTheGroupsOfACommunity(t *testing.T) {
 	}
 	if len(got) != 2 || got["Lead"] != "Infaris" || got["Infaris"] != "" {
 		t.Fatalf("got %v", got)
+	}
+}
+
+// The vocabulary shortcut must match FTS5, including case folding, word boundaries,
+// extra words, and prefixes with too many completions to expand.
+func TestSearchPrefixCompletions(t *testing.T) {
+	s, ctx := open(t), t.Context()
+	c := dm(t, s, "whatsapp", "p", "Person")
+	waitForIndexes(t, s)
+	texts := []string{
+		"the plan", "their plans", "there is a planet", "theme", "another plan",
+		"THE plans for us", "their plan for us", "café", "caféine", "caffè", "cañon",
+		"Zebra", "Zürich", "zoom", "23", "23a", "日本語", "a" + strings.Repeat("b", 90),
+	}
+	for i := range 20 {
+		texts = append(texts, fmt.Sprintf("word%d", i))
+	}
+	for i, text := range texts {
+		add(t, s, NewMessage{ID: fmt.Sprint(i), ChatID: c.ID, Text: text, IsMe: i%2 == 0, Timestamp: int64(i + 1)})
+	}
+	for _, text := range []string{
+		"the", "ThE pla", "the plan for", "the from:me", "plan the", "ca", "cafÉ", "Z", "23", "日本", "a", "word", "missing",
+	} {
+		q := ParseSearch(text)
+		q.Limit = 50
+		got := []string{}
+		for _, m := range must[[]*model.Message](t)(s.SearchMessages(ctx, q)) {
+			got = append(got, m.ID)
+		}
+		if want := asBefore(t, s, q); !slices.Equal(got, want) {
+			t.Errorf("%s: got %v, want %v", text, got, want)
+		}
 	}
 }
 

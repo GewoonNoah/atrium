@@ -5,7 +5,7 @@ import type { Message } from '@/api/types'
 import { NetworkBadge } from '@/components/NetworkBadge'
 import { useNow } from '@/hooks/useNow'
 import { isComposing } from '@/lib/keys'
-import { laterSearch } from '@/lib/laterSearch'
+import { laterSearch, typingDelay } from '@/lib/laterSearch'
 import type { Conversation } from '@/lib/merge'
 import { isTouch } from '@/lib/screen'
 import { formatRelative } from '@/lib/time'
@@ -44,6 +44,7 @@ function useFind(conversation: Conversation, jump: boolean): Find {
   const [query, setQuery] = useState('')
   const [found, setFound] = useState<Found | null>(null)
   const [index, setIndex] = useState(-1)
+  const [delay] = useState(() => typingDelay(DELAY_MS))
   const q = query.trim()
   const idsKey = conversation.chatIds.join(',')
 
@@ -55,7 +56,7 @@ function useFind(conversation: Conversation, jump: boolean): Find {
     }
     const chatIds = idsKey.split(',').slice(0, MAX_CHATS)
     return laterSearch(
-      jump ? JUMP_DELAY_MS : DELAY_MS,
+      jump ? JUMP_DELAY_MS : delay(),
       (signal) => getClient().search(q, { limit: 100, chatIds, signal }),
       (result) => {
         const newest = jump ? result.messages[0] : undefined
@@ -68,7 +69,7 @@ function useFind(conversation: Conversation, jump: boolean): Find {
         setIndex(-1)
       },
     )
-  }, [q, idsKey, jump])
+  }, [q, idsKey, jump, delay])
 
   const hits = found?.hits ?? []
   const go = (at: number): void => {

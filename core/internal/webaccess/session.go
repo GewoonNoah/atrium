@@ -33,6 +33,7 @@ const (
 	kindHello    = 8  // browser: the first message, with what it can do (flowHello, leanHello)
 	kindPart     = 9  // computer: a piece of an event that is too large for one message; kindEvent ends it
 	kindMore     = 10 // browser: it used this many bytes (4, big endian) of a body and has room for them again
+	kindSingle   = 11 // computer: response JSON, a newline and the whole body (possibly deflated)
 )
 
 const (
@@ -66,6 +67,7 @@ type request struct {
 	ContentType string `json:"content_type,omitempty"`
 	Range       string `json:"range,omitempty"`
 	Body        bool   `json:"body,omitempty"`
+	Single      bool   `json:"single,omitempty"` // accepts kindSingle for small JSON answers
 }
 
 type response struct {
@@ -299,7 +301,7 @@ func (s *session) finish(id uint32) {
 }
 
 func (s *session) serve(ctx context.Context, id uint32, x *exchange, in request, body io.ReadCloser) {
-	w := &answer{s: s, x: x, ctx: ctx, id: id, header: http.Header{}}
+	w := &answer{s: s, x: x, ctx: ctx, id: id, header: http.Header{}, single: in.Single}
 	defer func() {
 		if p := recover(); p != nil {
 			s.h.Log.Error().Interface("panic", p).Msg("Browser access: a request failed")
@@ -333,7 +335,9 @@ type answer struct {
 	id     uint32
 	header http.Header
 	status int
-	sent   bool
+	begun  bool
+	single bool
+	head   []byte // held until the first piece or the end
 	buf    bytes.Buffer
 	pack   *flate.Writer // into buf; nil when the body goes as it is
 	err    error
@@ -352,17 +356,17 @@ func (a *answer) WriteHeader(status int) {
 	}
 }
 
-// begin sends the status and headers. It waits for the first piece of the body, which tells
+// begin prepares the status and headers. It waits for the first piece of the body, which tells
 // whether packing is worth it.
 //
 // Packing before sealing lets the length of an answer say something about what is in it. Whoever
 // sees the lengths (the sync server) could only use that by getting the same answer many times
 // with text of their own in it, so photos and small answers stay out of it and lists go packed.
 func (a *answer) begin(first int) {
-	if a.sent {
+	if a.begun {
 		return
 	}
-	a.sent = true
+	a.begun = true
 	a.WriteHeader(http.StatusOK)
 	out := response{Status: a.status, Headers: map[string]string{}, Flow: a.s.flow}
 	for _, k := range passed {
@@ -370,13 +374,20 @@ func (a *answer) begin(first int) {
 			out.Headers[k] = v
 		}
 	}
-	if a.s.lean && first >= smallest && a.status == http.StatusOK && strings.HasPrefix(a.header.Get("Content-Type"), "application/json") {
+	isJSON := strings.HasPrefix(a.header.Get("Content-Type"), "application/json")
+	if a.s.lean && first >= smallest && a.status == http.StatusOK && isJSON {
 		out.Deflate = true
 		delete(out.Headers, "Content-Length")
 		a.pack, _ = packers.Get().(*flate.Writer)
 		a.pack.Reset(&a.buf)
 	}
 	raw, _ := json.Marshal(out)
+	// A separate small header can leave the actual result waiting for an
+	// acknowledgement. Reuse the normal first-piece buffer to send both at once.
+	if a.single && isJSON && len(raw) < pieceSize {
+		a.head = raw
+		return
+	}
 	a.err = a.s.send(a.ctx, kindResponse, a.id, raw)
 }
 
@@ -399,6 +410,13 @@ func (a *answer) Write(p []byte) (int, error) {
 }
 
 func (a *answer) data(p []byte) error {
+	if a.head != nil {
+		head := a.head
+		a.head = nil
+		if err := a.s.send(a.ctx, kindResponse, a.id, head); err != nil {
+			return err
+		}
+	}
 	if a.s.flow {
 		if err := a.x.take(a.ctx, len(p)); err != nil {
 			return err
@@ -413,6 +431,10 @@ func (a *answer) end() error {
 		_ = a.pack.Close()
 		packers.Put(a.pack)
 		a.pack = nil
+	}
+	if a.head != nil && len(a.head)+1+a.buf.Len() <= pieceSize {
+		// json.Marshal escapes newlines. The body after the first one is binary.
+		return a.s.send(a.ctx, kindSingle, a.id, append(append(a.head, '\n'), a.buf.Bytes()...))
 	}
 	for a.err == nil && a.buf.Len() > 0 {
 		a.err = a.data(a.buf.Next(pieceSize))

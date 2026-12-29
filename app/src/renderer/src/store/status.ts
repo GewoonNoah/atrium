@@ -1,5 +1,7 @@
 import { getClient } from '@/api/session'
-import { isStatusChat, newerSeen, STATUS_TTL_MS } from '@/lib/status'
+import type { Chat } from '@/api/types'
+import { updateChats } from '@/lib/chatList'
+import { newerSeen, statusChatIds, STATUS_TTL_MS } from '@/lib/status'
 import { upsertMessages } from './reducers'
 import type { Get, Set } from './slice'
 import type { Actions } from './types'
@@ -86,8 +88,7 @@ export function createStatusActions(
           if (!result.has_more || before === undefined || before < since) break
         }
       }
-      const chats = Object.values(get().chats).filter(isStatusChat)
-      await Promise.all(chats.map((chat) => read(chat.id)))
+      await Promise.all(statusChatIds(get().chats).map(read))
     },
 
     adoptStatusSeen(seen) {
@@ -98,7 +99,7 @@ export function createStatusActions(
     },
 
     seeStatuses(seen) {
-      const { statusSeen, chats } = get()
+      const { statusSeen } = get()
       const newer = newerSeen(statusSeen, seen)
       if (Object.keys(newer).length === 0) return
       get().adoptStatusSeen(newer)
@@ -106,11 +107,15 @@ export function createStatusActions(
         .seeStatuses(newer)
         .catch(() => undefined) // goes along the next time the updates are read
       // Whether people hear that you looked is up to the core, for each update; not for the whole chat.
-      for (const chat of Object.values(chats)) {
-        if (!isStatusChat(chat) || chat.unread_count === 0) continue
-        set((s) => ({ chats: { ...s.chats, [chat.id]: { ...chat, unread_count: 0 } } }))
+      const { chats } = get()
+      const unread = statusChatIds(chats).filter((id) => chats[id]!.unread_count > 0)
+      if (unread.length === 0) return
+      const changes: Record<string, Chat> = {}
+      for (const id of unread) changes[id] = { ...chats[id]!, unread_count: 0 }
+      set({ chats: updateChats(chats, changes) })
+      for (const id of unread) {
         void getClient()
-          .markRead(chat.id, false)
+          .markRead(id, false)
           .catch(() => undefined)
       }
     },

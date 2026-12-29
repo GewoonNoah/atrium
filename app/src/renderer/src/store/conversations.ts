@@ -1,16 +1,19 @@
 import { getClient } from '@/api/session'
 import type { Chat, ChatPatch } from '@/api/types'
+import { updateChats } from '@/lib/chatList'
 import { privacyOf } from '@/lib/prefs'
 import { NONE_SHOWN } from '@/lib/shownDeleted'
 import { formatWake } from '@/lib/time'
 import { cancelJump, chatKey, chatsMark, createJumpActions } from './jump'
 import { omit, upsertMessages } from './reducers'
 import {
+  allConversations,
   conversationByKey,
   conversationKeyOfChat,
   mergeTimeline,
   inboxKeys,
   readsHere,
+  selectedConversations,
   visibleConversations,
 } from './selectors'
 import type { Conversation } from '@/lib/merge'
@@ -96,9 +99,9 @@ export function createConversationActions(
     )
     if (unread.length === 0) return
     set((s) => {
-      const chats = { ...s.chats }
-      for (const { chat } of unread) chats[chat.id] = { ...chat, unread_count: 0, mentions: 0 }
-      return { chats }
+      const changes: Record<string, Chat> = {}
+      for (const { chat } of unread) changes[chat.id] = { ...chat, unread_count: 0, mentions: 0 }
+      return { chats: updateChats(s.chats, changes) }
     })
     for (const { key, chat } of unread) {
       if (get().settled) tellRead(chat.id, key)
@@ -381,12 +384,12 @@ export function createConversationActions(
         // The archive is where the threads go that are settled in T3 Code.
         (patch.archived !== undefined && chatIds.some((id) => before[id]?.network === 't3code'))
       set((s) => {
-        const chats = { ...s.chats }
+        const changes: Record<string, Chat> = {}
         for (const id of chatIds) {
-          const chat = chats[id]
-          if (chat) chats[id] = applyPatch(chat, patch)
+          const chat = s.chats[id]
+          if (chat) changes[id] = applyPatch(chat, patch)
         }
-        return { chats }
+        return { chats: updateChats(s.chats, changes) }
       })
       const failed: string[] = []
       if (chatIds.length > 1) {
@@ -412,15 +415,15 @@ export function createConversationActions(
       }
       if (failed.length === 0) return
       set((s) => {
-        const chats = { ...s.chats }
+        const changes: Record<string, Chat> = {}
         // Only what this changed: a message can have come in meanwhile.
         for (const id of failed) {
-          const [chat, was] = [chats[id], before[id]]
+          const [chat, was] = [s.chats[id], before[id]]
           if (!chat || !was) continue
           const undo = Object.keys(patch).map((k) => [k, was[k as keyof Chat]])
-          chats[id] = { ...chat, ...Object.fromEntries(undo) }
+          changes[id] = { ...chat, ...Object.fromEntries(undo) }
         }
-        return { chats }
+        return { chats: updateChats(s.chats, changes) }
       })
       get().showToast(
         failed.length === chatIds.length
@@ -477,7 +480,9 @@ export function createConversationActions(
       const chat = conversation?.chats[0]
       if (!conversation || !chat) return
       set((s) => ({
-        chats: { ...s.chats, [chat.id]: { ...chat, unread_count: Math.max(1, chat.unread_count) } },
+        chats: updateChats(s.chats, {
+          [chat.id]: { ...chat, unread_count: Math.max(1, chat.unread_count) },
+        }),
         activeKey: s.activeKey === conversation.key ? null : s.activeKey,
       }))
       void getClient()
@@ -517,8 +522,14 @@ export function createConversationActions(
       )
     },
 
-    readAll() {
-      markRead(visibleConversations(get(), Date.now()))
+    readAll(keys) {
+      const state = get()
+      const now = Date.now()
+      markRead(
+        keys
+          ? allConversations(state, now).filter((c) => keys.has(c.key))
+          : visibleConversations(state, now),
+      )
     },
 
     archiveRead() {
@@ -539,7 +550,7 @@ export function createConversationActions(
     changeSelected(change) {
       const { selected, activeKey, patchChats, showToast } = get()
       const list = visibleConversations(get(), Date.now())
-      const picked = list.filter((c) => selected.includes(c.key))
+      const picked = selectedConversations(list, selected)
       set({ selected: [] })
       if (picked.length === 0) return
       if (change === 'read') {
@@ -579,7 +590,7 @@ export function createConversationActions(
     async changeChat(run, done) {
       try {
         const chat = await run
-        set((s) => ({ chats: { ...s.chats, [chat.id]: chat } }))
+        set((s) => ({ chats: updateChats(s.chats, { [chat.id]: chat }) }))
         if (done) get().showToast(done, { tone: 'done' })
         return true
       } catch (error) {

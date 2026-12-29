@@ -145,6 +145,9 @@ export const MessageRow = memo(function MessageRow(props: MessageRowProps) {
   const sender = useRef<HTMLButtonElement>(null)
   const [card, setCard] = useState(false)
   const [menu, setMenu] = useState<MenuState | null>(null)
+  // The floating actions do not take up room. Mount them on first use and
+  // keep them while the row lives so moving focus into the toolbar is safe.
+  const [hasToolbar, setHasToolbar] = useState(false)
   const [translation, setTranslation] = useState<Translation | null>(null)
   const [reacted, setReacted] = useReacted(row)
 
@@ -422,6 +425,10 @@ export const MessageRow = memo(function MessageRow(props: MessageRowProps) {
       aria-label={`${who}, ${formatClock(m.timestamp)}`}
       tabIndex={-1}
       data-message={m.id}
+      onPointerEnter={(event) => {
+        if (event.pointerType !== 'touch') setHasToolbar(true)
+      }}
+      onFocus={() => setHasToolbar(true)}
       onClickCapture={onClickCapture}
       onDoubleClick={onDoubleClick}
       onContextMenu={onContextMenu}
@@ -529,7 +536,7 @@ export const MessageRow = memo(function MessageRow(props: MessageRowProps) {
               m.previews?.slice(0, 2).map((p) => <LinkCard key={p.url} preview={p} />)}
             <BotButtons message={m} />
           </div>
-          {!m.deleted && (settled || m.status === 'failed') && (
+          {(hasToolbar || menu) && !m.deleted && (settled || m.status === 'failed') && (
             <Toolbar
               message={m}
               context={context}

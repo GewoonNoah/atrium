@@ -93,8 +93,8 @@ func (s *Server) search(_ http.ResponseWriter, r *http.Request) (any, error) {
 		return map[string]any{"chats": []any{}, "contacts": []any{}, "messages": msgs}, err
 	}
 	q = query.Text
-	// Three independent reads, each with its own connection: together they take as long as the
-	// slowest one.
+	// Each independent read gets its own connection. The command bar has its own list
+	// of people and can skip the contact lookup.
 	var (
 		chats    []*model.Chat
 		msgs     []*model.Message
@@ -109,7 +109,7 @@ func (s *Server) search(_ http.ResponseWriter, r *http.Request) (any, error) {
 		msgs, err = s.Store.SearchMessages(ctx, query)
 		return err
 	})
-	if q != "" {
+	if q != "" && r.URL.Query().Get("contacts") != "false" {
 		g.Go(func() (err error) {
 			contacts, err = s.Store.ListContacts(ctx, q, limit)
 			return err

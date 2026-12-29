@@ -5,6 +5,17 @@ afterEach(() => vi.unstubAllGlobals())
 
 const client = () => createHttpClient({ baseUrl: 'http://127.0.0.1:1', token: 't', version: '1' })
 
+it('only skips contacts when a search asks to', async () => {
+  const sent: URL[] = []
+  vi.stubGlobal('fetch', (url: string) => {
+    sent.push(new URL(url))
+    return Promise.resolve(Response.json({ chats: [], contacts: [], messages: [] }))
+  })
+  await client().search('morning')
+  await client().search('morning', { contacts: false })
+  expect(sent.map((url) => url.searchParams.get('contacts'))).toEqual([null, 'false'])
+})
+
 it('says in words of its own that the core does not answer', async () => {
   vi.stubGlobal('fetch', () => Promise.reject(new TypeError('Failed to fetch')))
   const error: unknown = await client()

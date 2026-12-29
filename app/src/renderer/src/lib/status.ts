@@ -1,4 +1,7 @@
 import type { Chat, Message, NetworkID } from '@/api/types'
+import { chatList } from './chatList'
+
+export { isStatusChat } from './chatList'
 
 /** WhatsApp and Instagram show an update for a day. */
 export const STATUS_TTL_MS = 24 * 60 * 60_000
@@ -16,22 +19,8 @@ export interface StatusGroup {
   firstNew: number
 }
 
-/** The chat a network uses to collect updates: not a conversation, so it stays out of the inbox. */
-export const isStatusChat = (chat: Pick<Chat, 'kind'>): boolean => chat.kind === 'status'
-
-let found: { chats: Record<string, Chat>; ids: string[] } | undefined
-
-/**
- * The chats that hold statuses. Every part that shows them asks this at every change of the store,
- * so it only goes through all the chats when those changed.
- */
 export function statusChatIds(chats: Record<string, Chat>): string[] {
-  if (found?.chats !== chats) {
-    const ids: string[] = []
-    for (const id in chats) if (chats[id] && isStatusChat(chats[id])) ids.push(id)
-    found = { chats, ids }
-  }
-  return found.ids
+  return chatList(chats).statuses
 }
 
 /** The times in `seen` that are later than what is known. */

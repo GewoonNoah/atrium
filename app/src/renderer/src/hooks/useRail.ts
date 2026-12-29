@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 import type { Account, Label } from '@/api/types'
+import { chatList } from '@/lib/chatList'
 import { accountLabel, accountMark } from '@/lib/accounts'
 import { isMuted, isSnoozed } from '@/lib/chats'
 import { accountLevel, accountStatusText } from '@/lib/health'
@@ -114,7 +115,7 @@ export function useRail(): {
     const byLabel = new Map<string, number>()
     let total = 0
     let channels = 0
-    for (const chat of Object.values(chats)) {
+    for (const chat of chatList(chats).all) {
       if (chat.unread_count === 0 || chat.archived || isMuted(chat, now) || isSnoozed(chat, now))
         continue
       if (chat.request || chat.low_priority || isStatusChat(chat)) continue
@@ -133,11 +134,11 @@ export function useRail(): {
   const hasStatus = statusChatIds(chats).length > 0
 
   const hasChannels = useMemo(
-    () => !channelsInInbox && Object.values(chats).some((c) => c.kind === 'channel'),
+    () => !channelsInInbox && chatList(chats).all.some((c) => c.kind === 'channel'),
     [chats, channelsInInbox],
   )
 
-  const hasCommunities = useMemo(() => Object.values(chats).some((c) => c.in_community), [chats])
+  const hasCommunities = useMemo(() => chatList(chats).all.some((c) => c.in_community), [chats])
 
   return { networkList, labelList, unread, hasStatus, hasChannels, hasCommunities }
 }

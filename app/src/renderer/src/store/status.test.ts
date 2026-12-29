@@ -8,6 +8,7 @@ import type { AppState } from './types'
 
 let state: AppState
 let known: Record<string, number>
+const markRead = vi.fn(async () => undefined)
 const seeStatuses = vi.fn(async () => undefined)
 const statusSeen = vi.fn(async () => known)
 
@@ -15,7 +16,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   vi.stubGlobal('localStorage', { getItem: () => null, setItem: vi.fn() })
   known = {}
-  setClient({ seeStatuses, statusSeen } as unknown as AtriumClient)
+  setClient({ seeStatuses, statusSeen, markRead } as unknown as AtriumClient)
   const set = ((patch: Partial<AppState> | ((s: AppState) => Partial<AppState>)) => {
     state = { ...state, ...(typeof patch === 'function' ? patch(state) : patch) }
   }) as Set
@@ -29,6 +30,28 @@ describe('what you looked at', () => {
     state.seeStatuses({ noor: 4 })
     expect(state.statusSeen).toEqual({ noor: 5 })
     expect(seeStatuses.mock.calls).toEqual([[{ noor: 5 }]])
+  })
+
+  it('clears unread status chats without sending a receipt for the whole chat', () => {
+    const direct = chat('dm', { unread_count: 3 })
+    const seen = chat('read', { kind: 'status', unread_count: 0 })
+    state.chats = {
+      dm: direct,
+      read: seen,
+      a: chat('a', { kind: 'status', unread_count: 1 }),
+      b: chat('b', { kind: 'status', unread_count: 2 }),
+    }
+    const before = state.chats
+    state.seeStatuses({ noor: 5 })
+    expect(markRead.mock.calls).toEqual([
+      ['a', false],
+      ['b', false],
+    ])
+    expect(state.chats.dm).toBe(direct)
+    expect(state.chats.read).toBe(seen)
+    expect(state.chats.a?.unread_count).toBe(0)
+    expect(state.chats.b?.unread_count).toBe(0)
+    expect(before.b?.unread_count).toBe(2)
   })
 
   it('comes together from the phone and from here', async () => {

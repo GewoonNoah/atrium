@@ -1,5 +1,6 @@
 import { td, uiLanguage } from '@/lib/i18n'
 import { useEffect } from 'react'
+import { chatList } from '@/lib/chatList'
 import { Closed, ErrorBoundary, OverlayBoundary } from '@/components/ErrorBoundary'
 import { Logo } from '@/components/Logo'
 import { LogoLoading } from '@/components/LogoLoading'
@@ -204,7 +205,7 @@ function SystemHooks(): null {
   const chats = useStore((s) => s.chats)
   const labels = useStore((s) => s.labels)
   const channels = useStore((s) => s.prefs.channelsInInbox)
-  const unread = unreadBadgeTotal(Object.values(chats), labels, Date.now(), channels)
+  const unread = unreadBadgeTotal(chatList(chats).all, labels, Date.now(), channels)
   useEffect(() => {
     if (!main) return
     if (isWebVersion) {

@@ -20,6 +20,7 @@ const EVENT = 7
 const HELLO = 8
 const PART = 9
 const MORE = 10
+const SINGLE = 11
 /** In the hello: this side says how much of an answer it used, so a paused video holds nothing up. */
 const FLOW = 1
 /**
@@ -67,10 +68,16 @@ class Places {
 
   constructor(private many: number) {}
 
-  /** Resolves with what gives the place back. */
-  async take(): Promise<() => void> {
-    if (this.taken >= this.many) await new Promise<void>((r) => this.queue.push(r))
-    else this.taken += 1
+  /** Give out a free place immediately, so the request can leave during the input event. */
+  take(): (() => void) | Promise<() => void> {
+    if (this.taken >= this.many) {
+      return new Promise((resolve) => this.queue.push(() => resolve(this.release())))
+    }
+    this.taken += 1
+    return this.release()
+  }
+
+  private release(): () => void {
     let given = false
     return () => {
       if (given) return
@@ -332,9 +339,10 @@ export class Tunnel {
     const places = FILE.test(path) ? this.mediaPlaces : this.places
     for (let again = repeatable(req, path); ; again = false) {
       req.signal?.throwIfAborted()
-      const release = await places.take()
+      const place = places.take()
+      const release = typeof place === 'function' ? place : await place
       try {
-        const link = await this.connect()
+        const link = this.live ?? (await this.connect())
         req.signal?.throwIfAborted()
         return await this.exchange(link, path, req, release)
       } catch (error) {
@@ -377,14 +385,30 @@ export class Tunnel {
       const id = link.start({
         lost: () => fail(new Lost()),
         message: (kind, content) => {
-          if (kind === RESPONSE) {
-            const { status, headers, flow, deflate } = JSON.parse(text(content)) as {
+          if (kind === RESPONSE || kind === SINGLE) {
+            // A short answer fits in one message. Only its header is JSON.
+            const end = kind === SINGLE ? content.indexOf(10) : content.length
+            if (end < 0) return fail(unreachable())
+            const { status, headers, flow, deflate } = JSON.parse(
+              text(content.subarray(0, end)),
+            ) as {
               status: number
               headers: Record<string, string>
               flow?: boolean
               deflate?: boolean
             }
             const empty = [204, 205, 304].includes(status)
+            if (kind === SINGLE) {
+              const data = content.subarray(end + 1)
+              const body = empty
+                ? null
+                : deflate
+                  ? new Response(data).body!.pipeThrough(new DecompressionStream('deflate-raw'))
+                  : data
+              const response = new Response(body, { status, headers })
+              finish()
+              return resolve(response)
+            }
             answer = bodyStream(
               (bytes) => flow && !over && link.send(MORE, id, uint32(bytes)),
               () => {
@@ -411,6 +435,7 @@ export class Tunnel {
       const head = {
         method: req.method,
         path,
+        single: true,
         content_type: type || undefined,
         range: req.headers?.Range,
         body: !!body,

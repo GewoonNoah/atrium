@@ -369,12 +369,17 @@ func (d *db) list(ctx context.Context, q Query) (*Page, error) {
 	if search.empty() && strings.TrimSpace(q.Text) != "" {
 		return &Page{Messages: []Message{}}, nil
 	}
-	walk, err := d.dense(ctx, search.match())
-	if err != nil {
-		return nil, err
-	}
-	if walk {
-		from += ` INDEXED BY messages_sort`
+	if match := search.match(); match != "" {
+		n, err := d.countHits(ctx, "messages_fts", match)
+		if err != nil {
+			return nil, err
+		}
+		if n == 0 && len(q.found) == 0 {
+			return &Page{Messages: []Message{}}, nil
+		}
+		if n == denseHits {
+			from += ` INDEXED BY messages_sort`
+		}
 	}
 	conds, values := search.where(q.found)
 	where, args = append(where, conds...), append(args, values...)

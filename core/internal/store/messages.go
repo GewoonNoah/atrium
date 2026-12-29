@@ -781,9 +781,9 @@ func (s *Store) SearchChats(ctx context.Context, q string, limit int) ([]*model.
 		return []*model.Chat{}, nil
 	}
 	like := "%" + escapeLike(q) + "%"
-	return s.queryChats(ctx, s.r, chatCols+` FROM (
-		SELECT c.* FROM chats c
-		LEFT JOIN identities i ON i.network = c.network AND i.remote_id = c.other_remote_id AND c.kind = 'dm'
-		WHERE c.hidden = 0 AND (c.title LIKE ? ESCAPE '\' OR c.custom_title LIKE ? ESCAPE '\' OR c.community LIKE ? ESCAPE '\' OR i.name LIKE ? ESCAPE '\')
-		ORDER BY c.last_activity_at DESC LIMIT ?) c `+chatJoins+` ORDER BY c.last_activity_at DESC`, like, like, like, like, limit)
+	// Find the page in the title index. Only its chats need a preview and the other joins.
+	return s.queryChats(ctx, s.r, chatSelect+` WHERE c.rowid IN (
+		SELECT rowid FROM chats c WHERE c.hidden = 0 AND (c.title LIKE ?1 ESCAPE '\' OR
+			c.custom_title LIKE ?1 ESCAPE '\' OR c.community LIKE ?1 ESCAPE '\' OR `+namedDM+`)
+		ORDER BY c.last_activity_at DESC LIMIT ?) ORDER BY c.last_activity_at DESC`, like, limit)
 }

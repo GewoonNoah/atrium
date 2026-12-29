@@ -21,6 +21,7 @@ const { openLine } = await import('./line')
 interface Asked {
   id: number
   path: string
+  single: boolean
 }
 
 /** The computer at the other end. The seal is left out here. */
@@ -48,7 +49,10 @@ class Socket {
     if (raw.length === 1) return void setTimeout(() => this.onmessage?.({ data: raw.buffer }))
     const id = new DataView(raw.buffer).getUint32(1)
     if (raw[0] === 8) this.hello = [...raw.slice(5)]
-    if (raw[0] === 1) this.asked.push({ id, path: (JSON.parse(text(raw.slice(5))) as Asked).path })
+    if (raw[0] === 1) {
+      const { path, single } = JSON.parse(text(raw.slice(5))) as Asked
+      this.asked.push({ id, path, single })
+    }
   }
 
   close(): void {
@@ -62,6 +66,18 @@ class Socket {
     new DataView(raw.buffer).setUint32(1, id)
     raw.set(content, 5)
     this.onmessage?.({ data: raw.buffer })
+  }
+
+  shortAnswer(path: string, status: number, body: string, deflate = false): void {
+    const { id, single } = this.asked.find((a) => a.path === path) as Asked
+    expect(single).toBe(true)
+    const headers = { 'Content-Type': 'application/json' }
+    const head = utf8(JSON.stringify({ status, headers, deflate }) + '\n')
+    const data = deflate ? deflateRawSync(body) : utf8(body)
+    const content = new Uint8Array(head.length + data.length)
+    content.set(head)
+    content.set(data, head.length)
+    this.say(11, id, content)
   }
 
   answer(path: string, body = '{}', deflate = false): void {
@@ -105,6 +121,31 @@ describe('the connection to the computer', () => {
     at(0).answer('/v1/chats', body, true)
     vi.useRealTimers()
     expect(await (await answer).text()).toBe(body)
+  })
+
+  it.each([false, true])('reads a short answer in one message (deflate %s)', async (deflate) => {
+    const tunnel = await connected()
+    const result = tunnel.fetch('/v1/search', get)
+    expect(paths(0)).toEqual(['/v1/search'])
+    at(0).shortAnswer('/v1/search', 200, '[1,\n2]\n', deflate)
+    vi.useRealTimers()
+    const response = await result
+    expect(response.headers.get('Content-Type')).toBe('application/json')
+    expect(await response.json()).toEqual([1, 2])
+  })
+
+  it('releases a place even when a short answer has no body', async () => {
+    const tunnel = await connected()
+    const replies = Array.from({ length: 33 }, (_, i) => tunnel.fetch('/v1/' + i, get))
+    await vi.advanceTimersByTimeAsync(1)
+    expect(paths(0)).toHaveLength(32)
+    at(0).shortAnswer('/v1/0', 204, '')
+    await vi.advanceTimersByTimeAsync(1)
+    expect(paths(0)).toContain('/v1/32')
+    for (let i = 1; i < 33; i++) at(0).shortAnswer('/v1/' + i, 204, '')
+    expect((await Promise.all(replies)).every((r) => r.status === 204 && r.body === null)).toBe(
+      true,
+    )
   })
 
   it('says who it is, and hears why it may not connect', async () => {

@@ -161,6 +161,25 @@ func TestTypedSettings(t *testing.T) {
 	}
 }
 
+func TestSearchWithoutContacts(t *testing.T) {
+	t.Parallel()
+	ts := serve(t)
+	type results struct {
+		Chats    []model.Chat
+		Contacts []model.Contact
+		Messages []model.Message
+	}
+	var all, bar results
+	call(t, ts, "GET", "/v1/search?q=Emma", nil, &all)
+	call(t, ts, "GET", "/v1/search?q=Emma&contacts=false", nil, &bar)
+	if len(all.Contacts) == 0 || bar.Contacts == nil || len(bar.Contacts) != 0 {
+		t.Fatalf("got contacts %v and %v", all.Contacts, bar.Contacts)
+	}
+	if len(all.Chats) == 0 || len(bar.Chats) != len(all.Chats) || bar.Chats[0].ID != all.Chats[0].ID || len(bar.Messages) != len(all.Messages) {
+		t.Fatalf("unexpected chat or message results: %v and %v", all, bar)
+	}
+}
+
 func TestTranscripts(t *testing.T) {
 	t.Parallel()
 	ts := serve(t)

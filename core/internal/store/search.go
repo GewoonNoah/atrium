@@ -2,6 +2,8 @@ package store
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"strings"
 	"time"
 
@@ -99,9 +101,11 @@ var denseRows = 5000 // a variable for the tests
 // person, or by the name stored with a message, which is all there is of some. Not by the name on my
 // own messages: from: leaves those out, and counting their many would make every such name busy.
 const (
-	chatsNamed = `SELECT named.id AS v FROM chats named
-		LEFT JOIN identities o ON named.kind = 'dm' AND o.network = named.network AND o.remote_id = named.other_remote_id
-		WHERE named.hidden = 0 AND (named.title LIKE ?1 ESCAPE '\' OR named.custom_title LIKE ?1 ESCAPE '\' OR o.name LIKE ?1 ESCAPE '\')`
+	// Look up matching names once, instead of joining every chat to its identity.
+	namedDM = `(c.kind = 'dm' AND (c.network, c.other_remote_id) IN (
+		SELECT network, remote_id FROM identities named WHERE name LIKE ?1 ESCAPE '\'))`
+	chatsNamed = `SELECT c.id AS v FROM chats c INDEXED BY chats_search WHERE c.hidden = 0 AND
+		(c.title LIKE ?1 ESCAPE '\' OR c.custom_title LIKE ?1 ESCAPE '\' OR ` + namedDM + `)`
 	sendersNamed = `SELECT remote_id AS v FROM identities AS named WHERE name LIKE ?1 ESCAPE '\'
 		UNION SELECT sender_id FROM messages AS named INDEXED BY messages_sender
 			WHERE is_me = 0 AND sender_name LIKE ?1 ESCAPE '\'`
@@ -213,10 +217,19 @@ func (s *Store) SearchMessages(ctx context.Context, q SearchQuery) ([]*model.Mes
 		}
 	}
 	if len(lead) == 0 {
-		// With few text hits, testing the names on those alone is cheaper than reading every
-		// stored sender name. Only look up senders when the search starts from messages.
+		// With few text hits or an explicit list of chats, test the names on
+		// those messages alone instead of reading every stored sender name.
 		var senders string
-		if senderLike != "" && s.senderIndex.Load() {
+		if senderLike != "" && len(q.ChatIDs) == 0 && s.senderIndex.Load() {
+			if q.Text == "" && q.In == "" && mediaIndex == "" && s.tsIndex.Load() {
+				ids, full, err := s.recentSender(ctx, senderLike, joins, where, args, q.Limit)
+				if err != nil {
+					return nil, err
+				}
+				if full {
+					return s.searchPage(ctx, ids)
+				}
+			}
 			ids, n, err := s.valueList(ctx, sendersNamed, senderLike)
 			if err != nil || n == 0 {
 				return []*model.Message{}, err
@@ -243,12 +256,71 @@ func (s *Store) SearchMessages(ctx context.Context, q SearchQuery) ([]*model.Mes
 	return s.searchPage(ctx, ids)
 }
 
+// A frequent sender can fill the page from recent messages alone. For a known
+// name on a large account, try only the newest 4096 rows before falling back to
+// the sender index. Exclude the whole boundary timestamp so even a large
+// import at one timestamp cannot turn this into an unbounded walk.
+func (s *Store) recentSender(ctx context.Context, like, joins string, where []string, args []any, limit int) (string, bool, error) {
+	var ts int64
+	// Check the name outside the limit. Otherwise a name with no matches
+	// makes SQLite walk the entire time index looking for a qualifying row.
+	err := s.r.QueryRowContext(ctx, `SELECT ts FROM (
+		SELECT ts FROM messages INDEXED BY messages_ts ORDER BY ts DESC LIMIT 1 OFFSET 4096
+	) WHERE EXISTS (SELECT 1 FROM identities named WHERE name LIKE ? ESCAPE '\')`, like).Scan(&ts)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, err
+	}
+	ids, n, err := s.idList(ctx, `SELECT m.rowid FROM messages m`+byTime+`
+		JOIN chats c ON c.id = m.chat_id`+joins+` WHERE `+strings.Join(where, " AND ")+`
+		AND m.ts > ? ORDER BY m.ts DESC, m.rowid DESC LIMIT ?`, append(args, ts, limit)...)
+	return ids, n == limit, err
+}
+
+// FTS5 builds the full list of rowids for a prefix, even when only the last few are wanted.
+// For a small set of completions it can instead read each word's index backwards and stop
+// at the limit. The vocabulary uses the existing index. Seek past each word, skipping all its
+// occurrences, in the same snapshot as MATCH. Fall back to the original prefix when there
+// are many completions or the tokenizer would have to fold non-ASCII text.
+const prefixMatches = `SELECT rowid FROM messages_fts WHERE messages_fts MATCH (
+	WITH RECURSIVE words(term) AS (
+		SELECT (SELECT term FROM message_terms WHERE term >= ?1 AND term < ?2 ORDER BY term LIMIT 1)
+		UNION ALL
+		SELECT (SELECT term FROM message_terms WHERE term >= words.term || char(1) AND term < ?2 ORDER BY term LIMIT 1)
+		FROM words WHERE term IS NOT NULL LIMIT 17
+	)
+	SELECT CASE WHEN count(term) BETWEEN 1 AND 16 AND max(length(term)) <= 64
+			AND max(term GLOB '*[^a-z0-9]*') = 0
+		THEN '(' || group_concat('"' || term || '"', ' OR ') || ')' || ?3
+		ELSE ?4 END FROM words)`
+
+func recentMatches(fq string) (string, []any) {
+	first, rest, more := strings.Cut(fq, " ")
+	// ftsQuery quotes every word and appends a star.
+	word := first[1 : len(first)-2]
+	for _, c := range word {
+		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9') {
+			return textMatches, []any{fq}
+		}
+	}
+	word = strings.ToLower(word)
+	last := len(word) - 1
+	end := word[:last] + string(word[last]+1)
+	if more {
+		rest = " AND " + rest
+	}
+	return prefixMatches, []any{word, end, rest, fq}
+}
+
 // recentHits tries the last matches added to the full-text index first. Backfill and edits
 // mean insertion order is not time order. Only accept a full page if the time index proves
 // no earlier row can outrank its last message. At equal times the larger rowid wins.
 func (s *Store) recentHits(ctx context.Context, fq string, where []string, limit int) (string, bool, error) {
 	// Keep SELECT first so sqlitedb can retry the read in a snapshot during schema changes.
-	const query = `SELECT * FROM (WITH hits AS MATERIALIZED (` + textMatches + ` ORDER BY rowid DESC LIMIT ?),
+	match, args := recentMatches(fq)
+	query := `SELECT * FROM (WITH hits AS MATERIALIZED (` + match + ` ORDER BY rowid DESC LIMIT ?),
 		page AS MATERIALIZED (
 			SELECT m.rowid, m.ts FROM hits f CROSS JOIN messages m ON m.rowid = f.rowid
 			JOIN chats c ON c.id = m.chat_id WHERE `
@@ -265,7 +337,7 @@ func (s *Store) recentHits(ctx context.Context, fq string, where []string, limit
 			ELSE NOT EXISTS (
 				SELECT 1 FROM messages INDEXED BY messages_ts
 				WHERE ts > (SELECT min(ts) FROM page) AND rowid < (SELECT min(rowid) FROM hits)
-			) END FROM page)`, fq, probe, limit, probe, limit).Scan(&ids, &complete)
+			) END FROM page)`, append(args, probe, limit, probe, limit)...).Scan(&ids, &complete)
 	return ids, complete, err
 }
 

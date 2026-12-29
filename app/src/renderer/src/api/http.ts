@@ -624,10 +624,20 @@ export function createHttpClient(
 
     search: (
       q: string,
-      options: { limit?: number; chatIds?: string[]; signal?: AbortSignal } = {},
+      options: {
+        limit?: number
+        chatIds?: string[]
+        contacts?: boolean
+        signal?: AbortSignal
+      } = {},
     ) =>
       request<SearchResult>('GET', '/v1/search', {
-        query: { q, limit: options.limit ?? 30, chat_ids: options.chatIds?.join(',') },
+        query: {
+          q,
+          limit: options.limit ?? 30,
+          chat_ids: options.chatIds?.join(','),
+          contacts: options.contacts === false ? 'false' : undefined,
+        },
         signal: options.signal,
       }),
 

@@ -9,6 +9,7 @@ import { showMailKey, type MailKey } from '@/lib/mailKeys'
 import { emptyRule, ruleFrom } from '@/lib/mailRules'
 import type { MailPageId } from '@/store/mail'
 import { isWebVersion } from '@/lib/web'
+import { chatList, conversationKey } from '@/lib/chatList'
 import type { Conversation } from '@/lib/merge'
 import { mailOfRow } from '@/lib/mixed'
 import { markKeyboardNav } from '@/lib/navIntent'
@@ -141,9 +142,11 @@ function confirmReadAll(s: AppState): void {
     text: 'Every chat in your inbox is marked as read. Senders may see that you read their messages.',
     action: 'Mark as read',
     run: () => {
-      for (const chat of Object.values(s.chats)) {
-        if (chat.unread_count > 0) s.markConversationRead(keyOf(chat))
-      }
+      // Only conversations that were unread when the question opened, even outside this tab.
+      const keys = new Set<string>()
+      for (const chat of chatList(s.chats).all)
+        if (chat.unread_count > 0) keys.add(conversationKey(chat))
+      s.readAll(keys)
     },
   })
 }
@@ -1072,25 +1075,47 @@ export function appCommands(s: AppState, now = Date.now()): Command[] {
   return [...shown, ...appearanceCommands.filter((c) => !own.has(c.id))]
 }
 
-function keyOf(chat: { kind: string; contact_id?: string; id: string }): string {
-  return chat.kind === 'dm' && chat.contact_id ? `c:${chat.contact_id}` : `chat:${chat.id}`
-}
-
-const fold = (v: string): string =>
+export const foldName = (v: string): string =>
   v
     .normalize('NFD')
     .replace(/\p{Diacritic}/gu, '')
     .toLowerCase()
 
+/** A space marks each word start, including the first one. */
+export const indexName = (name: string): string => ' ' + foldName(name).replace(/[\s.@/_-]+/g, ' ')
+
 /** The words of the last query: one keystroke asks about thousands of names with the same one. */
 let asked = { query: '', words: [] as string[] }
 
+function prefixes(query: string): string[] {
+  if (query !== asked.query) {
+    const words = foldName(query)
+      .split(/\s+/)
+      .filter(Boolean)
+      .map((w) => ' ' + w)
+    asked = { query, words }
+  }
+  return asked.words
+}
+
 /** Every word of the query has to start a word of the text. */
 export function matches(query: string, text: string): boolean {
-  if (query !== asked.query) asked = { query, words: fold(query).split(/\s+/).filter(Boolean) }
-  const folded = fold(text)
-  // Most names do not have it anywhere, and finding that out is cheaper than taking them apart.
-  if (!asked.words.every((q) => folded.includes(q))) return false
-  const words = folded.split(/[\s.@/_-]+/)
-  return asked.words.every((q) => words.some((w) => w.startsWith(q)))
+  const index = indexName(text)
+  return prefixes(query).every((p) => index.includes(p))
+}
+
+/** The palette only needs the first few matches, in the order of the inbox or network. */
+export function firstMatches<T extends { index: string }>(
+  list: T[],
+  query: string,
+  limit: number,
+): T[] {
+  const found: T[] = []
+  if (!query) return found
+  const words = prefixes(query)
+  for (const entry of list) {
+    if (words.every((p) => entry.index.includes(p))) found.push(entry)
+    if (found.length === limit) break
+  }
+  return found
 }

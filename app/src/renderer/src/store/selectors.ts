@@ -1,11 +1,11 @@
 import type { MailMessage } from '@/api/mail'
-import type { Chat, Message } from '@/api/types'
+import type { Message } from '@/api/types'
+import { chatList, isStatusChat } from '@/lib/chatList'
 import {
-  buildConversations,
+  buildCached,
   conversationKey,
   conversationList,
   filterConversations,
-  personOf,
   type Conversation,
   type InboxFilter,
   type SentLast,
@@ -28,27 +28,9 @@ export function allConversations({ chats, contacts }: Sources, now: number): Con
     now < built.until
   )
     return built.list
-  const { list, from, until } = conversationList(Object.values(chats), contacts, now)
+  const { list, from, until } = conversationList(chatList(chats).groups, contacts, now)
   built = { chats, contacts, from, until, list: keepSame(built?.list, list) }
   return built.list
-}
-
-let direct: { chats: AppState['chats']; byPerson: Map<string, Chat[]> } | undefined
-
-/** Direct chats per person, made once for each version of the chat list. */
-function directChats(chats: AppState['chats']): Map<string, Chat[]> {
-  if (direct?.chats === chats) return direct.byPerson
-  const byPerson = new Map<string, Chat[]>()
-  for (const id in chats) {
-    const chat = chats[id] as Chat
-    const person = personOf(chat)
-    if (!person) continue
-    const list = byPerson.get(person)
-    if (list) list.push(chat)
-    else byPerson.set(person, [chat])
-  }
-  direct = { chats, byPerson }
-  return byPerson
 }
 
 /** The same object as in the inbox list, and the same one again until something in it changes. */
@@ -57,14 +39,23 @@ export function conversationByKey(
   key: string,
   now: number,
 ): Conversation | null {
-  const single = state.chats[key.slice(5)]
-  const members = key.startsWith('c:')
-    ? (directChats(state.chats).get(key.slice(2)) ?? [])
-    : single
-      ? [single]
-      : []
-  if (members.length === 0) return null
-  return buildConversations(members, state.contacts, now)[0] ?? null
+  const { groups, byKey } = chatList(state.chats)
+  const at = byKey.get(key)
+  if (at !== undefined) return buildCached(groups[at]!, state.contacts, now).conversation
+  // A single account of a merged conversation can also be opened on its own.
+  const single = key.startsWith('chat:') ? state.chats[key.slice(5)] : undefined
+  return single && !isStatusChat(single)
+    ? buildCached([single], state.contacts, now).conversation
+    : null
+}
+
+/** Selection in inbox order. Chats that left this view do not take part. */
+export function selectedConversations(
+  visible: readonly Conversation[],
+  selected: readonly string[],
+): Conversation[] {
+  const keys = new Set(selected)
+  return visible.filter((c) => keys.has(c.key))
 }
 
 /** What the user wrote after the last message that the chat list knows, see `waitsForAnswer`. */

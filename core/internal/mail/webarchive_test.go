@@ -179,6 +179,86 @@ func TestArchiveOfAWebMailbox(t *testing.T) {
 	}
 }
 
+func TestWebArchiveRefresh(t *testing.T) {
+	s := open(t, t.TempDir())
+	ctx, box := t.Context(), webBox(t, s)
+	if err := s.PutWebFolders(ctx, box, []WebFolder{{Key: "Inbox", Name: "Inbox"}}); err != nil {
+		t.Fatal(err)
+	}
+	put := func(rows ...WebRow) {
+		t.Helper()
+		if err := s.putWebLines(ctx, box, "Inbox", 1, rows, true, false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	yes, no := true, false
+	old := WebRow{Key: "a", Subject: "Original", Files: &yes, Starred: &yes, Date: 1}
+	next := WebRow{Key: "a", Subject: "Replacement", Date: 2}
+	// A repeated key in the first page, then an unchanged refresh.
+	put(old, next)
+	put(next)
+	if got := s.mustList(t, Query{Text: "original"}); len(got) != 0 {
+		t.Errorf("the old subject still matches: %+v", got)
+	}
+	got := s.mustList(t, Query{Text: "replacement"})
+	if len(got) != 1 || !got[0].HasFiles || !got[0].Starred || got[0].Date != 2 {
+		t.Fatalf("the page did not say whether there were files or a star: %+v", got)
+	}
+	next.Files, next.Starred = &no, &no
+	put(next)
+	got = s.mustList(t, Query{Text: "replacement"})
+	if len(got) != 1 || got[0].HasFiles || got[0].Starred {
+		t.Fatalf("the page cleared both flags: %+v", got)
+	}
+}
+
+func TestWebArchivePagesCountDistinctConversations(t *testing.T) {
+	s := open(t, t.TempDir())
+	ctx, box := t.Context(), webBox(t, s)
+	const deep = "Inbox > Project"
+	if err := s.PutWebFolders(ctx, box, []WebFolder{
+		{Key: "Inbox", Name: "Inbox"}, {Key: deep, Name: "Project"},
+		{Key: "Trash", Name: "Trash", Role: RoleTrash},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	put := func(path string, rows ...WebRow) {
+		t.Helper()
+		if err := s.putWebLines(ctx, box, path, len(rows), rows, true, false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Force the common-word path. The first page has two copies of the same
+	// conversation and its last date is also the first date of the next page.
+	rows := make([]WebRow, denseHits)
+	for i := range rows {
+		rows[i] = WebRow{Key: fmt.Sprintf("old%d", i), Subject: "Offer", Date: 1}
+	}
+	first := WebRow{Key: "c", Subject: "Offer C", Date: 3}
+	put("Inbox", append(rows, first, WebRow{Key: "a", Subject: "Offer A", Date: 2})...)
+	put(deep, first, WebRow{Key: "b", Subject: "Offer B", Date: 2})
+	put("Trash", WebRow{Key: "d", Subject: "Offer D", Date: 4})
+	q := Query{Text: "offer", Limit: 2}
+	page, err := s.List(ctx, q)
+	if err != nil || !page.More || subjectsOf(page.Messages) != "Offer C,Offer B" || page.Messages[0].Folder != deep {
+		t.Fatalf("first page: %+v, %v", page, err)
+	}
+	last := page.Messages[1]
+	q.Before, q.BeforeID = last.Date, last.ID
+	if got := subjectsOf(s.mustList(t, q)); got != "Offer A,Offer" {
+		t.Errorf("second page: %s", got)
+	}
+	q = Query{MailboxID: box, FolderID: deep, Limit: 2}
+	page, err = s.List(ctx, q)
+	if err != nil || page.More || subjectsOf(page.Messages) != "Offer C,Offer B" {
+		t.Fatalf("specific folder: %+v, %v", page, err)
+	}
+	page, err = s.List(Within(ctx, []string{}), Query{Text: "offer", Limit: 2})
+	if err != nil || page.More || len(page.Messages) != 0 {
+		t.Fatalf("outside allowed mailboxes: %+v, %v", page, err)
+	}
+}
+
 // MAIL_FIND=50000 go test -run TestWebArchiveSpeed -v ./internal/mail
 func TestWebArchiveSpeed(t *testing.T) {
 	n, _ := strconv.Atoi(os.Getenv("MAIL_FIND"))

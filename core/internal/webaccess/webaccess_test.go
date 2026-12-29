@@ -361,7 +361,8 @@ func TestPackedAnswers(t *testing.T) {
 	t.Parallel()
 	_, login := connected(t)
 	b := open(t, login, login.DeviceID)
-	if _, out := b.request(1, `{"method":"GET","path":"/list"}`, nil); string(out) != testList {
+	// Without compression it takes more than one piece, even if a single answer is allowed.
+	if _, out := b.request(1, `{"method":"GET","path":"/list","single":true}`, nil); string(out) != testList {
 		t.Fatalf("not packed: %d bytes", len(out))
 	}
 	b.send(8, 0, []byte{1, 1})
@@ -372,8 +373,23 @@ func TestPackedAnswers(t *testing.T) {
 	if plain, err := io.ReadAll(flate.NewReader(bytes.NewReader(out))); err != nil || string(plain) != testList {
 		t.Errorf("unpacked: %d bytes, %v", len(plain), err)
 	}
-	if _, out = b.request(3, `{"method":"GET","path":"/hello?q=you"}`, nil); string(out) != "hi you" {
+	if _, out = b.request(3, `{"method":"GET","path":"/hello?q=you","single":true}`, nil); string(out) != "hi you" {
 		t.Errorf("a small answer: %q", out)
+	}
+	b.send(1, 4, []byte(`{"method":"GET","path":"/list","single":true}`))
+	kind, id, content := b.read()
+	head, packed, ok := bytes.Cut(content, []byte{'\n'})
+	var result struct {
+		Status  int
+		Deflate bool
+	}
+	if kind != 11 || id != 4 || !ok || json.Unmarshal(head, &result) != nil || result.Status != 200 || !result.Deflate {
+		t.Fatalf("single answer: kind %d id %d, header %+v", kind, id, result)
+	}
+	r := flate.NewReader(bytes.NewReader(packed))
+	defer r.Close()
+	if plain, err := io.ReadAll(r); err != nil || string(plain) != testList {
+		t.Errorf("single answer unpacked: %d bytes, %v", len(plain), err)
 	}
 }
 

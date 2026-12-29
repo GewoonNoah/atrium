@@ -6,11 +6,13 @@
 //
 // Build folders are relative to app/ (default: out-web). WEB_RUNS sets the rounds (5), WEB_CPU how
 // many times slower the processor is (4), WEB_RTT the ms there and back (120), CHROME the browser.
+// WEB_SEARCH=<heavy seed directory> measures the command bar after sign-in instead.
 import { spawn } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { connect, createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { measureSearch } from './fixtures/search.mjs'
 
 const bin = process.env.ATRIUM_BIN
 if (!bin) {
@@ -22,6 +24,7 @@ if (builds.length === 0) builds.push('out-web')
 const runs = Number(process.env.WEB_RUNS ?? 5)
 const cpu = Number(process.env.WEB_CPU ?? 4)
 const rtt = Number(process.env.WEB_RTT ?? 120)
+const search = process.env.WEB_SEARCH
 const chrome =
   process.env.CHROME ??
   (process.platform === 'win32'
@@ -50,7 +53,7 @@ function slowLine(port, to) {
             const next = waiting.shift()
             if (into.writable) into.write(next)
           },
-          free - performance.now() + rtt / 2,
+          Math.max(0, free - performance.now() + rtt / 2),
         )
       })
       const end = () => setTimeout(() => into.destroy(), rtt)
@@ -158,7 +161,11 @@ async function measure(build, base) {
       ATRIUM_SYNC_SIGNUP: 'open',
       ATRIUM_SYNC_WEB: resolve(import.meta.dirname, '..', build),
     })
-    const core = start(join(bin, `atriumd${exe}`), ['--demo'])
+    const core = start(
+      join(bin, `atriumd${exe}`),
+      ['--demo'],
+      search ? { ATRIUM_DEMO_COPY: resolve(search) } : {},
+    )
     const { port, token } = await new Promise((done, fail) => {
       core.on('exit', () => fail(new Error('atriumd stopped')))
       core.stdout.on('data', (d) => /\{.*\}/.test(d) && done(JSON.parse(/\{.*\}/.exec(d)[0])))
@@ -211,6 +218,15 @@ async function measure(build, base) {
       await tab.waitFor(`window.shownAt || ${skip}`)
       await tab.evaluate(`(${skip})?.click()`)
     })
+    if (search) {
+      await first.waitFor("performance.getEntriesByName('atrium:list').length")
+      await sleep(3500) // let the rest of the inbox arrive
+      await first.evaluate("document.querySelector('.inbox-search').click()")
+      console.log(build)
+      await measureSearch(first)
+      await first.close()
+      return
+    }
     await sleep(9000) // what a page does in peace: its files and the list for the next visit
     await first.close()
 
@@ -246,7 +262,10 @@ async function measure(build, base) {
 }
 
 const table = {}
-for (const [i, build] of builds.entries()) table[build] = await measure(build, 9410 + i * 10)
-console.log(`ms since the page was opened, median of ${runs}; fresh: from the computer itself`)
-console.table(table)
+for (const [i, build] of builds.entries())
+  table[build] = await measure(build, Number(process.env.PERF_PORT ?? 9410) + i * 10)
+if (!search) {
+  console.log(`ms since the page was opened, median of ${runs}; fresh: from the computer itself`)
+  console.table(table)
+}
 process.exit(0)

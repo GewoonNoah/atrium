@@ -12,6 +12,7 @@ import type {
   Scheduled,
   StreamEvent,
 } from '@/api/types'
+import { updateChats } from '@/lib/chatList'
 
 export interface TypingState {
   senderName: string
@@ -320,11 +321,11 @@ export function applyEvent(state: DataState, event: StreamEvent, now = Date.now(
     }
     case 'chats.updated': {
       const { chats } = data as { chats: Chat[] }
-      return { ...state, chats: { ...state.chats, ...indexById(chats) } }
+      return { ...state, chats: updateChats(state.chats, indexById(chats)) }
     }
     case 'chat.updated': {
       const chat = data as Chat
-      return { ...state, chats: { ...state.chats, [chat.id]: chat } }
+      return { ...state, chats: updateChats(state.chats, { [chat.id]: chat }) }
     }
     case 'chat.removed': {
       const { id } = data as { id: string }
@@ -408,7 +409,7 @@ export function applyEvents(state: DataState, events: StreamEvent[], now = Date.
   let hasChats = false
   let messages: Message[] = []
   const flush = (): void => {
-    if (hasChats) next = { ...next, chats: { ...next.chats, ...chats } }
+    if (hasChats) next = { ...next, chats: updateChats(next.chats, chats) }
     if (messages.length > 0) {
       const past = patchPast(next.past, messages)
       next = { ...next, past, messages: upsertMessages(next.messages, messages) }

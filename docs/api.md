@@ -369,7 +369,7 @@ A contact is one person, merged across networks: `{id, display_name, avatar_url?
 | `POST /v1/contacts/{id}/unmerge` | `{account_id?, remote_id}` | `{contact, split}`: what is left and the new contact. |
 | `GET /v1/contacts/suggestions` | | List of `{id, contact_ids: [a, b], reason}`. |
 | `POST /v1/contacts/suggestions/{id}/dismiss` | | `204`. |
-| `GET /v1/search` | query `q`, `limit` (default 30, at most 100), `chat_ids` | `{chats, contacts, messages}`. Messages are also found by what is said in their voice messages. |
+| `GET /v1/search` | query `q`, `limit` (default 30, at most 100), `chat_ids`, `contacts` (default true) | `{chats, contacts, messages}`. Set `contacts=false` to skip the contact lookup and return an empty contacts list. Messages are also found by what is said in their voice messages. |
 
 Search reads filters from `q`: `from:sanne`, `in:whatsapp`, `has:photo` (also `video`, `audio`, `file`, `link`), `before:2026-01-31` and `after:2026-01-31`. Put values with spaces in double quotes. Anything else is plain text. With `chat_ids` (at most 20) only messages of those chats are searched and `chats` and `contacts` are empty. Closing the connection stops the search.
 

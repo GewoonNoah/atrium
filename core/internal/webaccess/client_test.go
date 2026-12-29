@@ -77,6 +77,10 @@ func TestFollowing(t *testing.T) {
 		w.Header().Set("Set-Cookie", "a=b")
 		_, _ = fmt.Fprint(w, "ok")
 	})
+	mux.HandleFunc("GET /short", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = fmt.Fprint(w, "[1,\n2]\n")
+	})
 	mux.HandleFunc("GET /film", func(w http.ResponseWriter, _ *http.Request) {
 		for i := 0; i < len(big); i += 48 << 10 {
 			n, err := w.Write(big[i:min(i+48<<10, len(big))])
@@ -115,6 +119,17 @@ func TestFollowing(t *testing.T) {
 	}
 	if strings.Contains(fmt.Sprint(got.URL, got.Header), "secret") {
 		t.Errorf("the token of the local API went along: %s %v", got.URL, got.Header)
+	}
+
+	// Only the first newline in a single answer separates the header from the body.
+	res, err = http.Get(url + "/short") // #nosec G107 -- a test server
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err = io.ReadAll(res.Body)
+	_ = res.Body.Close()
+	if err != nil || res.StatusCode != 200 || res.Header.Get("Content-Type") != "application/json" || string(out) != "[1,\n2]\n" {
+		t.Fatalf("short answer: %d %v %q %v", res.StatusCode, res.Header, out, err)
 	}
 
 	// Somebody pauses a film: the rest goes on, and the film is not read to the end meanwhile.

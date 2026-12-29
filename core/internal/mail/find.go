@@ -195,13 +195,12 @@ func (q Search) where(found []string) (conds []string, args []any) {
 // every match and sort them.
 const denseHits = 2000
 
-func (d *db) dense(ctx context.Context, match string) (bool, error) {
-	if match == "" {
-		return false, nil
-	}
+// countHits stops once the choice of index is clear. Only the two local FTS
+// tables call this, with the search expression bound as a value.
+func (d *db) countHits(ctx context.Context, index, match string) (int, error) {
 	var n int
-	err := d.r.QueryRowContext(ctx, `SELECT COUNT(*) FROM (SELECT 1 FROM messages_fts WHERE messages_fts MATCH ? LIMIT ?)`, match, denseHits).Scan(&n)
-	return n == denseHits, err
+	err := d.r.QueryRowContext(ctx, `SELECT COUNT(*) FROM (SELECT 1 FROM `+index+` WHERE `+index+` MATCH ? LIMIT ?)`, match, denseHits).Scan(&n)
+	return n, err
 }
 
 // webWhere is the same for the lines of web mailboxes, which have less in them. known is false when

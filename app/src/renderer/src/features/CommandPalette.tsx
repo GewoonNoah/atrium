@@ -21,7 +21,7 @@ import { NetworkBadge } from '@/components/NetworkBadge'
 import { showEvent } from '@/lib/calendar'
 import { useActiveConversation, useAllConversations } from '@/hooks/useConversations'
 import { isComposing } from '@/lib/keys'
-import { laterSearch } from '@/lib/laterSearch'
+import { latestSearch } from '@/lib/laterSearch'
 import type { Conversation } from '@/lib/merge'
 import { personName } from '@/lib/mail'
 import { copiesOf, mergeEvents } from '@/lib/mergeEvents'
@@ -51,6 +51,9 @@ import { openPersonChat, useAiReady } from './chatActions'
 import {
   appCommands,
   conversationCommands,
+  firstMatches,
+  foldName as fold,
+  indexName,
   mailCommands,
   matches,
   type Command,
@@ -100,38 +103,39 @@ const EMPTY: SearchResult = { chats: [], contacts: [], messages: [] }
 const NO_MAIL: MailMessage[] = []
 const NO_EVENTS: CalendarItem[] = []
 
-const fold = (v: string): string =>
-  v
-    .normalize('NFD')
-    .replace(/\p{Diacritic}/gu, '')
-    .toLowerCase()
-
 /**
- * Asks one place after a pause in typing; without a key it is not asked. What was found before stays
+ * Asks one place when its key changes. Without a key it is not asked. What was found before stays
  * until the next answer, so the list does not flicker.
  */
-function useFound<T>(key: string | null, run: (signal: AbortSignal) => Promise<T>, none: T): T {
+function useFound<T>(
+  key: string | null,
+  run: (key: string, signal: AbortSignal) => Promise<T>,
+  none: T,
+  defer = false,
+) {
   const [found, setFound] = useState(none)
-  const ask = useRef(run)
-  useEffect(() => {
-    ask.current = run
-  })
-  useEffect(() => {
-    if (key === null) return setFound(none)
-    return laterSearch(
-      SEARCH_DELAY_MS,
-      (signal) => ask.current(signal),
-      setFound,
-      () => setFound(none),
-    )
-  }, [key, none])
-  return key === null ? none : found
+  const [request] = useState(() => latestSearch<T>(SEARCH_DELAY_MS, setFound, () => setFound(none)))
+  useEffect(() => request.stop, [request])
+  useEffect(() => request.start(key, run, defer), [key, request, run, defer])
+  return [
+    key === null ? none : found,
+    (next: string | null) => request.start(next, run, defer),
+  ] as const
 }
 
-const peopleCache = new Map<string, Person[]>()
+const searchMessages = (query: string, signal: AbortSignal): Promise<SearchResult> =>
+  getClient().search(query, { limit: MAX_MESSAGES, contacts: false, signal })
+
+interface NetworkPerson {
+  accountId: string
+  person: Person
+  index: string
+}
+
+const peopleCache = new Map<string, NetworkPerson[]>()
 
 /** People each connected network knows, for starting a chat with someone new. */
-function useNetworkPeople(enabled: boolean): { accountId: string; person: Person }[] {
+function useNetworkPeople(enabled: boolean): NetworkPerson[] {
   const accounts = useStore((s) => s.accounts)
   const [version, bump] = useState(0)
   useEffect(() => {
@@ -144,7 +148,16 @@ function useNetworkPeople(enabled: boolean): { accountId: string; person: Person
         .accountPeople(account.id)
         .then(
           (list) => {
-            peopleCache.set(account.id, list)
+            peopleCache.set(
+              account.id,
+              list
+                .filter((p) => !p.chat_id && !p.is_me)
+                .map((person) => ({
+                  accountId: account.id,
+                  person,
+                  index: indexName(person.name || person.handle || ''),
+                })),
+            )
             if (live) bump((n) => n + 1)
           },
           () => peopleCache.delete(account.id),
@@ -155,15 +168,7 @@ function useNetworkPeople(enabled: boolean): { accountId: string; person: Person
     }
   }, [enabled, accounts])
   return useMemo(
-    () =>
-      Object.values(accounts).flatMap((a) =>
-        (peopleCache.get(a.id) ?? [])
-          .filter((p) => !p.chat_id && !p.is_me)
-          .map((person) => ({
-            accountId: a.id,
-            person,
-          })),
-      ),
+    () => Object.values(accounts).flatMap((a) => peopleCache.get(a.id) ?? []),
     // The cache lives outside React; every load bumps the version.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [accounts, version],
@@ -240,28 +245,28 @@ export function CommandPalette() {
   const connected = useCalendar((s) => !!s.overview?.accounts.length)
   const hasCalendar = connected && !solo
   const asked = useMemo(() => placesOf(chips, text), [chips, text])
-  const search = useFound(
-    searching ? asked.chats : null,
-    (signal) => getClient().search(query, { limit: MAX_MESSAGES, signal }),
-    EMPTY,
-  )
+  const [search, askChats] = useFound(searching ? asked.chats : null, searchMessages, EMPTY)
   const mailQuery = searching && hasMail ? asked.mail : null
+  // Keep the typing pause for secondary results. Otherwise a small calendar answer
+  // can hold up the messages on the shared connection. An explicit scope goes first.
   const only = asked.chats === null
-  const mails = useFound(
+  const [mails] = useFound(
     mailQuery,
-    async (signal) =>
+    async (q, signal) =>
       (
         await getClient().mail.list(
-          { q: mailQuery || undefined, limit: only ? MAX_ONLY : MAX_MAIL },
+          { q: q || undefined, limit: only ? MAX_ONLY : MAX_MAIL },
           signal,
         )
       ).messages,
     NO_MAIL,
+    !only,
   )
-  const events = useFound(
+  const [events] = useFound(
     searching && hasCalendar && asked.events ? JSON.stringify(asked.events) : null,
-    (signal) => getClient().calendar.search({ ...asked.events, limit: MAX_ONLY }, signal),
+    (_, signal) => getClient().calendar.search({ ...asked.events, limit: MAX_ONLY }, signal),
     NO_EVENTS,
+    !only,
   )
   const merged = useStore((s) => s.prefs.calendarMerged)
   const boxes = useStore((s) => s.mail.boxes)
@@ -272,12 +277,22 @@ export function CommandPalette() {
 
   // Words are folded once, so thousands of chats stay quick to scan.
   const index = useMemo(
-    () =>
-      all.map((c) => ({ c, words: fold(`${c.title} ${c.community ?? ''}`).split(/[\s.@/_-]+/) })),
+    () => all.map((c) => ({ c, index: indexName(`${c.title} ${c.community ?? ''}`) })),
     [all],
   )
 
-  const known = useMemo(() => new Set(all.flatMap((c) => c.chatIds)), [all])
+  const names = filtered ? '' : t
+  const matchingChats = useMemo(() => firstMatches(index, names, MAX_JUMPS), [index, names])
+  const matchingPeople = useMemo(() => firstMatches(people, names, MAX_PEOPLE), [people, names])
+  const settings = useMemo(
+    () =>
+      names.length < 2
+        ? []
+        : searchSettings(COMMAND_BAR_SETTINGS, names, SECTION_TITLES)
+            .slice(0, MAX_SETTINGS)
+            .map(settingRow),
+    [names],
+  )
 
   const word = /\S*$/.exec(text)?.[0] ?? ''
   const addChip = (chip: Chip): void => {
@@ -439,13 +454,9 @@ export function CommandPalette() {
 
     let jumps: Row[] = []
     if (t && !filtered) {
-      const needles = fold(t).split(/\s+/).filter(Boolean)
-      for (const { c, words } of index) {
-        if (jumps.length >= MAX_JUMPS) break
-        if (needles.every((n) => words.some((w) => w.startsWith(n)))) jumps.push(jumpRow(c))
-      }
+      jumps = matchingChats.map(({ c }) => jumpRow(c))
       for (const chat of search.chats
-        .filter((c) => !known.has(c.id) && !isStatusChat(c))
+        .filter((c) => !s.chats[c.id] && !isStatusChat(c))
         .slice(0, MAX_JUMPS)) {
         jumps.push({
           id: `chat:${chat.id}`,
@@ -478,34 +489,26 @@ export function CommandPalette() {
     }
 
     // A search with a filter is about what is there, not about new chats.
-    const startChat: Row[] = (filtered ? [] : people)
-      .filter(({ person }) => matches(t, person.name || person.handle || ''))
-      .slice(0, MAX_PEOPLE)
-      .map(({ accountId, person }) => {
-        const network = accounts[accountId]?.network ?? ''
-        return {
-          id: `person:${accountId}:${person.id}`,
-          run: () =>
-            void openPersonChat(accountId, person.id).then((opened) => opened && writeNext()),
-          content: (
-            <>
-              <Avatar
-                name={person.name || '?'}
-                seed={person.id}
-                url={person.avatar_url}
-                size={22}
-              />
-              <span className="palette-label truncate">{person.name || person.handle}</span>
-              <span className="palette-hint">
-                <UserPlus size={12} aria-hidden="true" /> New chat on{' '}
-                {networkInfo(networks, network).name}
-              </span>
-            </>
-          ),
-        }
-      })
+    const startChat: Row[] = matchingPeople.map(({ accountId, person }) => {
+      const network = accounts[accountId]?.network ?? ''
+      return {
+        id: `person:${accountId}:${person.id}`,
+        run: () =>
+          void openPersonChat(accountId, person.id).then((opened) => opened && writeNext()),
+        content: (
+          <>
+            <Avatar name={person.name || '?'} seed={person.id} url={person.avatar_url} size={22} />
+            <span className="palette-label truncate">{person.name || person.handle}</span>
+            <span className="palette-hint">
+              <UserPlus size={12} aria-hidden="true" /> New chat on{' '}
+              {networkInfo(networks, network).name}
+            </span>
+          </>
+        ),
+      }
+    })
 
-    const words = searchWords(placesOf(chips, text).chats === null ? text : query)
+    const words = searchWords(only ? text : query)
     const messages = search.messages.map<Row>((m) => ({
       id: `msg:${m.id}`,
       run: () => {
@@ -638,12 +641,6 @@ export function CommandPalette() {
     const hereLabel = mail ? 'This mail' : active?.title || 'This chat'
     const conversation = filtered ? [] : filter(here)
     const app = filtered ? [] : filter(appCommands(s, now))
-    const settings =
-      t.length < 2 || filtered
-        ? []
-        : searchSettings(COMMAND_BAR_SETTINGS, t, SECTION_TITLES)
-            .slice(0, MAX_SETTINGS)
-            .map(settingRow)
     const result: Group[] =
       t || filtered
         ? [
@@ -663,7 +660,7 @@ export function CommandPalette() {
             ...(mail ? [{ label: hereLabel, rows: conversation }] : []),
             { label: 'Recent', rows: jumps },
             ...(mail ? [] : [{ label: hereLabel, rows: conversation.slice(0, 7) }]),
-            { label: 'Atrium', rows: filter(appCommands(s, now)).slice(0, 8) },
+            { label: 'Atrium', rows: app.slice(0, 8) },
           ]
     return result.filter((g) => g.rows.length > 0)
     // prefs, panelOpen, side and labels change what the commands say.
@@ -673,8 +670,7 @@ export function CommandPalette() {
     filtered,
     query,
     all,
-    index,
-    known,
+    matchingChats,
     active,
     search,
     mails,
@@ -685,7 +681,8 @@ export function CommandPalette() {
     only,
     colorOf,
     hints,
-    people,
+    matchingPeople,
+    settings,
     networks,
     accounts,
     back,
@@ -715,6 +712,9 @@ export function CommandPalette() {
 
   const onChange = (value: string): void => {
     const next = absorb(value, chips)
+    // Let the core search while React updates the field and the local matches.
+    const searchNow = next.text.trim().length >= 2 || next.chips.length > 0
+    askChats(searchNow ? placesOf(next.chips, next.text).chats : null)
     setText(next.text)
     setChips(next.chips)
     setSelected(null)

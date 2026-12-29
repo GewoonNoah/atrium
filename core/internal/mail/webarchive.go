@@ -58,7 +58,9 @@ CREATE TABLE IF NOT EXISTS web_lines (
 	unread INTEGER NOT NULL,
 	UNIQUE (mailbox_id, key, path)
 );
-CREATE INDEX IF NOT EXISTS web_lines_path ON web_lines (mailbox_id, path);
+CREATE INDEX IF NOT EXISTS web_lines_by_folder ON web_lines (mailbox_id, path, date DESC, key DESC);
+DROP INDEX IF EXISTS web_lines_path;
+CREATE INDEX IF NOT EXISTS web_lines_by_date ON web_lines (date DESC, mailbox_id DESC, key DESC);
 CREATE VIRTUAL TABLE IF NOT EXISTS web_fts USING fts5 (
 	subject, sender, body, folder, tokenize = 'unicode61 remove_diacritics 2', prefix = '2 3'
 );
@@ -260,9 +262,13 @@ func (s *Service) readFolder(ctx context.Context, mailboxID string) (bool, error
 func (s *Service) putWebLines(ctx context.Context, mailboxID, path string, total int, rows []WebRow, all, enough bool) error {
 	return s.db.tx(ctx, func(tx *sql.Tx) error {
 		var name string
-		if err := tx.QueryRowContext(ctx, `SELECT name FROM web_folders WHERE mailbox_id = ? AND path = ?`, mailboxID, path).Scan(&name); err != nil {
+		var existing bool
+		if err := tx.QueryRowContext(ctx, `SELECT name, EXISTS (SELECT 1 FROM web_lines WHERE mailbox_id = ?1 AND path = ?2)
+			FROM web_folders WHERE mailbox_id = ?1 AND path = ?2`, mailboxID, path).Scan(&name, &existing); err != nil {
 			return missing(err)
 		}
+		// In a new folder only a repeated key can have a previous line to check.
+		seen := make(map[string]bool)
 		keys := make([]string, 0, len(rows))
 		var oldest int64
 		for _, m := range rows {
@@ -276,19 +282,24 @@ func (s *Service) putWebLines(ctx context.Context, mailboxID, path string, total
 			from := splitSender(m.From)
 			subject, start := clip(oneLine(m.Subject), 500), clip(oneLine(m.Snippet), 500)
 			var n int64
-			var same, files, starred bool
-			err := tx.QueryRowContext(ctx, `SELECT n, from_name = ? AND from_email = ? AND subject = ? AND snippet = ? AND date = ? AND unread = ? AND files = COALESCE(?, files) AND starred = COALESCE(?, starred), files, starred FROM web_lines WHERE mailbox_id = ? AND path = ? AND key = ?`,
-				from.Name, from.Email, subject, start, max(0, m.Date), m.Unread, m.Files, m.Starred, mailboxID, path, m.Key).Scan(&n, &same, &files, &starred)
-			if err != nil && !errors.Is(err, sql.ErrNoRows) {
-				return err
-			}
-			if same {
-				continue
-			}
-			if err == nil {
-				if _, err = tx.ExecContext(ctx, `DELETE FROM web_lines WHERE n = ?`, n); err != nil {
+			var files, starred bool
+			if existing || seen[m.Key] {
+				var same bool
+				err := tx.QueryRowContext(ctx, `SELECT n, from_name = ? AND from_email = ? AND subject = ? AND snippet = ? AND date = ? AND unread = ? AND files = COALESCE(?, files) AND starred = COALESCE(?, starred), files, starred FROM web_lines WHERE mailbox_id = ? AND path = ? AND key = ?`,
+					from.Name, from.Email, subject, start, max(0, m.Date), m.Unread, m.Files, m.Starred, mailboxID, path, m.Key).Scan(&n, &same, &files, &starred)
+				if err != nil && !errors.Is(err, sql.ErrNoRows) {
 					return err
 				}
+				if same {
+					continue
+				}
+				if err == nil {
+					if _, err = tx.ExecContext(ctx, `DELETE FROM web_lines WHERE n = ?`, n); err != nil {
+						return err
+					}
+				}
+			} else {
+				seen[m.Key] = true
 			}
 			if m.Files != nil {
 				files = *m.Files
@@ -380,23 +391,35 @@ func (d *db) archiveList(ctx context.Context, q Query) ([]Message, error) {
 	}
 	where, args := []string{`1 = 1`}, []any{}
 	add := func(cond string, a ...any) { where, args = append(where, cond), append(args, a...) }
+	order := ""
 	if match := search.match(); match != "" {
 		add(`l.n IN (SELECT rowid FROM web_fts WHERE web_fts MATCH ?)`, match)
+		if q.FolderID == "" && len(q.places) == 0 {
+			// Rare words start with the text hits. For a common word, stop as soon
+			// as the newest matching conversations fill the page.
+			n, err := d.countHits(ctx, "web_fts", match)
+			if err != nil || n == 0 {
+				return nil, err
+			}
+			if n == denseHits {
+				order = " INDEXED BY web_lines_by_date"
+			}
+		}
 	}
 	if q.MailboxID != "" {
 		add(`l.mailbox_id = ?`, q.MailboxID)
 	}
-	folder := deepestOf("f")
+	folder := deepestOf("l")
 	if len(q.places) > 0 {
 		var places [][2]string
 		for _, p := range q.places {
 			places = append(places, [2]string{p.box, p.path})
 		}
 		add(`(l.mailbox_id, l.path) IN (SELECT value ->> 0, value ->> 1 FROM json_each(?))`, asJSON(places))
-		folder = `f.path` // where it is listed, and where it goes back to
+		folder = `l.path` // where it is listed, and where it goes back to
 	} else if q.FolderID != "" {
 		add(`l.path = ?`, q.FolderID)
-		folder = `f.path` // undo must use the folder that was open, even when the thread is in several
+		folder = `l.path` // undo must use the folder that was open, even when the thread is in several
 	} else {
 		add(notAway("l"))
 	}
@@ -418,10 +441,15 @@ func (d *db) archiveList(ctx context.Context, q Query) ([]Message, error) {
 	if q.Before > 0 {
 		add(`(l.date, '`+WebPrefix+`' || l.mailbox_id || ':' || l.key) < (COALESCE((SELECT sort FROM messages WHERE id = ?), ?), ?)`, q.BeforeID, q.Before, q.BeforeID)
 	}
-	// With MAX the other columns are those of the newest line of the conversation.
-	return d.webRows(ctx, `SELECT `+webCols+`, `+folder+`, 0, 0, f.date FROM (SELECT l.mailbox_id, l.key, l.from_name, l.from_email, l.subject, l.snippet, MAX(l.date) AS date, l.unread, l.files, l.starred, l.path
-		FROM web_lines l WHERE `+strings.Join(where, " AND ")+withinSQL(ctx, `l.mailbox_id`)+` GROUP BY l.mailbox_id, l.key ORDER BY 7 DESC, l.mailbox_id DESC, l.key DESC LIMIT ?) f
-		ORDER BY f.date DESC, f.mailbox_id DESC, f.key DESC`, append(args, q.Limit+1)...)
+	// A conversation can be in several folders. Its first matching line in
+	// this order is its newest one. Count it once, before applying the limit.
+	rows, err := d.r.QueryContext(ctx, `SELECT `+webCols+`, `+folder+`, 0, 0, l.date
+		FROM web_lines l`+order+` WHERE `+strings.Join(where, " AND ")+withinSQL(ctx, `l.mailbox_id`)+`
+		ORDER BY l.date DESC, l.mailbox_id DESC, l.key DESC`, args...)
+	if err != nil {
+		return nil, err
+	}
+	return scanWebRows(rows, q.Limit+1)
 }
 
 func (d *db) webRows(ctx context.Context, query string, args ...any) ([]Message, error) {
@@ -429,22 +457,36 @@ func (d *db) webRows(ctx context.Context, query string, args ...any) ([]Message,
 	if err != nil {
 		return nil, err
 	}
+	return scanWebRows(rows, 0)
+}
+
+func scanWebRows(rows *sql.Rows, distinct int) ([]Message, error) {
 	defer rows.Close()
 	var out []Message
+	seen := make(map[string]bool)
 	for rows.Next() {
 		m := Message{Web: true}
 		var key string
 		var folder sql.NullString
 		var unread, woken bool
-		if err = rows.Scan(&m.MailboxID, &key, &m.From.Name, &m.From.Email, &m.Subject, &m.Snippet, &m.Date, &unread, &m.HasFiles, &m.Starred, &folder, &m.SnoozedUntil, &woken, &m.sort); err != nil {
+		if err := rows.Scan(&m.MailboxID, &key, &m.From.Name, &m.From.Email, &m.Subject, &m.Snippet, &m.Date, &unread, &m.HasFiles, &m.Starred, &folder, &m.SnoozedUntil, &woken, &m.sort); err != nil {
 			return nil, err
 		}
 		m.ID, m.Folder = WebID(m.MailboxID, key), folder.String
+		if distinct > 0 {
+			if seen[m.ID] {
+				continue
+			}
+			seen[m.ID] = true
+		}
 		m.Unread, m.seen = unread || woken, !unread
 		if m.sort != m.Date {
 			m.ReturnedAt = m.sort
 		}
 		out = append(out, m)
+		if len(out) == distinct {
+			break
+		}
 	}
 	return out, rows.Err()
 }

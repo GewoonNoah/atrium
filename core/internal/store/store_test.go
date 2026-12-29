@@ -186,6 +186,25 @@ func TestSameNumberIsOneIdentity(t *testing.T) {
 	}
 }
 
+func TestSuggestionLimitAfterDismissals(t *testing.T) {
+	s, ctx := open(t), t.Context()
+	for i := range 8 {
+		dm(t, s, "whatsapp", fmt.Sprintf("w%d", i), "  Joës  \t Doe ")
+		dm(t, s, "signal", fmt.Sprintf("s%d", i), "Joes Doe")
+	}
+	first := must[[]model.MergeSuggestion](t)(s.Suggestions(ctx))
+	if len(first) != 50 {
+		t.Fatalf("got %d suggestions", len(first))
+	}
+	if err := s.DismissSuggestion(ctx, first[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	next := must[[]model.MergeSuggestion](t)(s.Suggestions(ctx))
+	if len(next) != 50 || next[0].ID != first[1].ID {
+		t.Fatalf("did not fill the page in order: %v", next)
+	}
+}
+
 // Two accounts on one network can know one person by different IDs.
 func TestSuggestsAcrossAccountsOfOneNetwork(t *testing.T) {
 	s, ctx := open(t), context.Background()

@@ -11,7 +11,9 @@ import type {
 import { isMuted, isSnoozed } from './chats'
 import { isLabelQuiet } from './labels'
 import type { Draft } from './prefs'
-import { isStatusChat } from './status'
+import { conversationKey, groupChats } from './chatList'
+
+export { conversationKey } from './chatList'
 
 export interface Conversation {
   key: string
@@ -94,23 +96,14 @@ export function waitsForAnswer(c: Conversation, sent: SentLast = {}): boolean {
   return !c.chatIds.some((id) => (sent[id] ?? 0) > last.timestamp)
 }
 
-/** The person whose conversation a direct chat is part of; undefined for one that stands alone. */
-export function personOf(chat: Chat): string | undefined {
-  return chat.kind === 'dm' ? chat.contact_id || undefined : undefined
-}
-
-export function conversationKey(chat: Chat): string {
-  const person = personOf(chat)
-  return person ? `c:${person}` : `chat:${chat.id}`
-}
-
 function build(
   key: string,
   chats: Chat[],
   contact: Contact | undefined,
   now: number,
 ): Conversation {
-  const sorted = [...chats].sort((a, b) => b.last_activity_at - a.last_activity_at)
+  const sorted =
+    chats.length === 1 ? chats : [...chats].sort((a, b) => b.last_activity_at - a.last_activity_at)
   const newest = sorted[0] as Chat
   const live = sorted.filter((c) => !c.archived)
   const snoozes = live.filter((c) => isSnoozed(c, now)).map((c) => c.snoozed_until as number)
@@ -174,22 +167,21 @@ const builtFor = new WeakMap<Chat, Built>()
  * Gives back the same object as long as nothing it was made from changed. One new message then
  * rebuilds one conversation instead of thousands, and only the row it belongs to renders again.
  */
-function buildCached(
-  key: string,
+export function buildCached(
   members: Chat[],
-  contact: Contact | undefined,
+  contacts: Record<string, Contact>,
   now: number,
 ): Built {
   const first = members[0] as Chat
+  const contact = first.contact_id ? contacts[first.contact_id] : undefined
   const known = builtFor.get(first)
   if (
     known &&
     known.contact === contact &&
-    known.conversation.key === key &&
     now >= known.from &&
     now < known.until &&
-    known.members.length === members.length &&
-    known.members.every((c, i) => c === members[i])
+    (known.members === members ||
+      (known.members.length === members.length && known.members.every((c, i) => c === members[i])))
   )
     return known
   let from = -Infinity
@@ -201,7 +193,7 @@ function buildCached(
       else from = Math.max(from, at)
     }
   }
-  const conversation = build(key, members, contact, now)
+  const conversation = build(conversationKey(first), members, contact, now)
   const built = { members, contact, from, until, conversation }
   builtFor.set(first, built)
   return built
@@ -216,35 +208,15 @@ export function buildConversations(
   contacts: Record<string, Contact>,
   now: number,
 ): Conversation[] {
-  return conversationList(chats, contacts, now).list
+  return conversationList(groupChats(chats).groups, contacts, now).list
 }
 
 /** The list stays valid for as long as every mute and snooze is on the same side of now. */
-export function conversationList(
-  chats: readonly Chat[],
-  contacts: Record<string, Contact>,
-  now: number,
-) {
+export function conversationList(groups: Chat[][], contacts: Record<string, Contact>, now: number) {
   let from = -Infinity
   let until = Infinity
-  const groups: Chat[][] = []
-  const byContact = new Map<string, Chat[]>()
-  for (const chat of chats) {
-    if (isStatusChat(chat)) continue
-    const key = personOf(chat)
-    const list = key ? byContact.get(key) : undefined
-    if (list) {
-      list.push(chat)
-      continue
-    }
-    const group = [chat]
-    if (key) byContact.set(key, group)
-    groups.push(group)
-  }
   const conversations = groups.map((members) => {
-    const first = members[0] as Chat
-    const contact = first.contact_id ? contacts[first.contact_id] : undefined
-    const built = buildCached(conversationKey(first), members, contact, now)
+    const built = buildCached(members, contacts, now)
     from = Math.max(from, built.from)
     until = Math.min(until, built.until)
     return built.conversation

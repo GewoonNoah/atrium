@@ -169,7 +169,11 @@ func TestQueryPlans(t *testing.T) {
 		{"search links", func() error { _, e := s.SearchMessages(ctx, ParseSearch("has:link")); return e }, "messages_links"},
 		{"search chats by title", func() error { _, e := s.SearchChats(ctx, "Person", 20); return e }, ""},
 		{"search in a chat", func() error { _, e := s.SearchMessages(ctx, ParseSearch(`in:"Person 3"`)); return e }, "SEARCH m USING INDEX messages_chat_ts"},
-		{"search from somebody", func() error { _, e := s.SearchMessages(ctx, ParseSearch(`from:"Person 3"`)); return e }, "SEARCH m USING INDEX messages_sender"},
+		{"search a frequent sender", func() error { _, e := s.SearchMessages(ctx, ParseSearch(`from:"Person 3"`)); return e }, "SEARCH m USING INDEX messages_ts"},
+		{"search beyond recent senders", func() error {
+			_, e := s.SearchMessages(ctx, SearchQuery{From: "Person 39", Limit: 100})
+			return e
+		}, "SEARCH m USING INDEX messages_sender"},
 		{"names of the busiest senders", func() error {
 			s.nameSenders(ctx, chats[0], []model.NameCount{{Name: "p0"}})
 			return nil

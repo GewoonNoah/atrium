@@ -1,6 +1,7 @@
 package webaccess
 
 import (
+	"bytes"
 	"context"
 	"encoding/binary"
 	"encoding/json"
@@ -391,7 +392,7 @@ func (c *Client) Forward(w http.ResponseWriter, r *http.Request) error {
 	if len(q) > 0 {
 		path += "?" + q.Encode()
 	}
-	in := request{Method: r.Method, Path: path, ContentType: r.Header.Get("Content-Type"), Range: r.Header.Get("Range"),
+	in := request{Method: r.Method, Path: path, ContentType: r.Header.Get("Content-Type"), Range: r.Header.Get("Range"), Single: true,
 		Body: r.ContentLength != 0 && r.Body != nil && r.Body != http.NoBody}
 	raw, err := json.Marshal(in)
 	if err != nil {
@@ -439,9 +440,16 @@ func (c *Client) Forward(w http.ResponseWriter, r *http.Request) error {
 				panic(http.ErrAbortHandler) // half an answer must not look like a whole one
 			}
 			return ErrOffline
-		case f.kind == kindResponse && !started:
+		case (f.kind == kindResponse || f.kind == kindSingle) && !started:
+			head, body := f.content, []byte(nil)
+			if f.kind == kindSingle {
+				head, body, ok = bytes.Cut(f.content, []byte{'\n'})
+				if !ok {
+					return ErrOffline
+				}
+			}
 			var out response
-			if json.Unmarshal(f.content, &out) != nil || out.Status < 200 || out.Status > 599 {
+			if json.Unmarshal(head, &out) != nil || out.Status < 200 || out.Status > 599 {
 				return ErrOffline
 			}
 			for _, k := range passed {
@@ -451,6 +459,11 @@ func (c *Client) Forward(w http.ResponseWriter, r *http.Request) error {
 			}
 			started, flow = true, out.Flow
 			w.WriteHeader(out.Status)
+			if f.kind == kindSingle {
+				complete = true
+				_, _ = w.Write(body)
+				return nil
+			}
 		case f.kind == kindData && started:
 			if _, err = w.Write(f.content); err != nil {
 				return nil // whoever asked is gone

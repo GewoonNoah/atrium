@@ -12,6 +12,7 @@ cd core && go run ./cmd/atrium-seed -dir /path/to/heavy -size heavy
 # core: store benchmarks on that account (copied first, the original stays clean)
 ATRIUM_BENCH_DB=/path/to/heavy go test ./internal/store -run xxx -bench . -benchtime 20x
 ATRIUM_BENCH_DB=/path/to/heavy go test ./internal/store -run xxx -bench 'Burst|Backfill' -benchtime 1x
+MAIL_FIND=50000 go test ./internal/mail -run '^TestWebArchiveSpeed$' -count=1 -v
 
 # app: window, chat, typing, scrolling, memory, with budgets (exit code 1 when over)
 cd app && npm run build
@@ -27,7 +28,15 @@ ATRIUM_CORE=/path/to/atriumd ATRIUM_BASE_CORE=/path/to/previous/atriumd \
 # browser: from opening it on a slow phone to the chat list, with sample chats
 cd app && npm run build:web
 ATRIUM_BIN=/path/to/folder/with/both node scripts/web-startup.mjs out-web out-web-base
+
+# browser: the same search test as on desktop, with no extra CPU or round-trip delay
+ATRIUM_BIN=/path/to/folder/with/both WEB_SEARCH=/path/to/heavy WEB_CPU=1 WEB_RTT=0 \
+  node scripts/web-startup.mjs out-web
 ```
+
+The two command bar checks enter the same five queries six times each. For each query they
+wait for the actual matching messages and then one more frame. `PERF_JSON=1` prints all the
+times as well as the table. Use a matching app and core for each run.
 
 Without `ATRIUM_BENCH_DB` the benchmarks generate a small account. `perf.mjs` starts the app with
 Chromium's window-occlusion throttling switched off: Chromium hides a window that other windows
@@ -364,6 +373,93 @@ this measurement.
   connections and file downloads continue in parallel. Stopping a network cancels its wait.
 - To repair old messages the core looks through edits first and uses a small partial index
   for empty texts. The index builds in the background on upgrade.
+
+## Round 12 — searching and updating a large inbox
+
+The comparison used Linux on an Intel Core Ultra 5 225U and a copy of the same heavy seed for
+each build. The previous version was `71885a65`. The two builds took turns on a shared machine.
+
+### What appeared on screen
+
+The command bar test used three fresh sessions per build, switching the order of the builds
+in the middle round. It entered five queries six times each in every session. The desktop
+ran in a 1440 × 900 virtual display without GPU acceleration. It started searching as soon
+as the first inbox rows appeared. The browser test used a 390 × 844 phone viewport in
+Chromium, a local sync server and a 10 Mbit/s connection with no added round-trip delay or
+CPU slowdown. It let the inbox load for 3.5 seconds before searching. Compare builds within
+each test, since the two clients start at different times.
+
+| Median elapsed time | Before | After |
+| --- | ---: | ---: |
+| Desktop, input to matching messages (90 searches) | 82.7 ms | 39.2 ms |
+| Browser, input to matching messages (90 searches) | 83.3 ms | 33.6 ms |
+| Desktop, click to messages in the next chat (24 opens) | 112 ms | 76 ms |
+| Desktop, confirm to unread badges cleared (3 runs of 400 chats) | 1,331 ms | 143 ms |
+| Desktop, confirm to last read request completed | 1,283 ms | 449 ms |
+
+The 95th percentile for search went from 119 to 96 ms on desktop and from 117 to 100 ms
+in the browser. The desktop test closed the command bar after the searches, opened the
+next eight chats and confirmed **Mark everything as read**. It waited for a new timeline
+with messages and two animation frames for each open. The read check waited for the unread
+badges to disappear and one more frame. Every run had 400 successful read requests and
+the inbox still showed no unread chats after reloading.
+
+A separate Node check used 5,000 chats belonging to 4,200 people, with five chats pinned.
+It applied one `chat.updated` event at a time, then looked up the open conversation and
+the inbox order. That took **5.49 ms before and 0.76 ms after** per update. Including the
+visible inbox, status chats and unread badge took 7.90 ms before and 1.98 ms after. These
+are just the store and selectors, excluding rendering. Each figure is the median of three
+runs. Each run used nine batches of 20 updates after three warm-up batches.
+
+### Core and store
+
+With the indexes ready, each store benchmark ran four times per build, 60 calls per run
+(`-benchtime=60x`). The order switched every round. These are medians of the four times per
+call, without the window or the network.
+
+| Store operation | Before | After |
+| --- | ---: | ---: |
+| `the plan` | 24.16 ms | 2.95 ms |
+| `a` | 20.11 ms | 2.61 ms |
+| `from:sanne` | 49.22 ms | 5.15 ms |
+| `meeting` | 1.53 ms | 1.30 ms |
+| `co` | 2.11 ms | 1.37 ms |
+| `meeting from:sanne` | 10.03 ms | 9.77 ms |
+| `plan from:me` | 1.88 ms | 1.74 ms |
+| `meeting in:family` | 12.20 ms | 8.03 ms |
+| No match | 0.18 ms | 0.22 ms |
+| Chat titles and names, `san` | 8.36 ms | 3.45 ms |
+| Suggested contact merges | 27.84 ms | 20.99 ms |
+| First inbox page | 2.57 ms | 2.53 ms |
+| Messages in a typical chat | 0.97 ms | 0.95 ms |
+
+A word and a sender together still follow the text hits. Looking up completions adds a small
+cost when there is no match. The largest gains were for a prefix with few completions and for
+a frequent sender on their own.
+
+- The core looks up the first word in the vocabulary of the existing full-text index. For a
+  short list of simple completions it can read each word's newest matches first. Other prefixes
+  keep the usual full-text search. The same check as in round 10 guards against older imports.
+- A sender can fill a page from the latest 4,096 messages. If the page falls short, the full
+  sender search decides. Searches inside selected chats only check senders there.
+- The command bar already knows the people on each network and skips a second contact search.
+  It starts the request in the input handler so that the core can search while the window
+  updates local matches. It combines rapid edits and cancels superseded requests.
+  Mail and calendar keep the short typing pause during a combined search. Asking for
+  either one explicitly starts that search immediately after a pause.
+  A search that jumps to the first match still waits for the reader to finish typing.
+- A browser with a live connection can send the request in the same event. When both sides
+  support it, a small JSON answer fits in one encrypted message with its headers. Large
+  answers and older clients keep the streaming protocol.
+- The inbox shares chat order and group membership across updates. A change to a contact or
+  the arrival of a new chat rebuilds the groups. Marking all chats as read updates the list
+  once and keeps each conversation's own receipt settings.
+
+For web mail, `TestWebArchiveSpeed` filled 200 folders with 50,000 lines. Over two runs per
+build, with ten searches per run, finding `offer` went from 117–121 ms to 14 ms. Filling the
+folders took 1.60–1.76 s before and 1.56–1.59 s after. The date index lets a common query
+stop when the page has enough distinct conversations. Empty folders skip lookups for lines
+that cannot be there yet.
 
 ## Searching mail
 

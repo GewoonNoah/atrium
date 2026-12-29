@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createHttpClient } from '@/api/http'
-import { laterSearch } from './laterSearch'
+import { laterSearch, latestSearch, typingDelay } from './laterSearch'
 
 beforeEach(() => vi.useFakeTimers())
 afterEach(() => {
@@ -8,7 +8,73 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+describe('latestSearch', () => {
+  it('combines secondary requests until that place is explicitly selected', async () => {
+    const run = vi.fn((q: string) => Promise.resolve(q))
+    const { start } = latestSearch<string>(32, vi.fn(), vi.fn())
+    start('co', run, true)
+    await vi.advanceTimersByTimeAsync(20)
+    start('coffee', run, true)
+    await vi.advanceTimersByTimeAsync(30)
+    expect(run).not.toHaveBeenCalled()
+    start('coffee', run)
+    expect(run).toHaveBeenCalledOnce()
+    await vi.advanceTimersByTimeAsync(32)
+    expect(run).toHaveBeenCalledOnce()
+    start('tea', run, true)
+    await vi.advanceTimersByTimeAsync(32)
+    expect(run).toHaveBeenCalledTimes(2)
+  })
+
+  it('starts on input, keeps the request on render and cancels it when the key changes', async () => {
+    const done = vi.fn()
+    const clear = vi.fn()
+    const run = vi.fn((key: string, _signal: AbortSignal) => Promise.resolve(key))
+    const { start, stop } = latestSearch<string>(32, done, clear)
+    start('coffee', run)
+    expect(run).toHaveBeenCalledOnce()
+    start('coffee', run)
+    start('meeting', run)
+    expect(run.mock.calls[0]?.[1].aborted).toBe(true)
+    await vi.advanceTimersByTimeAsync(32)
+    expect(run).toHaveBeenCalledTimes(2)
+    expect(done).toHaveBeenCalledExactlyOnceWith('meeting')
+    start(null, run)
+    start(null, run)
+    expect(clear).toHaveBeenCalledOnce()
+    start('meeting', run)
+    stop()
+    await vi.advanceTimersByTimeAsync(32)
+    expect(done).toHaveBeenCalledOnce()
+    start('meeting', run)
+    await vi.advanceTimersByTimeAsync(32)
+    expect(done).toHaveBeenCalledTimes(2)
+  })
+})
+
 describe('laterSearch', () => {
+  it('starts on the first input, combines quick edits and ignores a late answer', async () => {
+    const delay = typingDelay(32)
+    const done = vi.fn()
+    const run = vi.fn((q: string) => Promise.resolve(q))
+    const search = (q: string) => laterSearch(delay(), () => run(q), done)
+    const drop = search('co')
+    expect(run).toHaveBeenCalledWith('co')
+    drop()
+    await vi.advanceTimersByTimeAsync(10)
+    const cancel = search('cof')
+    await vi.advanceTimersByTimeAsync(20)
+    cancel()
+    search('coffee')
+    await vi.advanceTimersByTimeAsync(31)
+    expect(run).toHaveBeenCalledOnce()
+    expect(done).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(done).toHaveBeenCalledExactlyOnceWith('coffee')
+    search('coffee shop')
+    expect(run).toHaveBeenCalledWith('coffee shop')
+  })
+
   it('aborts the request of a search that is dropped, and says nothing about it', async () => {
     const signals: AbortSignal[] = []
     vi.stubGlobal('fetch', (_url: string, init: RequestInit) => {

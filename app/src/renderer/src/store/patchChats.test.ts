@@ -195,3 +195,57 @@ describe('changeSelected', () => {
     expect(state.chats.c0?.muted_until).toBe(-1)
   })
 })
+
+describe('readAll', () => {
+  it('updates all confirmed conversations together, respecting per-chat privacy and later arrivals', () => {
+    const markRead = vi.fn(async () => undefined)
+    setClient({ ...client, markRead } as unknown as AtriumClient)
+    const chats = {
+      a: chat('a', { unread_count: 2, contact_id: 'p' }),
+      b: chat('b', { unread_count: 3, contact_id: 'p', mentions: 1 }),
+      c: chat('c', { unread_count: 1, archived: true }),
+      d: chat('d', { unread_count: 1 }),
+    }
+    state = {
+      ...state,
+      chats,
+      contacts: {},
+      tab: 'groups',
+      prefs: { ...defaultPrefs, hideReceipts: false, chats: { 'c:p': { incognito: true } } },
+    }
+    const change = vi.fn()
+    const { readAll } = createConversationActions(
+      (partial) => {
+        change()
+        state = { ...state, ...(typeof partial === 'function' ? partial(state) : partial) }
+      },
+      () => state,
+    )
+    readAll(new Set(['c:p', 'chat:c', 'chat:gone']))
+    expect(change).toHaveBeenCalledOnce()
+    expect(markRead.mock.calls).toEqual([
+      ['a', false],
+      ['b', false],
+      ['c', true],
+    ])
+    expect(state.chats.b).toMatchObject({ unread_count: 0, mentions: 0 })
+    expect(state.chats.d).toBe(chats.d)
+    expect(chats.a.unread_count).toBe(2)
+  })
+
+  it('keeps the inbox menu scoped to the visible list', () => {
+    const markRead = vi.fn(async () => undefined)
+    setClient({ ...client, markRead } as unknown as AtriumClient)
+    const chats = {
+      a: chat('a', { unread_count: 1 }),
+      b: chat('b', { unread_count: 2, kind: 'group' }),
+      c: chat('c', { unread_count: 3, kind: 'group', archived: true }),
+    }
+    state = { ...state, chats, contacts: {}, tab: 'groups', labels: {}, drafts: {} }
+    actions.readAll()
+    expect(markRead).toHaveBeenCalledOnce()
+    expect(markRead).toHaveBeenCalledWith('b', true)
+    expect(state.chats.a).toBe(chats.a)
+    expect(state.chats.c).toBe(chats.c)
+  })
+})

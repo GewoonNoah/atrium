@@ -307,9 +307,12 @@ export function Timeline({ conversation, messages, merged, choiceKey, past }: Pr
     lastInput.current = 0
     const timers = [0, 60, 160, 400, 900].map((ms) => setTimeout(place, ms))
     const end = setTimeout(() => (opening.current = false), 1400)
-    void document.fonts?.ready.then(place)
+    // Reading fonts.ready forces a layout of all newly mounted rows. Resize
+    // already places them initially. Only listen for fonts that finish later.
+    document.fonts?.addEventListener('loadingdone', place)
     place()
     return () => {
+      document.fonts?.removeEventListener('loadingdone', place)
       timers.forEach(clearTimeout)
       clearTimeout(end)
       opening.current = false

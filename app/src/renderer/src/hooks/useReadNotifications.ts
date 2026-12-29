@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { chatList } from '@/lib/chatList'
 import { clearNotification, clearRead } from '@/lib/notify'
 import { leads } from '@/lib/page'
 import { isWebVersion } from '@/lib/web'
@@ -13,11 +14,10 @@ export function useReadNotifications(): void {
     () =>
       useStore.subscribe((now, before) => {
         if (now.chats === before.chats || !leads(now)) return
-        for (const id in now.chats) {
-          const chat = now.chats[id]
+        for (const chat of chatList(now.chats).all) {
+          const id = chat.id
           const was = before.chats[id]
-          if (chat === was || !chat || !was || chat.unread_count > 0 || was.unread_count === 0)
-            continue
+          if (chat === was || !was || chat.unread_count > 0 || was.unread_count === 0) continue
           clearNotification(id)
         }
       }),

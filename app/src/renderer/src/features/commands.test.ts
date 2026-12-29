@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AppState } from '@/store/types'
+import { chat } from '@/testing/fixtures'
 
 vi.stubGlobal('location', { search: '' })
-const { hotkeyActions, matches, writeNext } = await import('./commands')
+const { firstMatches, hotkeyActions, indexName, matches, writeNext } = await import('./commands')
 
 describe('finding a name', () => {
   it('needs a word that starts with each word of the query', () => {
@@ -18,6 +19,33 @@ describe('finding a name', () => {
     expect(matches('piet', 'Zoë')).toBe(false)
     expect(matches('', 'Zoë')).toBe(true)
     expect(matches('zoe', 'Zoë')).toBe(true)
+  })
+
+  it('keeps the first matching chats in inbox order, including accented names and handles', () => {
+    const list = ['Zoe Aberg', 'Berg/Zoë', 'Zoe', 'zoe.b@example.com', 'Zoë-Bakker'].map(
+      (name) => ({ name, index: indexName(name) }),
+    )
+    expect(firstMatches(list, 'zoe B', 2)).toEqual([list[1], list[3]])
+    expect(firstMatches(list, 'B ZOË', 3)).toEqual([list[1], list[3], list[4]])
+    expect(firstMatches(list, '', 2)).toEqual([])
+  })
+})
+
+describe('marking the inbox as read', () => {
+  it('confirms once and sends all unread conversations together', () => {
+    const openDialog = vi.fn<(dialog: { run: () => void }) => void>()
+    const readAll = vi.fn()
+    const chats = {
+      a: chat('a', { contact_id: 'p', unread_count: 2 }),
+      b: chat('b', { contact_id: 'p', unread_count: 1 }),
+      c: chat('c', { kind: 'group', unread_count: 1 }),
+      d: chat('d'),
+    }
+    hotkeyActions.readAll({ openDialog, readAll, chats } as unknown as AppState)
+    expect(readAll).not.toHaveBeenCalled()
+    expect(openDialog).toHaveBeenCalledOnce()
+    openDialog.mock.calls[0]![0].run()
+    expect(readAll).toHaveBeenCalledExactlyOnceWith(new Set(['c:p', 'chat:c']))
   })
 })
 
