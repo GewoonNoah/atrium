@@ -46,7 +46,14 @@ import { toggleStar, toggleUnread } from './keys'
 import { askSnooze } from './later'
 import { askLeave } from './leave'
 import { MoveMenu } from './MoveMenu'
-import { canShow, MAX_PREVIEW, openMailFile, PREVIEW, saveMailFile } from './openFile'
+import {
+  canShow,
+  MAX_PREVIEW,
+  openMailFile,
+  PREVIEW,
+  saveMailFile,
+  saveMailFiles,
+} from './openFile'
 import { prepareAnswer, useAnswers } from './ready'
 import { RemindMenu } from './RemindMenu'
 import { useMailRole } from './role'
@@ -54,6 +61,7 @@ import { PersonButton } from './PersonCard'
 import { Sender } from './Sender'
 import { shareMail, shareMailFile } from './share'
 import { attempt } from './pages/kit'
+import { MailDetails } from './MailDetails'
 import { MailFace } from './MailFace'
 import { MailFrame } from './MailFrame'
 import { canPlan, MailMoments, planMail } from './MailMoments'
@@ -115,6 +123,8 @@ export function Reader({ id }: { id: string }) {
   const who = mine ? (m.to?.[0] ?? m.from) : m.from
   const shown = picked ?? who
   const verified = mine ? undefined : insight?.verified
+  // Nothing to pay or call from a mail that Atrium warns about, and that is only known a moment later.
+  const trusted = !!insight && !body?.junk && !insight.warnings?.some((w) => w.level === 'caution')
   const showPerson = (person: MailAddress): void => {
     setAbout(true)
     setPicked(person)
@@ -169,12 +179,13 @@ export function Reader({ id }: { id: string }) {
               (web && !pageDoesMore(box) ? (
                 <PageFiles files={files} label={pageLabel(box)} onOpen={() => openInPage(id)} />
               ) : (
-                <Files id={id} files={files} web={web} />
+                <Files id={id} title={m.subject} files={files} web={web} />
               ))}
           </header>
           <InsightLines m={m} insight={insight} images={images} />
           <InviteCard state={invite} m={m} />
           {body?.has_html && !invite.invite && <MailMoments m={m} body={body} />}
+          {body?.has_html && !mine && !m.list && trusted && <MailDetails m={m} body={body} />}
           <AiNote help={help} />
           <ReadyNote id={id} />
           <Conversation key={id} id={id} parts={parts} onAbout={showPerson} />
@@ -688,7 +699,20 @@ function PageFiles({
   )
 }
 
-function Files({ id, files, web }: { id: string; files: MailAttachment[]; web: boolean }) {
+/** Not the name of a part: those are numbers. */
+const ALL = 'all'
+
+function Files({
+  id,
+  title,
+  files,
+  web,
+}: {
+  id: string
+  title: string
+  files: MailAttachment[]
+  web: boolean
+}) {
   const [busy, setBusy] = useState<string | null>(null)
   const [broken, setBroken] = useState<string[]>([])
 
@@ -756,6 +780,24 @@ function Files({ id, files, web }: { id: string; files: MailAttachment[]; web: b
           </li>
         )
       })}
+      {files.length > 1 && (
+        <li className="mail-files-all">
+          <button
+            type="button"
+            className="btn"
+            title="All files in one zip"
+            disabled={busy !== null}
+            onClick={() => void run(ALL, saveMailFiles(id, title, files))}
+          >
+            {busy === ALL ? (
+              <span className="spinner" aria-hidden="true" />
+            ) : (
+              <Download size={15} aria-hidden="true" />
+            )}
+            Download all
+          </button>
+        </li>
+      )}
     </ul>
   )
 }

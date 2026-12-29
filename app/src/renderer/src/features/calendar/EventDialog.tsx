@@ -27,11 +27,9 @@ import { answerLabel, repeatText } from '@/lib/invite'
 import { realHost } from '@/lib/linkHost'
 import { linkify } from '@/lib/links'
 import { comboOf } from '@/lib/hotkeys'
-import { isMac, isTypingTarget } from '@/lib/keys'
-import { placeUrl } from '@/lib/location'
+import { isTypingTarget } from '@/lib/keys'
 import { useStore } from '@/store'
 import { useCalendar } from '@/store/calendar'
-import { isAppleTouch } from '@/web/installed'
 import { closeDialog, Modal } from '../dialogs/kit'
 import { isLong, shownItems, spanOf } from '@/lib/agenda'
 import { useNow } from '@/hooks/useNow'
@@ -40,6 +38,7 @@ import { colorStyle, useEventColor } from './colors'
 import { DayGlance } from './DayGlance'
 import { keepApart, mergeThese, useCalendarNames } from './merge'
 import { People } from './People'
+import { PlaceLink } from './PlaceLink'
 import { eventLines, eventWhen, titleOf, untilText } from './text'
 
 /** Everything about one event, and what you can do with it. */
@@ -68,7 +67,6 @@ export function EventDialog({ event: e }: { event: CalendarItem }) {
   const people = e.people ?? []
   const unnamed = guests - people.filter((p) => !p.organizer || p.answer).length
   const answer = ownAnswer(e, me)
-  const map = placeUrl(e.place ?? '', isMac || isAppleTouch())
   const others = people.filter((p) => p.email && !p.room && !isOwn(me, p.email))
   const elsewhere = (e.also_in ?? []).filter((id) => !copies.some((c) => c.calendar_id === id))
   const dates = [
@@ -179,13 +177,7 @@ export function EventDialog({ event: e }: { event: CalendarItem }) {
         <div className="cal-group">
           {e.place && (
             <Row icon={<MapPin size={17} />} label="Place">
-              {map ? (
-                <a href={map} target="_blank" rel="noreferrer noopener" title="Show on the map">
-                  <bdi>{e.place}</bdi>
-                </a>
-              ) : (
-                <bdi>{e.place}</bdi>
-              )}
+              <PlaceLink place={e.place} />
             </Row>
           )}
           {source && <From source={source} />}

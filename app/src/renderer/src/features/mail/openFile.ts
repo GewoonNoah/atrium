@@ -1,6 +1,7 @@
 import { getClient } from '@/api/session'
-import { downloadBlob, readerName } from '@/lib/files'
+import { downloadBlob, fileName, readerName } from '@/lib/files'
 import { isWebVersion } from '@/lib/web'
+import { zipOf, type ZipFile } from '@/lib/zip'
 import { useStore } from '@/store'
 import { errorMessage } from '../dialogs/kit'
 import { isPdf } from '../viewer/pdf'
@@ -22,6 +23,23 @@ export async function saveMailFile(message: string, f: File): Promise<void> {
     downloadBlob(await getClient().mail.file(message, f.part), f.name || 'file')
   } catch (error) {
     useStore.getState().showToast(errorMessage(error, 'Could not get this file'), { tone: 'error' })
+  }
+}
+
+/** All files of a mail in one zip, so that the computer asks only once where to put them. */
+export async function saveMailFiles(message: string, title: string, files: File[]): Promise<void> {
+  try {
+    const got: ZipFile[] = []
+    // One by one: a web mailbox gets each from its page.
+    for (const f of files) {
+      const blob = await getClient().mail.file(message, f.part)
+      got.push({ name: f.name || 'file', data: new Uint8Array(await blob.arrayBuffer()) })
+    }
+    downloadBlob(zipOf(got), fileName(title || 'mail', 'zip'))
+  } catch (error) {
+    useStore
+      .getState()
+      .showToast(errorMessage(error, 'Could not get these files'), { tone: 'error' })
   }
 }
 

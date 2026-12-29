@@ -963,6 +963,11 @@ button.mail-to:hover {
   text-align: left;
 }
 
+.mail-files .mail-files-all {
+  padding: 0;
+  border: 0;
+}
+
 button.mail-file:hover:not(:disabled) {
   background: var(--hover);
 }

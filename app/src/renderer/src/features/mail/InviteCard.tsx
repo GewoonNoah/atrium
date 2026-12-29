@@ -33,6 +33,7 @@ import { mergeEvents } from '@/lib/mergeEvents'
 import { addDays, startOfDay } from '@/lib/time'
 import { useStore } from '@/store'
 import { useCalendar } from '@/store/calendar'
+import { PlaceLink } from '../calendar/PlaceLink'
 import { errorMessage } from '../dialogs/kit'
 import { forgetInvite, keepInvite } from './invites'
 import { saveMailFile } from './openFile'
@@ -143,7 +144,7 @@ function Card({
         )}
         {i.place && (
           <p>
-            <MapPin size={14} aria-hidden="true" /> <span dir="auto">{i.place}</span>
+            <MapPin size={14} aria-hidden="true" /> <PlaceLink place={i.place} />
           </p>
         )}
         {i.link && (

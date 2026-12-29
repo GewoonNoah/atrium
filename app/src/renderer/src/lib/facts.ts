@@ -1,9 +1,9 @@
 import { addDays, startOfDay } from './time'
 import { parseWhen } from './when'
 
-/** Things in a message you can use at once: a phone number, an address, an IBAN, a moment. */
+/** Things in a message you can use at once: a phone number, an address, an IBAN, an IP address, a moment. */
 export type Fact =
-  { type: 'phone' | 'email' | 'iban'; start: number; end: number; value: string } | When
+  { type: 'phone' | 'email' | 'iban' | 'ip'; start: number; end: number; value: string } | When
 
 /** A day or a moment that somebody named. */
 export interface When {
@@ -23,6 +23,11 @@ const EMAIL = /[\p{L}\d._%+-]+@[\p{L}\d-]+(?:\.[\p{L}\d-]+)*\.\p{L}{2,}/gu
 const IBAN = /\b[A-Z]{2}\d{2}(?: ?[A-Z\d]{4}){2,7}(?: ?[A-Z\d]{1,3})?\b/g
 const PHONE =
   /(?<![\p{L}\d/.,:-])(?:\+|00|0(?=[1-9]))\d(?:[ -]?\(?\d\)?){7,13}(?![\p{L}\d/:]|[.,-]\d)/gu
+/** With the size of the network behind it, when that is there: 10.0.0.0/24. */
+const IP = /(?<![\p{L}\d/.,:@-])(?:\d{1,3}\.){3}\d{1,3}(?:\/\d{1,2})?(?![\p{L}\d/]|[.,-]\d)/gu
+/** Before four numbers that are something else. */
+const NOT_IP =
+  /(?:\bv|version|versie|release|build|firmware|section|chapter|paragraph|paragraaf|hoofdstuk|artikel|abschnitt|kapitel|§)[\s.:]*$/i
 
 /** The first letters of a month are enough to know which one it is; "mrt" is the odd one out. */
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
@@ -173,6 +178,17 @@ export function isIban(value: string): boolean {
   return rest === 1
 }
 
+/** 1.2.3.4 is more often a chapter than a computer, so small numbers only count when all are the same. */
+function isIp(value: string): boolean {
+  const [address = '', size] = value.split('/')
+  const parts = address.split('.')
+  return (
+    parts.every((p) => Number(p) <= 255 && !/^0\d/.test(p)) &&
+    (size === undefined || Number(size) <= 32) &&
+    (parts.some((p) => Number(p) >= 10) || new Set(parts).size === 1)
+  )
+}
+
 /** In the order of the text, without overlap. `at` is when it was said: "tomorrow" counts from there. */
 export function factsIn(text: string, at: number, now: number): Fact[] {
   if (!MAY_HAVE.test(text)) return []
@@ -194,6 +210,10 @@ export function factsIn(text: string, at: number, now: number): Fact[] {
     if (isIban(own))
       add({ type: 'iban', start, end: start + own.length, value: own.replace(/ /g, '') })
   })
+  each(IP, (value, start, end) => {
+    if (isIp(value) && !NOT_IP.test(text.slice(Math.max(0, start - 20), start)))
+      add({ type: 'ip', start, end, value })
+  })
   for (const pattern of [WHEN, TODAY])
     for (const m of text.matchAll(pattern)) {
       const before = text.slice(Math.max(0, m.index - 20), m.index)
@@ -210,6 +230,21 @@ export function factsIn(text: string, at: number, now: number): Fact[] {
     if (digits >= 9 && digits <= 15) add({ type: 'phone', start, end, value: value.trim() })
   })
   return found.sort((a, b) => a.start - b.start)
+}
+
+/** The numbers in a text that you would copy, each once. An IBAN is in groups, to compare it. */
+export function detailsIn(text: string, at: number): string[] {
+  const out = new Map<string, string>()
+  for (const f of factsIn(text, at, at)) {
+    if (f.type === 'iban') out.set(f.value, f.value.replace(/(.{4})(?=.)/g, '$1 '))
+    else if (f.type === 'ip') out.set(f.value, f.value)
+    else if (f.type === 'phone') {
+      // "06 1234 5678" and "+31 6 1234 5678" are one number, and the first one said is shown.
+      const key = f.value.replace(/\D/g, '').slice(-8)
+      if (!out.has(key)) out.set(key, f.value)
+    }
+  }
+  return [...out.values()]
 }
 
 const ABOUT_CODE =

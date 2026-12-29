@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { dayKey } from './agenda'
-import { codeIn, factsIn, isIban } from './facts'
+import { codeIn, detailsIn, factsIn, isIban } from './facts'
 
 const NOW = new Date(2026, 5, 10, 9).getTime() // a Wednesday
 const seen = (text: string) =>
@@ -73,9 +73,50 @@ describe('factsIn', () => {
       expect(seen(text), text).toEqual([])
   })
   it('leaves other numbers alone', () => {
-    for (const text of ['Order 20261224001', '€ 1.234,56', '192.168.178.100', 'v0123456789x'])
+    for (const text of ['Order 20261224001', '€ 1.234,56', 'v0123456789x'])
       expect(seen(text)).toEqual([])
     expect(isIban('NL92ABNA0417164300')).toBe(false)
+  })
+})
+
+describe('an IP address', () => {
+  it('is found, with the size of its network', () => {
+    for (const [text, ip] of [
+      ['De server is 192.168.178.100.', '192.168.178.100'],
+      ['Whitelist 203.0.113.0/24, please', '203.0.113.0/24'],
+      ['DNS: 1.1.1.1', '1.1.1.1'],
+      ['(10.0.0.1:8080)', '10.0.0.1'],
+    ])
+      expect(seen(text!), text).toEqual([['ip', ip]])
+  })
+  it('is not a version, a chapter or a number that cannot be one', () => {
+    for (const text of [
+      'Version 1.12.20.4',
+      'v10.2.0.1',
+      'see 1.2.3.4',
+      'Paragraaf 10.1.2.3',
+      '300.1.1.1',
+      '10.0.0.1/64',
+      '10.20.30.40.50',
+      '06.12.34.56',
+      'build: 120.0.6099.109',
+    ])
+      expect(
+        seen(text).filter(([type]) => type === 'ip'),
+        text,
+      ).toEqual([])
+  })
+})
+
+describe('detailsIn', () => {
+  it('gives every number once, ready to copy', () => {
+    expect(
+      detailsIn(
+        'Betaal op NL91ABNA0417164300 (NL91 ABNA 0417 1643 00). Bel 06 5550 0142 of +31 6 5550 0142. ' +
+          'Server 203.0.113.7, morgen om 15:00, sanne@example.com',
+        NOW,
+      ),
+    ).toEqual(['NL91 ABNA 0417 1643 00', '06 5550 0142', '203.0.113.7'])
   })
 })
 

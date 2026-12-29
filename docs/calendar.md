@@ -63,7 +63,7 @@ passwords to other programs.
   sliders. Hidden calendars, quiet hours and what you said no to stay quiet. On a phone or in a browser it can
   also come while Atrium is closed: turn on **Also before an event** there ([docs/web.md](web.md#notifications)).
 - **The place on a map.** Click the place of an event to look it up: in Apple Maps on a Mac, iPhone or iPad, and in
-  OpenStreetMap elsewhere. Nothing goes there before you click.
+  OpenStreetMap elsewhere. The place in an invitation in a mail does the same. Nothing goes there before you click.
 - **Look at an event.** Click it. Below the name and the time are the hours around it, with what else you have
   then in the calendars that you see. Click one of those to open it. A whole day has no hours. Under that is
   what the calendar knows: the place, the meeting, the calendar and its account, other calendars that it is in,
