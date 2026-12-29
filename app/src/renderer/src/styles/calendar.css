@@ -2391,9 +2391,53 @@ textarea.cal-field {
 }
 
 /* In a narrow window the plus alone keeps the header in one row. */
-@media (max-width: 860px) {
-  .cal-new span {
-    display: none;
+/*
+ * The heading looks at its own width: the calendars beside it and the window buttons take room too.
+ * It stays on one line as long as it can, and never takes more than two.
+ */
+@media (min-width: 721px) {
+  .cal-head {
+    container: cal-head / inline-size;
+  }
+
+  @container cal-head (max-width: 960px) {
+    .cal-head h1 {
+      font-size: var(--fs-xl);
+    }
+  }
+
+  @container cal-head (max-width: 840px) {
+    .cal-new span {
+      display: none;
+    }
+  }
+
+  /* The week or the year goes below the days. */
+  @container cal-head (min-width: 601px) and (max-width: 750px) {
+    .cal-head h1 {
+      flex-basis: 100px;
+      font-size: var(--fs-lg);
+    }
+
+    .cal-head h1 span {
+      display: block;
+      font-size: var(--fs-sm);
+    }
+
+    .cal-head > * + * {
+      margin-left: -6px;
+    }
+  }
+
+  /* The title with the button for a new event, and the other buttons below them. */
+  @container cal-head (max-width: 600px) {
+    .cal-head h1 {
+      flex-basis: calc(100% - 64px);
+    }
+
+    .cal-head > :not(h1, .cal-new) {
+      order: 1;
+    }
   }
 }
 
