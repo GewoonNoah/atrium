@@ -98,7 +98,7 @@ function Question({ request, name }: { request: AgentRequest; name: string }) {
       if (!remove) return acceptAgentLogin(request)
       if (request.account_id) await removeAccount(request.account_id)
       await answerAgent(request, 'done')
-      showToast(`Removed ${who ?? `the ${name} account`}`)
+      showToast(`Removed ${who ?? `the ${name} account`}`, { tone: 'done' })
     })
   const no = (): void => {
     void run(async () => void (await answerAgent(request, 'declined')))

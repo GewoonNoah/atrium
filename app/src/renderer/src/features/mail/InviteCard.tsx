@@ -315,7 +315,7 @@ async function sendAnswer(i: MailInvite, said: MailAnswer, state: InviteState): 
     const answered = await getClient().mail.answerInvite(i.message_id, said, uiLanguage, again)
     keepInvite(answered)
     state.put(answered)
-    showToast('Your answer was sent')
+    showToast('Your answer was sent', { tone: 'done' })
   } catch (error) {
     forgetInvite(i.message_id)
     void state.load()

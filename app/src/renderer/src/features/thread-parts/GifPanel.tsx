@@ -280,7 +280,9 @@ function Gifs({ video, group, onPick }: { video: boolean; group: Group; onPick: 
     if (shelf === 'favourites') setChanged((n) => n + 1)
     useStore
       .getState()
-      .showToast(kept ? 'Added to your favourite GIFs' : 'Removed from your favourite GIFs')
+      .showToast(kept ? 'Added to your favourite GIFs' : 'Removed from your favourite GIFs', {
+        tone: 'done',
+      })
   }
 
   return (

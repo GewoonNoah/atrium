@@ -191,6 +191,7 @@ export async function prepareAnswer(id: string): Promise<void> {
     if (openId === id && !composing) useStore.getState().resumeMail(draft.id)
     else
       showToast('An answer is ready', {
+        tone: 'done',
         action: { label: 'Open', run: () => useStore.getState().resumeMail(draft.id) },
       })
   } catch (e) {
@@ -219,6 +220,7 @@ export async function prepareAnswers(list: readonly MailMessage[]): Promise<void
     })
   if (made === 0) return showToast('None of these mails seems to need an answer')
   showToast(made === 1 ? '1 answer is ready' : `${made} answers are ready`, {
+    tone: 'done',
     action: { label: 'See them', run: () => useStore.getState().openMailPage('ready') },
   })
 }

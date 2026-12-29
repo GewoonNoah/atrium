@@ -71,7 +71,7 @@ export function AiNote({ help }: { help: AiHelp }) {
           onClick={() =>
             void navigator.clipboard
               .writeText(text)
-              .then(() => useStore.getState().showToast('Copied'))
+              .then(() => useStore.getState().showToast('Copied', { tone: 'done' }))
           }
         >
           <Copy size={14} />

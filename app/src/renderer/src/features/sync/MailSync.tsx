@@ -23,7 +23,10 @@ export function MailPasswords({ status }: { status: SyncStatus }) {
         if (!on)
           useStore
             .getState()
-            .showToast('Mail passwords leave your account. Your computers keep the ones they have.')
+            .showToast(
+              'Mail passwords leave your account. Your computers keep the ones they have.',
+              { tone: 'done' },
+            )
       })
       .catch((e: unknown) => useStore.getState().showToast(td(syncError(e)), { tone: 'error' }))
       .finally(() => {

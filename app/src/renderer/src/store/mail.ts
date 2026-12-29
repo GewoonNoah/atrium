@@ -1153,7 +1153,7 @@ export function createMailActions(set: SetState, get: Get): MailActions {
       const [, code, message] = /^code:([^:]+):(.+)$/.exec(id) ?? []
       if (code)
         navigator.clipboard.writeText(code).then(
-          () => get().showToast('Code copied'),
+          () => get().showToast('Code copied', { tone: 'done' }),
           () => undefined,
         )
       get().openMail(ALL_INBOXES)
@@ -1515,7 +1515,7 @@ export function createMailActions(set: SetState, get: Get): MailActions {
           .then(() => moveBack(list, to))
           .then(() => {
             setJunk((id) => start.bodies[id]?.junk)
-            get().showToast('Put back')
+            get().showToast('Put back', { tone: 'done' })
           })
           .catch((e: unknown) =>
             get().showToast(reason(e, 'Could not put it back'), { tone: 'error' }),
@@ -1562,7 +1562,7 @@ export function createMailActions(set: SetState, get: Get): MailActions {
       })
       outAgain(ids)
       if (until === 0) {
-        get().showToast('Back in the inbox')
+        get().showToast('Back in the inbox', { tone: 'done' })
         void reread()
         return
       }

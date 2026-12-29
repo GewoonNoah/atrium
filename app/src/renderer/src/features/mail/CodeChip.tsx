@@ -4,7 +4,7 @@ import { useStore } from '@/store'
 export function copyCode(code: string): void {
   const { showToast } = useStore.getState()
   navigator.clipboard.writeText(code).then(
-    () => showToast('Code copied'),
+    () => showToast('Code copied', { tone: 'done' }),
     () => showToast('Could not copy', { tone: 'error' }),
   )
 }

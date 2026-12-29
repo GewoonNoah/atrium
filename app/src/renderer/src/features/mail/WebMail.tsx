@@ -12,7 +12,7 @@ import { useOneWebPage } from './oneWebPage'
 import { SignInMenu } from './SignInMenu'
 
 /** The page lies above everything in the window, so it has to go while one of these is over it. */
-const ABOVE = '.scrim, .lightbox, .menu, .float, .toast, .update-notice, [role="dialog"]'
+const ABOVE = '.scrim, .lightbox, .menu, .float, .toast-line, .toast-card, [role="dialog"]'
 
 /** The frame of this pane in its window, when Atrium shows a split screen. */
 const paneFrame = (): Element | null => (isPane ? window.frameElement : null)

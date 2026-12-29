@@ -146,7 +146,7 @@ export function PairWait({ onEnd }: { onEnd: (problem: string | null) => void })
       await getClient().syncPairConfirm(yes)
       if (!yes) return end.current('Nothing was signed in. You can ask again.')
       await refreshSyncStatus()
-      useStore.getState().showToast('Approved. Your settings are on their way.')
+      useStore.getState().showToast('Approved. Your settings are on their way.', { tone: 'done' })
     })
 
   if (state.state === 'confirm')

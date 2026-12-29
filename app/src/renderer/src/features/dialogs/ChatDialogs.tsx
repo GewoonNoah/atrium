@@ -91,7 +91,7 @@ export function MergeDialog({ chatKey }: { chatKey: string }) {
     void run(async () => {
       await useStore.getState().mergeContacts(ids)
       closeDialog()
-      useStore.getState().showToast('Merged into one conversation')
+      useStore.getState().showToast('Merged into one conversation', { tone: 'done' })
     }, 'Could not merge. Nothing was changed.')
   }
 
@@ -688,6 +688,7 @@ export function AddMemberDialog({ chatId }: { chatId: string }) {
         .getState()
         .showToast(
           chosen.length === 1 ? `Added ${chosen[0]?.name}` : `Added ${chosen.length} people`,
+          { tone: 'done' },
         )
     })
   }
@@ -835,7 +836,7 @@ export function RenameDialog({ chatKey }: { chatKey: string }) {
         chatKey={chatKey}
         onSaved={(text) => {
           closeDialog()
-          useStore.getState().showToast(text)
+          useStore.getState().showToast(text, { tone: 'done' })
         }}
       />
     </Modal>
@@ -1023,6 +1024,7 @@ function SendToChats({
             targets.length === 1
               ? `Forwarded to ${targets[0]!.title}`
               : `Forwarded to ${targets.length} chats`,
+            { tone: 'done' },
           )
         return
       }

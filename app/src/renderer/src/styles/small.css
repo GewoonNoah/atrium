@@ -1199,7 +1199,7 @@
   }
 
   /* What went wrong in a sheet that stays open shows above it. */
-  body:has(> .bottom-sheet) .toast.error {
+  body:has(> .bottom-sheet) .toasts:has(> .error) {
     z-index: 81;
   }
 
@@ -1292,15 +1292,15 @@
     height: 48px;
   }
 
-  .notices {
+  .toasts-arrival {
     right: 12px;
     left: 12px;
     width: auto;
     max-width: none;
   }
 
-  .toast,
-  .update-notice {
+  .toasts-line,
+  .toasts-card {
     right: 12px;
     bottom: calc(var(--rail-bar) + 4px);
     left: 12px;
@@ -1309,17 +1309,17 @@
   }
 
   /* Over the messages, not over the field you write in. */
-  .app:has(.shell:is(.chat-open, .solo)) .toast,
-  .app:has(.shell:is(.chat-open, .solo)) .update-notice {
+  .app:has(.shell:is(.chat-open, .solo)) .toasts-line,
+  .app:has(.shell:is(.chat-open, .solo)) .toasts-card {
     bottom: calc(var(--safe-bottom) + 76px);
   }
 
   /* And not over the panel in the place of the keyboard. */
-  .app:has(.shell .thread .add-panel:not(.full)) .toast {
+  .app:has(.shell .thread .add-panel:not(.full)) .toasts-line {
     bottom: calc(var(--panel-low) + 76px);
   }
 
-  .app:has(.shell .thread .add-panel.high:not(.full)) .toast {
+  .app:has(.shell .thread .add-panel.high:not(.full)) .toasts-line {
     bottom: calc(var(--panel-high) + 76px);
   }
 

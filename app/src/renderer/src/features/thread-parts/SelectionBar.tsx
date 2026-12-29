@@ -46,7 +46,7 @@ export function SelectionBar({ messages }: { messages: Message[] }) {
       .join('\n')
     navigator.clipboard.writeText(text).then(
       () => {
-        showToast('Copied')
+        showToast('Copied', { tone: 'done' })
         done()
       },
       () => showToast('Could not copy', { tone: 'error' }),

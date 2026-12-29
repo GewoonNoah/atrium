@@ -117,7 +117,7 @@ function OnThisComputer() {
       const done = await getClient().calendar.move()
       setLeft(Object.fromEntries(done.left.map((l) => [l.id, l.error])))
       await useCalendar.getState().load()
-      if (!done.left.length) showToast('Your calendars are in the Cloud now')
+      if (!done.left.length) showToast('Your calendars are in the Cloud now', { tone: 'done' })
     } catch (e) {
       setError(errorMessage(e))
     }
@@ -133,7 +133,7 @@ function OnThisComputer() {
       run: async () => {
         await getClient().calendar.removeAccount(a.id)
         await useCalendar.getState().load()
-        showToast(`Removed ${a.name}`)
+        showToast(`Removed ${a.name}`, { tone: 'done' })
       },
     })
   return (
@@ -204,7 +204,7 @@ function AccountRow({ account: a }: { account: CalendarAccount }) {
       run: async () => {
         await getClient().calendar.removeAccount(a.id)
         await useCalendar.getState().load()
-        showToast(`Removed ${a.name}`)
+        showToast(`Removed ${a.name}`, { tone: 'done' })
       },
     })
   return (

@@ -34,7 +34,7 @@ export function FolderDialog({ mailbox, parent, ids }: Props) {
       if (inside) useFolders.getState().setOpen({ [inside]: true })
       closeDialog()
       if (ids) void useStore.getState().moveMail(ids, { folder })
-      else useStore.getState().showToast('Folder made')
+      else useStore.getState().showToast('Folder made', { tone: 'done' })
     })
   return (
     <Modal

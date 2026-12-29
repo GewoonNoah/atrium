@@ -203,12 +203,12 @@ try {
 
   // Nobody presses "Check": the automatic check finds and downloads it.
   await page
-    .waitFor(`document.querySelector('.update-notice .primary')`, 90_000)
+    .waitFor(`document.querySelector('.toast-card .primary')`, 90_000)
     .catch(async (error) => {
       const state = await page.evaluate(`window.atrium.getUpdateState()`)
       throw new Error(`${error.message}; state ${JSON.stringify(state)}`)
     })
-  const notice = await page.evaluate(`document.querySelector('.update-notice').innerText`)
+  const notice = await page.evaluate(`document.querySelector('.toast-card').innerText`)
   for (const part of ['A new version is ready', `Version ${next}`])
     assert(notice.includes(part), `odd notice: ${notice}`)
   ok(`downloaded ${next}: ${notice.replace(/\s+/g, ' ')}`)
@@ -222,7 +222,7 @@ try {
   }
 
   const firstPid = page.pid
-  await page.click('.update-notice .primary', 'Restart to update')
+  await page.click('.toast-card .primary', 'Restart to update')
   const left = await Promise.race([page.exited.then(() => true), sleep(60_000).then(() => false)])
   assert(left, 'the app did not quit for the update')
   ok('the app quit')

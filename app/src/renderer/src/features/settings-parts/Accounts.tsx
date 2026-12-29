@@ -266,7 +266,7 @@ function AccountRow({ account }: { account: Account }) {
                 danger: true,
                 run: async () => {
                   await useStore.getState().removeAccount(account.id)
-                  useStore.getState().showToast(`Removed ${title}`)
+                  useStore.getState().showToast(`Removed ${title}`, { tone: 'done' })
                 },
               })
             }

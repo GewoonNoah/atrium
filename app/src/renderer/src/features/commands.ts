@@ -838,6 +838,7 @@ export function appCommands(s: AppState, now = Date.now()): Command[] {
           hidden
             ? 'Others can see when you read and type, except in chats you read privately'
             : 'Reading privately by default: no read receipts, no typing',
+          { tone: 'done' },
         )
       },
     },
@@ -895,6 +896,7 @@ export function appCommands(s: AppState, now = Date.now()): Command[] {
           s.prefs.privacyScreen
             ? 'Atrium stays readable in the background'
             : 'Atrium is blurred while another window is in front',
+          { tone: 'done' },
         )
       },
     },
@@ -908,6 +910,7 @@ export function appCommands(s: AppState, now = Date.now()): Command[] {
           s.prefs.quietHours
             ? 'Quiet hours are off'
             : `Quiet every day from ${s.prefs.quietFrom} to ${s.prefs.quietTo}`,
+          { tone: 'done' },
         )
       },
     },

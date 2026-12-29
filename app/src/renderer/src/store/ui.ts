@@ -311,6 +311,7 @@ export function createUiActions(set: Set, get: Get): UiActions {
           : typing
             ? `Reading ${conversation.title} privately: no read receipts`
             : `Reading ${conversation.title} privately: no read receipts, no typing`,
+        { tone: 'done' },
       )
     },
 

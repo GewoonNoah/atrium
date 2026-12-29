@@ -55,6 +55,7 @@ export function createLoginActions(set: Set, get: Get): LoginActions {
         extra
           ? td(step.instructions || 'Your old messages come in now. That can take a while.')
           : `${name} is connected`,
+        { tone: 'done' },
       )
       if (asked)
         void get()

@@ -282,7 +282,7 @@ async function deliver(id: string): Promise<void> {
   }
   forgetOld(d)
   s.dropDraft(id)
-  s.showToast('Sent')
+  s.showToast('Sent', { tone: 'done' })
 }
 
 /** The draft on the server that was sent or saved anew goes to the trash. */
@@ -301,7 +301,7 @@ export async function saveToServer(id: string): Promise<void> {
   await getClient().mail.saveDraft(await outgoing(d))
   forgetOld(d)
   s.dropDraft(id)
-  s.showToast('Saved in your drafts')
+  s.showToast('Saved in your drafts', { tone: 'done' })
 }
 
 /** Goes on with a mail from the outbox. It goes out as it was until the change is saved. */
@@ -382,5 +382,7 @@ export async function savePlanned(id: string, when?: number | 'now'): Promise<vo
   })
   if (when === 'now') await mail.sendPlanned(planned.id)
   s.dropDraft(id)
-  s.showToast(when === 'now' ? 'Sent' : `Goes out ${formatWake(saved.send_at, Date.now())}`)
+  s.showToast(when === 'now' ? 'Sent' : `Goes out ${formatWake(saved.send_at, Date.now())}`, {
+    tone: 'done',
+  })
 }

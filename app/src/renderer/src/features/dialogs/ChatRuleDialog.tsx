@@ -96,7 +96,9 @@ export function ChatRuleDialog({ rule: start }: { rule: ChatRule | NewChatRule }
     void run(async () => {
       await getClient().saveRule(rule)
       closeDialog()
-      useStore.getState().showToast(old ? 'Rule saved' : 'Rule made. It works on new messages.')
+      useStore
+        .getState()
+        .showToast(old ? 'Rule saved' : 'Rule made. It works on new messages.', { tone: 'done' })
     })
   }
   const tick = (key: 'archive' | 'mute' | 'low_priority' | 'read', label: string) => (

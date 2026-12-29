@@ -117,7 +117,7 @@ function Signature({ box }: { box: Mailbox }) {
         ...(samePicture ? {} : { picture }),
       })
       take(now)
-      useStore.getState().showToast('Signature saved')
+      useStore.getState().showToast('Signature saved', { tone: 'done' })
     })
   /** Says that it was saved, with a way back to how it was. */
   const savedOver = (old: MailSignature | null): void =>

@@ -305,7 +305,10 @@ export function createSendingActions(set: Set, get: Get): SendingActions {
           tone: 'error',
         })
       } else {
-        get().showToast(chatIds.length === 1 ? 'Forwarded' : `Forwarded to ${chatIds.length} chats`)
+        get().showToast(
+          chatIds.length === 1 ? 'Forwarded' : `Forwarded to ${chatIds.length} chats`,
+          { tone: 'done' },
+        )
       }
     },
 
@@ -402,7 +405,9 @@ export function createSendingActions(set: Set, get: Get): SendingActions {
       try {
         const saved = await getClient().bookmark(message.id, !message.bookmarked_at)
         put(saved)
-        get().showToast(saved.bookmarked_at ? 'Saved to bookmarks' : 'Bookmark removed')
+        get().showToast(saved.bookmarked_at ? 'Saved to bookmarks' : 'Bookmark removed', {
+          tone: 'done',
+        })
       } catch {
         get().showToast('Could not change the bookmark', { tone: 'error' })
       }

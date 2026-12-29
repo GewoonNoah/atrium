@@ -126,7 +126,8 @@ async function saveAll(chatIds: string[], tab: 'media' | 'files', q: string): Pr
     url: getClient().mediaUrl(attachment.url),
     name: attachment.name || `${message.id}-${attachment.id}.${extension(attachment)}`,
   }))
-  const tell = (count: number): void => showToast(savedText(count, total))
+  const tell = (count: number): void =>
+    showToast(savedText(count, total), { tone: count === total ? 'done' : 'info' })
   if (files.length === 0) return tell(0)
   if (!window.atrium) {
     if (await saveAttachments(files)) tell(files.length)

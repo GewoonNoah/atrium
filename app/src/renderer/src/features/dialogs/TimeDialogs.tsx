@@ -130,7 +130,7 @@ export function RemindDialog({ message, at: wanted }: { message: Message; at?: n
       const { showToast } = useStore.getState()
       useStore.setState((s) => ({ reminders: { ...s.reminders, [saved.id]: saved } }))
       closeDialog()
-      showToast(`Reminder set. ${describeWhen(saved.at, Date.now())}`)
+      showToast(`Reminder set. ${describeWhen(saved.at, Date.now())}`, { tone: 'done' })
     }, 'Could not set the reminder. Try again.')
   }
 
@@ -202,7 +202,9 @@ export function ScheduleDialog({
       useStore.setState((s) => ({ scheduled: { ...s.scheduled, [saved.id]: saved } }))
       onDone()
       closeDialog()
-      useStore.getState().showToast(`Scheduled. ${describeWhen(saved.send_at, Date.now())}`)
+      useStore
+        .getState()
+        .showToast(`Scheduled. ${describeWhen(saved.send_at, Date.now())}`, { tone: 'done' })
     }, 'Could not schedule the message. Try again.')
   }
 
@@ -274,7 +276,9 @@ export function RescheduleDialog({ id }: { id: string }) {
       })
       useStore.setState((s) => ({ scheduled: { ...s.scheduled, [saved.id]: saved } }))
       closeDialog()
-      useStore.getState().showToast(`Rescheduled. ${describeWhen(saved.send_at, Date.now())}`)
+      useStore
+        .getState()
+        .showToast(`Rescheduled. ${describeWhen(saved.send_at, Date.now())}`, { tone: 'done' })
     }, 'Could not change the message. Try again.')
   }
 
@@ -286,7 +290,7 @@ export function RescheduleDialog({ id }: { id: string }) {
         return { scheduled: rest }
       })
       closeDialog()
-      useStore.getState().showToast('Sent')
+      useStore.getState().showToast('Sent', { tone: 'done' })
     }, 'Could not send the message. Try again.')
 
   const remove = (): void =>
@@ -297,7 +301,7 @@ export function RescheduleDialog({ id }: { id: string }) {
         return { scheduled: rest }
       })
       closeDialog()
-      useStore.getState().showToast('Scheduled message removed')
+      useStore.getState().showToast('Scheduled message removed', { tone: 'done' })
     }, 'Could not remove the message. Try again.')
 
   return (

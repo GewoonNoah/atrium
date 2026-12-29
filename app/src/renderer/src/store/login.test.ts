@@ -120,7 +120,7 @@ describe('a sign-in whose page closes', () => {
     await signingIn
     expect(cancelLogin).not.toHaveBeenCalled()
     expect(submitLogin).toHaveBeenCalledWith('l1', { step_id: 's1', cookies: { d: 'x' } })
-    expect(showToast).toHaveBeenCalledWith('Slack is connected')
+    expect(showToast).toHaveBeenCalledWith('Slack is connected', { tone: 'done' })
     expect(answerAgent).toHaveBeenCalledWith(asked, 'done', 'a1')
     expect(loadAll).toHaveBeenCalled()
     expect(state.login.network).toBeNull()

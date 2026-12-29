@@ -10,7 +10,7 @@ import { PersonCard } from '../mail/PersonCard'
 function copy(text: string): void {
   const { showToast } = useStore.getState()
   navigator.clipboard.writeText(text).then(
-    () => showToast('Copied'),
+    () => showToast('Copied', { tone: 'done' }),
     () => showToast('Could not copy', { tone: 'error' }),
   )
 }

@@ -71,7 +71,7 @@ export function WorkStatusDialog({ accountId }: { accountId: string }) {
         away: newAway,
       })
       closeDialog()
-      useStore.getState().showToast('Status changed')
+      useStore.getState().showToast('Status changed', { tone: 'done' })
     }, 'Could not change your status. Try again.')
   }
   const patch = (p: Partial<AwayReply>): void => setAway((a) => a && { ...a, ...p })

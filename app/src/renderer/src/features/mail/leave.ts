@@ -43,7 +43,9 @@ export async function askLeave(messageId: string): Promise<void> {
       if (!done.done) throw new Error(done.problem || 'That did not work. Try again.')
       // The page with newsletters shows it from now on.
       useStore.setState((s) => ({ mail: { ...s.mail, version: s.mail.version + 1 } }))
-      showToast(`Unsubscribed from ${who}. It can take a few days before it stops.`)
+      showToast(`Unsubscribed from ${who}. It can take a few days before it stops.`, {
+        tone: 'done',
+      })
     },
   })
 }

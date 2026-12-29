@@ -25,7 +25,7 @@ export function confirmRemoveMailbox(box: Mailbox, replaced = false): void {
     danger: true,
     run: async () => {
       await getClient().mail.remove(box.id)
-      useStore.getState().showToast(`Removed ${box.name}`)
+      useStore.getState().showToast(`Removed ${box.name}`, { tone: 'done' })
     },
   })
 }

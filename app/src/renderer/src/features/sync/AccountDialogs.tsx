@@ -37,7 +37,7 @@ export function ChangePasswordDialog({
         rotate,
       })
       await refreshSyncStatus()
-      useStore.getState().showToast('Password changed')
+      useStore.getState().showToast('Password changed', { tone: 'done' })
       onClose()
       if (out.recovery_key) onRecoveryKey(out.recovery_key, NEW_KEY_INTRO)
     })
@@ -283,7 +283,7 @@ export function DeleteAccountDialog({ user, onClose }: { user: string; onClose: 
     void run(async () => {
       await getClient().syncDeleteAccount()
       await refreshSyncStatus()
-      useStore.getState().showToast('Your Atrium account was deleted')
+      useStore.getState().showToast('Your Atrium account was deleted', { tone: 'done' })
       onClose()
     })
   }

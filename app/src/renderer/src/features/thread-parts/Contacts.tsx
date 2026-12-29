@@ -24,7 +24,7 @@ export function ForwardedLabel({ message }: { message: Message }) {
 
 function copy(text: string): void {
   navigator.clipboard.writeText(text).then(
-    () => useStore.getState().showToast('Copied'),
+    () => useStore.getState().showToast('Copied', { tone: 'done' }),
     () => useStore.getState().showToast('Could not copy', { tone: 'error' }),
   )
 }

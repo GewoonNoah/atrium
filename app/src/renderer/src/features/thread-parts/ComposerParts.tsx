@@ -86,7 +86,7 @@ function ScheduledItem({
       await action()
       drop()
       onEmpty()
-      showToast(done)
+      showToast(done, { tone: 'done' })
     } catch (error) {
       setBusy(false)
       showToast(error instanceof Error ? error.message : 'That did not work', { tone: 'error' })

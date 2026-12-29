@@ -26,7 +26,7 @@ export function GroupPhoto({ chat, hasPhoto }: { chat: Chat; hasPhoto: boolean }
     setBusy(true)
     try {
       adoptChats([await job])
-      showToast(done)
+      showToast(done, { tone: 'done' })
     } catch (e) {
       showToast(bridgeError(e, 'Could not change the group photo'), { tone: 'error' })
     }

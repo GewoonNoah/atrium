@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Logo } from '@/components/Logo'
+import { Toast, Toasts } from '@/components/Toast'
 import { useUpdate } from '@/hooks/useUpdate'
 import { REPO_URL } from '@/lib/app'
 import { formatBuild } from '@/lib/time'
@@ -123,32 +124,19 @@ interface NoticeProps {
 function Notice({ id, title, detail, news, action, busy = false, run }: NoticeProps) {
   const [dismissed, setDismissed] = useState<string | null>(null)
   return (
-    <div role="status" aria-live="polite">
+    <Toasts look="card">
       {id !== null && id !== dismissed && (
-        <div className="update-notice">
-          <div className="update-notice-head">
-            <Logo size={36} />
-            <div className="update-notice-text">
-              <b>{title}</b>
-              <span>{detail}</span>
-              {news && (
-                <a href={news} target="_blank" rel="noreferrer">
-                  What’s new
-                </a>
-              )}
-            </div>
-          </div>
-          <div className="update-notice-actions">
-            <button type="button" className="btn" disabled={busy} onClick={() => setDismissed(id)}>
-              Later
-            </button>
-            <button type="button" className="btn primary" disabled={busy} onClick={run}>
-              {busy && <span className="spinner" aria-hidden="true" />}
-              {action}
-            </button>
-          </div>
-        </div>
+        <Toast
+          look="card"
+          picture={<Logo size={36} />}
+          title={title}
+          text={detail}
+          link={news ? { label: 'What’s new', href: news } : undefined}
+          action={{ label: action, run }}
+          busy={busy}
+          onClose={() => setDismissed(id)}
+        />
       )}
-    </div>
+    </Toasts>
   )
 }

@@ -104,7 +104,10 @@ export function PushSettings() {
             disabled={busy}
             onClick={() =>
               change(
-                () => testPush().then(() => useStore.getState().showToast('Notification sent')),
+                () =>
+                  testPush().then(() =>
+                    useStore.getState().showToast('Notification sent', { tone: 'done' }),
+                  ),
                 now,
               )
             }

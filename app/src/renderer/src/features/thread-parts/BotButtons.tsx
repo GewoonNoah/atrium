@@ -87,7 +87,7 @@ export function InviteCard({ message }: { message: Message }) {
     setBusy(true)
     try {
       await getClient().acceptInvite(message.id)
-      showToast(`You joined ${invite.name}. The chat appears in a moment.`)
+      showToast(`You joined ${invite.name}. The chat appears in a moment.`, { tone: 'done' })
     } catch (e) {
       showToast(bridgeError(e, 'Could not join. Try again.'), { tone: 'error' })
     }

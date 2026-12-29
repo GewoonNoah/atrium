@@ -47,7 +47,7 @@ function Request({ onClose }: { onClose: () => void }) {
         throw new Error(td(syncError(e)), { cause: e })
       }
       await refreshSyncStatus()
-      if (yes) useStore.getState().showToast('Mail in the browser is on')
+      if (yes) useStore.getState().showToast('Mail in the browser is on', { tone: 'done' })
     })
   // It can come up while somebody types, so Enter does not say yes.
   return (

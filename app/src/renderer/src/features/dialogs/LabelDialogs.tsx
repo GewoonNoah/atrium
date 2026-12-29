@@ -221,7 +221,7 @@ export function LabelDialog({ label, chat }: LabelDialogProps) {
         }
       })
       closeDialog()
-      useStore.getState().showToast(`Label “${label.name}” deleted`)
+      useStore.getState().showToast(`Label “${label.name}” deleted`, { tone: 'done' })
     }, 'Could not delete the label. Try again.')
   }
 

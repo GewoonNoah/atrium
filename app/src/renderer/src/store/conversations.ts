@@ -580,7 +580,7 @@ export function createConversationActions(
       try {
         const chat = await run
         set((s) => ({ chats: { ...s.chats, [chat.id]: chat } }))
-        if (done) get().showToast(done)
+        if (done) get().showToast(done, { tone: 'done' })
         return true
       } catch (error) {
         get().showToast(error instanceof Error ? error.message : 'That did not work', {
@@ -599,7 +599,7 @@ export function createConversationActions(
           chats: omit(s.chats, chatId),
           activeKey: s.activeKey === key ? null : s.activeKey,
         }))
-        get().showToast(done)
+        get().showToast(done, { tone: 'done' })
       } catch (error) {
         get().showToast(error instanceof Error ? error.message : 'That did not work', {
           tone: 'error',

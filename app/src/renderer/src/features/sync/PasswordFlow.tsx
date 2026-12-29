@@ -202,7 +202,7 @@ function SignInForm({ server, onMode }: { server: string; onMode: (mode: Mode) =
     void signIn(async (code) => {
       await getClient().syncSignIn({ server, user: user.trim(), password, code })
       await refreshSyncStatus()
-      useStore.getState().showToast('Signed in. Your settings are on their way.')
+      useStore.getState().showToast('Signed in. Your settings are on their way.', { tone: 'done' })
     })
   }
 

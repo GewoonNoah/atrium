@@ -36,7 +36,7 @@ export function SignInMenu({ box, needed }: { box: Mailbox; needed: boolean }) {
       const result = await bridge.mailWebSignIn(box.id, ref)
       setView(null)
       const { showToast } = useStore.getState()
-      if (result === 'done') showToast('Signed in')
+      if (result === 'done') showToast('Signed in', { tone: 'done' })
       else if (result === 'partly') showToast('Go on in the page')
       else if (result === 'passkey')
         showToast('This account asks for a passkey. Choose another way to sign in on the page.')

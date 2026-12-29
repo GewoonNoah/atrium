@@ -111,7 +111,10 @@ export function EmailFlow({
       known(async () => {
         await getClient().syncEmailUnlock(key, step)
         await refreshSyncStatus()
-        if (!browser) useStore.getState().showToast('Signed in. Your settings are on their way.')
+        if (!browser)
+          useStore
+            .getState()
+            .showToast('Signed in. Your settings are on their way.', { tone: 'done' })
       }),
     )
   const ask = (): Promise<void> =>

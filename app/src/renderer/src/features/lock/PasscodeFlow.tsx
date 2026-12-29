@@ -69,7 +69,7 @@ export function PasscodeFlow({ task, onClose }: { task: PasscodeTask; onClose: (
   }
   const done = (says: string): void => {
     onClose()
-    useStore.getState().showToast(says)
+    useStore.getState().showToast(says, { tone: 'done' })
   }
 
   const next = (typed: string): void => {

@@ -64,7 +64,7 @@ export function EditChatDialog({ chatKey }: { chatKey: string }) {
           <ChatNames
             conversation={c}
             chatKey={chatKey}
-            onSaved={(text) => useStore.getState().showToast(text)}
+            onSaved={(text) => useStore.getState().showToast(text, { tone: 'done' })}
           />
           {c.kind !== 'dm' && <GroupTopic chat={primary} />}
           <Labels conversation={c} />

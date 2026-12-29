@@ -1423,13 +1423,13 @@ button.mail-file:hover:not(:disabled) {
 }
 
 /* Beside the page instead of over it: the page would have to go away for them. */
-.app:has(.mail.has-web) :is(.toast, .update-notice) {
+.app:has(.mail.has-web) :is(.toasts-line, .toasts-card) {
   width: 208px;
   max-width: 208px;
 }
 
 /* The page of a mailbox lies over everything in its place, so these go beside it too. */
-.app:has(.mail.has-web) .notices {
+.app:has(.mail.has-web) .toasts-arrival {
   top: auto;
   right: auto;
   bottom: calc(120px + var(--safe-bottom));
@@ -1439,7 +1439,7 @@ button.mail-file:hover:not(:disabled) {
 
 /* Above More at the bottom of the side bar, so you can still press it. */
 @media (min-width: 721px) {
-  .app:has(.mail-boxes) :is(.toast, .update-notice) {
+  .app:has(.mail-boxes) :is(.toasts-line, .toasts-card) {
     bottom: calc(60px + var(--safe-bottom));
   }
 }
@@ -2974,11 +2974,11 @@ button.mail-file:hover:not(:disabled) {
     width: 188px;
   }
 
-  .app:has(.mail.has-web) .notices {
+  .app:has(.mail.has-web) .toasts-arrival {
     width: 172px;
   }
 
-  .app:has(.mail.has-web) :is(.toast, .update-notice) {
+  .app:has(.mail.has-web) :is(.toasts-line, .toasts-card) {
     width: 172px;
     max-width: 172px;
   }
@@ -3443,13 +3443,13 @@ button.mail-file:hover:not(:disabled) {
     padding-left: 48px;
   }
 
-  .app:has(.mail.has-web) .notices {
+  .app:has(.mail.has-web) .toasts-arrival {
     right: 12px;
     left: 12px;
     width: auto;
   }
 
-  .app:has(.mail.has-web) :is(.toast, .update-notice) {
+  .app:has(.mail.has-web) :is(.toasts-line, .toasts-card) {
     width: auto;
     max-width: calc(100% - 24px);
   }

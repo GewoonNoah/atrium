@@ -570,11 +570,11 @@ export function createConnectionActions(set: Set, get: Get): ConnectionActions {
         if (code) {
           if (window.atrium) {
             window.atrium.copyText(code)
-            state.showToast('Code copied')
+            state.showToast('Code copied', { tone: 'done' })
           } else if (isWebVersion && document.hasFocus()) {
             // A browser may refuse this until somebody clicks. The code is in the message then.
             navigator.clipboard?.writeText(code).then(
-              () => state.showToast('Code copied'),
+              () => state.showToast('Code copied', { tone: 'done' }),
               () => undefined,
             )
           }

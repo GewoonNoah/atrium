@@ -98,13 +98,13 @@ function Request({ request }: { request: SyncApproval }) {
         setCode('')
         if (e instanceof ApiError && e.code === 'sync_too_many_codes') {
           drop(id)
-          useStore.getState().showToast(td(syncError(e)))
+          useStore.getState().showToast(td(syncError(e)), { tone: 'error' })
           return
         }
         throw new Error(td(syncError(e)), { cause: e })
       }
       drop(id)
-      useStore.getState().showToast(`Approved. ${who} is signed in.`)
+      useStore.getState().showToast(`Approved. ${who} is signed in.`, { tone: 'done' })
     })
 
   return (

@@ -91,7 +91,8 @@ export interface LoginState {
 export interface Toast {
   id: number
   text: string
-  tone: 'info' | 'error'
+  /** 'done' only for something that worked, not for a hint or for why nothing happened. */
+  tone: 'info' | 'done' | 'error'
   undo?: () => void
   action?: { label: string; run: () => void }
 }

@@ -15,7 +15,7 @@ export function SignInMailbox({ id }: { id: string }) {
       .then((done) => {
         if (!done) return
         closeDialog()
-        useStore.getState().showToast('Signed in')
+        useStore.getState().showToast('Signed in', { tone: 'done' })
       })
       .catch((e: unknown) => setError(errorMessage(e)))
   }, [id, signIn])

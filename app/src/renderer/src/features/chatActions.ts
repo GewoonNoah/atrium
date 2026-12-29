@@ -141,7 +141,9 @@ export function muteFor(c: Conversation, hours: number | null): void {
   const until = hours === null ? -1 : Date.now() + hours * HOUR
   const { patchChats, showToast } = useStore.getState()
   void patchChats(c.chatIds, { muted_until: until, mentions_only: false })
-  showToast(hours === null ? `${c.title} is muted` : `${c.title} is muted for ${label(hours)}`)
+  showToast(hours === null ? `${c.title} is muted` : `${c.title} is muted for ${label(hours)}`, {
+    tone: 'done',
+  })
 }
 
 function label(hours: number): string {
@@ -267,7 +269,7 @@ export async function exportConversation(c: Conversation, format: 'txt' | 'json'
       const suffix = c.chats.length > 1 ? ` ${networkInfo(networks, chat.network).name}` : ''
       downloadBlob(blob, fileName(`${c.title}${suffix}`, format))
     }
-    showToast(`Saved ${c.title} as ${format === 'txt' ? 'text' : 'JSON'}`)
+    showToast(`Saved ${c.title} as ${format === 'txt' ? 'text' : 'JSON'}`, { tone: 'done' })
   } catch (error) {
     showToast(errorMessage(error, 'Could not export this chat'), { tone: 'error' })
   }

@@ -427,110 +427,6 @@
   min-width: 0;
 }
 
-/* Toast */
-.toast {
-  position: fixed;
-  /* Over the inbox footer: it hides neither the header, the composer nor the chat list. */
-  bottom: calc(12px + var(--safe-bottom));
-  left: calc(72px + var(--safe-left));
-  z-index: 70;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 14px;
-  width: 276px;
-  max-width: calc(100vw - 88px);
-  overflow-wrap: anywhere;
-  padding: 10px 14px;
-  border-radius: var(--r-md);
-  background: #1e222a;
-  color: #fff;
-  font-size: var(--fs-base);
-  box-shadow: var(--shadow-pop);
-  animation: rise 160ms var(--ease);
-}
-
-.toast button {
-  color: #a5b4fc;
-  font-weight: 600;
-}
-
-/* Notifications in Atrium itself, in the corner where a call comes in as well */
-.notices {
-  position: fixed;
-  top: calc(var(--titlebar) + var(--safe-top) + 12px);
-  right: calc(16px + var(--safe-right));
-  z-index: 59;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  width: 340px;
-  max-width: calc(100vw - 32px);
-  pointer-events: none;
-}
-
-.notice-card {
-  display: flex;
-  align-items: flex-start;
-  gap: 4px;
-  padding: 4px;
-  border: 1px solid var(--border);
-  border-radius: var(--r-lg);
-  background: var(--bg);
-  box-shadow: var(--shadow-pop);
-  font-size: var(--fs-base);
-  animation: rise var(--dur) var(--ease);
-  pointer-events: auto;
-}
-
-.notice-open {
-  display: flex;
-  flex: 1;
-  align-items: flex-start;
-  gap: 12px;
-  min-width: 0;
-  padding: 8px;
-  border-radius: var(--r-md);
-  text-align: left;
-}
-
-.notice-card > .btn {
-  align-self: center;
-  text-decoration: none;
-}
-
-.notice-icon {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  background: var(--field);
-}
-
-.notice-text {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
-.notice-text > b {
-  font-weight: 600;
-}
-
-.notice-text > span {
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 4;
-  color: var(--soft);
-  overflow-wrap: anywhere;
-  white-space: pre-line;
-}
-
 /* Full-window states */
 .stage {
   display: flex;
@@ -1452,18 +1348,6 @@
   }
 }
 
-.toast > span {
-  min-width: 0;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-  overflow: hidden;
-}
-
-.toast button {
-  flex: none;
-}
-
 /* Very narrow windows, or large text in a small one: give the title more room. */
 @media (max-width: 860px) {
   .inbox,
@@ -1474,77 +1358,6 @@
   .chat-head {
     gap: 8px;
     padding: 0 8px 0 14px;
-  }
-}
-
-/* A new version waits. Out of the flow, so nothing moves; a toast may lie over it for a moment. */
-.update-notice {
-  position: fixed;
-  bottom: calc(12px + var(--safe-bottom));
-  left: calc(72px + var(--safe-left));
-  z-index: 45;
-  width: 340px;
-  max-width: calc(100vw - 84px);
-  padding: 16px;
-  border-radius: var(--r-lg);
-  background: var(--bg);
-  box-shadow: var(--shadow-pop);
-  font-size: var(--fs-base);
-  animation: rise var(--dur) var(--ease);
-  container-type: inline-size;
-}
-
-.update-notice-head {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-}
-
-.update-notice-head > img {
-  flex: none;
-}
-
-.update-notice-text {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.update-notice-text > b {
-  font-size: var(--fs-md);
-  font-weight: 600;
-  text-wrap: balance;
-}
-
-.update-notice-text > span {
-  color: var(--soft);
-  font-size: var(--fs-sm);
-}
-
-.update-notice-text > a {
-  align-self: flex-start;
-  margin-top: 4px;
-  font-size: var(--fs-sm);
-}
-
-.update-notice-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 14px;
-}
-
-.update-notice-actions .btn {
-  flex: 1 1 auto;
-}
-
-/* Next to the page of a mailbox there is little room. */
-@container (max-width: 240px) {
-  .update-notice-head > img {
-    display: none;
   }
 }
 
@@ -1631,7 +1444,7 @@
 }
 
 /* This screen says it already. */
-.app:has(.load-failed) .update-notice {
+.app:has(.load-failed) .toasts-card {
   display: none;
 }
 

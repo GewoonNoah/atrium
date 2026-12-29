@@ -116,7 +116,7 @@ export function PlannedLine({ p, all, at }: { p: PlannedMail; all?: boolean; at?
       danger: true,
       run: async () => {
         await go()
-        useStore.getState().showToast('Sent')
+        useStore.getState().showToast('Sent', { tone: 'done' })
       },
     })
   }

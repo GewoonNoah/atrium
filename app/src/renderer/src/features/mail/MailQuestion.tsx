@@ -84,7 +84,10 @@ export function MailQuestion({ request }: { request: AgentRequest }) {
       const { status, error: problem } = await answerAgent(request, 'accepted')
       if (status === 'failed')
         showToast(problem ? td(problem) : 'That did not work', { tone: 'error' })
-      else showToast(request.send_at ? 'Planned' : send ? 'Sent' : (DONE[request.action] ?? 'Done'))
+      else
+        showToast(request.send_at ? 'Planned' : send ? 'Sent' : (DONE[request.action] ?? 'Done'), {
+          tone: 'done',
+        })
     })
   }
 

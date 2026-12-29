@@ -46,7 +46,8 @@ export function openNotifiedChat(id: string): void {
     // Somebody who opened another chat in the meantime stays there.
     if (s.activeKey === before) s.openChat(id)
   }
-  const failed = (): void => useStore.getState().showToast('Could not open this chat')
+  const failed = (): void =>
+    useStore.getState().showToast('Could not open this chat', { tone: 'error' })
   const stopChat = whenThere((s) => !!s.chats[id], open, failed)
   // The list of last time does not count: Atrium cannot be asked for a chat yet.
   const stopAsking = whenThere(

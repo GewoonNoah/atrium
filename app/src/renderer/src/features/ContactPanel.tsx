@@ -224,7 +224,7 @@ function Identities({ contact, chats }: { contact: Contact; chats: Chat[] }) {
                 ? () => {
                     const { unmerge, showToast } = useStore.getState()
                     unmerge(contact.id, identity).then(
-                      () => showToast('Split into separate contacts'),
+                      () => showToast('Split into separate contacts', { tone: 'done' }),
                       () => showToast('Could not unmerge', { tone: 'error' }),
                     )
                   }

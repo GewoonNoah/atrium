@@ -140,7 +140,8 @@ export const voiceWindow: VoiceWindow = {
       voiceCommands(s)
         .find((c) => c.id === run)
         ?.run()
-    if (open) void openChat(open).catch(() => s.showToast('Could not open this chat'))
+    if (open)
+      void openChat(open).catch(() => s.showToast('Could not open this chat', { tone: 'error' }))
     if (open_mail) s.openMailLink(`mail:${open_mail}`)
   },
 }

@@ -21,7 +21,7 @@ export function TopicDialog({ chatId }: { chatId: string }) {
       const updated = await getClient().setTopic(chatId, text.trim())
       useStore.getState().adoptChats([updated])
       closeDialog()
-      useStore.getState().showToast('Description changed')
+      useStore.getState().showToast('Description changed', { tone: 'done' })
     }, 'Could not change the description. Try again.')
 
   return (
@@ -86,6 +86,7 @@ export function JoinForm({ account }: { account: Account }) {
           invite?.approval
             ? 'You asked to join. An admin has to let you in.'
             : `You joined ${invite?.name ?? ''}. The chat appears in a moment.`,
+          { tone: 'done' },
         )
     }, 'Could not join. Try again.')
 

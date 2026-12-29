@@ -374,7 +374,7 @@
   color: inherit;
 }
 
-:root[data-variant='zinc'] :is(.dialog, .update-notice, .toast, .notice-card) {
+:root[data-variant='zinc'] :is(.dialog, .toast) {
   background: var(--raised);
 }
 
@@ -392,15 +392,6 @@
   background: var(--raised);
   box-shadow: var(--shadow-pop);
   color: var(--text);
-}
-
-:root[data-variant='zinc'] .toast {
-  border-radius: var(--r-lg);
-  color: var(--text);
-}
-
-:root[data-variant='zinc'] .toast button {
-  color: var(--link);
 }
 
 /* ---- Settings ---- */

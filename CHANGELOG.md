@@ -303,6 +303,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- Short messages in Atrium, such as “Archived” or “Could not reconnect”, look like the cards of new messages: in the colours of your theme, with a button to close them and an icon that tells whether it worked, went wrong or can be undone.
 - The settings are shorter and easier to scan. What belongs together is now in one place, what you rarely change is folded under a clear name with what is in it, and a long explanation shows its first sentence with **More** behind it. Labels moved from Writing to **Labels and rules**. Search still finds every setting and opens the part it is in.
 - The menus of chats, messages and mail are shorter and in a fixed order: what you use most on top, the rest under **More**, and leaving or deleting at the bottom. **Rename** and **Merge with another contact** are in **Edit chat**, and **Block** is under **More**. The filter button of the inbox has your accounts under **Show in All chats**.
 - "Edited" now stands under the time in the corner of a message, instead of between the text and the time.
@@ -435,6 +436,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - Signing in to Slack on the website works again. It stopped at **Launching** with the name of your workspace, and also did not go on after **use Slack in your browser**.
 - Connecting an account now goes on when you leave the page while the sign-in window is open or Atrium is still connecting. Before, that stopped it without a word and the account never came. Atrium tells you when it is connected, or what went wrong.
+- The list of open source notices in Settings, About shows in its place again, not in the corner over the page.
 - <kbd>Ctrl</kbd> <kbd>Z</kbd> (<kbd>⌘</kbd> <kbd>Z</kbd> on a Mac) now also works on the mail screen: it puts back the mail that you deleted, archived, moved or snoozed last, up to a minute later. In a text that you write it keeps undoing the text.
 - The name that appears next to a button in the side bar is now shown in full: a long name continues on a next line instead of being cut off.
 - A mail that goes out right away through the outbox no longer sometimes says that it was not found, while it was sent.

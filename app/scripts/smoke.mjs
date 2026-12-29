@@ -298,12 +298,12 @@ try {
     await page.type('Thursday is fine')
     await page.click('.split-more')
     await page.click('.menu-item', 'Next week')
-    await page.waitFor(`document.querySelector('.toast')?.innerText.includes('Goes out')`)
+    await page.waitFor(`document.querySelector('.toast-line')?.innerText.includes('Goes out')`)
     await page.click('.mail-boxes .box-row', 'Outbox')
     await page.waitFor(
       `[...document.querySelectorAll('.mail-line')].find((e) => e.innerText.includes('Re: Offer for the new'))`,
     )
-    await page.click('.toast button', 'Undo')
+    await page.click('.toast-do', 'Undo')
     await page.waitFor(
       `document.querySelector('.mail-rich')?.innerText.startsWith('Thursday is fine')`,
     )

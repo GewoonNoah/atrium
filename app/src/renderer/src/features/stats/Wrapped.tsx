@@ -158,7 +158,7 @@ function Card({ stats, story }: Omit<Props, 'onClose'>) {
   const copy = async (blob: Blob): Promise<void> => {
     try {
       await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })])
-      showToast('Copied')
+      showToast('Copied', { tone: 'done' })
     } catch {
       showToast('Could not copy', { tone: 'error' })
     }

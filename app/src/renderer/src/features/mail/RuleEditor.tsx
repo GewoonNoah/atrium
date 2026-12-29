@@ -92,8 +92,8 @@ export function RuleEditor({ rule: start }: { rule: MailRule | NewMailRule }) {
       showToast(
         old ? 'Rule saved' : 'Rule made. It works on new mail.',
         mail.page === 'rules' || old
-          ? undefined
-          : { action: { label: 'See the rules', run: () => openMailPage('rules') } },
+          ? { tone: 'done' }
+          : { tone: 'done', action: { label: 'See the rules', run: () => openMailPage('rules') } },
       )
     })
   }

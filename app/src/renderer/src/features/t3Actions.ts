@@ -72,7 +72,9 @@ export async function quickT3(message: Message, selection = ''): Promise<void> {
       messages: [part],
       thread,
     })
-    showToast(thread ? `Ready in T3 Code: ${displayName(thread.title)}` : 'Ready in T3 Code')
+    showToast(thread ? `Ready in T3 Code: ${displayName(thread.title)}` : 'Ready in T3 Code', {
+      tone: 'done',
+    })
   } catch (error) {
     showToast(bridgeError(error, 'Could not open T3 Code.'), { tone: 'error' })
   } finally {

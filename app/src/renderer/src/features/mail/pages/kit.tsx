@@ -258,7 +258,7 @@ export function LineTool({
 export function attempt(work: Promise<unknown>, done?: string): void {
   const { showToast } = useStore.getState()
   work.then(
-    () => done && showToast(done),
+    () => done && showToast(done, { tone: 'done' }),
     (e: unknown) => showToast(errorMessage(e), { tone: 'error' }),
   )
 }

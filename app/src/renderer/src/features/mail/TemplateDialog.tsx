@@ -27,7 +27,7 @@ export function TemplateDialog({ start }: { start: Partial<MailTemplate> }) {
       await getClient().mail.saveTemplate({ id: start.id, name: name.trim(), subject, text })
       mailTextsChanged()
       closeDialog()
-      useStore.getState().showToast('Template saved')
+      useStore.getState().showToast('Template saved', { tone: 'done' })
     })
   const title = start.id ? 'Change template' : 'New template'
   return (

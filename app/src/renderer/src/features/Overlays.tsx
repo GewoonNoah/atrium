@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
 import { Closed, OverlayBoundary } from '@/components/ErrorBoundary'
+import { Toast, Toasts } from '@/components/Toast'
 import { later } from '@/lib/later'
 import { isPane } from '@/lib/page'
 import { useStore } from '@/store'
@@ -56,39 +56,19 @@ const TOAST_MS = 5000
 function ToastView() {
   const toast = useStore((s) => s.toast)
   const { dismissToast } = useStore.getState()
-  // Somebody on their way to the button must not lose it: with the pointer or the focus on it, it stays.
-  const [held, setHeld] = useState<number | null>(null)
-  const stays = !!toast && held === toast.id
-  useEffect(() => {
-    if (!toast || stays) return
-    const timer = setTimeout(dismissToast, TOAST_MS)
-    return () => clearTimeout(timer)
-  }, [toast, stays, dismissToast])
-  const action = toast?.action ?? (toast?.undo && { label: 'Undo', run: toast.undo })
   return (
-    <div role="status" aria-live="polite">
+    <Toasts look="line">
       {toast && (
-        <div
+        <Toast
           key={toast.id}
-          className={`toast ${toast.tone}`}
-          onPointerEnter={() => setHeld(toast.id)}
-          onPointerLeave={() => setHeld(null)}
-          onFocus={() => setHeld(toast.id)}
-          onBlur={() => setHeld(null)}
-        >
-          <span>{toast.text}</span>
-          {action && (
-            <button
-              onClick={() => {
-                dismissToast()
-                action.run()
-              }}
-            >
-              {action.label}
-            </button>
-          )}
-        </div>
+          look="line"
+          text={toast.text}
+          tone={toast.tone === 'error' || !toast.undo ? toast.tone : 'undo'}
+          action={toast.action ?? (toast.undo && { label: 'Undo', run: toast.undo })}
+          ms={TOAST_MS}
+          onClose={dismissToast}
+        />
       )}
-    </div>
+    </Toasts>
   )
 }

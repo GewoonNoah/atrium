@@ -79,6 +79,7 @@ function Locked() {
         if (!s.soloKey) s.openSettings('privacy', 'app-lock')
         s.showToast(
           'Atrium no longer asks for a passcode. You can set a new one in Settings, Privacy.',
+          { tone: 'done' },
         )
       }
       if (!found) fail()

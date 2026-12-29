@@ -127,6 +127,7 @@ export function AddCalendar({
     if (offer) {
       // They were busy with something else, so they stay there.
       s.showToast('The calendar is connected', {
+        tone: 'done',
         action: { label: 'Open', run: () => useStore.getState().setView('calendar') },
       })
       return onAdded ? onAdded() : closeDialog()

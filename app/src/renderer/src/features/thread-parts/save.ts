@@ -15,7 +15,8 @@ export async function saveAttachments(list: Pick<Attachment, 'url' | 'name'>[]):
   if (bridge?.saveMedia && !files.some((f) => f.url.startsWith('blob:'))) {
     try {
       const saved = await bridge.saveMedia(files)
-      if (saved !== null) showToast(saved === 1 ? 'Saved' : `Saved ${saved} files`)
+      if (saved !== null)
+        showToast(saved === 1 ? 'Saved' : `Saved ${saved} files`, { tone: 'done' })
       return true
     } catch (error) {
       const reason =
@@ -69,7 +70,7 @@ export async function copyPicture(a: Pick<Attachment, 'url'>): Promise<void> {
   try {
     // Given as a promise, so the copy still counts as part of the click when the picture is large.
     await navigator.clipboard.write([new ClipboardItem({ 'image/png': pngOf(srcOf(a)) })])
-    showToast('Copied')
+    showToast('Copied', { tone: 'done' })
   } catch {
     showToast('Could not copy', { tone: 'error' })
   }

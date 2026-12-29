@@ -743,6 +743,7 @@ function Writer({ conversation, chat, messages, canSwitch, onSwitch, stage }: Pr
     insertText(el, clean)
     const end = el.selectionStart
     useStore.getState().showToast('Tracking taken out of the link', {
+      tone: 'done',
       action: {
         label: 'Keep it',
         run: () => {

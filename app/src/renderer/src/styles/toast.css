@@ -1,0 +1,209 @@
+/*
+ * Everything that floats over the page and takes no focus (components/Toast.tsx). The place is of
+ * the list, the look of the toast in it. Small windows are in small.css, a web mailbox in mail.css.
+ */
+.toasts {
+  position: fixed;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.toast {
+  border-radius: var(--r-lg);
+  background: var(--bg);
+  box-shadow: var(--shadow-pop);
+  font-size: var(--fs-base);
+  animation: rise var(--dur) var(--ease);
+  pointer-events: auto;
+}
+
+/* ---- Line: one sentence, with at most one button ---- */
+/* Over the inbox footer: it hides neither the header, the composer nor the chat list. */
+.toasts-line {
+  bottom: calc(12px + var(--safe-bottom));
+  left: calc(72px + var(--safe-left));
+  z-index: 70;
+  width: 320px;
+  max-width: calc(100vw - 88px);
+  container-type: inline-size;
+}
+
+.toast-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  padding: 7px 14px;
+  border: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+
+.toast-line > svg {
+  flex: none;
+  color: var(--soft);
+}
+
+.toast-line.done > svg {
+  color: var(--ok);
+}
+
+.toast-line.error > svg {
+  color: var(--danger);
+}
+
+.toast-line > span {
+  flex: 1 1 0;
+  min-width: 0;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
+
+.toast-do {
+  flex: none;
+  min-height: 28px;
+  color: var(--link);
+  font-weight: 600;
+}
+
+/* Next to the page of a mailbox: the button gets a line of its own, under the text. */
+@container (max-width: 240px) {
+  .toast-do {
+    order: 1;
+    flex-basis: calc(100% - 28px);
+    margin-left: 28px;
+    text-align: left;
+  }
+}
+
+/* ---- Arrival: something that came in, in the corner where a call comes in as well ---- */
+.toasts-arrival {
+  top: calc(var(--titlebar) + var(--safe-top) + 12px);
+  right: calc(16px + var(--safe-right));
+  z-index: 59;
+  width: 340px;
+  max-width: calc(100vw - 32px);
+}
+
+.toast-arrival {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--border);
+}
+
+.toast-open {
+  display: flex;
+  flex: 1;
+  align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
+  padding: 8px;
+  border-radius: var(--r-md);
+  text-align: left;
+}
+
+.toast-arrival > .btn {
+  align-self: center;
+  text-decoration: none;
+}
+
+.toast-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--field);
+}
+
+.toast-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.toast-text > b {
+  font-weight: 600;
+}
+
+.toast-text > span {
+  color: var(--soft);
+  overflow-wrap: anywhere;
+}
+
+.toast-arrival .toast-text > span {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  white-space: pre-line;
+}
+
+/* ---- Card: something to decide on, such as a new version ---- */
+/* Out of the flow, so nothing moves; a line may lie over it for a moment. */
+.toasts-card {
+  bottom: calc(12px + var(--safe-bottom));
+  left: calc(72px + var(--safe-left));
+  z-index: 45;
+  width: 340px;
+  max-width: calc(100vw - 84px);
+}
+
+.toast-card {
+  padding: 16px;
+  container-type: inline-size;
+}
+
+.toast-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.toast-head > img {
+  flex: none;
+}
+
+.toast-card .toast-text {
+  overflow-wrap: anywhere;
+}
+
+.toast-card .toast-text > b {
+  font-size: var(--fs-md);
+  text-wrap: balance;
+}
+
+.toast-card .toast-text > :is(span, a) {
+  font-size: var(--fs-sm);
+}
+
+.toast-card .toast-text > a {
+  align-self: flex-start;
+  margin-top: 4px;
+}
+
+.toast-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.toast-actions .btn {
+  flex: 1 1 auto;
+}
+
+/* Next to the page of a mailbox there is little room. */
+@container (max-width: 240px) {
+  .toast-head > img {
+    display: none;
+  }
+}
