@@ -5679,5 +5679,8 @@
   "For voice messages, calls and hands-free.": "Pour les messages vocaux, les appels et le mode mains libres.",
   "For voice messages, calls and hands-free. You can choose one after you used the microphone once.": "Pour les messages vocaux, les appels et le mode mains libres. Vous pourrez en choisir un après avoir utilisé le micro une fois.",
   "Atrium hears nothing. Choose another microphone.": "Atrium n’entend rien. Choisissez un autre micro.",
-  "Atrium hears nothing. Check your microphone.": "Atrium n’entend rien. Vérifiez votre micro."
+  "Atrium hears nothing. Check your microphone.": "Atrium n’entend rien. Vérifiez votre micro.",
+  "Could not change the photo": "Impossible de changer la photo",
+  "Photo of merged people": "Photo des personnes fusionnées",
+  "The network whose photo you see for someone on several networks. If they have none there, you see another. You can also choose for one person, in the details of the chat.": "Le réseau dont vous voyez la photo pour quelqu’un présent sur plusieurs réseaux. S’il n’y en a pas, vous en voyez une autre. Vous pouvez aussi choisir pour une seule personne, dans les détails de la discussion."
 }

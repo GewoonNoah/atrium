@@ -701,6 +701,11 @@ ALTER TABLE chats ADD COLUMN topic TEXT NOT NULL DEFAULT '';
 	`
 UPDATE reactions SET key = 'emoji:' || substr(key, length('mxc://atrium.local/') + 1) || ':emoji' WHERE key LIKE 'mxc://atrium.local/%';
 `,
+	// When the user chose the photo of this account for a person who has several.
+	`
+ALTER TABLE identities ADD COLUMN photo_at INTEGER NOT NULL DEFAULT 0;
+CREATE INDEX IF NOT EXISTS identities_photo ON identities(photo_at) WHERE photo_at > 0;
+`,
 }
 
 func migrate(ctx context.Context, db *sql.DB) error {

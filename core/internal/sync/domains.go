@@ -74,6 +74,7 @@ func (e *Engine) makeDomains() []domain {
 		&labelDomain{e: e},
 		&chatDomain{e: e},
 		&contactDomain{e: e},
+		&photoDomain{e: e},
 		&bookmarkDomain{e: e},
 		&reminderDomain{e: e},
 		&scheduledDomain{e: e},
@@ -513,6 +514,44 @@ func (d contactDomain) apply(ctx context.Context, items []item) (map[string][]st
 		if _, ok := local[it.key]; ok {
 			done[it.key] = it.changed
 		}
+	}
+	return done, nil
+}
+
+// --- the account whose photo the user chose for a person -----------------------------
+
+// photoDomain has records of its own: an Atrium that does not know a field of "ident" would take
+// the choice back everywhere.
+type photoDomain struct{ e *Engine }
+
+func (photoDomain) typ() string                          { return "photo" }
+func (photoDomain) absent() int                          { return absentEmpty }
+func (photoDomain) begin(context.Context) error          { return nil }
+func (photoDomain) remove(context.Context, string) error { return nil }
+
+func (d photoDomain) scan(ctx context.Context) (map[string]map[string]json.RawMessage, error) {
+	list, err := d.e.Store.SyncPhotoChoices(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]map[string]json.RawMessage{}
+	for _, c := range list {
+		out[identKey(c.Network, c.RemoteID)] = map[string]json.RawMessage{"at": jb(c.At)}
+	}
+	return out, nil
+}
+
+func (d photoDomain) apply(ctx context.Context, items []item) (map[string][]string, error) {
+	done := map[string][]string{}
+	for _, it := range items {
+		network, remote, _ := strings.Cut(it.key, "|")
+		err := d.e.Store.SyncPhotoChoice(ctx, store.PhotoChoice{Network: network, RemoteID: remote, At: num(it.vals["at"])})
+		if errors.Is(err, store.ErrNotFound) {
+			continue // this person has not arrived on this device yet
+		} else if err != nil {
+			return nil, err
+		}
+		done[it.key] = it.changed
 	}
 	return done, nil
 }

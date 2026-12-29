@@ -35,6 +35,19 @@ func TestContactsAreJoinedAndSplit(t *testing.T) {
 	if code := call(t, ts, "GET", "/v1/contacts/"+ids[1], nil, nil); code != http.StatusNotFound {
 		t.Errorf("the second contact is still there: %d", code)
 	}
+	photo := func(remote string) (int, model.Contact) {
+		var c model.Contact
+		return call(t, ts, "PUT", "/v1/contacts/"+one.ID+"/photo", map[string]any{"remote_id": remote}, &c), c
+	}
+	if code, c := photo(one.Identities[1].RemoteID); code != http.StatusOK || c.Identities[1].PhotoAt == 0 {
+		t.Errorf("choosing a photo: %d %+v", code, c)
+	}
+	if code, _ := photo("nobody"); code != http.StatusNotFound {
+		t.Errorf("the photo of nobody: %d", code)
+	}
+	if code, c := photo(""); code != http.StatusOK || c.Identities[1].PhotoAt != 0 {
+		t.Errorf("back to automatic: %d %+v", code, c)
+	}
 	split := func(remote, account string) (code int, out struct{ Contact, Split model.Contact }) {
 		t.Helper()
 		code = call(t, ts, "POST", "/v1/contacts/"+one.ID+"/unmerge", map[string]any{"remote_id": remote, "account_id": account}, &out)

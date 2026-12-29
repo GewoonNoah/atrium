@@ -48,6 +48,7 @@ func TestSettingAllowedIsClosedByDefault(t *testing.T) {
 		"pref:accent":         `"#E5382B"`,
 		"pref:iconColor":      `"accent"`,
 		"pref:iconStyle":      `"dark"`,
+		"pref:personPhotos":   `"whatsapp"`,
 		"pref:darkColors":     `{"bg":"#10203a"}`,
 		"pref:compact":        `true`,
 		"pref:hotkeys":        `{"search":"mod+k"}`,

@@ -9,8 +9,12 @@ import { useNow } from './useNow'
 export function useAllConversations(): Conversation[] {
   const chats = useStore((s) => s.chats)
   const contacts = useStore((s) => s.contacts)
+  const personPhotos = useStore((s) => s.prefs.personPhotos)
   const now = useNow()
-  return useMemo(() => allConversations({ chats, contacts }, now), [chats, contacts, now])
+  return useMemo(
+    () => allConversations({ chats, contacts, prefs: { personPhotos } }, now),
+    [chats, contacts, personPhotos, now],
+  )
 }
 
 const NO_DRAFTS = {}

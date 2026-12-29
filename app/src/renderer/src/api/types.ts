@@ -77,6 +77,8 @@ export interface Identity {
   name: string
   handle?: string
   avatar_url?: string
+  /** When the user chose the photo of this account for the person. The newest counts. */
+  photo_at?: number
 }
 
 export interface Contact {

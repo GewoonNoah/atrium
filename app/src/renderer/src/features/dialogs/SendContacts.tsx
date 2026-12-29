@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { getClient } from '@/api/session'
 import type { Person } from '@/api/types'
 import { shareable } from '@/lib/phone'
+import { withPhotos } from '@/lib/personPhoto'
 import { useStore } from '@/store'
 import { Buttons, Modal, closeDialog } from './kit'
 import { PersonPicker } from './Pickers'
@@ -38,7 +39,7 @@ function useKnownPeople(): { people: Person[]; loading: boolean } {
 /** Picks people whose number is known and shares them in one chat. */
 export function SendContactsDialog({ chatId }: { chatId: string }) {
   const native = useStore((s) => !!s.chats[chatId]?.capabilities.contacts)
-  const contacts = useStore((s) => s.contacts)
+  const contacts = useStore((s) => withPhotos(s.contacts, s.prefs.personPhotos))
   const { people, loading } = useKnownPeople()
   /** By number, which stays the same while more people come in. */
   const [picked, setPicked] = useState<Set<string>>(new Set())

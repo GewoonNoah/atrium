@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"strings"
 )
@@ -86,6 +87,44 @@ func (s *Store) SyncIdentities(ctx context.Context) ([]SyncIdentity, error) {
 		out = append(out, i)
 	}
 	return out, rows.Err()
+}
+
+// PhotoChoice is an account whose photo the user chose for a person, and when.
+type PhotoChoice struct {
+	Network, RemoteID string
+	At                int64
+}
+
+func (s *Store) SyncPhotoChoices(ctx context.Context) ([]PhotoChoice, error) {
+	rows, err := s.r.QueryContext(ctx, `SELECT network, remote_id, photo_at FROM identities WHERE photo_at > 0`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []PhotoChoice
+	for rows.Next() {
+		var c PhotoChoice
+		if err = rows.Scan(&c.Network, &c.RemoteID, &c.At); err != nil {
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}
+
+// SyncPhotoChoice takes over a choice of another device; 0 takes it back. It gives ErrNotFound
+// when this device does not know the person yet.
+func (s *Store) SyncPhotoChoice(ctx context.Context, c PhotoChoice) error {
+	var contactID string
+	err := s.w.QueryRowContext(ctx, `UPDATE identities SET photo_at = ? WHERE network = ? AND remote_id = ? RETURNING contact_id`,
+		c.At, c.Network, c.RemoteID).Scan(&contactID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrNotFound
+	} else if err != nil {
+		return err
+	}
+	_, err = s.afterContactChange(ctx, contactID)
+	return err
 }
 
 // SyncBookmarks lists the bookmarked messages with their chat.

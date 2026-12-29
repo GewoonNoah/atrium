@@ -3,6 +3,7 @@ import type { MailAddress, MailMessage } from '@/api/mail'
 import { Avatar } from '@/components/Avatar'
 import { messageFolder, personName } from '@/lib/mail'
 import { domainOf, faceOf } from '@/lib/mailPeople'
+import { withPhotos } from '@/lib/personPhoto'
 import { useStore } from '@/store'
 import { LogoPicture } from './BoxMark'
 
@@ -20,7 +21,9 @@ interface Props {
  * else the logo of their organisation, else the letters of the name.
  */
 export function MailFace({ who, size, mail }: Props) {
-  const known = useStore((s) => faceOf(who, s.contacts, s.mail.boxes))
+  const known = useStore((s) =>
+    faceOf(who, withPhotos(s.contacts, s.prefs.personPhotos), s.mail.boxes),
+  )
   // The logo of an own mailbox can have another picture for dark themes, as in the list of mailboxes.
   const own = useStore((s) =>
     s.mail.boxes.find((b) => b.logo_dark && b.logo === known && sameAddress(b.email, who.email)),

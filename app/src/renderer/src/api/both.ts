@@ -1,5 +1,6 @@
 import type { StreamHandle, StreamHandlers } from './client'
 import type { Transport } from './http'
+import { chosenPhoto } from '@/lib/personPhoto'
 import { openReconnectingStream } from './stream'
 import type {
   Account,
@@ -41,7 +42,7 @@ const NO_MORE = '-'
 /** Paths about one thing, which is on one of the two. */
 const ONE = /^\/v1\/(?:chats|messages|accounts|scheduled|reminders|logins|calls)\/([^/]+)/
 const MEDIA = /^\/v1\/media\/[^/]+/
-const CONTACT = /^\/v1\/contacts\/(?!(?:suggestions|merge)$)([^/]+)(\/unmerge)?$/
+const CONTACT = /^\/v1\/contacts\/(?!(?:suggestions|merge)$)([^/]+)(\/unmerge|\/photo)?$/
 /** Both have to know: aside keeps a copy of it, or does its own part of the work. */
 const TELL_BOTH =
   /^(PUT|DELETE) \/v1\/labels\/|^PUT \/v1\/(alert-words|keep|typed)$|^POST \/v1\/(here|statuses\/(refresh|seen)|contacts\/suggestions\/[^/]+\/dismiss)$/
@@ -261,7 +262,7 @@ export class Both implements Transport {
   private isShared(route: string): boolean {
     return (
       TELL_BOTH.test(route) ||
-      /^(GET|PATCH) \/v1\/chats$|^(GET|PATCH|POST) \/v1\/contacts(\/|$)|^(GET|POST) \/v1\/history$|^(GET|PUT) \/v1\/style$|^POST \/v1\/logins$/.test(
+      /^(GET|PATCH) \/v1\/chats$|^(GET|PATCH|POST|PUT) \/v1\/contacts(\/|$)|^(GET|POST) \/v1\/history$|^(GET|PUT) \/v1\/style$|^POST \/v1\/logins$/.test(
         route,
       ) ||
       /^GET \/v1\/(networks|messages|shared|calls|calls\/history|search|reminders|scheduled|bookmarks|statuses\/seen|stats\/chats)$/.test(
@@ -617,10 +618,11 @@ export class Both implements Transport {
     if (!a || !b) return a ?? b ?? null
     const has = new Set(a.identities.map((i) => `${i.account_id}|${i.network}|${i.remote_id}`))
     const more = b.identities.filter((i) => !has.has(`${i.account_id}|${i.network}|${i.remote_id}`))
+    const identities = [...a.identities, ...more]
     return {
       ...a,
-      avatar_url: a.avatar_url || b.avatar_url,
-      identities: [...a.identities, ...more],
+      avatar_url: chosenPhoto(identities)?.avatar_url || a.avatar_url || b.avatar_url,
+      identities,
     }
   }
 
@@ -655,8 +657,14 @@ export class Both implements Transport {
   private async contact(path: string, url: URL, init: Init): Promise<Response> {
     const { aside } = this
     const { account_id } = bodyOf<{ account_id: string }>(init)
-    if (aside && account_id && this.mine.has(account_id)) return aside.fetch(path, init)
-    if (account_id) return this.main.fetch(path, init)
+    if (account_id) {
+      const own = !!aside && this.mine.has(account_id)
+      const res = await (own ? aside : this.main).fetch(path, init)
+      if (!res.ok || !url.pathname.endsWith('/photo')) return res
+      const contact = await jsonOf<Contact>(res)
+      this.meet(own ? 1 : 0, contact)
+      return answer(this.person(contact.id))
+    }
     const [res, own] = await Promise.all([
       this.main.fetch(path, init),
       this.read<Contact>(path, init),

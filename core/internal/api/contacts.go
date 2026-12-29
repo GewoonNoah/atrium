@@ -66,6 +66,29 @@ func (s *Server) unmergeContact(w http.ResponseWriter, r *http.Request) (any, er
 	return nil, store.ErrNotFound
 }
 
+func (s *Server) chooseContactPhoto(w http.ResponseWriter, r *http.Request) (any, error) {
+	var in struct {
+		AccountID string `json:"account_id"`
+		RemoteID  string `json:"remote_id"`
+	}
+	if err := decode(w, r, &in); err != nil {
+		return nil, err
+	}
+	c, err := s.Store.GetContact(r.Context(), r.PathValue("id"))
+	if err != nil {
+		return nil, err
+	}
+	if in.RemoteID == "" {
+		return s.Store.ChooseContactPhoto(r.Context(), c.ID, "", "")
+	}
+	for _, i := range c.Identities {
+		if i.RemoteID == in.RemoteID && (in.AccountID == "" || i.AccountID == in.AccountID) {
+			return s.Store.ChooseContactPhoto(r.Context(), c.ID, i.Network, i.RemoteID)
+		}
+	}
+	return nil, store.ErrNotFound
+}
+
 func (s *Server) suggestions(_ http.ResponseWriter, r *http.Request) (any, error) {
 	return s.Store.Suggestions(r.Context())
 }

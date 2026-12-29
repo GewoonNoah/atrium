@@ -47,7 +47,7 @@ func (s *Store) ClearPersonPhoto(ctx context.Context, network, remoteID string) 
 		return err
 	}
 	if _, err = s.w.ExecContext(ctx, `
-		UPDATE contacts SET avatar = COALESCE((SELECT avatar FROM identities WHERE contact_id = ?1 AND avatar <> '' LIMIT 1), '')
+		UPDATE contacts SET avatar = COALESCE(`+contactPhoto+`, '')
 		WHERE id = ?1`, contactID); err != nil {
 		return err
 	}

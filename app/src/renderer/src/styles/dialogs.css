@@ -616,7 +616,8 @@ li.chip button {
   gap: var(--space-2);
 }
 
-.edit-chat-labels {
+.edit-chat-labels,
+.photo-choices {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
@@ -624,6 +625,10 @@ li.chip button {
 
 .edit-chat-labels .btn {
   max-width: 200px;
+}
+
+.photo-choices .btn {
+  max-width: 100%;
 }
 
 .edit-chat-labels .btn > span {
@@ -1030,6 +1035,7 @@ li.chip button {
 }
 
 .edit-chat-labels .btn[aria-pressed='true'],
+.photo-choices .btn[aria-pressed='true'],
 .work-choices .btn[aria-pressed='true'] {
   border-color: var(--accent);
   color: var(--accent);

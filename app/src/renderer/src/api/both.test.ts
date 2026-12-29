@@ -200,6 +200,31 @@ describe('lists', () => {
 })
 
 describe('one thing', () => {
+  it('shows the photo that was chosen last, on whichever side that account is', async () => {
+    const person = (account_id: string, photo_at?: number) => ({
+      id: 'p',
+      avatar_url: `/${account_id}`,
+      identities: [
+        { account_id, network: account_id, remote_id: 'r', avatar_url: `/${account_id}`, photo_at },
+      ],
+    })
+    main.routes['GET /v1/contacts'] = [person('wa')]
+    aside.routes['GET /v1/contacts'] = [person('sc')]
+    main.routes['PUT /v1/contacts/p/photo'] = ({ remote_id }: Record<string, unknown>) =>
+      person('wa', remote_id ? 2 : undefined)
+    aside.routes['PUT /v1/contacts/p/photo'] = ({ remote_id }: Record<string, unknown>) =>
+      person('sc', remote_id ? 1 : undefined)
+    await get('/v1/accounts')
+    await get('/v1/contacts')
+    const choose = async (body: object) =>
+      ((await (await call('PUT', '/v1/contacts/p/photo', body)).json()) as { avatar_url: string })
+        .avatar_url
+    expect(await choose({ account_id: 'sc', remote_id: 'r' })).toBe('/sc')
+    expect(await choose({ account_id: 'wa', remote_id: 'r' })).toBe('/wa')
+    expect(await choose({ account_id: 'sc', remote_id: 'r' })).toBe('/wa') // the older of the two
+    expect(await choose({})).toBe('/wa')
+    expect(aside.asked.filter((a) => a.startsWith('PUT'))).toHaveLength(3)
+  })
   it('does not take the suggestions or a merge for a person', async () => {
     const person = (id: string, account_id: string) => ({
       id,

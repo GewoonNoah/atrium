@@ -42,6 +42,7 @@ import {
   paletteFor,
   type Palette,
 } from '@/lib/palette'
+import { networkInfo } from '@/lib/networks'
 import { defaultPrefs, type ChatBackground, type Prefs } from '@/lib/prefs'
 import { formatClock } from '@/lib/time'
 import { isWebVersion } from '@/lib/web'
@@ -816,6 +817,34 @@ const TEXT_SIZES = [
   { value: 'huge', label: 'Extra large' },
 ] as const
 
+/** The networks that gave a photo of somebody, and the one that is chosen already. */
+function PersonPhotos() {
+  const value = usePref('personPhotos')
+  const contacts = useStore((s) => s.contacts)
+  const known = useStore((s) => s.networks)
+  const options = useMemo(() => {
+    const ids = new Set(value === 'auto' ? [] : [value])
+    for (const c of Object.values(contacts))
+      for (const i of c.identities) if (i.avatar_url) ids.add(i.network)
+    return [...ids].map((id) => networkInfo(known, id)).sort((a, b) => a.name.localeCompare(b.name))
+  }, [contacts, known, value])
+  return (
+    <select
+      className="select"
+      aria-label="Photo of merged people"
+      value={value}
+      onChange={(e) => updatePrefs({ personPhotos: e.target.value })}
+    >
+      <option value="auto">Automatic</option>
+      {options.map((n) => (
+        <option key={n.id} value={n.id}>
+          {n.name}
+        </option>
+      ))}
+    </select>
+  )
+}
+
 /** The content of Settings > Appearance. Every change is live; nothing here needs a save button. */
 export function AppearanceSettings() {
   const textSize = usePref('textSize')
@@ -971,6 +1000,13 @@ export function AppearanceSettings() {
           checked={avatars}
           onChange={set('showAvatars')}
         />
+        <Row
+          id="person-photos"
+          title="Photo of merged people"
+          hint="The network whose photo you see for someone on several networks. If they have none there, you see another. You can also choose for one person, in the details of the chat."
+        >
+          <PersonPhotos />
+        </Row>
         <Switch
           id="big-emoji"
           title="Large emoji"

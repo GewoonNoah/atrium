@@ -18,12 +18,14 @@ import { isMentionsOnly, muteFor, onlyMentions, toggleLabel, unmute } from '../c
 import { ChatPreferences } from '../thread-parts/ChatPreferences'
 import { GroupTopic } from '../thread-parts/GroupInfo'
 import { GroupPhoto } from '../thread-parts/GroupPhoto'
+import { PersonPhoto } from '../thread-parts/PersonPhoto'
 import { ChatNames } from './ChatDialogs'
 import { closeDialog, Empty, Modal, useConversationByKey } from './kit'
 
 /** Everything about one chat that you can change, on one screen. A change counts at once. */
 export function EditChatDialog({ chatKey }: { chatKey: string }) {
   const c = useConversationByKey(chatKey)
+  const contact = useStore((s) => s.contacts[c?.contactId ?? ''])
   const primary = c?.chats[0]
   const title = c?.title || 'Unnamed chat'
   return (
@@ -67,6 +69,7 @@ export function EditChatDialog({ chatKey }: { chatKey: string }) {
             onSaved={(text) => useStore.getState().showToast(text, { tone: 'done' })}
           />
           {c.kind !== 'dm' && <GroupTopic chat={primary} />}
+          {c.kind === 'dm' && contact && <PersonPhoto contact={contact} />}
           <Labels conversation={c} />
           <InInbox conversation={c} />
           <ChatPreferences conversation={c} />

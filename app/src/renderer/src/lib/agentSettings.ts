@@ -291,6 +291,16 @@ const APP: Record<AppName, Setting<any>> = {
   accountPhotos: onOff(
     'With several accounts on a network, show the profile photo of each in the side bar instead of a letter.',
   ),
+  personPhotos: {
+    about:
+      'The network whose profile photo to show for people who are merged from several networks. A photo chosen for one person goes above it.',
+    values: '"auto", or the id of a network such as "whatsapp"',
+    parse(value) {
+      if (typeof value !== 'string' || !/^[a-z][a-z0-9_-]{0,39}$/.test(value))
+        throw new Error('must be auto or the id of a network')
+      return value
+    },
+  },
   channelsInInbox: onOff(
     'Show channels, such as those of WhatsApp, among the other chats, with notifications, instead of only in their own list.',
   ),

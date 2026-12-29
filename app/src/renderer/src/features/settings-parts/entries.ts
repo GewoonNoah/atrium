@@ -189,6 +189,12 @@ const ENTRIES: SettingEntry[] = [
     words: 'pattern dots lines wallpaper picture photo image own',
   },
   { id: 'avatars', section: 'appearance', title: 'Pictures in chats', words: 'avatars photos' },
+  {
+    id: 'person-photos',
+    section: 'appearance',
+    title: 'Photo of merged people',
+    words: 'avatar profile picture whatsapp instagram contact network',
+  },
   { id: 'big-emoji', section: 'appearance', title: 'Large emoji', words: 'jumbo only emoji' },
   {
     id: 'link-previews',

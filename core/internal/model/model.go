@@ -74,6 +74,9 @@ type Identity struct {
 	Name      string `json:"name"`
 	Handle    string `json:"handle,omitempty"`
 	AvatarURL string `json:"avatar_url,omitempty"`
+	// PhotoAt is when the user chose the photo of this account for the person, in milliseconds.
+	// Of several the newest counts; without any Atrium takes the first photo there is.
+	PhotoAt int64 `json:"photo_at,omitempty"`
 }
 
 type Contact struct {

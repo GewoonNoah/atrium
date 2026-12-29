@@ -186,6 +186,44 @@ func TestSameNumberIsOneIdentity(t *testing.T) {
 	}
 }
 
+func TestChooseContactPhoto(t *testing.T) {
+	s, ctx := open(t), context.Background()
+	face := func(network, remote, handle, avatar string) string {
+		return must[string](t)(s.UpsertIdentity(ctx, IdentityInput{Network: network, RemoteID: remote, AccountID: "a-" + network, Name: "Bob", Handle: handle, AvatarID: avatar}))
+	}
+	ig := face("instagram", "bob-ig", "bob", "ig")
+	wa := face("whatsapp", "lid-200", "+31612345678", "")
+	phone := face("whatsapp", "31612345678", "+31612345678", "wa")
+	c := must[*model.Contact](t)(s.MergeContacts(ctx, []string{ig, wa, phone}))
+	shows := func(when string, c *model.Contact, avatar string) {
+		t.Helper()
+		if c.AvatarURL != model.MediaURL(avatar) {
+			t.Errorf("%s: shows %q, want the photo %q", when, c.AvatarURL, avatar)
+		}
+	}
+	shows("automatic", c, "ig")
+	// The photo is known under the other ID of the same WhatsApp account.
+	c = must[*model.Contact](t)(s.ChooseContactPhoto(ctx, c.ID, "whatsapp", "lid-200"))
+	shows("chosen", c, "wa")
+	if len(c.Identities) != 2 || c.Identities[0].PhotoAt != 0 || c.Identities[1].PhotoAt == 0 {
+		t.Errorf("the choice is not told: %+v", c.Identities)
+	}
+	face("instagram", "bob-ig", "bob", "ig2")
+	face("whatsapp", "31612345678", "+31612345678", "wa2")
+	shows("after new photos", must[*model.Contact](t)(s.GetContact(ctx, c.ID)), "wa2")
+	if err := s.ClearPersonPhoto(ctx, "whatsapp", "31612345678"); err != nil {
+		t.Fatal(err)
+	}
+	shows("without a photo there", must[*model.Contact](t)(s.GetContact(ctx, c.ID)), "ig2")
+	face("whatsapp", "31612345678", "+31612345678", "wa3")
+	shows("with a photo again", must[*model.Contact](t)(s.GetContact(ctx, c.ID)), "wa3")
+	if _, err := s.ChooseContactPhoto(ctx, c.ID, "signal", "nobody"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("an account of somebody else: %v", err)
+	}
+	shows("after a wrong choice", must[*model.Contact](t)(s.GetContact(ctx, c.ID)), "wa3")
+	shows("automatic again", must[*model.Contact](t)(s.ChooseContactPhoto(ctx, c.ID, "", "")), "ig2")
+}
+
 func TestSuggestionLimitAfterDismissals(t *testing.T) {
 	s, ctx := open(t), t.Context()
 	for i := range 8 {

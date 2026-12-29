@@ -10,6 +10,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"time"
 	"unicode"
 
 	"golang.org/x/text/unicode/norm"
@@ -103,6 +104,10 @@ func (s *Store) addIdentity(ctx context.Context, contactID string, in IdentityIn
 	return true, tx.Commit()
 }
 
+// contactPhoto is the photo to show for contact ?1: of the account that the user chose, or else the
+// first there is. It also falls back to that when the chosen account has no photo any more.
+const contactPhoto = `(SELECT avatar FROM identities WHERE contact_id = ?1 AND avatar <> '' ORDER BY photo_at DESC, rowid LIMIT 1)`
+
 // refreshContactProfile picks the contact's name and avatar from its
 // identities unless the user renamed it.
 func (s *Store) refreshContactProfile(ctx context.Context, contactID string) error {
@@ -111,7 +116,7 @@ func (s *Store) refreshContactProfile(ctx context.Context, contactID string) err
 			display_name = CASE WHEN name_locked = 1 THEN display_name ELSE COALESCE(
 				(SELECT name FROM identities WHERE contact_id = ?1 AND name <> '' ORDER BY length(name) DESC LIMIT 1),
 				display_name) END,
-			avatar = COALESCE((SELECT avatar FROM identities WHERE contact_id = ?1 AND avatar <> '' LIMIT 1), avatar)
+			avatar = COALESCE(`+contactPhoto+`, avatar)
 		WHERE id = ?1`, contactID)
 	return err
 }
@@ -127,7 +132,7 @@ func (s *Store) loadIdentities(ctx context.Context, contactIDs []string) (map[st
 	if len(contactIDs) == 0 {
 		return out, nil
 	}
-	q := `SELECT contact_id, network, remote_id, account_id, name, handle, avatar FROM identities WHERE is_self = 0 AND contact_id IN (` +
+	q := `SELECT contact_id, network, remote_id, account_id, name, handle, avatar, photo_at FROM identities WHERE is_self = 0 AND contact_id IN (` +
 		placeholders(len(contactIDs)) + `) ORDER BY network, name, account_id = '', remote_id`
 	rows, err := s.r.QueryContext(ctx, q, anySlice(contactIDs)...)
 	if err != nil {
@@ -137,7 +142,7 @@ func (s *Store) loadIdentities(ctx context.Context, contactIDs []string) (map[st
 	for rows.Next() {
 		var cid, avatar string
 		var i model.Identity
-		if err = rows.Scan(&cid, &i.Network, &i.RemoteID, &i.AccountID, &i.Name, &i.Handle, &avatar); err != nil {
+		if err = rows.Scan(&cid, &i.Network, &i.RemoteID, &i.AccountID, &i.Name, &i.Handle, &avatar, &i.PhotoAt); err != nil {
 			return nil, err
 		}
 		i.AvatarURL = model.MediaURL(avatar)
@@ -148,6 +153,7 @@ func (s *Store) loadIdentities(ctx context.Context, contactIDs []string) (map[st
 			}
 			twin.Name = cmp.Or(twin.Name, i.Name)
 			twin.AvatarURL = cmp.Or(twin.AvatarURL, i.AvatarURL)
+			twin.PhotoAt = max(twin.PhotoAt, i.PhotoAt)
 			continue
 		}
 		out[cid] = append(out[cid], i)
@@ -341,6 +347,40 @@ func (s *Store) RenameContact(ctx context.Context, id, name string) (*model.Cont
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
 		return nil, ErrNotFound
+	}
+	return s.afterContactChange(ctx, id)
+}
+
+// ChooseContactPhoto shows a person with the photo of one of their accounts. Without a network
+// Atrium chooses again.
+func (s *Store) ChooseContactPhoto(ctx context.Context, id, network, remoteID string) (*model.Contact, error) {
+	tx, err := s.w.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err = tx.ExecContext(ctx, `UPDATE identities SET photo_at = 0 WHERE contact_id = ? AND photo_at <> 0`, id); err != nil {
+		return nil, err
+	}
+	if network != "" {
+		var handle string
+		err = tx.QueryRowContext(ctx, `SELECT handle FROM identities WHERE contact_id = ? AND network = ? AND remote_id = ? AND is_self = 0`,
+			id, network, remoteID).Scan(&handle)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, ErrNotFound
+		} else if err != nil {
+			return nil, err
+		}
+		// The photo can be known under the other ID of the same account (see sameNumber): that one comes second.
+		if _, err = tx.ExecContext(ctx, `
+			UPDATE identities SET photo_at = CASE WHEN remote_id = ?3 THEN ?4 ELSE ?4 - 1 END
+			WHERE contact_id = ?1 AND network = ?2 AND is_self = 0 AND (remote_id = ?3 OR (?5 AND handle = ?6))`,
+			id, network, remoteID, time.Now().UnixMilli(), isPhoneHandle(handle), handle); err != nil {
+			return nil, err
+		}
+	}
+	if err = tx.Commit(); err != nil {
+		return nil, err
 	}
 	return s.afterContactChange(ctx, id)
 }

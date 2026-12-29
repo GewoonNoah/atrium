@@ -39,6 +39,7 @@ import { ChatPreferences } from './thread-parts/ChatPreferences'
 import { ContactMail } from './mail/ContactMail'
 import { GroupLink, GroupTopic } from './thread-parts/GroupInfo'
 import { GroupPhoto } from './thread-parts/GroupPhoto'
+import { PersonPhoto } from './thread-parts/PersonPhoto'
 
 const MAX_MEDIA = 9
 const MEMBERS_SHOWN = 30
@@ -169,6 +170,7 @@ export function ContactPanel({
           </button>
         </section>
       )}
+      {dm && contact && <PersonPhoto contact={contact} />}
       {dm && contact && <ContactMail contact={contact} />}
       {dm && contact && suggestion && <Suggestion suggestion={suggestion} contact={contact} />}
       {group && primary && <Members key={primary.id} chat={primary} conversation={conversation} />}

@@ -43,7 +43,7 @@ Synced, per item, so two computers can change different things at once:
 | --- | --- |
 | Labels, and which chats have them | |
 | Chat state | pinned, archived, low priority, muted, snoozed, mentions only, your own chat name |
-| Contacts | which people you merged, and the name you gave them |
+| Contacts | which people you merged, the name you gave them, and of which account you see the photo |
 | Bookmarks, reminders | a reminder that fired on one computer is gone on the others |
 | Scheduled messages | sent exactly once, by the computer that made them (see below) |
 | Settings and snippets | one key at a time, from a fixed list of known settings (look, notifications, privacy choices, snippets, per-chat choices). Settings that belong to one screen or computer (text size, compact mode, hotkeys, quiet hours) stay local unless you switch "Sync computer-specific settings" on. The address of an AI service is never synced this way, and neither is anything that looks like a key, token or password: with your chats in the cloud [those are kept there](cloud.md#keys-and-settings). Which accounts you hide from All chats does sync. A key that is not on the list, or a value of the wrong kind, is refused when you save it and ignored when it arrives. Versions up to 0.3.0-beta.131 remove a setting they do not know; newer versions ignore such a removal |

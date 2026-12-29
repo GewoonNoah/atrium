@@ -321,6 +321,56 @@ func TestContactsBookmarksRemindersAndSettings(t *testing.T) {
 	}
 }
 
+func TestChosenPhotoSyncs(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	e := newServer(t, nil)
+	a := newDevice(t, "alpha", "bob", "carol")
+	b := newDevice(t, "beta", "bob", "carol")
+	network := a.chat("bob").Network
+	for _, d := range []*device{a, b} {
+		for _, who := range []string{"bob", "carol"} {
+			if _, err := d.st.UpsertIdentity(ctx, store.IdentityInput{Network: network, RemoteID: who, AvatarID: "face-" + who}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	signUp(t, e, a)
+	a.sync()
+	signIn(t, e, b, pass1)
+	settle(a, b)
+	c, err := a.st.MergeContacts(ctx, []string{a.chat("bob").ContactID, a.chat("carol").ContactID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	shows := func(d *device, who string) {
+		t.Helper()
+		got, err := d.st.GetContact(ctx, d.chat("bob").ContactID)
+		if err != nil || got.AvatarURL != model.MediaURL("face-"+who) {
+			t.Errorf("%s shows %+v (%v), want the photo of %s", d.name, got, err, who)
+		}
+	}
+	for _, who := range []string{"carol", "bob", "carol"} {
+		time.Sleep(2 * time.Millisecond)
+		if _, err = a.st.ChooseContactPhoto(ctx, c.ID, network, who); err != nil {
+			t.Fatal(err)
+		}
+		settle(a, b)
+		shows(a, who)
+		shows(b, who)
+	}
+	// Automatic on the other device takes the choice back on both.
+	if _, err = b.st.ChooseContactPhoto(ctx, b.chat("bob").ContactID, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	settle(a, b)
+	for _, d := range []*device{a, b} {
+		if left, err := d.st.SyncPhotoChoices(ctx); err != nil || len(left) != 0 {
+			t.Errorf("%s still has a choice: %v %v", d.name, left, err)
+		}
+	}
+}
+
 type countSender struct{ n atomic.Int32 }
 
 func (c *countSender) SendText(_ context.Context, _ *model.Chat, out model.Outgoing) (*model.Message, error) {

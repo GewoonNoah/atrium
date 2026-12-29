@@ -108,6 +108,8 @@ export interface Prefs {
   logoTone: LogoTone
   /** Your own photo instead of a letter, where a network has several accounts. */
   accountPhotos: boolean
+  /** The network whose photo to show for a merged person, or 'auto' (lib/personPhoto.ts). */
+  personPhotos: string
   clock: ClockFormat
   /** Width of the inbox in px. */
   inboxWidth: number
@@ -268,6 +270,7 @@ export const defaultPrefs: Prefs = {
   logoSize: 'normal',
   logoTone: 'color',
   accountPhotos: true,
+  personPhotos: 'auto',
   clock: 'system',
   inboxWidth: 340,
   panelSide: 'right',

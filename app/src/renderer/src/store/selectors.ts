@@ -12,15 +12,21 @@ import {
 } from '@/lib/merge'
 import { ALL_INBOXES, viewKey, webMailOf, type MailView } from '@/lib/mail'
 import { mailOfRow, mixRows } from '@/lib/mixed'
+import { withPhotos } from '@/lib/personPhoto'
 import { keepSame } from '@/lib/same'
 import { byTime } from './reducers'
 import type { AppState } from './types'
 
-type Sources = Pick<AppState, 'chats' | 'contacts'>
-let built: (Sources & ReturnType<typeof conversationList>) | undefined
+type Sources = Pick<AppState, 'chats' | 'contacts'> & {
+  /** For the network whose photo to show. */
+  prefs?: Pick<AppState['prefs'], 'personPhotos'>
+}
+let built: (Pick<Sources, 'chats' | 'contacts'> & ReturnType<typeof conversationList>) | undefined
 
 /** The inbox, rail, palette and keyboard navigation all use the same order. */
-export function allConversations({ chats, contacts }: Sources, now: number): Conversation[] {
+export function allConversations(state: Sources, now: number): Conversation[] {
+  const { chats } = state
+  const contacts = withPhotos(state.contacts, state.prefs?.personPhotos)
   if (
     built?.chats === chats &&
     built.contacts === contacts &&
@@ -34,19 +40,14 @@ export function allConversations({ chats, contacts }: Sources, now: number): Con
 }
 
 /** The same object as in the inbox list, and the same one again until something in it changes. */
-export function conversationByKey(
-  state: Pick<AppState, 'chats' | 'contacts'>,
-  key: string,
-  now: number,
-): Conversation | null {
+export function conversationByKey(state: Sources, key: string, now: number): Conversation | null {
   const { groups, byKey } = chatList(state.chats)
+  const contacts = withPhotos(state.contacts, state.prefs?.personPhotos)
   const at = byKey.get(key)
-  if (at !== undefined) return buildCached(groups[at]!, state.contacts, now).conversation
+  if (at !== undefined) return buildCached(groups[at]!, contacts, now).conversation
   // A single account of a merged conversation can also be opened on its own.
   const single = key.startsWith('chat:') ? state.chats[key.slice(5)] : undefined
-  return single && !isStatusChat(single)
-    ? buildCached([single], state.contacts, now).conversation
-    : null
+  return single && !isStatusChat(single) ? buildCached([single], contacts, now).conversation : null
 }
 
 /** Selection in inbox order. Chats that left this view do not take part. */

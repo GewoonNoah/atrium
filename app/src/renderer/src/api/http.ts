@@ -626,6 +626,12 @@ export function createHttpClient(
         account_id: identity.account_id,
         remote_id: identity.remote_id,
       }),
+    /** Null lets Atrium choose again. */
+    chooseContactPhoto: (id: string, identity: { account_id: string; remote_id: string } | null) =>
+      put<Contact>(
+        `/v1/contacts/${enc(id)}/photo`,
+        identity ? { account_id: identity.account_id, remote_id: identity.remote_id } : {},
+      ),
     suggestions: () => get<MergeSuggestion[]>('/v1/contacts/suggestions'),
     dismissSuggestion: (id: string) => post<void>(`/v1/contacts/suggestions/${enc(id)}/dismiss`),
 

@@ -128,6 +128,7 @@ var remoteRoutes = map[string]bool{
 	"PATCH /v1/contacts/{id}":                    true,
 	"POST /v1/contacts/merge":                    true,
 	"POST /v1/contacts/{id}/unmerge":             true,
+	"PUT /v1/contacts/{id}/photo":                true,
 	"GET /v1/contacts/suggestions":               true,
 	"POST /v1/contacts/suggestions/{id}/dismiss": true,
 	"GET /v1/search":                             true,

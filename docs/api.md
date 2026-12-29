@@ -360,7 +360,7 @@ A received file is written to disk while it downloads and stops at the limit, so
 
 ### Contacts and search
 
-A contact is one person, merged across networks: `{id, display_name, avatar_url?, identities: [{account_id, network, remote_id, name, handle?, avatar_url?}]}`.
+A contact is one person, merged across networks: `{id, display_name, avatar_url?, identities: [{account_id, network, remote_id, name, handle?, avatar_url?, photo_at?}]}`.
 
 | Route | Body | Answer |
 | --- | --- | --- |
@@ -369,6 +369,7 @@ A contact is one person, merged across networks: `{id, display_name, avatar_url?
 | `PATCH /v1/contacts/{id}` | `{display_name}` | The `Contact`. At most 100 characters, empty goes back to the network name. |
 | `POST /v1/contacts/merge` | `{contact_ids: [a, b, ...]}` | The merged `Contact`. At least two different, existing contacts. |
 | `POST /v1/contacts/{id}/unmerge` | `{account_id?, remote_id}` | `{contact, split}`: what is left and the new contact. |
+| `PUT /v1/contacts/{id}/photo` | `{account_id?, remote_id?}` | The `Contact`, with the photo of that account. Without `remote_id` Atrium chooses again. The chosen account has `photo_at` in `identities`, the time of the choice in milliseconds. |
 | `GET /v1/contacts/suggestions` | | List of `{id, contact_ids: [a, b], reason}`. |
 | `POST /v1/contacts/suggestions/{id}/dismiss` | | `204`. |
 | `GET /v1/search` | query `q`, `limit` (default 30, at most 100), `chat_ids`, `contacts` (default true) | `{chats, contacts, messages}`. Set `contacts=false` to skip the contact lookup and return an empty contacts list. Messages are also found by what is said in their voice messages. |

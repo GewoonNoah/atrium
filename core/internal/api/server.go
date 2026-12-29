@@ -342,6 +342,7 @@ func (s *Server) routes() *http.ServeMux {
 	route("GET /v1/contacts/{id}", s.getContact)
 	route("POST /v1/contacts/merge", s.mergeContacts)
 	route("POST /v1/contacts/{id}/unmerge", s.unmergeContact)
+	route("PUT /v1/contacts/{id}/photo", s.chooseContactPhoto)
 	route("GET /v1/contacts/suggestions", s.suggestions)
 	route("POST /v1/contacts/suggestions/{id}/dismiss", s.dismissSuggestion)
 	route("PATCH /v1/contacts/{id}", s.renameContact)
