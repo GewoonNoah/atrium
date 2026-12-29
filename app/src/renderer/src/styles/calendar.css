@@ -2186,6 +2186,24 @@ textarea.cal-field {
   pointer-events: none;
 }
 
+/* It opens from a dialog, so it lies above one. */
+.float.cal-picker {
+  z-index: 60;
+  max-width: min(320px, calc(100vw - 16px));
+}
+
+.cal-picker [role='group'] + [role='group'] {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid var(--border);
+}
+
+.cal-picker .menu-title {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  overflow-wrap: anywhere;
+}
+
 .cal-which .segmented {
   width: 100%;
 }

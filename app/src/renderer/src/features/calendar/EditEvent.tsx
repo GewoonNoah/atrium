@@ -1,9 +1,9 @@
-import { CalendarDays, MapPin, Sparkles, Text, TriangleAlert, Video } from 'lucide-react'
+import { MapPin, Sparkles, Text, TriangleAlert, Video } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { Tick } from '@/components/Tick'
 import type { Calendar, CalendarDraft, CalendarItem } from '@/api/calendar'
 import { dayKey, shownItems } from '@/lib/agenda'
-import { colorOfCalendar, colorOfEvent } from '@/lib/eventColor'
+import { colorOfEvent } from '@/lib/eventColor'
 import { keepSource, sourceOf, type EventSource } from '@/lib/eventSource'
 import { clashes } from '@/lib/freeTime'
 import { dayOf } from '@/lib/invite'
@@ -15,9 +15,9 @@ import { useCalendar } from '@/store/calendar'
 import { placesFor } from '@/lib/calendarPlaces'
 import { Buttons, closeDialog, Modal } from '../dialogs/kit'
 import { Segmented } from '../settings-parts/kit'
+import { CalendarPick } from './CalendarPick'
 import { colorStyle } from './colors'
 import { EditRepeats } from './EditRepeats'
-import { Pick } from './Pick'
 import { eventWhen, titleOf } from './text'
 import { useCalendarLook } from './useLook'
 
@@ -377,33 +377,15 @@ export function EditEvent({
       {/* A merged event is in more than one, and each copy stays where it is. */}
       {!event?.merged && (
         <div className="cal-group">
-          <label className="cal-prop">
-            <CalendarDays size={17} aria-hidden="true" />
-            <span className="cal-prop-name">Calendar</span>
-            <i
-              className="cal-dot"
-              style={colorStyle(colorOfCalendar(calendar, ownColors))}
-              aria-hidden="true"
-            />
-            <Pick
-              value={calendarId}
-              onChange={(id) => {
-                setWanted(id)
-                setError(null)
-              }}
-              disabled={places.length < 2}
-            >
-              {groups.map(([name, list]) => (
-                <optgroup key={name} label={name}>
-                  {list.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </optgroup>
-              ))}
-            </Pick>
-          </label>
+          <CalendarPick
+            calendar={calendar}
+            groups={groups}
+            onChange={(id) => {
+              setWanted(id)
+              setError(null)
+            }}
+            disabled={places.length < 2}
+          />
           {event && places.length < 2 && calendars.length > 1 && (
             <p className="cal-more">
               {event.guests
