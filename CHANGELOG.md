@@ -401,6 +401,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- <kbd>Ctrl</kbd> <kbd>Z</kbd> (<kbd>⌘</kbd> <kbd>Z</kbd> on a Mac) now also works on the mail screen: it puts back the mail that you deleted, archived, moved or snoozed last, up to a minute later. In a text that you write it keeps undoing the text.
 - A mail that goes out right away through the outbox no longer sometimes says that it was not found, while it was sent.
 - The colour you choose for a calendar in Atrium is now the colour of all its events. An event that came with a colour of its own, such as one that a colleague shared, kept that one.
 - With Calendar by Infaris, what you change or remove in Google, iCloud or Outlook shows as soon as you open the calendar or come back to Atrium, instead of minutes later. A calendar that you removed at iCloud also leaves the list ([docs/calendar.md](docs/calendar.md#fast-also-without-internet)).

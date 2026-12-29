@@ -32,10 +32,13 @@ const BEHIND = new Set([...ALWAYS].filter((id) => id !== 'palette'))
 /** Only a held modifier makes a shortcut safe to use while typing. */
 const hasModifier = (combo: string): boolean => /(^|\+)(mod|ctrl|alt)\+/.test(combo)
 
-const textIn = (target: EventTarget | null): string =>
-  target instanceof HTMLTextAreaElement || target instanceof HTMLInputElement ? target.value : ''
+/** Whether the field has text of its own to undo. The editor of a mail always keeps its undo. */
+const hasText = (target: EventTarget | null): boolean =>
+  target instanceof HTMLTextAreaElement || target instanceof HTMLInputElement
+    ? target.value !== ''
+    : target instanceof HTMLElement && target.isContentEditable
 
-function onKeyDown(event: KeyboardEvent): void {
+export function onKeyDown(event: KeyboardEvent): void {
   if (event.defaultPrevented || isComposing(event)) return
   const s = useStore.getState()
   const writing = isWritingIn(s.activeKey) && s.view === 'inbox' && s.selected.length === 0
@@ -112,11 +115,12 @@ function onKeyDown(event: KeyboardEvent): void {
   if (id) {
     if (typing && !hasModifier(combo)) return
     if (overlay && !ALWAYS.has(id)) return
-    if (!ALWAYS.has(id) && id !== 'mail' && id !== 'calendar' && s.view !== 'inbox') return
+    const anywhere = ALWAYS.has(id) || id === 'mail' || id === 'calendar'
+    if (!anywhere && s.view !== 'inbox' && !(id === 'undo' && s.view === 'mail')) return
     const row = pointedRow()
     if (id.startsWith('msg') && !row) return
     // While writing, undo and (on a Mac) the start and end of the text keep their own meaning.
-    const written = textIn(event.target) !== ''
+    const written = hasText(event.target)
     if (id === 'undo' && written) return
     if (isMac && (id === 'replyUp' || id === 'replyDown') && written && !s.replyTo) return
     done()
