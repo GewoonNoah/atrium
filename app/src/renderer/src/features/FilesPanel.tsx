@@ -7,7 +7,7 @@ import type { Attachment, Message } from '@/api/types'
 import { useStore } from '@/store'
 import type { MediaItem } from '@/store/types'
 import { td } from '@/lib/i18n'
-import { linkify, webUrl } from '@/lib/links'
+import { fullLinks, webUrl } from '@/lib/links'
 import type { Conversation } from '@/lib/merge'
 import { joinNames, networkInfo } from '@/lib/networks'
 import { formatFileSize } from '@/lib/time'
@@ -86,10 +86,10 @@ export function itemsOf(messages: Message[]) {
       seen.add(p.url)
       links.push({ url: p.url, title: p.title, site: p.site_name, message })
     }
-    for (const part of linkify(message.text)) {
-      if (part.type === 'link' && !seen.has(part.href)) {
-        seen.add(part.href)
-        links.push({ url: part.href, message })
+    for (const url of fullLinks(message.text)) {
+      if (!seen.has(url)) {
+        seen.add(url)
+        links.push({ url, message })
       }
     }
   }

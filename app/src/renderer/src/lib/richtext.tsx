@@ -160,7 +160,8 @@ function convert(node: Node, key: number, words: Words): ReactNode {
 /** Rebuilds the core's formatted text as React elements. Unknown markup becomes plain text. */
 export function richText(html: string, words: Words = asIs): ReactNode {
   const doc = new DOMParser().parseFromString(strayMarks(html), 'text/html')
-  return inside(doc.body, words)
+  // An address that the network did not make a link of is one here too, but not in a link or code.
+  return inside(doc.body, (text) => plainText(text, words))
 }
 
 export function plainText(text: string, words: Words = asIs): ReactNode {

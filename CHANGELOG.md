@@ -462,6 +462,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- A web address without `https://`, such as `atrium.infaris.app`, is now a link that you can click, in chats, mails in plain text and the notes of events. Addresses in messages with formatting are links too.
 - The Cloud is back sooner after an update or a bad connection. After a restart your app or browser gives the key back within seconds, also when the first try fails, and a connection that died during a sleep or a change of network is noticed within about 25 seconds instead of more than a minute.
 - The app and the browser load everything again when Atrium restarted in the background. They could miss what happened in between, until you opened Atrium again.
 - A chat that you removed no longer comes back in the list when a message had just come in, and a new message always shows, also when something else goes wrong while it is saved.

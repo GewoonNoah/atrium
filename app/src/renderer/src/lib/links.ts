@@ -1,7 +1,25 @@
 export type TextSegment =
   { type: 'text'; value: string } | { type: 'link'; value: string; href: string }
 
-const URL_PATTERN = /\b(?:https?:\/\/|www\.)[^\s<]+/gi
+/** Endings that make a link of an address without "https://" or "www.", such as infaris.app. */
+const ENDINGS =
+  'com|net|org|edu|gov|info|biz|app|dev|io|ai|co|tv|gg|fm|xyz|online|cloud|website|' +
+  'nl|be|de|eu|fr|es|uk|ie|ch|lu|se|dk|fi|pt|pl|cz|gr|hu|ro|ru|ua|tr|ca|au|nz|jp|cn|kr|hk|sg|br|mx|za|il|ae|' +
+  'amsterdam|frl|brussels|vlaanderen|gent|berlin|hamburg|koeln|swiss|paris|london|nyc'
+/** These are also words, files or code ("look.at", "run.sh", "user.email"), so they need a path. */
+const WORD_ENDINGS =
+  'at|it|in|is|me|so|to|no|am|nu|my|us|as|la|do|id|pm|sh|rs|cc|ly|gl|' +
+  'site|shop|store|page|link|live|news|blog|team|life|world|space|today|email|events|group|media|tech|design|studio'
+
+// No "i" flag: an ending in capitals is mostly a name, such as ASP.NET.
+const URL_PATTERN = new RegExp(
+  String.raw`\b(?:[hH][tT][tT][pP][sS]?:\/\/|[wW]{3}\.)[^\s<]+` +
+    // Not a part of a mail address, a path or a longer name.
+    String.raw`|(?<![\p{L}\p{N}@._/\\+-])(?:[\p{L}\p{N}][\p{L}\p{N}-]{0,62}\.)+` +
+    String.raw`(?:(?:${ENDINGS})(?![\p{L}\p{N}@_+-]|\.[\p{L}\p{N}])|(?:${WORD_ENDINGS})(?=(?::\d+)?\/))` +
+    String.raw`(?::\d+)?(?:[/?#][^\s<]*)?`,
+  'gu',
+)
 const TRAILING = /[.,;:!?)\]'"]+$/
 
 /** The address when it is one of a web page. A preview comes from whoever sent it. */
@@ -14,7 +32,7 @@ export const webUrl = (url: string): string | null => {
   }
 }
 
-/** Splits plain text into text and http(s) link segments. */
+/** Splits plain text into text and http(s) link segments, also for an address without "https://". */
 export function linkify(text: string): TextSegment[] {
   const segments: TextSegment[] = []
   let last = 0
@@ -28,7 +46,7 @@ export function linkify(text: string): TextSegment[] {
     segments.push({
       type: 'link',
       value: url,
-      href: url.startsWith('www.') ? `https://${url}` : url,
+      href: /^https?:/i.test(url) ? url : `https://${url}`,
     })
     last = start + url.length
     if (trailing) {
@@ -39,3 +57,12 @@ export function linkify(text: string): TextSegment[] {
   if (last < text.length) segments.push({ type: 'text', value: text.slice(last) })
   return segments
 }
+
+/**
+ * The links in a text that are written in full, with "https://" or "www.". The lists of links have
+ * only these, because the core finds their messages that way.
+ */
+export const fullLinks = (text: string): string[] =>
+  linkify(text).flatMap((part) =>
+    part.type === 'link' && /^(?:https?:\/\/|www\.)/i.test(part.value) ? [part.href] : [],
+  )
