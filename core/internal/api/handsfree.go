@@ -18,18 +18,12 @@ func (s *Server) handsfreeRoutes(mux *http.ServeMux, route func(string, handlerF
 	if h == nil {
 		return
 	}
-	h.Use(handsfree.Reach{
-		Do: func(ctx context.Context, method, path string, body, out any) error {
-			return doIn(ctx, mux, method, path, body, out)
-		},
-		AI: func(ctx context.Context, instruction, text string) (string, error) {
-			return s.askText(ctx, "voice.ai", map[string]string{"instruction": instruction, "text": text})
-		},
-		Transcribe: func(ctx context.Context, mediaID string) (string, error) {
-			return s.askText(ctx, "voice.transcribe", map[string]string{"media_id": mediaID})
-		},
-		Mail: s.sendLetter,
-	})
+	if s.AlwaysOn {
+		h.Use(s.cloudReach(h, mux))
+	} else {
+		h.Use(s.computerReach(mux))
+	}
+
 	route("GET /v1/handsfree", func(http.ResponseWriter, *http.Request) (any, error) { return h.Status(), nil })
 	route("PATCH /v1/handsfree", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		var p handsfree.Patch
@@ -66,6 +60,34 @@ func (s *Server) handsfreeRoutes(mux *http.ServeMux, route func(string, handlerF
 	route("POST /v1/handsfree/push", func(_ http.ResponseWriter, r *http.Request) (any, error) {
 		return orBad[any](nil, h.TestPush(r.Context()))
 	})
+}
+
+// voiceRoutes are open as well on an always-on Atrium: with them a browser can do by voice what it can
+// do already. The page for a phone, its key, agents and ntfy stay on the computer.
+var voiceRoutes = map[string]bool{
+	"GET /v1/handsfree":       true,
+	"PATCH /v1/handsfree":     true,
+	"POST /v1/handsfree/turn": true,
+	"GET /v1/handsfree/jobs":  true,
+}
+
+// computerReach works with the chats that the app shows, and lets its window do what needs a key.
+func (s *Server) computerReach(mux *http.ServeMux) handsfree.Reach {
+	chats := &shownChats{s: s}
+	return handsfree.Reach{
+		Do: func(ctx context.Context, method, path string, body, out any) error {
+			return chats.do(ctx, mux, method, path, body, out)
+		},
+		AI: func(ctx context.Context, instruction, text string) (string, error) {
+			return s.askText(ctx, "voice.ai", map[string]string{"instruction": instruction, "text": text})
+		},
+		Transcribe: func(ctx context.Context, mediaID string) (string, error) {
+			return s.askText(ctx, "voice.transcribe", map[string]string{"media_id": mediaID})
+		},
+		Mail:  s.sendLetter,
+		Chats: chats,
+		File:  chats.file,
+	}
 }
 
 // sendLetter sends a mail that was said and read back, with the signature and the mail it answers under it.
@@ -135,30 +157,40 @@ func (r *reply) Write(b []byte) (int, error) {
 }
 
 // doIn calls a route of the API from inside, so it goes by the same rules as a call of the app.
-func doIn(ctx context.Context, mux *http.ServeMux, method, path string, body, out any) error {
-	var raw bytes.Buffer
-	if body != nil {
-		if err := json.NewEncoder(&raw).Encode(body); err != nil {
-			return err
-		}
-	}
-	req, err := http.NewRequestWithContext(ctx, method, "http://127.0.0.1"+path, &raw)
+func doIn(ctx context.Context, api http.Handler, method, path string, body, out any) error {
+	req, err := inside(ctx, method, path, body)
 	if err != nil {
 		return err
 	}
 	res := &reply{head: http.Header{}}
-	mux.ServeHTTP(res, req)
-	if res.status >= http.StatusBadRequest {
+	api.ServeHTTP(res, req)
+	return inTo(res.status, res.body.Bytes(), out)
+}
+
+// inside makes a request that no network sees.
+func inside(ctx context.Context, method, path string, body any) (*http.Request, error) {
+	var raw bytes.Buffer
+	if body != nil {
+		if err := json.NewEncoder(&raw).Encode(body); err != nil {
+			return nil, err
+		}
+	}
+	return http.NewRequestWithContext(ctx, method, "http://127.0.0.1"+path, &raw)
+}
+
+// inTo reads the answer of such a request.
+func inTo(status int, body []byte, out any) error {
+	if status >= http.StatusBadRequest {
 		var problem struct {
 			Error struct{ Message string }
 		}
-		if json.Unmarshal(res.body.Bytes(), &problem) != nil || problem.Error.Message == "" {
-			return errors.New(http.StatusText(res.status))
+		if json.Unmarshal(body, &problem) != nil || problem.Error.Message == "" {
+			return errors.New(http.StatusText(status))
 		}
 		return errors.New(problem.Error.Message)
 	}
-	if out == nil || res.body.Len() == 0 {
+	if out == nil || len(body) == 0 {
 		return nil
 	}
-	return json.Unmarshal(res.body.Bytes(), out)
+	return json.Unmarshal(body, out)
 }

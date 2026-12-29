@@ -1,20 +1,51 @@
 import { create } from 'zustand'
 import { getClient } from '@/api/session'
-import type { Announcement, VoiceAnswer, VoiceJob, VoiceLanguage, VoiceTurn } from '@/api/types'
+import type {
+  Announcement,
+  VoiceAnswer,
+  VoiceJob,
+  VoiceLanguage,
+  VoicePlace,
+  VoiceTurn,
+} from '@/api/types'
 import { useStore } from '@/store'
 import { isLocked, useLock } from './appLock'
 import { busyHere } from './front'
 import { voiceLanguage } from './i18n'
 import { closeMic } from './mic'
 import { notify } from './notify'
-import { afterName, hush, listen, speak, tone, type Ear, type Said } from './speech'
-import { hereReady, textOfSaid, warmSpeech } from './voiceText'
+import { afterName, hush, listen, speak, tone, unlockVoice, type Ear, type Said } from './speech'
+import { canHear, hereReady, NO_EAR, textOfSaid, warmSpeech } from './voiceText'
 import { interruption, namePatience, patience } from './voiceTurn'
+import { isWebVersion } from './web'
 
 /**
  * Hands-free in the window: it hears, sends what was said to the core and says the answer. What a
  * sentence means is decided in the core (core/internal/handsfree), for every device the same.
+ *
+ * In a browser that is the core of an always-on Atrium, such as the one in the cloud. A computer does
+ * not do this for a browser: hands-free there also has mail, agents and the key of the phone.
  */
+
+/** Whether there is hands-free here. */
+export const canTalk = (): boolean =>
+  !isWebVersion || useStore.getState().health?.always_on === true
+
+export const useCanTalk = (): boolean =>
+  useStore((s) => !isWebVersion || s.health?.always_on === true)
+
+/** Every tab has a conversation of its own. */
+const CLIENT = isWebVersion ? `tab-${crypto.randomUUID().slice(0, 8)}` : 'window'
+
+function place(): VoicePlace {
+  if (!isWebVersion) return {}
+  const { aiModel, transcribeModel } = useStore.getState().prefs
+  return {
+    zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    ai_model: aiModel,
+    transcribe_model: transcribeModel,
+  }
+}
 
 export type Phase = 'off' | 'ready' | 'listening' | 'thinking' | 'speaking'
 
@@ -151,7 +182,11 @@ export const useHands = create<Hands>()((set, get) => {
       said = await mic.heard
       if (ear === mic) ear = null
     } catch {
-      set({ problem: 'Atrium cannot use a microphone. Connect one, or allow it in your system.' })
+      set({
+        problem: isWebVersion
+          ? 'Atrium cannot use a microphone. Connect one, or allow it for this page in your browser.'
+          : 'Atrium cannot use a microphone. Connect one, or allow it in your system.',
+      })
       return ''
     }
     if (!going(mine)()) return null
@@ -265,7 +300,10 @@ export const useHands = create<Hands>()((set, get) => {
     let silences = 0
     while (going(mine)()) {
       if (text === undefined) {
-        if (!window.atrium?.aiHear) break
+        if (!hereReady() && !(await canHear())) {
+          if (isWebVersion && going(mine)()) set({ problem: NO_EAR })
+          break
+        }
         const said = await hear(mine, TURN_MS)
         if (said === null) return
         if (!said) {
@@ -283,7 +321,14 @@ export const useHands = create<Hands>()((set, get) => {
       set({ phase: 'thinking', you: text })
       let answer: VoiceAnswer
       try {
-        answer = await getClient().voiceTurn({ text, client: 'window', heard, job, ...lent?.now() })
+        answer = await getClient().voiceTurn({
+          text,
+          client: CLIENT,
+          heard,
+          job,
+          ...place(),
+          ...lent?.now(),
+        })
       } catch (e) {
         const problem = e instanceof Error ? e.message : 'That did not work'
         if (going(mine)()) set({ problem, ask: '' })
@@ -333,6 +378,7 @@ export const useHands = create<Hands>()((set, get) => {
 
   function start(): void {
     if (get().on) return
+    unlockVoice()
     set({ on: true, phase: 'ready', problem: '', say: '', you: '', ask: '' })
     void window.atrium?.setHandsfree?.(true).then((everywhere) => set({ everywhere }))
     stopTalkKey = window.atrium?.onTalk?.(() => get().talk())
@@ -362,6 +408,10 @@ export const useHands = create<Hands>()((set, get) => {
 
     toggle() {
       if (get().on) stop()
+      else if (!canTalk())
+        useStore
+          .getState()
+          .showToast('In the browser, hands-free works with your chats in the Cloud.')
       else if (!isLocked()) {
         start()
         void converse({ text: '' })
@@ -382,7 +432,7 @@ export const useHands = create<Hands>()((set, get) => {
     },
 
     send(text, job) {
-      if (isLocked()) return
+      if (isLocked() || !canTalk()) return
       start()
       set({ problem: '' })
       void converse({ text, job })
@@ -402,13 +452,19 @@ export const useHands = create<Hands>()((set, get) => {
     async connected() {
       try {
         // The voice speaks the language of the app, unless the person chose another one.
-        const status = await getClient().setHandsfree({ app_lang: voiceLanguage })
+        const client = getClient()
+        if (isWebVersion) {
+          const health = useStore.getState().health ?? (await client.health())
+          if (!health.always_on) return
+        }
+        const status = await client.setHandsfree({ app_lang: voiceLanguage, ...place() })
         set({ language: status.lang || voiceLanguage })
         await get().refresh()
       } catch {
         return // an older core
       }
-      if (!get().choices.auto || get().on) return
+      // A browser has no voice and no microphone for a page that nobody touched yet.
+      if (isWebVersion || !get().choices.auto || get().on) return
       if (!isLocked()) return get().resume()
       // It would read messages aloud to whoever is there. So it waits for the passcode.
       const stopWaiting = useLock.subscribe((lock) => {

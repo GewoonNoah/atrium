@@ -25,8 +25,9 @@ A conversation on the way sounds like this:
 | Android, with any earbuds | Tap once before you leave. Then say “Atrium”, or press the button on your earbuds | [An address](#use-it-on-the-way), and Chrome |
 | iPhone or Android, without doing anything | [By itself, when a message comes in](#start-by-itself-at-a-new-message) | An address, and iOS 27 or the Android app MacroDroid |
 | A browser on your computer | Settings, Hands-free, **On this computer, in a browser** | Chrome or Edge, no AI key |
+| Atrium in the browser, on any computer or phone | **More** (⋯), Settings, Hands-free, or <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>Space</kbd> in the page | [Your chats in the cloud](#with-your-chats-in-the-cloud), and an AI key there |
 
-Your computer has to be on and awake, with Atrium running (in the tray is fine): your messages and your agents live there.
+Your computer has to be on and awake, with Atrium running (in the tray is fine): your messages and your agents live there. Only Atrium in the browser with your chats in the cloud does without.
 
 ## What you can say
 
@@ -77,6 +78,23 @@ Atrium reads a message back and waits for your yes before it goes out. If someth
 You can talk through Atrium with the speech model on this computer: say “Atrium”, *next*, *stop* or a whole new command, and it is quiet at once. With headphones this works best. With speakers it hears itself too, and may miss you: press the key then. A yes counts only after the whole question was read out. Without the speech model it does not listen while it talks.
 
 The microphone is open during a conversation and closes a few seconds after it. With **Listen for “Atrium”** on it stays open.
+
+## With your chats in the cloud
+
+With [Atrium in the cloud](cloud.md), or an [always-on Atrium](always-on.md) of your own, hands-free works in two places.
+
+**In the app on your computer** it is about all the chats that the app shows. With **Also show the chats of this computer** on, that is the cloud and this computer together: you hear new messages of both, and an answer goes out from where the chat is. The rest stays as it is: your mail, your agents, the speech model, and your phone and watch. Two things to know:
+
+- *Send this to Tom* also works from a chat in the cloud to one on your computer, and the other way round. The text then goes as a new message. Photos and files do not cross over: Atrium says so.
+- When the cloud cannot be reached, Atrium tells you, and sends nothing from your computer instead.
+
+**In the browser** the cloud does it itself, so your computers can be off. Turn it on in Settings, Hands-free, and allow the microphone. Keep the page open: a phone stops it when the screen locks.
+
+- It needs an [AI key in the cloud](cloud.md#keys-and-settings) to hear you. Without one you can type, and Atrium still says the answers.
+- It is about the chats in the cloud. Those of a computer that show beside them, and your mail, are only in the app.
+- It has no agents, phone page or notifications of its own, and does not start by itself.
+- It talks with the voices of your device. Voices that send the text to the maker of the browser are left out, so with none in your language another one talks, and without any you only read the answers.
+- A browser that shows the chats of a computer does not have it. See [web.md](web.md#what-a-browser-cannot-do).
 
 ## Agents in T3 Code
 
@@ -186,5 +204,6 @@ What leaves your computer, and to whom, is in [privacy.md](privacy.md). In short
 | The wrong person | Say the whole name. Atrium asks when two people match |
 | Your phone does not start by itself | Check that **Say new messages out loud** is on, that the chat may notify you, and that the message is still unread. News older than ten minutes starts nothing |
 | T3 Code cannot be started | Open T3 Code on your computer |
+| The browser does not hear you | Save an AI key in Settings, AI and speech while the browser shows the cloud, and allow the microphone for the page |
 
 Mind the traffic. Laws on phones and earbuds on a bike differ, and a message can always wait.

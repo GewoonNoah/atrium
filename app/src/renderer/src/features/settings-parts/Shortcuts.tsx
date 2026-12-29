@@ -6,7 +6,6 @@ import {
   allKeysOf,
   comboOf,
   findHotkey,
-  hotkeysHere,
   keysOf,
   showCombo,
   toAccelerator,
@@ -97,73 +96,71 @@ export function ShortcutSettings() {
       </Group>
       {GROUPS.map((group) => (
         <Group key={group} title={group} hint={GROUP_HINTS[group]} fold>
-          {hotkeysHere
-            .filter((h) => h.group === group)
-            .map((h) => {
-              const keys = keysOf(h.id, custom)
-              const also = allKeysOf(h.id, custom)[1]
-              const changed = h.id in custom
-              const active = recording === h.id
-              return (
-                <div className="srow" key={h.id} id={`s-hotkey-${h.id}`}>
-                  <div className="srow-text">
-                    <b>{h.label}</b>
-                    {also && <span>{`Or ${showCombo(also)}`}</span>}
-                    {active && pending && (
-                      <span className="warn">
-                        {showCombo(pending.combo)} is already used for “{label(pending.clash)}”.
-                      </span>
-                    )}
-                    {active && problem && <Problem text={problem} />}
-                  </div>
-                  <div className="srow-actions">
-                    {active && pending ? (
-                      <>
-                        <button type="button" className="btn" onClick={stop}>
-                          Keep as is
-                        </button>
-                        <button
-                          type="button"
-                          className="btn primary"
-                          onClick={() => apply(pending.id, pending.combo, pending.clash)}
-                        >
-                          Use anyway
-                        </button>
-                      </>
-                    ) : active ? (
-                      <button type="button" className="keybtn recording" onClick={stop}>
-                        Press the new keys… (Esc cancels)
-                      </button>
-                    ) : (
-                      <>
-                        {changed && (
-                          <button
-                            type="button"
-                            className="icon-btn small"
-                            aria-label={`Reset ${h.label}`}
-                            title="Back to the original"
-                            onClick={() => reset(h.id)}
-                          >
-                            <RotateCcw size={14} />
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          className="keybtn"
-                          aria-label={`${h.label}: ${keys ? showCombo(keys) : 'none'}. Change`}
-                          onClick={() => {
-                            stop()
-                            setRecording(h.id)
-                          }}
-                        >
-                          {keys ? <span className="kbd">{showCombo(keys)}</span> : 'Not set'}
-                        </button>
-                      </>
-                    )}
-                  </div>
+          {HOTKEYS.filter((h) => h.group === group).map((h) => {
+            const keys = keysOf(h.id, custom)
+            const also = allKeysOf(h.id, custom)[1]
+            const changed = h.id in custom
+            const active = recording === h.id
+            return (
+              <div className="srow" key={h.id} id={`s-hotkey-${h.id}`}>
+                <div className="srow-text">
+                  <b>{h.label}</b>
+                  {also && <span>{`Or ${showCombo(also)}`}</span>}
+                  {active && pending && (
+                    <span className="warn">
+                      {showCombo(pending.combo)} is already used for “{label(pending.clash)}”.
+                    </span>
+                  )}
+                  {active && problem && <Problem text={problem} />}
                 </div>
-              )
-            })}
+                <div className="srow-actions">
+                  {active && pending ? (
+                    <>
+                      <button type="button" className="btn" onClick={stop}>
+                        Keep as is
+                      </button>
+                      <button
+                        type="button"
+                        className="btn primary"
+                        onClick={() => apply(pending.id, pending.combo, pending.clash)}
+                      >
+                        Use anyway
+                      </button>
+                    </>
+                  ) : active ? (
+                    <button type="button" className="keybtn recording" onClick={stop}>
+                      Press the new keys… (Esc cancels)
+                    </button>
+                  ) : (
+                    <>
+                      {changed && (
+                        <button
+                          type="button"
+                          className="icon-btn small"
+                          aria-label={`Reset ${h.label}`}
+                          title="Back to the original"
+                          onClick={() => reset(h.id)}
+                        >
+                          <RotateCcw size={14} />
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="keybtn"
+                        aria-label={`${h.label}: ${keys ? showCombo(keys) : 'none'}. Change`}
+                        onClick={() => {
+                          stop()
+                          setRecording(h.id)
+                        }}
+                      >
+                        {keys ? <span className="kbd">{showCombo(keys)}</span> : 'Not set'}
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+            )
+          })}
         </Group>
       ))}
       {Object.keys(custom).length > 0 && (

@@ -8,10 +8,13 @@ package handsfree
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/rs/zerolog"
@@ -34,18 +37,24 @@ type Options struct {
 	// Faster makes the waits for agents and news this many times shorter, for tests. Zero is the
 	// normal pace.
 	Faster int
+	// Cloud is for an always-on Atrium: no agents, no page for a phone, and the settings are sealed.
+	Cloud bool
 }
 
 // Reach is what the API lends to the service, so everything said goes by the same rules as a click.
 type Reach struct {
 	// Do is a call to the API of the core.
 	Do func(ctx context.Context, method, path string, body, out any) error
-	// AI asks the AI service of the person, through the window that has the key.
+	// AI asks the AI service of the person, through what has the key: the window, or the cloud itself.
 	AI func(ctx context.Context, instruction, text string) (string, error)
 	// Transcribe turns a stored voice message into text, the same way.
 	Transcribe func(ctx context.Context, mediaID string) (string, error)
 	// Mail sends a mail with the signature of its mailbox.
 	Mail func(ctx context.Context, letter Letter) error
+	// Chats is what the person sees in the app. Without it that is what is in the store.
+	Chats Reader
+	// File reads a file of a message that is not on this computer.
+	File func(ctx context.Context, a model.Attachment) ([]byte, error)
 }
 
 const (
@@ -80,6 +89,7 @@ type Service struct {
 	now   func() time.Time
 	ctx   context.Context
 	phone *phone
+	zone  atomic.Pointer[time.Location]
 
 	mu       sync.Mutex // guards everything below
 	set      saved
@@ -94,14 +104,18 @@ type Service struct {
 
 // New reads the settings. Nothing runs until Start.
 func New(o Options) (*Service, error) {
-	s := &Service{o: o, now: time.Now, ctx: context.Background(), arrived: make(chan struct{}),
+	s := &Service{o: o, ctx: context.Background(), arrived: make(chan struct{}),
 		sessions: map[string]*session{}, seen: map[string]bool{}, coming: map[string][]string{}}
+	s.now = s.clock
 	s.phone = newPhone(s)
 	var err error
-	if s.set, err = load(s.file("settings.json")); err != nil {
+	if s.set, err = load(s.read("settings.json")); err != nil {
 		return nil, err
 	}
-	s.jobs = loadJobs(s.file("jobs.json"))
+	s.useZone(s.set.Zone)
+	if !o.Cloud {
+		s.jobs = loadJobs(s.read("jobs.json"))
+	}
 	// Announcements from before a restart must not look like new ones to a page that stayed open.
 	s.lastID = time.Now().UnixMilli()
 	return s, nil
@@ -121,6 +135,9 @@ func (s *Service) Use(r Reach) { s.r = r }
 func (s *Service) Start(ctx context.Context) {
 	s.ctx = ctx
 	go s.listen(ctx)
+	if s.o.Cloud {
+		return
+	}
 	go s.follow(ctx)
 	s.phone.apply(s.Config())
 	go func() {
@@ -152,6 +169,8 @@ type Status struct {
 	Problem   string `json:"problem,omitempty"`
 	// T3 says whether T3 Code is on this computer.
 	T3 bool `json:"t3"`
+	// Cloud says that this one is in the cloud, where the rest of the settings do not exist.
+	Cloud bool `json:"cloud,omitempty"`
 }
 
 // Status gives the settings and how things are.
@@ -159,6 +178,10 @@ func (s *Service) Status() Status {
 	s.mu.Lock()
 	out := Status{Config: s.set.Config, Key: s.set.Key}
 	s.mu.Unlock()
+	if s.o.Cloud {
+		c := out.Config
+		return Status{Cloud: true, Config: Config{Lang: c.Lang, Confirm: c.Confirm, Messages: c.Messages, AI: c.AI}}
+	}
 	out.Listening, out.Problem = s.phone.state()
 	out.T3 = s.o.Coder != nil && s.o.Coder.Installed()
 	return out
@@ -166,10 +189,20 @@ func (s *Service) Status() Status {
 
 // Change changes settings, and keeps them.
 func (s *Service) Change(p Patch) (Status, error) {
+	if s.o.Cloud {
+		if err := p.onlyComputer(); err != nil {
+			return Status{}, err
+		}
+		s.useZone(p.Zone)
+	}
 	s.mu.Lock()
 	next, err := s.set.Config.apply(p)
 	if err == nil {
-		to := saved{next, s.set.Key, s.set.AppLang}
+		to := s.set
+		to.Config = next
+		if s.o.Cloud {
+			to.Models, to.Zone = s.set.with(p.Models), s.zoneName()
+		}
 		if p.AppLang != nil && (*p.AppLang == Dutch || *p.AppLang == English) {
 			to.AppLang = *p.AppLang
 		}
@@ -181,21 +214,25 @@ func (s *Service) Change(p Patch) (Status, error) {
 	if err != nil {
 		return Status{}, err
 	}
-	s.phone.apply(next)
+	if !s.o.Cloud {
+		s.phone.apply(next)
+	}
 	return s.Status(), nil
 }
 
 // NewKey locks out every phone that has the old key.
 func (s *Service) NewKey() (Status, error) {
 	s.mu.Lock()
-	err := s.save(saved{s.set.Config, newKey(), s.set.AppLang})
+	next := s.set
+	next.Key = newKey()
+	err := s.save(next)
 	s.mu.Unlock()
 	return s.Status(), err
 }
 
 // save needs the lock.
 func (s *Service) save(next saved) error {
-	if err := writeJSON(s.file("settings.json"), next); err != nil {
+	if err := s.write("settings.json", next); err != nil {
 		return err
 	}
 	s.set = next
@@ -272,16 +309,7 @@ func (s *Service) events(ctx context.Context, ch chan events.Event) {
 			if !ok {
 				return // fell behind: subscribe again
 			}
-			switch data := e.Data.(type) {
-			case *model.Message:
-				if e.Type == "message.upserted" {
-					s.incoming(ctx, data)
-				}
-			case *model.Reminder:
-				if e.Type == "reminder.fired" {
-					s.reminded(data)
-				}
-			}
+			s.event(ctx, e)
 		}
 	}
 }
@@ -293,13 +321,9 @@ func (s *Service) incoming(ctx context.Context, m *model.Message) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.seen[m.ID] || !s.set.Messages && !(s.set.Push && s.set.PushMessages) {
+	if !s.set.Messages && !(s.set.Push && s.set.PushMessages) || !s.first(m.ID) {
 		return
 	}
-	if len(s.seen) >= keptSeen {
-		clear(s.seen)
-	}
-	s.seen[m.ID] = true
 	first := len(s.coming[m.ChatID]) == 0
 	s.coming[m.ChatID] = append(s.coming[m.ChatID], m.ID)
 	if first {
@@ -317,14 +341,14 @@ func (s *Service) incoming(ctx context.Context, m *model.Message) {
 }
 
 func (s *Service) sayMessages(ctx context.Context, chatID string, ids []string) {
-	chat, err := s.o.Store.GetChat(ctx, chatID)
+	chat, err := s.chatsFrom().GetChat(ctx, chatID)
 	// Without unread messages the person has the chat open and reads along.
 	if err != nil || chat.UnreadCount == 0 || !s.loud(ctx, chat) {
 		return
 	}
 	var msgs []*model.Message
 	for _, id := range ids {
-		if m, err := s.o.Store.GetMessage(ctx, id); err == nil && !m.Deleted {
+		if m, err := s.chatsFrom().GetMessage(ctx, id); err == nil && !m.Deleted {
 			msgs = append(msgs, m)
 		}
 	}
@@ -332,7 +356,12 @@ func (s *Service) sayMessages(ctx context.Context, chatID string, ids []string) 
 		return
 	}
 	c := s.Config()
-	text, rest := cut(s.tell(ctx, c.Lang, chat, msgs), shortText)
+	telling := ctx
+	if s.o.Cloud {
+		// Nobody may be listening. A voice message goes to the AI service only when it is asked for.
+		telling = context.WithValue(ctx, noService{}, true)
+	}
+	text, rest := cut(s.tell(telling, c.Lang, chat, msgs), shortText)
 	if c.Messages {
 		s.announce(Announcement{Kind: "message", Say: text, ChatID: chat.ID, focus: focusOn(chat, msgs), rest: rest})
 	}
@@ -341,7 +370,16 @@ func (s *Service) sayMessages(ctx context.Context, chatID string, ids []string) 
 	}
 }
 
-func (s *Service) reminded(r *model.Reminder) {
+func (s *Service) reminded(ctx context.Context, r *model.Reminder) {
+	// Reminders are the same on every Atrium of the account, so more than one can tell about it.
+	if !s.once("reminder:" + r.ID + ":" + strconv.FormatInt(r.At, 10)) {
+		return
+	}
+	if r.ChatID != "" {
+		if _, err := s.chatsFrom().GetChat(ctx, r.ChatID); errors.Is(err, store.ErrNotFound) {
+			return // of a chat that the app does not show
+		}
+	}
 	l := s.lang()
 	text := l.say("Herinnering", "Reminder")
 	if r.ChatTitle != "" {
@@ -365,7 +403,7 @@ func (s *Service) loud(ctx context.Context, c *model.Chat) bool {
 	if len(c.Labels) == 0 {
 		return true
 	}
-	labels, err := s.o.Store.ListLabels(ctx)
+	labels, err := s.chatsFrom().ListLabels(ctx)
 	if err != nil {
 		return true
 	}
@@ -410,6 +448,9 @@ func (s *Service) tell(ctx context.Context, l Lang, chat *model.Chat, msgs []*mo
 	return strings.TrimSpace(b.String())
 }
 
+// noService keeps the voice of someone else away from the AI service.
+type noService struct{}
+
 // content is one message, with a voice message as text when the person wants that.
 func (s *Service) content(ctx context.Context, l Lang, m *model.Message) string {
 	for _, a := range m.Attachments {
@@ -417,7 +458,7 @@ func (s *Service) content(ctx context.Context, l Lang, m *model.Message) string 
 			return l.say("in een spraakbericht: ", "in a voice message: ") + ended(*a.Transcript)
 		}
 	}
-	if s.Config().AI && s.r.Transcribe != nil {
+	if s.Config().AI && s.r.Transcribe != nil && ctx.Value(noService{}) == nil {
 		for _, a := range m.Attachments {
 			if !a.Voice || a.ID == "" || a.State != "" {
 				continue

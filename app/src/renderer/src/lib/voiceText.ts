@@ -7,6 +7,7 @@ import { useStore } from '@/store'
 import { bridgeError, transcribe } from './ai'
 import { inCloud } from './cloudKeys'
 import { SAMPLE_RATE } from './mic'
+import { isWebVersion } from './web'
 import { leads } from './page'
 import { isNoise } from './speech'
 
@@ -97,6 +98,9 @@ export function wavOf(samples: Float32Array): ArrayBuffer {
   return file.buffer
 }
 
+export const NO_EAR =
+  'Atrium cannot hear you here without an AI key in the Cloud. You can type instead.'
+
 const clean = (text: string): string => (isNoise(text) ? '' : text.trim())
 
 const transcribeHere = (
@@ -114,6 +118,10 @@ export function warmSpeech(): void {
   if (hereReady()) void window.atrium!.transcribeHere(new Float32Array(0)).catch(() => undefined)
 }
 
+/** Hands-free: whether something can turn what you say into text. In a browser that is the cloud, with your key. */
+export const canHear = async (): Promise<boolean> =>
+  isWebVersion ? inCloud('ai') : !!window.atrium?.aiHear
+
 /** Hands-free: what was just said; empty when it was no speech. */
 export async function textOfSaid(samples: Float32Array, language: VoiceLanguage): Promise<string> {
   if (hereReady()) {
@@ -125,8 +133,9 @@ export async function textOfSaid(samples: Float32Array, language: VoiceLanguage)
     const audio = base64(new Uint8Array(wavOf(samples)))
     return clean((await getClient().aiHear({ model: transcribeModel, language, audio })).text)
   }
-  const text = await window
-    .atrium!.aiHear({ baseUrl: aiUrl, model: transcribeModel, audio: wavOf(samples), language })
+  if (!window.atrium) throw new Error(NO_EAR)
+  const text = await window.atrium
+    .aiHear({ baseUrl: aiUrl, model: transcribeModel, audio: wavOf(samples), language })
     .catch((e: unknown) => {
       throw new Error(bridgeError(e, 'Could not turn this into text.'))
     })

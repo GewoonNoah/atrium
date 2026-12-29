@@ -1,5 +1,6 @@
 import type { VoiceLanguage } from '@/api/types'
 import { FRAME_MS, holdMic } from './mic'
+import { isWebVersion } from './web'
 
 /** Hearing and speaking for hands-free (lib/handsfree.ts), without knowing what it is about. */
 
@@ -178,12 +179,31 @@ export async function listen(options: Listening): Promise<Ear> {
   return { heard, finish: () => end(spoke), cancel: () => end(false) }
 }
 
-export const voicesFor = (language: VoiceLanguage): SpeechSynthesisVoice[] =>
+/** Voices of the device itself. A browser also has ones that send the text, so your messages, to its maker. */
+const ownVoices = (): SpeechSynthesisVoice[] =>
   'speechSynthesis' in window
-    ? speechSynthesis
-        .getVoices()
-        .filter((v) => v.lang.toLowerCase().replace('_', '-').startsWith(language))
+    ? speechSynthesis.getVoices().filter((v) => !isWebVersion || v.localService)
     : []
+
+export const voicesFor = (language: VoiceLanguage): SpeechSynthesisVoice[] =>
+  ownVoices().filter((v) => v.lang.toLowerCase().replace('_', '-').startsWith(language))
+
+const VOICES_MS = 1500
+
+/** A browser reads its list of voices only when it is asked for the first time. */
+async function voicesRead(): Promise<void> {
+  if (!isWebVersion || speechSynthesis.getVoices().length > 0) return
+  await new Promise<void>((done) => {
+    setTimeout(done, VOICES_MS)
+    speechSynthesis.addEventListener('voiceschanged', () => done(), { once: true })
+  })
+}
+
+/** A phone only lets a page speak after it did so in a tap. Call this in one, before anything else. */
+export function unlockVoice(): void {
+  if (isWebVersion && 'speechSynthesis' in window)
+    speechSynthesis.speak(new SpeechSynthesisUtterance(''))
+}
 
 /** The voice that sounds best, as far as its name tells. */
 export function bestVoice(voices: SpeechSynthesisVoice[]): SpeechSynthesisVoice | undefined {
@@ -209,9 +229,16 @@ export async function speak(
   options: { language: VoiceLanguage; voice: string; rate: number; going: () => boolean },
 ): Promise<void> {
   if (!('speechSynthesis' in window)) return
+  await voicesRead()
+  if (!options.going()) return
   speechSynthesis.cancel()
   const voices = voicesFor(options.language)
-  const voice = voices.find((v) => v.voiceURI === options.voice) ?? bestVoice(voices)
+  const voice =
+    voices.find((v) => v.voiceURI === options.voice) ??
+    bestVoice(voices) ??
+    // Without a choice the browser takes one itself, which may not be of this device.
+    (isWebVersion ? bestVoice(ownVoices()) : undefined)
+  if (isWebVersion && !voice) return
   for (const part of parts(text)) {
     if (!options.going()) return
     await new Promise<void>((done) => {

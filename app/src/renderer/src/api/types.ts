@@ -948,13 +948,23 @@ export interface HandsfreeStatus {
   listening: boolean
   problem?: string
   t3: boolean
+  /** The one of an always-on Atrium: only the language, `confirm`, `messages` and `ai` exist there. */
+  cloud?: boolean
+}
+
+/** What the core in the cloud cannot know by itself: it is not where the person is. */
+export interface VoicePlace {
+  /** The time zone, such as Europe/Amsterdam. */
+  zone?: string
+  ai_model?: string
+  transcribe_model?: string
 }
 
 export type HandsfreePatch = Partial<
-  Omit<HandsfreeStatus, 'key' | 'listening' | 'problem' | 't3'>
-> & { app_lang?: VoiceLanguage }
+  Omit<HandsfreeStatus, 'key' | 'listening' | 'problem' | 't3' | 'cloud'>
+> & { app_lang?: VoiceLanguage } & VoicePlace
 
-export interface VoiceTurn {
+export interface VoiceTurn extends VoicePlace {
   text: string
   client: string
   /** The last announcement that was said out loud. */

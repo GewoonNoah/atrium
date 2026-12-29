@@ -33,7 +33,7 @@ func (s *Service) chats(ctx context.Context) ([]*model.Chat, error) {
 	var out []*model.Chat
 	cursor := ""
 	for range chatPages {
-		page, next, err := s.o.Store.ListChats(ctx, store.ChatFilter{Filter: "all", Limit: 1000, Cursor: cursor})
+		page, next, err := s.chatsFrom().ListChats(ctx, store.ChatFilter{Filter: "all", Limit: 1000, Cursor: cursor})
 		if err != nil {
 			return nil, err
 		}

@@ -141,7 +141,7 @@ func (b brain) show(ctx context.Context, who string) string {
 		}
 		if b.ss.focus.chat != c.ID {
 			b.ss.focus = focus{chat: c.ID}
-			if msgs, _, err := b.s.o.Store.ListMessages(ctx, []string{c.ID}, 0, 1); err == nil {
+			if msgs, _, err := b.s.chatsFrom().ListMessages(ctx, []string{c.ID}, 0, 1); err == nil {
 				b.ss.focus = focusOn(c, msgs)
 			}
 		}
@@ -255,7 +255,7 @@ func (b brain) bookmark(ctx context.Context) string {
 
 func (b brain) label(ctx context.Context, in Intent) string {
 	l := b.l
-	labels, err := b.s.o.Store.ListLabels(ctx)
+	labels, err := b.s.chatsFrom().ListLabels(ctx)
 	if err != nil {
 		return b.failed(err)
 	}
@@ -322,7 +322,7 @@ func (b brain) undo(ctx context.Context) string {
 
 func (b brain) reminders(ctx context.Context) string {
 	l := b.l
-	list, err := b.s.o.Store.ListReminders(ctx)
+	list, err := b.s.chatsFrom().ListReminders(ctx)
 	if err != nil {
 		return b.failed(err)
 	}
@@ -341,12 +341,12 @@ func (b brain) reminderOf(r *model.Reminder) string {
 	if r.Note != "" {
 		what += ": " + strings.TrimRight(b.l.aloud(r.Note), ".")
 	}
-	return sentence(b.l.speakTime(time.UnixMilli(r.At), b.s.now())) + ", " + what
+	return sentence(b.l.speakTime(b.s.when(r.At), b.s.now())) + ", " + what
 }
 
 func (b brain) unremind(ctx context.Context, who string) string {
 	l := b.l
-	list, err := b.s.o.Store.ListReminders(ctx)
+	list, err := b.s.chatsFrom().ListReminders(ctx)
 	if err != nil {
 		return b.failed(err)
 	}
@@ -357,7 +357,7 @@ func (b brain) unremind(ctx context.Context, who string) string {
 		return l.say("Die herinnering vind ik niet.", "I cannot find that reminder.")
 	}
 	r := list[0]
-	return b.confirm(l.say("Weg met de herinnering ", "Remove the reminder ")+b.l.speakTime(time.UnixMilli(r.At), b.s.now())+l.say(" aan ", " about ")+name(cmpOr(r.ChatTitle, "?"))+"?", func(ctx context.Context) string {
+	return b.confirm(l.say("Weg met de herinnering ", "Remove the reminder ")+b.l.speakTime(b.s.when(r.At), b.s.now())+l.say(" aan ", " about ")+name(cmpOr(r.ChatTitle, "?"))+"?", func(ctx context.Context) string {
 		if err := b.s.r.Do(ctx, "DELETE", "/v1/reminders/"+r.ID, nil, nil); err != nil {
 			return b.failed(err)
 		}
@@ -367,13 +367,13 @@ func (b brain) unremind(ctx context.Context, who string) string {
 
 // planned gives the messages that go out later, with the titles of their chats.
 func (b brain) planned(ctx context.Context) ([]*model.Scheduled, []string, error) {
-	list, err := b.s.o.Store.ListScheduled(ctx)
+	list, err := b.s.chatsFrom().ListScheduled(ctx)
 	if err != nil {
 		return nil, nil, err
 	}
 	titles := make([]string, len(list))
 	for i, m := range list {
-		if c, err := b.s.o.Store.GetChat(ctx, m.ChatID); err == nil {
+		if c, err := b.s.chatsFrom().GetChat(ctx, m.ChatID); err == nil {
 			titles[i] = c.Title
 		}
 	}
@@ -392,7 +392,7 @@ func (b brain) tellPlanned(ctx context.Context) string {
 	say := l.count(len(list), "bericht staat klaar", "berichten staan klaar", "message is planned", "messages are planned") + "."
 	for i, m := range list[:min(4, len(list))] {
 		text, _ := cut(l.aloud(m.Text), asksLong)
-		say += " " + sentence(l.speakTime(time.UnixMilli(m.SendAt), b.s.now())) + l.say(", naar ", ", to ") + name(titles[i]) + ": " + ended(text)
+		say += " " + sentence(l.speakTime(b.s.when(m.SendAt), b.s.now())) + l.say(", naar ", ", to ") + name(titles[i]) + ": " + ended(text)
 	}
 	return sentence(say)
 }
@@ -412,7 +412,7 @@ func (b brain) unplan(ctx context.Context, who string) string {
 	}
 	m := list[i]
 	text, _ := cut(l.aloud(m.Text), asksLong)
-	return b.confirm(l.say("Het bericht aan ", "The message to ")+name(titles[i])+", "+l.speakTime(time.UnixMilli(m.SendAt), b.s.now())+": "+ended(text)+l.say(" Niet versturen?", " Do not send it?"), func(ctx context.Context) string {
+	return b.confirm(l.say("Het bericht aan ", "The message to ")+name(titles[i])+", "+l.speakTime(b.s.when(m.SendAt), b.s.now())+": "+ended(text)+l.say(" Niet versturen?", " Do not send it?"), func(ctx context.Context) string {
 		if err := b.s.r.Do(ctx, "DELETE", "/v1/scheduled/"+m.ID, nil, nil); err != nil {
 			return b.failed(err)
 		}
@@ -429,7 +429,7 @@ func (s *Service) watch(chat *model.Chat, id string) {
 	every := time.NewTicker(s.wait(500 * time.Millisecond))
 	defer every.Stop()
 	for {
-		m, err := s.o.Store.GetMessage(ctx, id)
+		m, err := s.chatsFrom().GetMessage(ctx, id)
 		if err != nil || m.Status != "pending" && m.Status != "failed" {
 			return
 		}

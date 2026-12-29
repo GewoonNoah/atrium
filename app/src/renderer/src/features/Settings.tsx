@@ -33,7 +33,7 @@ import {
   SECTION_TITLES,
   type SettingEntry,
 } from './settings-parts/kit'
-import { isHere, SETTING_ENTRIES } from './settings-parts/entries'
+import { SETTING_ENTRIES } from './settings-parts/entries'
 import { searchSettings } from './settings-parts/search'
 
 const PAGES: Partial<Record<SettingsSection, () => ReactNode>> = {
@@ -206,7 +206,7 @@ export function Settings() {
                 {group.title}
               </span>
             )}
-            {group.sections.filter(isHere).map((id) => {
+            {group.sections.map((id) => {
               const Icon = SECTION_ICONS[id]
               return (
                 <button

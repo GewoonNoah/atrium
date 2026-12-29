@@ -271,7 +271,6 @@ export const hotkeyActions: Record<HotkeyId, (s: AppState) => void> = {
     if (key?.startsWith('c:')) s.openDialog({ type: 'merge', key })
   },
   handsfree: () => {
-    if (isWebVersion) return
     // One page talks: the main one, also when a pane of it has the keys.
     if (isPane) splitHost()?.handsfree()
     else if (!isExtra) useHands.getState().talk()

@@ -224,10 +224,15 @@ These only work in the app on the computer, and the computer refuses them when a
   Infaris. The passwords and keys of those accounts stay on the computer. For calendars in the cloud only
   signing in to Calendar by Infaris and Microsoft needs the app
 - the keys of the AI service and GIF search, unless your chats are in the cloud, and the speech model
-- AI agents, hands-free, backups and cleaning up files. Whether agents may send agent messages is one of
+- AI agents, backups and cleaning up files. Whether agents may send agent messages is one of
   those settings, because it is about the agents on that computer. Hiding agent messages in a chat works here
 - keeping view-once and disappearing messages, and showing who typed but sent nothing, unless your chats
   are in the cloud or on an always-on Atrium: you see here whether they are on
+- [hands-free](hands-free.md#with-your-chats-in-the-cloud), unless your chats are in the cloud or on an always-on
+  Atrium. On a computer it also reads mail and starts agents, so a browser that is signed in could otherwise do
+  that too. With the cloud it is about the chats there, without mail, agents, the page for a phone and its
+  notifications. A page cannot use the speech model or a shortcut from other apps, and may only use the
+  microphone and the voice after you touched it, so it does not start by itself
 - searching all mail on the computer, and how the pages of web mailboxes stay awake
 - letting an agent of [T3 Code](t3code.md) work: writing to it, allowing something, starting or stopping it.
   An agent runs commands on that computer, so a browser that is signed in could otherwise do so too. You

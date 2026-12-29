@@ -174,7 +174,7 @@ A browser that opens a normal computer can only read here: `403 not_from_here` f
 
 ### Hands-free
 
-How people use this is in [hands-free.md](hands-free.md). The app uses these routes:
+How people use this is in [hands-free.md](hands-free.md). The app uses these routes. A browser gets `GET` and `PATCH /v1/handsfree`, `turn` and `jobs`, and only from an always-on Atrium. That one has `cloud: true` in its settings and refuses the ones for agents, the phone and its notifications (`400`). It also takes `zone`, the time zone of the browser such as `Europe/Amsterdam`, and `ai_model` and `transcribe_model`, in `PATCH` and in `turn`.
 
 | Route | What it does |
 | --- | --- |

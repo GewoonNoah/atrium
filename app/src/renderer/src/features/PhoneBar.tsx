@@ -15,10 +15,9 @@ import { Tick } from '@/components/Tick'
 import { PHONE_PAGES, usePhoneTabs } from '@/hooks/usePhoneTabs'
 import { useStatusGroups } from '@/hooks/useStatusGroups'
 import { ALL_INBOXES } from '@/lib/mail'
-import { useHands } from '@/lib/handsfree'
+import { useCanTalk, useHands } from '@/lib/handsfree'
 import { PHONE_TABS, type PhoneTab } from '@/lib/phoneTabs'
 import { resolveTheme } from '@/lib/theme'
-import { isWebVersion } from '@/lib/web'
 import { useStore } from '@/store'
 import { useAiReady } from './chatActions'
 import { BOTH_LABEL, toggleBoth, useBoth } from './sync/both'
@@ -100,6 +99,7 @@ export function PhoneBar() {
   const page = usePage()
   const dark = useStore((s) => resolveTheme(s.prefs.theme) === 'dark')
   const talking = useHands((h) => h.on)
+  const canTalk = useCanTalk()
   const ai = useAiReady()
   const both = useBoth()
   const others = PHONE_TABS.filter((id) => !tabs.includes(id) && !(empty.has(id) && id !== 'mail'))
@@ -162,7 +162,7 @@ export function PhoneBar() {
               <div className="menu-sep" role="separator" />
               {both.can && item(Laptop, BOTH_LABEL, () => toggleBoth(both), both.on)}
               {item(Plus, 'Add account', () => useStore.getState().setView('add-account'))}
-              {!isWebVersion &&
+              {canTalk &&
                 item(AudioLines, talking ? 'Stop hands-free' : 'Hands-free', () =>
                   useHands.getState().toggle(),
                 )}

@@ -1,13 +1,8 @@
 import { hapticsBy } from '@/lib/haptics'
-import { hotkeysHere } from '@/lib/hotkeys'
+import { HOTKEYS } from '@/lib/hotkeys'
 import { canTakeMailLinks } from '@/lib/mailLinks'
 import { isWebVersion } from '@/lib/web'
-import type { SettingsSection } from '@/store/types'
 import type { SettingEntry } from './kit'
-
-/** Hands-free belongs to the computer with the core, and a browser cannot reach that part of it. */
-export const isHere = (section: SettingsSection): boolean =>
-  !isWebVersion || section !== 'handsfree'
 
 /** Settings of the program on the computer, or of what only that computer may change. */
 const ONLY_IN_APP = new Set([
@@ -27,6 +22,9 @@ const ONLY_IN_APP = new Set([
   'global-hotkey',
   'speech-model',
   'voice-text',
+  'hf-agents',
+  'hf-phone',
+  'hf-push',
   'tray',
   'login',
   'proxy',
@@ -654,7 +652,7 @@ const ENTRIES: SettingEntry[] = [
     title: 'Open source notices',
     words: 'licences libraries credits',
   },
-  ...hotkeysHere.map<SettingEntry>((h) => ({
+  ...HOTKEYS.map<SettingEntry>((h) => ({
     id: `hotkey-${h.id}`,
     section: 'shortcuts',
     title: h.label,
@@ -665,7 +663,6 @@ const ENTRIES: SettingEntry[] = [
 /** Every setting that the search in Settings and the command bar can find. */
 export const SETTING_ENTRIES = ENTRIES.filter(
   (e) =>
-    isHere(e.section) &&
     (e.id !== 'haptics' || hapticsBy() !== null) &&
     (!isWebVersion || (!ONLY_IN_APP.has(e.id) && (e.id !== 'mail-links' || canTakeMailLinks()))),
 )

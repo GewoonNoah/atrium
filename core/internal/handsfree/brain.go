@@ -105,6 +105,10 @@ type Turn struct {
 	// Chat and Mail are what the window shows now, so "this" can be about it.
 	Chat string `json:"chat,omitempty"`
 	Mail string `json:"mail,omitempty"`
+	// Zone is the time zone of the client, such as Europe/Amsterdam, and Models are its AI models. Only the
+	// cloud needs them: it is not where the person is, and has no window that knows them.
+	Zone string `json:"zone,omitempty"`
+	Models
 }
 
 // Answer is what the client says back. After End the conversation is over; otherwise it listens.
@@ -125,6 +129,10 @@ type Answer struct {
 // Hear takes what was said, does it and gives the answer.
 func (s *Service) Hear(ctx context.Context, t Turn) Answer {
 	l := s.lang()
+	if s.o.Cloud {
+		s.useZone(t.Zone)
+		s.useModels(t.Models)
+	}
 	ss := s.session(t.Client)
 	if strings.TrimSpace(t.Text) == StartText {
 		return s.startByItself(ctx, ss)
@@ -220,8 +228,8 @@ func (s *Service) look(ctx context.Context, ss *session, t Turn) {
 			ss.focus, ss.rest = focus{mail: t.Mail}, ""
 		}
 	case t.Chat != "" && ss.focus.chat != t.Chat:
-		if c, err := s.o.Store.GetChat(ctx, t.Chat); err == nil && c != nil {
-			msgs, _, _ := s.o.Store.ListMessages(ctx, []string{c.ID}, 0, 1)
+		if c, err := s.chatsFrom().GetChat(ctx, t.Chat); err == nil && c != nil {
+			msgs, _, _ := s.chatsFrom().ListMessages(ctx, []string{c.ID}, 0, 1)
 			ss.focus, ss.rest = focusOn(c, msgs), ""
 		}
 	}
@@ -587,7 +595,7 @@ func (b brain) next(ctx context.Context, closing string) string {
 			}
 			continue
 		}
-		c, err := b.s.o.Store.GetChat(ctx, f.chat)
+		c, err := b.s.chatsFrom().GetChat(ctx, f.chat)
 		if err != nil || c.UnreadCount == 0 {
 			continue // read elsewhere meanwhile
 		}
@@ -619,7 +627,7 @@ func (b brain) after(ctx context.Context, done string) string {
 
 // read tells the unread messages of a chat, or the last ones of the other side.
 func (b brain) read(ctx context.Context, c *model.Chat) string {
-	msgs, _, err := b.s.o.Store.ListMessages(ctx, []string{c.ID}, 0, 50)
+	msgs, _, err := b.s.chatsFrom().ListMessages(ctx, []string{c.ID}, 0, 50)
 	if err != nil {
 		return b.failed(err)
 	}
@@ -743,7 +751,7 @@ func (b brain) current(ctx context.Context) *model.Chat {
 	if id == "" {
 		return nil
 	}
-	c, err := b.s.o.Store.GetChat(ctx, id)
+	c, err := b.s.chatsFrom().GetChat(ctx, id)
 	if err != nil {
 		return nil
 	}
@@ -761,7 +769,7 @@ func (b brain) target(ctx context.Context) *model.Chat {
 	if chats, err := b.unread(ctx); err == nil && len(chats) > 0 {
 		c := chats[0]
 		b.ss.unsure = true
-		if msgs, _, err := b.s.o.Store.ListMessages(ctx, []string{c.ID}, 0, 1); err == nil {
+		if msgs, _, err := b.s.chatsFrom().ListMessages(ctx, []string{c.ID}, 0, 1); err == nil {
 			b.ss.focus = focusOn(c, msgs)
 		}
 		return c
@@ -873,7 +881,7 @@ func (b brain) sent(ctx context.Context, c *model.Chat, id string) string {
 	}
 	until := time.Now().Add(sendWait)
 	for {
-		m, err := b.s.o.Store.GetMessage(ctx, id)
+		m, err := b.s.chatsFrom().GetMessage(ctx, id)
 		switch {
 		case err == nil && m.Status == "failed":
 			return l.say("Het bericht aan ", "The message to ") + name(c.Title) + l.say(" kwam niet aan. ", " did not go through. ") + b.hint(m.Error)
@@ -920,7 +928,7 @@ func (b brain) forward(ctx context.Context, who string) string {
 			}
 			what += name(from.Title)
 		}
-		if m, err := b.s.o.Store.GetMessage(ctx, ids[len(ids)-1]); err == nil && len(ids) == 1 {
+		if m, err := b.s.chatsFrom().GetMessage(ctx, ids[len(ids)-1]); err == nil && len(ids) == 1 {
 			what = l.say("het bericht van ", "the message from ") + name(m.Sender.Name)
 		}
 		run := func(ctx context.Context) string {
@@ -963,14 +971,14 @@ func (b brain) react(ctx context.Context, emoji string) string {
 // mine finds the last message of the person: from this conversation, or in a chat.
 func (b brain) mine(ctx context.Context, c *model.Chat) *model.Message {
 	if c == nil || c.ID == b.ss.sent.chat {
-		if m, err := b.s.o.Store.GetMessage(ctx, b.ss.sent.msg); err == nil && !m.Deleted {
+		if m, err := b.s.chatsFrom().GetMessage(ctx, b.ss.sent.msg); err == nil && !m.Deleted {
 			return m
 		}
 	}
 	if c == nil {
 		return nil
 	}
-	msgs, _, err := b.s.o.Store.ListMessages(ctx, []string{c.ID}, 0, 50)
+	msgs, _, err := b.s.chatsFrom().ListMessages(ctx, []string{c.ID}, 0, 50)
 	if err != nil {
 		return nil
 	}
@@ -995,7 +1003,7 @@ func (b brain) own(ctx context.Context, who string, then func(context.Context, *
 		return b.withChat(ctx, who, use)
 	}
 	if b.ss.sent.msg != "" {
-		if c, err := b.s.o.Store.GetChat(ctx, b.ss.sent.chat); err == nil {
+		if c, err := b.s.chatsFrom().GetChat(ctx, b.ss.sent.chat); err == nil {
 			return use(ctx, c)
 		}
 	}
@@ -1165,7 +1173,7 @@ func (b brain) search(ctx context.Context, text string) string {
 	if m.Sender.IsMe {
 		who = l.say("Jij", "You")
 	}
-	return b.long(l.say("Het nieuwste: ", "The newest: ")+who+l.say(" schreef ", " wrote ")+l.ago(time.UnixMilli(m.Timestamp), b.s.now())+
+	return b.long(l.say("Het nieuwste: ", "The newest: ")+who+l.say(" schreef ", " wrote ")+l.ago(b.s.when(m.Timestamp), b.s.now())+
 		l.say(", bij ", ", in the chat ")+name(cmpOr(m.ChatTitle, "?"))+": "+l.describe(m)) + b.whatNow()
 }
 

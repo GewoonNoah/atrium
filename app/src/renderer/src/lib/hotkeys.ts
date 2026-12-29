@@ -124,9 +124,6 @@ export const HOTKEYS = [
 
 export type HotkeyId = (typeof HOTKEYS)[number]['id']
 
-/** The ones to show: hands-free is not in the browser. */
-export const hotkeysHere = HOTKEYS.filter((h) => !isWebVersion || h.id !== 'handsfree')
-
 /** "mod+shift+k" for a key press, or null for a modifier on its own. */
 export function comboOf(event: KeyboardEvent): string | null {
   // Option on a Mac writes another character (Option+1 is ¡), so there the key itself counts.

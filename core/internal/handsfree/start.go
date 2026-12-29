@@ -44,7 +44,7 @@ func (s *Service) claim(ctx context.Context) []*Announcement {
 func (s *Service) current(ctx context.Context, a *Announcement) bool {
 	switch a.Kind {
 	case "message":
-		c, err := s.o.Store.GetChat(ctx, a.ChatID)
+		c, err := s.chatsFrom().GetChat(ctx, a.ChatID)
 		return err == nil && c.UnreadCount > 0 && s.loud(ctx, c)
 	case "agent":
 		j, ok := s.job(a.JobID)
@@ -138,7 +138,7 @@ func (b brain) alsoNews(ctx context.Context) string {
 		case f.chat != "":
 			var c *model.Chat
 			var err error
-			if c, err = b.s.o.Store.GetChat(ctx, f.chat); err != nil || c.UnreadCount == 0 {
+			if c, err = b.s.chatsFrom().GetChat(ctx, f.chat); err != nil || c.UnreadCount == 0 {
 				continue
 			}
 			who = name(c.Title)

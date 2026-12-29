@@ -2,12 +2,14 @@ import { Check, Copy, ExternalLink } from 'lucide-react'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { getClient } from '@/api/session'
 import type { HandsfreePatch, HandsfreeStatus } from '@/api/types'
-import { useHands } from '@/lib/handsfree'
+import { useCanTalk, useHands } from '@/lib/handsfree'
 import { hasSecret } from '@/lib/helper'
-import { showCombo } from '@/lib/hotkeys'
+import { lookInCloud, useCloudKeys } from '@/lib/cloudKeys'
+import { keysOf, showCombo } from '@/lib/hotkeys'
 import { td, voiceLanguage } from '@/lib/i18n'
 import { speak, voicesFor } from '@/lib/speech'
 import { useVoiceText } from '@/lib/voiceText'
+import { isWebVersion } from '@/lib/web'
 import { useStore } from '@/store'
 import { QrImage } from './connect/Steps'
 import { Group, Problem, Row, Segmented, Switch, TextSetting } from './kit'
@@ -27,6 +29,31 @@ type Change = (patch: HandsfreePatch) => Promise<void>
 
 /** Everything about hands-free. What the core keeps is read once and after every change. */
 export function HandsfreeSettings() {
+  return useCanTalk() ? <All /> : <OnlyInCloud />
+}
+
+/** In a browser that shows the chats of a computer. */
+function OnlyInCloud() {
+  return (
+    <Group title="Hands-free">
+      <Row
+        id="hf-on"
+        title="Works with your chats in the Cloud"
+        hint="This browser shows the chats of a computer, and hands-free of a computer only works in the app on it."
+      >
+        <button
+          type="button"
+          className="btn"
+          onClick={() => useStore.getState().openSettings('cloud')}
+        >
+          About the Cloud
+        </button>
+      </Row>
+    </Group>
+  )
+}
+
+function All() {
   const [status, setStatus] = useState<HandsfreeStatus | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -50,10 +77,10 @@ export function HandsfreeSettings() {
 
   return (
     <>
-      <Computer />
-      {status && (
+      {isWebVersion ? <Browser /> : <Computer />}
+      {status && <Talking status={status} change={change} />}
+      {status && !status.cloud && (
         <>
-          <Talking status={status} change={change} />
           <T3Code status={status} change={change} />
           <Phone status={status} change={change} setStatus={setStatus} />
           <Push status={status} change={change} />
@@ -61,6 +88,55 @@ export function HandsfreeSettings() {
       )}
       {error && <Problem text={error} />}
     </>
+  )
+}
+
+function Browser() {
+  const on = useHands((h) => h.on)
+  const wake = useHands((h) => h.choices.wake)
+  const keys = useStore((s) => keysOf('handsfree', s.prefs.hotkeys))
+  const { choose, toggle } = useHands.getState()
+  const hears = useCloudKeys((s) => s.keys?.ai)
+  useEffect(() => void lookInCloud(), [])
+
+  return (
+    <Group
+      title="On this device"
+      hint="Atrium says new messages out loud and you answer by voice, about the accounts in the Cloud. What you say goes to your AI service to become text. Keep this page open. In the app on your computer hands-free also knows your mail, your agents and the networks of that computer."
+    >
+      <Switch
+        id="hf-on"
+        title="Hands-free"
+        hint={
+          keys
+            ? `${showCombo(keys)} starts talking. The browser asks whether Atrium may use your microphone.`
+            : 'The browser asks whether Atrium may use your microphone.'
+        }
+        checked={on}
+        onChange={toggle}
+      />
+      {hears === false && (
+        <Row
+          title="Atrium cannot hear you yet"
+          hint="Save an AI key in the Cloud. Without one you can type, and Atrium still speaks."
+        >
+          <button
+            type="button"
+            className="btn"
+            onClick={() => useStore.getState().openSettings('extras')}
+          >
+            Add a key
+          </button>
+        </Row>
+      )}
+      <Switch
+        id="hf-wake"
+        title="Listen for “Atrium”"
+        hint="Say “Atrium” to start, without a key. While this is on, everything that is said near your microphone goes to your AI service, which can cost money. Off by default."
+        checked={wake}
+        onChange={(next) => choose({ wake: next })}
+      />
+    </Group>
   )
 }
 
@@ -168,10 +244,17 @@ function Talking({ status, change }: { status: HandsfreeStatus; change: Change }
           onChange={(lang) => void change({ lang })}
         />
       </Row>
-      <Row title="Voice on this computer" hint="The voices of your system.">
+      <Row
+        title={isWebVersion ? 'Voice on this device' : 'Voice on this computer'}
+        hint={
+          isWebVersion
+            ? 'The voices of this device. Voices that send the text to someone else are left out.'
+            : 'The voices of your system.'
+        }
+      >
         <select
           className="input field"
-          aria-label="Voice on this computer"
+          aria-label={isWebVersion ? 'Voice on this device' : 'Voice on this computer'}
           value={choices.voice}
           onChange={(e) => {
             choose({ voice: e.target.value })
@@ -212,9 +295,11 @@ function Talking({ status, change }: { status: HandsfreeStatus; change: Change }
       <Switch
         title="Understand more with AI"
         hint={
-          here
-            ? 'When Atrium does not know a command, your AI service gets those words to work it out. Voice messages from others are read to you too, with the speech model on this computer. Atrium has to be open.'
-            : 'When Atrium does not know a command, your AI service gets those words to work it out. Voice messages from others go there too, to read them to you. Atrium has to be open.'
+          isWebVersion
+            ? 'When Atrium does not know a command, your AI service gets those words to work it out. Voice messages from others go there too when you ask to hear them. This needs an AI key in the Cloud.'
+            : here
+              ? 'When Atrium does not know a command, your AI service gets those words to work it out. Voice messages from others are read to you too, with the speech model on this computer. Atrium has to be open.'
+              : 'When Atrium does not know a command, your AI service gets those words to work it out. Voice messages from others go there too, to read them to you. Atrium has to be open.'
         }
         checked={status.ai}
         onChange={(ai) => void change({ ai })}

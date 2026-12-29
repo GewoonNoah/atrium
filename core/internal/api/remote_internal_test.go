@@ -41,6 +41,7 @@ func TestRemoteKeepsTheComputerClosed(t *testing.T) {
 		"GET /v1/sync/devices", "DELETE /v1/sync/devices/x", "GET /v1/sync/passkeys", "DELETE /v1/sync/passkeys/x", "GET /v1/sync/two-step", "POST /v1/sync/two-step", "DELETE /v1/sync/two-step", "GET /v1/sync/approvals", "POST /v1/sync/approvals/x/approve",
 		"PUT /v1/calendar/accounts/x", "GET /v1/calendar/place", "POST /v1/calendar/move",
 		"POST /v1/calendar/accounts", "PATCH /v1/calendar/accounts/x", "DELETE /v1/calendar/accounts/x", "GET /v1/calendar/accounts/x/mailboxes", "POST /v1/calendar/sign-ins", "GET /v1/calendar/sign-ins/x",
+		"GET /v1/handsfree", "PATCH /v1/handsfree", "POST /v1/handsfree/turn", "GET /v1/handsfree/jobs", "POST /v1/handsfree/key",
 		"GET /v1/nothing", "GET /",
 	} {
 		method, path, _ := strings.Cut(c, " ")

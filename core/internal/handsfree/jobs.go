@@ -69,8 +69,7 @@ const (
 	quietWork = 10 * time.Minute
 )
 
-func loadJobs(file string) []*Job {
-	raw, err := os.ReadFile(file)
+func loadJobs(raw []byte, err error) []*Job {
 	var jobs []*Job
 	if err != nil || json.Unmarshal(raw, &jobs) != nil {
 		return nil
@@ -142,7 +141,7 @@ func (s *Service) changeJob(id string, change func(*Job)) (Job, bool) {
 }
 
 func (s *Service) keepJobs() {
-	if err := writeJSON(s.file("jobs.json"), s.jobs); err != nil {
+	if err := s.write("jobs.json", s.jobs); err != nil {
 		s.o.Log.Warn().Err(err).Msg("Could not keep the tasks of agents")
 	}
 }
@@ -278,13 +277,13 @@ func (s *Service) prompt(ctx context.Context, ask string, chat *model.Chat, ids 
 				who = l.say("Ik", "Me")
 			}
 			body := strings.TrimSpace(m.Text)
-			for _, file := range s.copies(m) {
+			for _, file := range s.copies(ctx, m) {
 				body = strings.TrimSpace(body + "\n" + file)
 			}
 			if body == "" {
 				body = l.describe(m)
 			}
-			quote := "**" + who + "**, " + time.UnixMilli(m.Timestamp).Format("2006-01-02 15:04") + "\n" + body
+			quote := "**" + who + "**, " + s.when(m.Timestamp).Format("2006-01-02 15:04") + "\n" + body
 			if slices.Contains(ids, m.ID) {
 				quote += l.say("\n(dit bericht bedoel ik)", "\n(this is the message I mean)")
 			}
@@ -305,14 +304,14 @@ func (s *Service) prompt(ctx context.Context, ask string, chat *model.Chat, ids 
 func (s *Service) around(ctx context.Context, chatID string, ids []string) []*model.Message {
 	var last int64
 	for _, id := range ids {
-		if m, err := s.o.Store.GetMessage(ctx, id); err == nil {
+		if m, err := s.chatsFrom().GetMessage(ctx, id); err == nil {
 			last = max(last, m.Timestamp)
 		}
 	}
 	if last == 0 {
 		return nil
 	}
-	msgs, _, err := s.o.Store.ListMessages(ctx, []string{chatID}, last+1, len(ids)+before)
+	msgs, _, err := s.chatsFrom().ListMessages(ctx, []string{chatID}, last+1, len(ids)+before)
 	if err != nil {
 		return nil
 	}
@@ -320,19 +319,35 @@ func (s *Service) around(ctx context.Context, chatID string, ids []string) []*mo
 }
 
 // copies puts the files of a message where an agent can read them, under their own name.
-func (s *Service) copies(m *model.Message) []string { return Copies(s.o.Media, m) }
+func (s *Service) copies(ctx context.Context, m *model.Message) []string {
+	return copies(m, func(a model.Attachment) ([]byte, error) {
+		if s.o.Media != nil {
+			if raw, err := s.o.Media.Read(a.ID); err == nil {
+				return raw, nil
+			}
+		}
+		if s.r.File == nil {
+			return nil, os.ErrNotExist
+		}
+		return s.r.File(ctx, a)
+	})
+}
 
 // Copies puts the files of a message in a folder of their own, and removes the ones of long ago.
 func Copies(md *media.Store, m *model.Message) []string {
 	if md == nil {
 		return nil
 	}
+	return copies(m, func(a model.Attachment) ([]byte, error) { return md.Read(a.ID) })
+}
+
+func copies(m *model.Message, read func(model.Attachment) ([]byte, error)) []string {
 	var out []string
 	for _, a := range m.Attachments {
 		if a.ID == "" || a.State != "" {
 			continue
 		}
-		raw, err := md.Read(a.ID)
+		raw, err := read(a)
 		if err != nil {
 			continue
 		}

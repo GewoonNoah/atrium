@@ -1,6 +1,7 @@
 import { Tick } from '@/components/Tick'
 import { splitHint } from '@/lib/hint'
 import { td } from '@/lib/i18n'
+import { isWebVersion } from '@/lib/web'
 import {
   AudioLines,
   Bell,
@@ -74,8 +75,9 @@ export const SECTION_HINTS: Partial<Record<SettingsSection, string>> = {
   writing: 'The message field, text you use often and GIFs.',
   rules: 'Sort your chats, by hand or automatically.',
   shortcuts: 'What a click, a swipe or a key does to a message or a chat.',
-  handsfree:
-    'Do everything by voice: at your computer, on your phone, and with Siri on AirPods and Apple Watch.',
+  handsfree: isWebVersion
+    ? 'Hear your messages and answer them by voice.'
+    : 'Do everything by voice: at your computer, on your phone, and with Siri on AirPods and Apple Watch.',
   extras: 'Voice messages as text, help from AI, and agents. Optional and off by default.',
   system: 'Startup, language, backups and storage.',
 }

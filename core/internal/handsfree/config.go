@@ -66,6 +66,9 @@ type Patch struct {
 	PushTopic    *string `json:"push_topic"`
 	PushMessages *bool   `json:"push_messages"`
 	PushText     *bool   `json:"push_text"`
+	// Zone and Models: see Turn.
+	Zone string `json:"zone"`
+	Models
 }
 
 // saved is the file: the settings and the key of the phone.
@@ -74,6 +77,15 @@ type saved struct {
 	Key string `json:"key"`
 	// AppLang is the language of the app.
 	AppLang Lang `json:"app_lang"`
+	// Models and Zone are for the cloud, see Turn.
+	Models
+	Zone string `json:"zone,omitempty"`
+}
+
+// Models are the models of the AI service that the person chose.
+type Models struct {
+	AIModel         string `json:"ai_model,omitempty"`
+	TranscribeModel string `json:"transcribe_model,omitempty"`
 }
 
 func defaults() saved {
@@ -93,9 +105,8 @@ func newKey() string   { return base64.RawURLEncoding.EncodeToString(random(24))
 func newTopic() string { return "atrium-" + hex.EncodeToString(random(16)) }
 
 // load reads the settings, or gives the first ones.
-func load(file string) (s saved, err error) {
-	s = defaults()
-	raw, err := os.ReadFile(file)
+func load(raw []byte, err error) (saved, error) {
+	s := defaults()
 	if errors.Is(err, os.ErrNotExist) {
 		return s, nil
 	}

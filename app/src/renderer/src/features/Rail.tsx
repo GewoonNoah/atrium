@@ -32,13 +32,12 @@ import type { RailNetwork, useRail } from '@/hooks/useRail'
 import { useStatusGroups } from '@/hooks/useStatusGroups'
 import { ALL_INBOXES } from '@/lib/mail'
 import { lockNow, useLock } from '@/lib/appLock'
-import { useHands } from '@/lib/handsfree'
+import { useCanTalk, useHands } from '@/lib/handsfree'
 import { keysOf, showCombo, type HotkeyId } from '@/lib/hotkeys'
 import { isExtra, isPane } from '@/lib/page'
 import { RAIL_PAGES, type RailPage } from '@/lib/railPages'
 import { placeNow, splitHost } from '@/lib/split'
 import { resolveTheme } from '@/lib/theme'
-import { isWebVersion } from '@/lib/web'
 import { useStore } from '@/store'
 import { useCalendar } from '@/store/calendar'
 import {
@@ -233,7 +232,7 @@ function MoreButton(props: {
   const { setView, toggleTheme } = useStore.getState()
   const ai = useAiReady()
   const both = useBoth()
-  const handsFree = !isWebVersion && (isPane || !isExtra)
+  const handsFree = useCanTalk() && (isPane || !isExtra)
   const asking = view === 'ask'
   const adding = view === 'add-account' || view === 'move-accounts'
   return (

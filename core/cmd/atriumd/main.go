@@ -371,14 +371,20 @@ func run(o options) error {
 		return err
 	}
 	if o.alwaysOn {
-		srv, err := api.New(api.Options{Log: log, Store: st, Media: md, Hub: hub, Backend: backend, Scheduler: sched, Sync: syncer, Push: pusher, Calendar: calendars, Token: token, Demo: o.demo, AlwaysOn: true, MoveIn: moveIn})
+		voice, err := handsfree.New(handsfree.Options{Log: log, Store: st, Media: md, Hub: hub, Cloud: true})
+		if err != nil {
+			return fmt.Errorf("open the hands-free settings: %w", err)
+		}
+		srv, err := api.New(api.Options{Log: log, Handsfree: voice, Store: st, Media: md, Hub: hub, Backend: backend, Scheduler: sched, Sync: syncer, Push: pusher, Calendar: calendars, Token: token, Demo: o.demo, AlwaysOn: true, MoveIn: moveIn})
 		if err != nil {
 			return err
 		}
+		remote := srv.Remote()
+		voice.Start(ctx)
 		go watchSignedIn(ctx, syncer, fail)
 		log.Info().Msg("Atrium is on. It takes connections of your own account only, through the sync server")
 		// Nothing listens here: no port, and so nothing to reach from outside.
-		(&webaccess.Host{Log: log, Engine: syncer, Hub: hub, API: srv.Remote(), AlwaysOn: true}).Run(ctx)
+		(&webaccess.Host{Log: log, Engine: syncer, Hub: hub, API: remote, AlwaysOn: true}).Run(ctx)
 		log.Info().Msg("Shutting down")
 		if err = context.Cause(ctx); !errors.Is(err, context.Canceled) {
 			return err

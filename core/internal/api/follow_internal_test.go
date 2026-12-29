@@ -73,7 +73,7 @@ func TestFollowedRoutes(t *testing.T) {
 			t.Errorf("agent, %s: %d %v", path, w.Code, there.paths)
 		}
 	}
-	if !localEvent("mail.new") || !localEvent("mail.job") || !localEvent("calendar.changed") || localEvent("message.upserted") {
+	if !localEvent("handsfree.say") || !localEvent("mail.new") || !localEvent("mail.job") || !localEvent("calendar.changed") || localEvent("message.upserted") {
 		t.Error("the events of the wrong Atrium")
 	}
 
