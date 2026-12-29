@@ -239,7 +239,14 @@ try {
     await page.click('.mail-boxes .box-row', 'Work')
     await page.waitFor(`document.querySelectorAll('.mail-row').length >= 5`)
     await page.click('.mail-row', 'Your order is ready')
-    await page.waitFor(`document.querySelector('iframe.mail-frame')`)
+    await page.waitFor(`document.querySelector('iframe.mail-frame')?.style.height`)
+    // The keys go to the frame after a click in the mail; Escape still closes it.
+    await page.click('iframe.mail-frame')
+    await page.waitFor(`document.activeElement?.matches('iframe.mail-frame')`)
+    await page.key('Escape')
+    await page.waitFor(
+      `!document.querySelector('iframe.mail-frame') && document.querySelector('.mail-list')`,
+    )
     await page.click('.mail-row', 'Notes of Monday')
     await page.waitFor(
       `document.querySelector('.mail-text')?.innerText.includes('two more photos')`,

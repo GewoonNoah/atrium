@@ -436,6 +436,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - Signing in to Slack on the website works again. It stopped at **Launching** with the name of your workspace, and also did not go on after **use Slack in your browser**.
 - Connecting an account now goes on when you leave the page while the sign-in window is open or Atrium is still connecting. Before, that stopped it without a word and the account never came. Atrium tells you when it is connected, or what went wrong.
+- <kbd>Esc</kbd> now also closes an open mail after you clicked in its text, as it does with a chat.
 - The list of open source notices in Settings, About shows in its place again, not in the corner over the page.
 - <kbd>Ctrl</kbd> <kbd>Z</kbd> (<kbd>⌘</kbd> <kbd>Z</kbd> on a Mac) now also works on the mail screen: it puts back the mail that you deleted, archived, moved or snoozed last, up to a minute later. In a text that you write it keeps undoing the text.
 - The name that appears next to a button in the side bar is now shown in full: a long name continues on a next line instead of being cut off.

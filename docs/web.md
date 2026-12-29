@@ -104,7 +104,8 @@ switch keeps working as well, and a computer with an older Atrium only has the s
 - You read, answer, send, plan, snooze, search and tidy your mail like in the app, and let your AI service prepare answers when you ask. It stays on the
   computer; the browser gets what you open.
 - A mail opens in a frame that runs none of its own scripts and has no access to the rest of the page.
-  The one script in that frame is of Atrium and tells how high the mail is, in the app too.
+  The one script in that frame is of Atrium and tells how high the mail is and that you pressed <kbd>Esc</kbd>
+  in it, in the app too.
   Pictures from the internet load automatically, except in junk or when you turn off **Load pictures in mail**.
 - An Outlook web mailbox opens with its inbox and folders, just as in the desktop app. On a small
   screen, use the folder button above the list. You can read, answer, write, snooze, move and archive
