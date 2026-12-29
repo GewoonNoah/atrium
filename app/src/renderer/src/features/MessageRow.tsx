@@ -499,20 +499,26 @@ export const MessageRow = memo(function MessageRow(props: MessageRowProps) {
                     {content}
                   </Foldable>
                 )}
-                {m.edited_at && !m.deleted && (
-                  <button
-                    type="button"
-                    className="edited"
-                    title={`Edited after ${formatSpan(m.edited_at - m.timestamp)}`}
-                    onClick={() => useStore.getState().openDialog({ type: 'edits', message: m })}
-                  >
-                    edited
-                  </button>
-                )}
-                {!m.deleted && !big && (
-                  <time className="bubble-time" aria-hidden="true">
-                    {formatClock(m.timestamp)}
-                  </time>
+                {!m.deleted && (m.edited_at || !big) && (
+                  <span className="bubble-foot">
+                    {!big && (
+                      <time className="bubble-time" aria-hidden="true">
+                        {formatClock(m.timestamp)}
+                      </time>
+                    )}
+                    {m.edited_at && (
+                      <button
+                        type="button"
+                        className="edited"
+                        title={`Edited after ${formatSpan(m.edited_at - m.timestamp)}`}
+                        onClick={() =>
+                          useStore.getState().openDialog({ type: 'edits', message: m })
+                        }
+                      >
+                        edited
+                      </button>
+                    )}
+                  </span>
                 )}
               </div>
             )}

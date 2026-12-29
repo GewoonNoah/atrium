@@ -407,7 +407,9 @@ function Preview() {
                 <div className="msg-content">
                   <div className="bubble">
                     <span className="msg-text">Are we still on for tonight?</span>
-                    <time className="bubble-time">{time}</time>
+                    <span className="bubble-foot">
+                      <time className="bubble-time">{time}</time>
+                    </span>
                   </div>
                 </div>
               </div>
@@ -425,7 +427,9 @@ function Preview() {
                     <span className="msg-text">
                       I booked the table for seven. They have a window seat.
                     </span>
-                    <time className="bubble-time">{time}</time>
+                    <span className="bubble-foot">
+                      <time className="bubble-time">{time}</time>
+                    </span>
                   </div>
                 </div>
               </div>
@@ -437,7 +441,9 @@ function Preview() {
                 <div className="msg-content">
                   <div className="bubble">
                     <span className="msg-text">Perfect, see you there</span>
-                    <time className="bubble-time">{time}</time>
+                    <span className="bubble-foot">
+                      <time className="bubble-time">{time}</time>
+                    </span>
                   </div>
                 </div>
               </div>

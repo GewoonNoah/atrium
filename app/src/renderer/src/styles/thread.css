@@ -613,12 +613,15 @@ button.msg-sender:hover {
   background: var(--bubble);
 }
 
-/* The time in the bottom right corner of a bubble, on the last line when there is room. Without
-   bubbles it stands under the message, except in the Infaris look. */
+/* The time in the bottom right corner of a bubble, on the last line when there is room, with
+   "edited" under it. Without bubbles the time stands under the message, except in the Infaris
+   look, and "edited" follows the text. */
+.bubble-foot {
+  display: contents;
+}
+
 .bubble-time {
   display: none;
-  float: right;
-  margin: 5px 0 -3px 12px;
   color: var(--muted);
   font-size: var(--fs-xs);
   font-variant-numeric: tabular-nums;
@@ -627,7 +630,21 @@ button.msg-sender:hover {
 }
 
 :root:is([data-message-style='bubbles'], [data-variant='infaris']) .bubble-time {
-  display: inline-block;
+  display: block;
+}
+
+:root:is([data-message-style='bubbles'], [data-variant='infaris'])
+  .bubble-foot:has(> .bubble-time) {
+  display: flex;
+  float: right;
+  flex-direction: column;
+  align-items: flex-end;
+  margin: 5px 0 -3px 12px;
+}
+
+:root:is([data-message-style='bubbles'], [data-variant='infaris']) .bubble-time + .edited {
+  margin-left: 0;
+  line-height: 14px;
 }
 
 :root[data-message-style='bubbles'] .msg.me .bubble-time {
