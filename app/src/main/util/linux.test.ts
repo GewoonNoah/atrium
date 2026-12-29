@@ -1,7 +1,15 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { entryPlaces, managesWindows, menuEntry, passwordStore, writesEntry } from './linux'
+import {
+  dressedEntry,
+  entryPlaces,
+  managesWindows,
+  menuEntry,
+  passwordStore,
+  systemEntries,
+  writesEntry,
+} from './linux'
 
 describe('passwordStore', () => {
   it('names the keyring where Chromium does not find it', () => {
@@ -68,5 +76,58 @@ describe('the menu entry of an AppImage', () => {
     expect(writesEntry({ ...facts, current: wanted })).toBe(false)
     expect(writesEntry({ ...facts, current: menuEntry('/old', '/i'), madeBefore: true })).toBe(true)
     expect(writesEntry({ ...facts, current: '[Desktop Entry]\nExec=mine' })).toBe(false)
+  })
+})
+
+describe('the menu entry with an icon in other colours', () => {
+  const original = '/icons/atrium-app.png'
+  const own = '/home/a/.config/Atrium/app-icon/atrium-1.png'
+  const system =
+    '[Desktop Entry]\nName=Atrium\nExec=/opt/Atrium/atrium-app %U\nIcon=atrium-app\nStartupWMClass=atrium-app\n'
+  const deb = { current: null, system, own, original }
+
+  it('goes before the one of the .deb, and goes away with the colours', () => {
+    const made = dressedEntry(deb)
+    expect(made).toBe(
+      '[Desktop Entry]\nName=Atrium\nExec=/opt/Atrium/atrium-app %U\n' +
+        `Icon=${own}\nStartupWMClass=atrium-app\nTryExec=/opt/Atrium/atrium-app\nX-Atrium-Entry=Icon\n`,
+    )
+    expect(dressedEntry({ ...deb, current: made })).toBe(made)
+    expect(dressedEntry({ ...deb, current: made, own: '/2.png' })).toContain('\nIcon=/2.png\n')
+    expect(dressedEntry({ ...deb, current: made, own: null })).toBeNull()
+  })
+  it('leaves the other groups of an entry as they are', () => {
+    const more = `${system}\n[Desktop Action new]\nName=New\nIcon=new\n`
+    expect(dressedEntry({ ...deb, system: more })).toMatch(
+      /X-Atrium-Entry=Icon\n\n\[Desktop Action new\]\nName=New\nIcon=new\n$/,
+    )
+  })
+  it('changes only the icon of an AppImage, and back', () => {
+    const image = menuEntry('/a/Atrium.AppImage', original)
+    const made = dressedEntry({ current: image, system: null, own, original })
+    expect(made).toContain(`\nIcon=${own}\n`)
+    expect(made).toContain('Exec="/a/Atrium.AppImage" %U\n')
+    const back = dressedEntry({ current: made, system: null, own: null, original })
+    expect(back).toBe(image)
+    // As it is written at the next start, so nothing changes then.
+    expect(made).toBe(menuEntry('/a/Atrium.AppImage', own))
+  })
+  it('respects people', () => {
+    const mine = '[Desktop Entry]\nExec=mine\nIcon=atrium-app\n'
+    expect(dressedEntry({ ...deb, current: mine })).toBe(mine)
+    // Thrown away, and there is no .deb.
+    expect(dressedEntry({ ...deb, system: null })).toBeNull()
+  })
+  it('makes room for an AppImage when the .deb is gone', () => {
+    const facts = { current: dressedEntry(deb), wanted: 'x', installed: false, madeBefore: true }
+    expect(writesEntry(facts)).toBe(true)
+    expect(writesEntry({ ...facts, installed: true })).toBe(false)
+  })
+  it('looks where packages put their entries', () => {
+    expect(
+      systemEntries({ XDG_DATA_DIRS: '/x:/usr/share:/home/a/.local/share' }, '/home/a'),
+    ).toEqual(
+      ['/x', '/usr/share', '/usr/local/share'].map((d) => `${d}/applications/atrium-app.desktop`),
+    )
   })
 })

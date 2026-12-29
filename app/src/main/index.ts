@@ -214,7 +214,7 @@ if (installerBusyNow()) {
     void keepHelpersUntilQuit()
     app.on('activate', () => windows.showMain())
     await desktop.apply()
-    await addToMenu().catch((error: unknown) => console.warn('No menu entry:', error))
+    await addToMenu(icon.file).catch((error: unknown) => console.warn('No menu entry:', error))
     icon.refresh()
   })
   app.on('window-all-closed', () => {

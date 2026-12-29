@@ -1,13 +1,12 @@
 import { createHash } from 'node:crypto'
-import { copyFile, mkdir, readdir, rm, writeFile } from 'node:fs/promises'
-import { homedir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { mkdir, readdir, rm, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import { app, BrowserWindow, nativeImage, shell, type NativeImage } from 'electron'
-import { assetPath, loadImage } from './assets'
+import { loadImage } from './assets'
 import { readJson, writeJson } from './jsonFile'
+import { dressMenu } from './linuxMenu'
 import type { TrayIcon } from './tray'
 import { icoOf, packPictures, parsePictures, type IconPictures } from './util/iconPictures'
-import { entryPlaces } from './util/linux'
 import { shortcutIcon } from './util/shortcuts'
 
 const isMac = process.platform === 'darwin'
@@ -35,11 +34,11 @@ function trayImage(pictures: IconPictures): NativeImage {
  */
 export class AppIcon {
   private pictures: IconPictures | null = null
-  /** The same as a file, on Windows. */
-  private ico: string | null = null
+  /** The same as a file, on Windows and Linux. */
+  private saved: string | null = null
   private work: Promise<void> = Promise.resolve()
   private readonly dir = join(app.getPath('userData'), 'app-icon')
-  private readonly file = join(this.dir, 'pictures.json')
+  private readonly store = join(this.dir, 'pictures.json')
 
   constructor(private readonly tray: TrayIcon) {
     // Also documents, sign-ins and calls, which have windows of their own.
@@ -48,9 +47,14 @@ export class AppIcon {
     })
   }
 
+  /** The icon that somebody chose, as a file for the system, or null for the one of Atrium. */
+  get file(): string | null {
+    return this.saved
+  }
+
   /** The icon of last time, for before there is a window. */
   async load(): Promise<void> {
-    const pictures = parsePictures(await readJson(this.file))
+    const pictures = parsePictures(await readJson(this.store))
     if (!pictures) return
     await this.use(pictures).catch((error: unknown) => console.warn('No own icon:', error))
   }
@@ -71,8 +75,8 @@ export class AppIcon {
       const text = (p: IconPictures | null): string => JSON.stringify(p && packPictures(p))
       if (text(next) === text(this.pictures)) return
       await this.use(next)
-      if (next) await writeJson(this.file, packPictures(next))
-      else await rm(this.file, { force: true })
+      if (next) await writeJson(this.store, packPictures(next))
+      else await rm(this.store, { force: true })
       await this.outside()
     })
   }
@@ -85,17 +89,17 @@ export class AppIcon {
   }
 
   private async use(pictures: IconPictures | null): Promise<void> {
-    let ico: string | null = null
-    if (isWindows && pictures) {
-      const data = icoOf(pictures)
-      // Windows remembers an icon by its name, so other colours need another one.
+    let saved: string | null = null
+    const data = pictures && (isWindows ? icoOf(pictures) : isLinux ? pictures[256] : null)
+    if (data) {
+      // The system remembers an icon by its name, so other colours need another one.
       const id = createHash('sha256').update(data).digest('hex').slice(0, 12)
-      ico = join(this.dir, `atrium-${id}.ico`)
+      saved = join(this.dir, `atrium-${id}.${isWindows ? 'ico' : 'png'}`)
       await mkdir(this.dir, { recursive: true })
-      await writeFile(ico, data)
+      await writeFile(saved, data)
     }
     this.pictures = pictures
-    this.ico = ico
+    this.saved = saved
     if (isMac) {
       // The one of the app itself comes back at the next start.
       const large = pictures?.[512]
@@ -107,7 +111,7 @@ export class AppIcon {
   }
 
   private windowIcon(): NativeImage | string {
-    if (this.ico) return this.ico
+    if (this.saved) return this.saved
     const large = this.pictures?.[256]
     return large ? nativeImage.createFromBuffer(large) : loadImage('icon.png')
   }
@@ -116,10 +120,10 @@ export class AppIcon {
   private async outside(): Promise<void> {
     // Not of an Electron that runs the code of a developer.
     const used = isWindows && app.isPackaged ? await this.dressShortcuts() : []
-    if (isLinux && app.isPackaged) await this.dressMenu()
+    if (isLinux && app.isPackaged) await dressMenu(this.saved)
     for (const name of await readdir(this.dir).catch(() => [])) {
       const path = join(this.dir, name)
-      if (name.endsWith('.ico') && path !== this.ico && !used.includes(path))
+      if (/\.(ico|png)$/.test(name) && path !== this.saved && !used.includes(path))
         await rm(path, { force: true })
     }
   }
@@ -141,7 +145,7 @@ export class AppIcon {
         const path = join(place, name)
         try {
           const link = shell.readShortcutLink(path)
-          const icon = shortcutIcon(link, process.execPath, this.dir, this.ico)
+          const icon = shortcutIcon(link, process.execPath, this.dir, this.saved)
           if (!icon) continue
           const done = shell.writeShortcutLink(path, 'update', { target: link.target, ...icon })
           if (!done && link.icon) used.push(link.icon)
@@ -151,16 +155,5 @@ export class AppIcon {
       }
     }
     return used
-  }
-
-  /** The menu and the dock of a Linux desktop look here before they look at the installed icon. */
-  private async dressMenu(): Promise<void> {
-    const { icon } = entryPlaces(process.env, homedir())
-    const large = this.pictures?.[256]
-    if (large) {
-      await mkdir(dirname(icon), { recursive: true })
-      await writeFile(icon, large)
-    } else if (process.env.APPIMAGE) await copyFile(assetPath('icon.png'), icon)
-    else await rm(icon, { force: true })
   }
 }

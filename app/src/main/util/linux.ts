@@ -29,6 +29,8 @@ export function managesWindows(platform: string, env: Env): boolean {
 
 /** Says that Atrium wrote the entry, and so may change it. */
 const MARK = 'X-Atrium-Entry=AppImage'
+/** On a copy of the entry of the .deb, which is only there for an icon in other colours. */
+const ICON_MARK = 'X-Atrium-Entry=Icon'
 /** The name of the entry in the .deb too, and what the window calls itself. */
 export const ENTRY_NAME = 'atrium-app'
 
@@ -74,6 +76,61 @@ export function writesEntry(facts: {
   installed: boolean
   madeBefore: boolean
 }): boolean {
-  if (facts.current !== null) return facts.current.includes(MARK) && facts.current !== facts.wanted
+  // A copy of an entry that is gone together with the .deb starts nothing.
+  const left = facts.current?.includes(ICON_MARK) && !facts.installed
+  if (facts.current !== null)
+    return left || (facts.current.includes(MARK) && facts.current !== facts.wanted)
   return !facts.installed && !facts.madeBefore
+}
+
+/** The folders where packages put their menu entries, the most important one first. */
+export function systemEntries(env: Env, home: string): string[] {
+  const dirs = (env.XDG_DATA_DIRS ?? '').split(':').filter((dir) => posix.isAbsolute(dir))
+  const { entry } = entryPlaces(env, home)
+  return [...new Set([...dirs, '/usr/local/share', '/usr/share'])]
+    .map((dir) => posix.join(dir, 'applications', `${ENTRY_NAME}.desktop`))
+    .filter((path) => path !== entry)
+}
+
+/** The entry with these values in its main group; the rest stays as it is, in the same order. */
+function withValues(entry: string, values: Record<string, string>): string {
+  const lines = entry.replace(/\r/g, '').trimEnd().split('\n')
+  const start = lines.indexOf('[Desktop Entry]') + 1
+  for (const [key, value] of Object.entries(values)) {
+    const next = lines.findIndex((line, i) => i >= start && line.startsWith('['))
+    let end = next < 0 ? lines.length : next
+    while (end > start && !lines[end - 1]) end--
+    const at = lines.findIndex((line, i) => i >= start && i < end && line.startsWith(`${key}=`))
+    lines.splice(at < 0 ? end : at, at < 0 ? 0 : 1, `${key}=${value}`)
+  }
+  return [...lines, ''].join('\n')
+}
+
+/**
+ * The menu entry of the user for an icon in other colours, or null for none. Desktops remember an
+ * icon by its name, so a new picture in the same file does not show: the entry has to name another
+ * file. The entry of a .deb belongs to the system, but one of the user with the same name goes first.
+ */
+export function dressedEntry(facts: {
+  current: string | null
+  /** The one of the .deb. */
+  system: string | null
+  /** The file in other colours, or null for the icon that Atrium comes with. */
+  own: string | null
+  /** Where the entry of an AppImage finds the icon that Atrium comes with. */
+  original: string
+}): string | null {
+  const { current, system, own, original } = facts
+  if (current?.includes(MARK)) return withValues(current, { Icon: own ?? original })
+  // Somebody made this one.
+  if (current !== null && !current.includes(ICON_MARK)) return current
+  if (!own || !system) return null
+  const program = /^Exec=(?:"(\/[^"\\]+)"|(\/[^\s"\\]+))/m.exec(system)
+  const path = program?.[1] ?? program?.[2]
+  return withValues(system, {
+    Icon: own,
+    // Takes it out of the menu when the .deb is removed.
+    ...(path && !/^TryExec=/m.test(system) ? { TryExec: path } : {}),
+    'X-Atrium-Entry': 'Icon',
+  })
 }
