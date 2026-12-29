@@ -158,7 +158,7 @@ func TestARoomIsStoredAsItIs(t *testing.T) {
 		var wg sync.WaitGroup
 		for i := range 8 {
 			wg.Go(func() {
-				if err := mx.withRoom(ctx, roomID, func(r *room) { r.Topic = strings.Repeat("x", round*8+i) }); err != nil {
+				if err := mx.withRoom(ctx, roomID, func(r *room) { r.Topic = strings.Repeat("x", round*8+i+1) }); err != nil {
 					t.Error(err)
 				}
 			})
