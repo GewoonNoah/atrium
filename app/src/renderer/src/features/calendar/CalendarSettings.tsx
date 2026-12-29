@@ -1,8 +1,9 @@
 import { CalendarDays, Plus } from 'lucide-react'
-import { useEffect, useState } from 'react'
-import type { CalendarAccount, CalendarPlace } from '@/api/calendar'
+import { useEffect, useMemo, useState, type CSSProperties } from 'react'
+import type { Calendar, CalendarAccount, CalendarPlace } from '@/api/calendar'
 import { getClient } from '@/api/session'
 import { useNow } from '@/hooks/useNow'
+import { sourcesOf, type CalendarSource } from '@/lib/calendarSources'
 import { td } from '@/lib/i18n'
 import { formatMoment } from '@/lib/time'
 import { isWebVersion } from '@/lib/web'
@@ -10,6 +11,7 @@ import { useStore } from '@/store'
 import { canSignInHere, useCalendar, useCanConnect } from '@/store/calendar'
 import { errorMessage } from '../dialogs/kit'
 import { Group, Problem, Row } from '../settings-parts/kit'
+import { useCalendarColor } from './colors'
 
 const REMOVE_HERE =
   'Atrium forgets the sign-in and deletes its copy of these calendars on this computer. Your calendars themselves stay as they are.'
@@ -21,6 +23,26 @@ const STATES: Record<CalendarAccount['state'], string> = {
   connected: 'Connected',
   offline: 'Offline',
   needs_sign_in: 'Sign in again',
+}
+
+const countOf = (calendars: Calendar[]): string =>
+  calendars.length === 1 ? '1 calendar' : `${calendars.length} calendars`
+
+const hasProblem = (a: CalendarAccount): boolean =>
+  a.state === 'needs_sign_in' || a.state === 'offline'
+
+/** As the mark of a mailbox, in the colour of a calendar of the account. */
+function CalendarMark({ calendar }: { calendar?: Calendar }) {
+  const color = useCalendarColor(calendar)
+  return (
+    <span
+      className="box-mark"
+      style={{ width: 36, height: 36, ...(color && { '--account': color }) } as CSSProperties}
+      aria-hidden="true"
+    >
+      <CalendarDays size={17} />
+    </span>
+  )
 }
 
 export function CalendarSettings() {
@@ -130,9 +152,7 @@ function OnThisComputer() {
         .filter((a) => place.there || left[a.id])
         .map((a) => (
           <div key={a.id} className="srow account">
-            <span className="mail-mark" aria-hidden="true">
-              <CalendarDays size={17} />
-            </span>
+            <CalendarMark />
             <div className="srow-text">
               <b className="truncate">
                 <bdi>{a.name}</bdi>
@@ -158,20 +178,20 @@ function OnThisComputer() {
 }
 
 function AccountRow({ account: a }: { account: CalendarAccount }) {
-  const count = useCalendar(
-    (s) => s.overview?.calendars.filter((c) => c.account_id === a.id).length ?? 0,
-  )
+  const calendars = useCalendar((s) => s.overview?.calendars)
+  const { own, sources } = useMemo(() => sourcesOf(a, calendars ?? []), [a, calendars])
   const server = useCalendar((s) => !!s.overview?.server)
   const canConnect = useCanConnect()
   const canSignIn = canConnect && canSignInHere(a.provider)
   const now = useNow()
   const [error, setError] = useState<string | null>(null)
   const { openDialog, showToast } = useStore.getState()
-  const problem = a.state === 'needs_sign_in' || a.state === 'offline'
+  const problem = hasProblem(a)
   const about = [
     STATES[a.state],
     a.email !== a.name && a.email,
-    count === 1 ? '1 calendar' : `${count} calendars`,
+    // What comes along with it has rows of its own, with their calendars.
+    (own.length > 0 || sources.length === 0) && countOf(own),
     a.state === 'offline' && a.synced_at ? `last seen ${formatMoment(a.synced_at, now)}` : '',
   ]
   const remove = (): void =>
@@ -188,65 +208,92 @@ function AccountRow({ account: a }: { account: CalendarAccount }) {
       },
     })
   return (
+    <>
+      <div className="srow account">
+        <CalendarMark calendar={own[0]} />
+        <div className="srow-text">
+          <b className="truncate">
+            <bdi>{a.name}</bdi>
+          </b>
+          <span className="truncate">
+            <span className={`status-dot${problem ? ' warn' : ' ok'}`} />{' '}
+            {about.filter(Boolean).join(' · ')}
+          </span>
+          {problem && a.error && <span>{td(a.error)}</span>}
+          {a.state === 'needs_sign_in' && canConnect && !canSignIn && (
+            <span>Sign in again in the app on your computer.</span>
+          )}
+          {a.secret_in === 'file' && (
+            <span>No keychain on this computer: the password is in a file only you can read.</span>
+          )}
+          {error && <Problem text={error} />}
+        </div>
+        <div className="srow-actions">
+          {a.state === 'needs_sign_in' && canSignIn && (
+            <button
+              type="button"
+              className="btn"
+              onClick={() => openDialog({ type: 'calendar-add', account: a })}
+            >
+              Sign in
+            </button>
+          )}
+          {a.state === 'offline' && (
+            <button
+              type="button"
+              className="btn"
+              onClick={() => {
+                setError(null)
+                getClient()
+                  .calendar.reconnect(a.id)
+                  .catch((e: unknown) => setError(errorMessage(e)))
+              }}
+            >
+              Reconnect
+            </button>
+          )}
+          {a.provider === 'infaris' && a.state === 'connected' && !isWebVersion && (
+            <button
+              type="button"
+              className="btn quiet"
+              onClick={() => openDialog({ type: 'calendar-mail', accountId: a.id })}
+            >
+              Mailboxes
+            </button>
+          )}
+          {canConnect && (
+            <button type="button" className="btn quiet" onClick={remove}>
+              Remove
+            </button>
+          )}
+        </div>
+      </div>
+      {sources.map((s) => (
+        <SourceRow key={s.group} source={s} through={a} />
+      ))}
+    </>
+  )
+}
+
+/** An account that you connected in Calendar by Infaris. You change and remove it there. */
+function SourceRow({ source, through: a }: { source: CalendarSource; through: CalendarAccount }) {
+  const about = [
+    STATES[a.state],
+    source.email && source.provider,
+    countOf(source.calendars),
+    `through ${a.name}`,
+  ]
+  return (
     <div className="srow account">
-      <span className="mail-mark" aria-hidden="true">
-        <CalendarDays size={17} />
-      </span>
+      <CalendarMark calendar={source.calendars[0]} />
       <div className="srow-text">
         <b className="truncate">
-          <bdi>{a.name}</bdi>
+          <bdi>{source.email ?? source.provider}</bdi>
         </b>
         <span className="truncate">
-          <span className={`status-dot${problem ? ' warn' : ' ok'}`} />{' '}
+          <span className={`status-dot${hasProblem(a) ? ' warn' : ' ok'}`} />{' '}
           {about.filter(Boolean).join(' · ')}
         </span>
-        {problem && a.error && <span>{td(a.error)}</span>}
-        {a.state === 'needs_sign_in' && canConnect && !canSignIn && (
-          <span>Sign in again in the app on your computer.</span>
-        )}
-        {a.secret_in === 'file' && (
-          <span>No keychain on this computer: the password is in a file only you can read.</span>
-        )}
-        {error && <Problem text={error} />}
-      </div>
-      <div className="srow-actions">
-        {a.state === 'needs_sign_in' && canSignIn && (
-          <button
-            type="button"
-            className="btn"
-            onClick={() => openDialog({ type: 'calendar-add', account: a })}
-          >
-            Sign in
-          </button>
-        )}
-        {a.state === 'offline' && (
-          <button
-            type="button"
-            className="btn"
-            onClick={() => {
-              setError(null)
-              getClient()
-                .calendar.reconnect(a.id)
-                .catch((e: unknown) => setError(errorMessage(e)))
-            }}
-          >
-            Reconnect
-          </button>
-        )}
-        {a.provider === 'infaris' && a.state === 'connected' && !isWebVersion && (
-          <button
-            type="button"
-            className="btn quiet"
-            onClick={() => openDialog({ type: 'calendar-mail', accountId: a.id })}
-          >
-            Mailboxes
-          </button>
-        )}
-        {canConnect && (
-          <button type="button" className="btn quiet" onClick={remove}>
-            Remove
-          </button>
-        )}
       </div>
     </div>
   )

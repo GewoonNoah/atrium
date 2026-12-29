@@ -20,6 +20,10 @@ Settings, Accounts, **Connect a calendar**.
 Use Calendar by Infaris when you have it: you sign in once and type nothing again. Do not connect the
 same calendar directly as well, or Atrium gets its events twice.
 
+Settings lists every account on a line of its own, as with mailboxes. Those that come along with Calendar by
+Infaris say so: you add and remove them in Calendar, and **Remove** next to Calendar by Infaris takes them all
+out of Atrium.
+
 **Mailboxes from Calendar**, next to that account in Settings, lists the mailboxes you have there. Atrium
 fills in the address. You still sign in once or type the password, because Calendar does not give
 passwords to other programs.
