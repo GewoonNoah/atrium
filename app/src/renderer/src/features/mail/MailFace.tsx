@@ -6,6 +6,8 @@ import { domainOf, faceOf } from '@/lib/mailPeople'
 import { useStore } from '@/store'
 import { LogoPicture } from './BoxMark'
 
+const sameAddress = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase()
+
 interface Props {
   who: MailAddress
   size: number
@@ -19,6 +21,10 @@ interface Props {
  */
 export function MailFace({ who, size, mail }: Props) {
   const known = useStore((s) => faceOf(who, s.contacts, s.mail.boxes))
+  // The logo of an own mailbox can have another picture for dark themes, as in the list of mailboxes.
+  const own = useStore((s) =>
+    s.mail.boxes.find((b) => b.logo_dark && b.logo === known && sameAddress(b.email, who.email)),
+  )
   // What to ask with: nothing for who has a face already, or for junk.
   const email = useStore((s) => {
     const junk = !!mail && messageFolder(mail, s.mail.folders[mail.mailbox_id])?.role === 'junk'
@@ -36,14 +42,15 @@ export function MailFace({ who, size, mail }: Props) {
     if (domain) useStore.getState().askSenderLogo(domain)
   }, [domain])
   const name = personName(who)
-  if (domain && logo)
+  const shown = own ?? (domain ? logo : undefined)
+  if (shown?.logo)
     return (
       <span
         className="avatar square sender-logo"
         style={{ width: size, height: size }}
         aria-hidden="true"
       >
-        <LogoPicture logo={logo.logo} dark={logo.logo_dark} size={size} />
+        <LogoPicture logo={shown.logo} dark={shown.logo_dark} size={size} />
       </span>
     )
   return <Avatar name={name} seed={who.email || name} url={url} size={size} />
