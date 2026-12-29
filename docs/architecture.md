@@ -77,7 +77,7 @@ Web mailboxes run in the page of their provider as well (`app/src/main/mailWeb*.
 
 ### Events
 
-Every change to the store is published on `internal/events`: a numbered event goes to all stream subscribers and into a ring buffer of the last 4096. A client that reconnects with `?since=<seq>` gets what it missed, or `resync: true` when the buffer no longer reaches back. The list of events is in [api.md](api.md#events).
+Every change to the store is published on `internal/events`: a numbered event goes to all stream subscribers and into a ring buffer of the last 4096. A client that reconnects with `?since=<seq>` gets what it missed, or `resync: true` when the buffer no longer reaches back or the core restarted. The list of events is in [api.md](api.md#events).
 
 ### Media
 

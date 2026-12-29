@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -171,10 +172,6 @@ func (s *Store) ContactChats(ctx context.Context, contactID string) ([]*model.Ch
 	return s.queryChats(ctx, s.r, chatSelect+` WHERE c.hidden = 0 AND i.contact_id = ?`, contactID)
 }
 
-func (s *Store) chatsForContact(ctx context.Context, contactID string) ([]*model.Chat, error) {
-	return s.queryChats(ctx, s.w, chatSelect+` WHERE c.hidden = 0 AND i.contact_id = ?`, contactID)
-}
-
 func (s *Store) queryChats(ctx context.Context, db *sql.DB, q string, args ...any) ([]*model.Chat, error) {
 	rows, err := db.QueryContext(ctx, q, args...)
 	if err != nil {
@@ -332,69 +329,174 @@ func (s *Store) ResolveChat(ctx context.Context, roomID string, m ChatMeta) (*mo
 	if m.Kind == "space" || m.AccountID == "" {
 		hidden = 1
 	}
-	_, err = s.w.ExecContext(ctx, `
-		UPDATE chats SET account_id = ?, network = ?, kind = ?,
-			title = COALESCE(NULLIF(?, ''), title), avatar = COALESCE(NULLIF(?, ''), avatar),
-			other_remote_id = ?, hidden = CASE WHEN `+isRemoved+` THEN 1 ELSE ? END, request = ?, blocked = ?, disappearing = ?, read_only = ?, community = ?, community_id = ?, topic = ?,
-			caps = COALESCE(NULLIF(?, ''), caps),
-			low_priority = CASE WHEN ? AND account_id = '' THEN 1 ELSE low_priority END
-		WHERE id = ?`, m.AccountID, m.Network, m.Kind, m.Title, m.AvatarID, m.OtherRemoteID, hidden,
-		b2i(m.Request), b2i(m.Blocked), m.Disappearing, b2i(m.ReadOnly), m.Community, m.CommunityID, m.Topic, caps, b2i(m.StartLow), id)
+	res, err := s.w.ExecContext(ctx, resolveChat, id, m.AccountID, m.Network, m.Kind, m.Title, m.AvatarID, m.OtherRemoteID, hidden,
+		b2i(m.Request), b2i(m.Blocked), m.Disappearing, b2i(m.ReadOnly), m.Community, m.CommunityID, m.Topic, caps, b2i(m.StartLow))
 	if err != nil {
 		return nil, err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return s.getChatW(ctx, id)
 	}
 	return s.emitChat(ctx, id)
 }
 
+// resolveChat only touches a chat when something is different. After a start or a reconnect a network
+// names its chats again, nearly all of them as they were, and each used to cost a write and an event
+// to every window. What the app shows of the other person of a direct chat comes from the
+// identities, see emitChatsWith.
+var resolveChat = func() string {
+	var set, differs []string
+	for _, c := range [][2]string{
+		{"account_id", "?2"},
+		{"network", "?3"},
+		{"kind", "?4"},
+		{"title", "COALESCE(NULLIF(?5, ''), title)"},
+		{"avatar", "COALESCE(NULLIF(?6, ''), avatar)"},
+		{"other_remote_id", "?7"},
+		{"hidden", "(CASE WHEN " + isRemoved + " THEN 1 ELSE ?8 END)"},
+		{"request", "?9"},
+		{"blocked", "?10"},
+		{"disappearing", "?11"},
+		{"read_only", "?12"},
+		{"community", "?13"},
+		{"community_id", "?14"},
+		{"topic", "?15"},
+		{"caps", "COALESCE(NULLIF(?16, ''), caps)"},
+		{"low_priority", "(CASE WHEN ?17 AND account_id = '' THEN 1 ELSE low_priority END)"},
+	} {
+		set = append(set, c[0]+" = "+c[1])
+		differs = append(differs, c[0]+" IS NOT "+c[1])
+	}
+	return `UPDATE chats SET ` + strings.Join(set, ", ") + ` WHERE id = ?1 AND (` + strings.Join(differs, " OR ") + `)`
+}()
+
+// emitChanged sends a chat after a write that skips it when it is right already.
+func (s *Store) emitChanged(ctx context.Context, res sql.Result, id string) {
+	if n, _ := res.RowsAffected(); n > 0 {
+		_, _ = s.emitChat(ctx, id)
+	}
+}
+
 // SetChatProfile updates title and/or avatar (empty values are ignored).
 func (s *Store) SetChatProfile(ctx context.Context, roomID, title, avatarID string) error {
-	_, err := s.w.ExecContext(ctx, `
-		UPDATE chats SET title = COALESCE(NULLIF(?, ''), title), avatar = COALESCE(NULLIF(?, ''), avatar)
-		WHERE room_id = ?`, title, avatarID, roomID)
+	res, err := s.w.ExecContext(ctx, `
+		UPDATE chats SET title = COALESCE(NULLIF(?1, ''), title), avatar = COALESCE(NULLIF(?2, ''), avatar)
+		WHERE room_id = ?3 AND ((?1 <> '' AND title IS NOT ?1) OR (?2 <> '' AND avatar IS NOT ?2))`, title, avatarID, roomID)
 	if err == nil {
-		_, _ = s.emitChat(ctx, ChatIDFromRoom(roomID))
+		s.emitChanged(ctx, res, ChatIDFromRoom(roomID))
 	}
 	return err
 }
 
 // SetChatTopic changes the description of a group.
 func (s *Store) SetChatTopic(ctx context.Context, roomID, topic string) error {
-	_, err := s.w.ExecContext(ctx, `UPDATE chats SET topic = ? WHERE room_id = ?`, topic, roomID)
+	res, err := s.w.ExecContext(ctx, `UPDATE chats SET topic = ?1 WHERE room_id = ?2 AND topic IS NOT ?1`, topic, roomID)
 	if err == nil {
-		_, _ = s.emitChat(ctx, ChatIDFromRoom(roomID))
+		s.emitChanged(ctx, res, ChatIDFromRoom(roomID))
 	}
 	return err
 }
 
 // ClearChatAvatar removes the photo of a chat.
 func (s *Store) ClearChatAvatar(ctx context.Context, roomID string) error {
-	_, err := s.w.ExecContext(ctx, `UPDATE chats SET avatar = '' WHERE room_id = ?`, roomID)
+	res, err := s.w.ExecContext(ctx, `UPDATE chats SET avatar = '' WHERE room_id = ? AND avatar <> ''`, roomID)
 	if err == nil {
-		_, _ = s.emitChat(ctx, ChatIDFromRoom(roomID))
+		s.emitChanged(ctx, res, ChatIDFromRoom(roomID))
 	}
 	return err
 }
 
+// alsoScan reads the columns that a query has after the ones a scan function knows.
+type alsoScan struct {
+	row  interface{ Scan(...any) error }
+	more []any
+}
+
+func (a alsoScan) Scan(dest ...any) error { return a.row.Scan(append(dest, a.more...)...) }
+
+// emitSelect is chatSelect with whether the chat was removed here.
+const emitSelect = chatCols + `, c.hidden = 1 AND EXISTS (SELECT 1 FROM removed_chats WHERE chat_id = c.id) FROM chats c ` + chatJoins
+
 func (s *Store) emitChat(ctx context.Context, id string) (*model.Chat, error) {
-	c, err := s.getChatW(ctx, id)
-	if err != nil {
-		return nil, err
-	}
-	var removed bool
-	if err = s.w.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM chats WHERE id = ? AND `+isRemoved+`)`, id).Scan(&removed); err != nil {
-		return nil, err
-	}
-	if removed {
-		return c, nil // for the app it is gone
-	}
-	if c.AccountID != "" && s.hub != nil {
-		// A burst of messages in one chat updates it over and over: send the latest state.
-		s.hub.PublishLatest("chat.updated", c.ID, c)
+	c, removed, err := s.sendChat(ctx, id)
+	if err != nil || removed { // for the app a removed chat is gone
+		return c, err
 	}
 	if c.UnreadCount == 0 && s.OnRead != nil {
 		s.OnRead(c.ID)
 	}
 	return c, nil
+}
+
+func (s *Store) sendChat(ctx context.Context, id string) (c *model.Chat, removed bool, err error) {
+	s.telling.Lock()
+	defer s.telling.Unlock()
+	c, err = scanChat(alsoScan{s.w.QueryRowContext(context.WithoutCancel(ctx), emitSelect+` WHERE c.id = ?`, id), []any{&removed}})
+	if errors.Is(err, sql.ErrNoRows) {
+		err = ErrNotFound
+	}
+	if err != nil {
+		return nil, false, err
+	}
+	if !removed && c.AccountID != "" && s.hub != nil {
+		// A burst of messages in one chat updates it over and over: send the latest state.
+		s.hub.PublishLatest("chat.updated", c.ID, c)
+	}
+	return c, removed, nil
+}
+
+// emitChatsWith sends the direct chats with a person, whose name and photo the list of chats shows.
+func (s *Store) emitChatsWith(ctx context.Context, network, remoteID string) error {
+	if remoteID == "" {
+		return nil
+	}
+	ids, err := idsOf(s.w.QueryContext(ctx, `SELECT id FROM chats WHERE other_remote_id = ? AND network = ? AND other_remote_id <> '' AND kind = 'dm' AND hidden = 0`, remoteID, network))
+	for _, id := range ids {
+		_, _ = s.emitChat(ctx, id)
+	}
+	return err
+}
+
+// idsOf reads all rows of a query for one text column.
+func idsOf(rows *sql.Rows, err error) ([]string, error) {
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err = rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}
+
+// emitChats sends the state of many chats as one event.
+func (s *Store) emitChats(ctx context.Context, ids []string) error {
+	s.telling.Lock()
+	defer s.telling.Unlock()
+	chats, err := s.queryChats(ctx, s.w, chatSelect+` WHERE c.id IN (`+placeholders(len(ids))+`)`, anySlice(ids)...)
+	if err != nil {
+		return err
+	}
+	chats = slices.DeleteFunc(chats, func(c *model.Chat) bool { return c.AccountID == "" })
+	if len(chats) > 0 && s.hub != nil {
+		s.hub.PublishOver("chats.updated", map[string]any{"chats": chats}, "chat.updated", ids...)
+	}
+	return nil
+}
+
+// emitRemoved tells that a chat is gone, also when an update of it was still about to go out.
+func (s *Store) emitRemoved(id string) {
+	if s.hub == nil {
+		return
+	}
+	s.telling.Lock()
+	defer s.telling.Unlock()
+	s.hub.PublishOver("chat.removed", map[string]string{"id": id}, "chat.updated", id)
 }
 
 // ChatPatch holds user-controlled chat flags. Nil fields are unchanged;
@@ -524,20 +626,9 @@ func (s *Store) PatchChats(ctx context.Context, ids []string, p ChatPatch) ([]Ch
 	if err = tx.Commit(); err != nil {
 		return nil, err
 	}
-	for from := 0; from < len(changed); from += 500 {
-		part := changed[from:min(from+500, len(changed))]
-		chats, err := s.queryChats(ctx, s.w, chatSelect+` WHERE c.id IN (`+placeholders(len(part))+`)`, anySlice(part)...)
-		if err != nil {
+	for part := range slices.Chunk(changed, 500) {
+		if err = s.emitChats(ctx, part); err != nil {
 			return results, err
-		}
-		visible := chats[:0]
-		for _, c := range chats {
-			if c.AccountID != "" {
-				visible = append(visible, c)
-			}
-		}
-		if len(visible) > 0 {
-			s.emit("chats.updated", map[string]any{"chats": visible})
 		}
 	}
 	return results, nil
@@ -562,18 +653,10 @@ func (s *Store) MarkChatUnread(ctx context.Context, id string) (*model.Chat, err
 // ExpireSnoozes un-snoozes chats whose time has come, so they pop back
 // into the inbox, and reports how many changed.
 func (s *Store) ExpireSnoozes(ctx context.Context) (int, error) {
-	rows, err := s.w.QueryContext(ctx, `SELECT id FROM chats WHERE snoozed_until IS NOT NULL AND snoozed_until <= ?`, now())
+	ids, err := idsOf(s.w.QueryContext(ctx, `SELECT id FROM chats WHERE snoozed_until IS NOT NULL AND snoozed_until <= ?`, now()))
 	if err != nil {
 		return 0, err
 	}
-	var ids []string
-	for rows.Next() {
-		var id string
-		if err = rows.Scan(&id); err == nil {
-			ids = append(ids, id)
-		}
-	}
-	_ = rows.Close()
 	for _, id := range ids {
 		if _, err = s.w.ExecContext(ctx, `UPDATE chats SET snoozed_until = NULL, unread_count = MAX(unread_count, 1) WHERE id = ?`, id); err != nil {
 			return 0, err
@@ -620,7 +703,7 @@ func (s *Store) DeleteChatByRoom(ctx context.Context, roomID string) error {
 	s.chats.Delete(roomID)
 	if n, _ := res.RowsAffected(); n > 0 {
 		s.dropped(files)
-		s.emit("chat.removed", map[string]string{"id": id})
+		s.emitRemoved(id)
 	}
 	return nil
 }

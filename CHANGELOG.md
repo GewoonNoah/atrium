@@ -458,10 +458,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Faster under load: no more hiccup when a notification sound plays, one message no longer renders the whole inbox, chats open and typing responds quicker, and the stored chats show without waiting for the networks to start ([docs/performance.md](docs/performance.md)).
 - The core does the small things it does all day in less time: taking in messages goes about twice as fast, and marking a chat as read four times as fast ([docs/performance.md](docs/performance.md)).
 - Atrium starts faster and search answers sooner on a big account: about a fifth less time until your chats show, and less than a third of the time for an ordinary search ([docs/performance.md](docs/performance.md)).
+- Atrium does less work when your networks connect: chats that did not change are no longer saved and sent to every window again. Read receipts are handled up to five times as fast, and a lot of messages at once holds up the rest far less often ([docs/performance.md](docs/performance.md)).
 
 ### Fixed
 
 - The Cloud is back sooner after an update or a bad connection. After a restart your app or browser gives the key back within seconds, also when the first try fails, and a connection that died during a sleep or a change of network is noticed within about 25 seconds instead of more than a minute.
+- The app and the browser load everything again when Atrium restarted in the background. They could miss what happened in between, until you opened Atrium again.
+- A chat that you removed no longer comes back in the list when a message had just come in, and a new message always shows, also when something else goes wrong while it is saved.
 - Your own Gmail or other mailbox shows its logo for dark themes beside mail that you sent too, without the white circle, as in the list of mailboxes.
 - A mail of Outlook on the web that you found by searching can be moved to a folder. Atrium did not find the button for it, because Outlook hides that while it searches. Archiving and other changes to a mail that you found also start sooner.
 - Folders of Outlook on the web have the right name and number of unread mails again when the page only writes them next to each other.

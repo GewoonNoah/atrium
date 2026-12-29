@@ -60,7 +60,7 @@ func (s *Store) RemoveChat(ctx context.Context, id string) error {
 		return err
 	}
 	s.dropped(files)
-	s.emit("chat.removed", map[string]string{"id": id})
+	s.emitRemoved(id)
 	return nil
 }
 

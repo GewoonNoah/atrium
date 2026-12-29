@@ -54,7 +54,7 @@ func (s *Store) ClearPersonPhoto(ctx context.Context, network, remoteID string) 
 	if c, err := s.GetContact(ctx, contactID); err == nil {
 		s.emit("contact.updated", c)
 	}
-	return nil
+	return s.emitChatsWith(ctx, network, remoteID)
 }
 
 // ChatPhoto is a chat with a photo of its own.

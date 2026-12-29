@@ -45,8 +45,6 @@ func (mx *localMX) forgetNobody(ctx context.Context, receiver networkid.UserLogi
 		if mx.isNobody(p.AvatarID) {
 			if err := mx.m.store.ClearPersonPhoto(ctx, mx.network, p.RemoteID); err != nil {
 				mx.log.Warn().Err(err).Msg("Could not remove the picture of somebody without a photo")
-			} else if p.RoomID != "" {
-				_ = mx.m.store.SetChatProfile(ctx, p.RoomID, "", "") // tells the app that the chat looks different
 			}
 		}
 	}

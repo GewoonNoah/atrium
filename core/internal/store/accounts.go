@@ -194,7 +194,7 @@ func (s *Store) DeleteAccount(ctx context.Context, id string) error {
 	}
 	s.dropped(files)
 	for _, c := range chatIDs {
-		s.emit("chat.removed", map[string]string{"id": c})
+		s.emitRemoved(c)
 	}
 	s.chats.Clear()
 	s.emit("account.removed", map[string]string{"id": id})

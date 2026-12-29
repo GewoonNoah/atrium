@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
+	"slices"
 	"sort"
 )
 
@@ -130,6 +132,7 @@ func (s *Store) InsertMessages(ctx context.Context, batch []NewMessage) (int, er
 	if len(away) > 0 {
 		s.dropped(away)
 	}
+	ctx = context.WithoutCancel(ctx) // it is stored: from here on the app has to hear of it
 	var errs []error
 	for chatID, b := range bumps {
 		if b.counted && !b.me {
@@ -141,16 +144,15 @@ func (s *Store) InsertMessages(ctx context.Context, batch []NewMessage) (int, er
 	if len(stored) > batchEmitMax {
 		stored = stored[len(stored)-batchEmitMax:]
 	}
-	roots := map[string]bool{}
+	ids, roots := make([]string, 0, len(stored)), map[string]bool{}
 	for _, n := range stored {
-		_, _ = s.emitMessage(ctx, n.ID)
+		ids = append(ids, n.ID)
 		if n.ThreadRoot != "" {
 			roots[n.ThreadRoot] = true
 		}
 	}
-	for root := range roots {
-		_, _ = s.emitMessage(ctx, root) // its reply count changed
-	}
+	ids = append(ids, slices.Collect(maps.Keys(roots))...) // their reply counts changed
+	errs = append(errs, s.emitMessages(ctx, ids))
 	for chatID := range bumps {
 		_, _ = s.emitChat(ctx, chatID)
 	}

@@ -63,6 +63,8 @@ type conn struct {
 	driver.Conn
 	kept  map[string]*list.Element
 	order *list.List // of *kept, the last used first
+	pages *pageWatch // see Checkpoint; nil when nobody wants to know
+	inTx  bool
 }
 
 // keepable says whether a statement may be kept. Only reads and writes of rows: a PRAGMA can do its
@@ -205,9 +207,9 @@ func (c *conn) QueryContext(ctx context.Context, query string, args []driver.Nam
 		}
 		k.inUse = true
 		if cs, ok := r.(driver.RowsColumnScanner); ok {
-			return &scanRows{rows{r, k}, cs}, nil
+			return &scanRows{rows{r, k, c}, cs}, nil
 		}
-		return &rows{r, k}, nil
+		return &rows{r, k, c}, nil
 	}
 	return again(ctx, c, func() (driver.Rows, error) {
 		if first || !reads(query) {
@@ -233,6 +235,8 @@ func (c *conn) ExecContext(ctx context.Context, query string, args []driver.Name
 		res, err := k.stmt.(driver.StmtExecContext).ExecContext(ctx, args)
 		if err != nil {
 			c.drop(k)
+		} else {
+			c.wrote()
 		}
 		return res, err
 	})
@@ -245,7 +249,12 @@ func (c *conn) PrepareContext(ctx context.Context, query string) (driver.Stmt, e
 }
 
 func (c *conn) BeginTx(ctx context.Context, o driver.TxOptions) (driver.Tx, error) {
-	return c.Conn.(driver.ConnBeginTx).BeginTx(ctx, o)
+	t, err := c.Conn.(driver.ConnBeginTx).BeginTx(ctx, o)
+	if err != nil {
+		return nil, err
+	}
+	c.inTx = true
+	return tx{t, c}, nil
 }
 
 func (c *conn) Ping(ctx context.Context) error {
@@ -280,6 +289,7 @@ func (c *conn) Close() error {
 type rows struct {
 	driver.Rows
 	k *kept
+	c *conn
 }
 
 func (r *rows) Close() error {
@@ -288,6 +298,7 @@ func (r *rows) Close() error {
 	}
 	err := r.Rows.Close()
 	r.k.inUse, r.k = false, nil
+	r.c.wrote() // an UPDATE with RETURNING is a query too
 	return err
 }
 

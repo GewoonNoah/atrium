@@ -609,7 +609,7 @@ The file is a gzipped tar, sealed in pieces of 64 KiB with XChaCha20-Poly1305 an
 {"seq": 194, "type": "chat.updated", "data": { "...": "the chat" }}
 ```
 
-`seq` goes up by one for every event and starts again at every start of the core. After a connection drops, reconnect with `?since=<last seq you saw>` and the core replays what you missed, as long as it is still in its buffer (the last 4096 events).
+`seq` goes up by one for every event. Every start of the core begins at a higher number than the one before (the time in microseconds), so do not expect it to start at 1. It stays below 2^53. After a connection drops, reconnect with `?since=<last seq you saw>` and the core replays what you missed, as long as it is still in its buffer (the last 4096 events).
 
 The first frame is always `hello`:
 
@@ -748,13 +748,18 @@ curl -H "Authorization: Bearer $TOKEN" "$B/v1/chats/cdemo.0/export?format=txt"
 # ...
 ```
 
-Follow the event stream from Node.js 22 or later (a global `WebSocket`) and replay from sequence 5:
+Follow the event stream from Node.js 22 or later (a global `WebSocket`) and go on after the last event you saw:
 
 ```js
 const { ticket } = await (
   await fetch(`http://127.0.0.1:${port}/v1/stream/ticket`, { method: 'POST', headers: { Authorization: `Bearer ${token}` } })
 ).json()
-const ws = new WebSocket(`ws://127.0.0.1:${port}/v1/stream?ticket=${ticket}&since=5`)
-ws.onmessage = (m) => console.log(JSON.parse(m.data).type)
-// hello, account.updated, contact.updated, ... then live events
+let last = 0 // keep this for the next connection
+const ws = new WebSocket(`ws://127.0.0.1:${port}/v1/stream?ticket=${ticket}&since=${last}`)
+ws.onmessage = (m) => {
+  const event = JSON.parse(m.data)
+  last = event.seq
+  console.log(event.type)
+}
+// hello, then what you missed, then live events
 ```

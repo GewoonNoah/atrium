@@ -45,8 +45,17 @@ type Hub struct {
 	last map[string]time.Time
 }
 
-func NewHub() *Hub {
+// NewHub makes a hub whose numbers go on after those of every hub before it, also of an earlier
+// start of the core. They used to begin at zero each time: a client that came back with a number of
+// before a restart was told that it had missed nothing as soon as the new core had counted past it.
+//
+// The clock gives the start, in microseconds. No core sends a million events a second for as long as
+// it runs, so the numbers stay behind the clock, and below 2^53, which is as far as JavaScript counts.
+func NewHub() *Hub { return newHubAt(uint64(max(time.Now().UnixMicro(), 0))) }
+
+func newHubAt(seq uint64) *Hub {
 	return &Hub{
+		seq:  seq,
 		subs: make(map[chan Event]struct{}),
 		pend: make(map[string]*pending),
 		last: make(map[string]time.Time),
@@ -116,6 +125,18 @@ func (h *Hub) PublishLatest(typ, key string, data any) {
 	})
 }
 
+// PublishOver is Publish for news about things that PublishLatest may still hold an older update of:
+// that they are gone, or their state as part of a larger event. What waits for one of the keys is
+// dropped, because it would arrive later and put back what this event just changed.
+func (h *Hub) PublishOver(typ string, data any, older string, keys ...string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for _, key := range keys {
+		delete(h.pend, older+"\x00"+key)
+	}
+	h.publishLocked(typ, data)
+}
+
 func (h *Hub) Seq() uint64 {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -128,7 +149,7 @@ func (h *Hub) Seq() uint64 {
 func (h *Hub) Subscribe(since uint64) (backlog []Event, ok bool, ch chan Event, cancel func()) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	// A sequence from the future means the core restarted in the meantime.
+	// A sequence from the future is of another core, or of before the clock was set back.
 	ok = since <= h.seq
 	if since > 0 && since < h.seq {
 		if h.n == 0 || h.ring[h.head].Seq > since+1 {

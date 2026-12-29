@@ -189,12 +189,45 @@ func (s *Store) GetMessage(ctx context.Context, id string) (*model.Message, erro
 }
 
 func (s *Store) emitMessage(ctx context.Context, id string) (*model.Message, error) {
-	m, err := s.getMessage(ctx, s.w, id)
+	return s.sendMessage(ctx, id, nil)
+}
+
+// sendMessage is emitMessage with whether to notify about it.
+func (s *Store) sendMessage(ctx context.Context, id string, alert *model.Alert) (*model.Message, error) {
+	s.telling.Lock()
+	defer s.telling.Unlock()
+	// What is stored has to be told, also when the one who stored it stops waiting.
+	m, err := s.getMessage(context.WithoutCancel(ctx), s.w, id)
 	if err != nil {
 		return nil, err
 	}
+	m.Alert = alert
 	s.emit("message.upserted", m)
 	return m, nil
+}
+
+// emitMessages is emitMessage for up to a few hundred messages, read at once. They go out in the
+// order of ids.
+func (s *Store) emitMessages(ctx context.Context, ids []string) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	s.telling.Lock()
+	defer s.telling.Unlock()
+	list, err := s.queryMessagesOn(context.WithoutCancel(ctx), s.w, msgSelect+` WHERE m.id IN (`+placeholders(len(ids))+`)`, anySlice(ids)...)
+	if err != nil {
+		return err
+	}
+	byID := make(map[string]*model.Message, len(list))
+	for _, m := range list {
+		byID[m.ID] = m
+	}
+	for _, id := range ids {
+		if m := byID[id]; m != nil {
+			s.emit("message.upserted", m)
+		}
+	}
+	return nil
 }
 
 // ListMessages returns about limit messages older than before (0 = newest)
@@ -341,7 +374,11 @@ func (s *Store) DeleteMessagesBefore(ctx context.Context, chatID string, ts int6
 }
 
 func (s *Store) queryMessages(ctx context.Context, q string, args ...any) ([]*model.Message, error) {
-	rows, err := s.r.QueryContext(ctx, q, args...)
+	return s.queryMessagesOn(ctx, s.r, q, args...)
+}
+
+func (s *Store) queryMessagesOn(ctx context.Context, db *sql.DB, q string, args ...any) ([]*model.Message, error) {
+	rows, err := db.QueryContext(ctx, q, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -357,7 +394,8 @@ func (s *Store) queryMessages(ctx context.Context, q string, args ...any) ([]*mo
 	if err = rows.Err(); err != nil {
 		return nil, err
 	}
-	return out, s.loadDetails(ctx, s.r, out)
+	_ = rows.Close() // the writer has one connection, which the details need
+	return out, s.loadDetails(ctx, db, out)
 }
 
 // NewMessage is a message to insert.
@@ -489,21 +527,21 @@ func (s *Store) InsertMessage(ctx context.Context, n NewMessage) (*model.Message
 	if err = tx.Commit(); err != nil {
 		return nil, err
 	}
+	// The message is stored now, and storing it again does nothing. So whatever goes wrong from here
+	// on, the app has to hear of it.
+	ctx = context.WithoutCancel(ctx)
+	var undone error
 	if n.CountUnread && !n.IsMe && n.Kind != "system" {
-		if err = errors.Join(s.cancelOnReply(ctx, n.ChatID), s.cancelRemindersOnReply(ctx, n.ChatID)); err != nil {
-			return nil, err
-		}
+		undone = errors.Join(s.cancelOnReply(ctx, n.ChatID), s.cancelRemindersOnReply(ctx, n.ChatID))
 	}
 	alert := s.judgeMessage(ctx, n)
-	m, err := s.getMessage(ctx, s.w, n.ID)
-	if err != nil {
-		return nil, err
-	}
-	m.Alert = alert
 	if n.Quiet {
-		m.Alert = &model.Alert{Notify: model.NotifyNever}
+		alert = &model.Alert{Notify: model.NotifyNever}
 	}
-	s.emit("message.upserted", m)
+	m, err := s.sendMessage(ctx, n.ID, alert)
+	if err != nil {
+		return nil, errors.Join(err, undone)
+	}
 	if n.ThreadRoot != "" {
 		_, _ = s.emitMessage(ctx, n.ThreadRoot) // its reply count changed
 	}
@@ -511,7 +549,7 @@ func (s *Store) InsertMessage(ctx context.Context, n NewMessage) (*model.Message
 	if err == nil && s.OnIncoming != nil && n.CountUnread && !n.IsMe {
 		s.OnIncoming(m, chat)
 	}
-	return m, nil
+	return m, undone
 }
 
 func stripURLs(in []model.Attachment) []model.Attachment {
@@ -646,23 +684,15 @@ const isPending = `status = 'pending'`
 // MarkOutgoingRead marks the user's messages up to ts as read by the other side. In a group that is
 // everyone, see ReadByAll.
 func (s *Store) MarkOutgoingRead(ctx context.Context, chatID string, ts int64) error {
-	rows, err := s.w.QueryContext(ctx, `SELECT id FROM messages WHERE chat_id = ? AND is_me = 1 AND ts <= ? AND status IN ('sent','delivered') ORDER BY ts DESC LIMIT 50`, chatID, ts)
+	ids, err := idsOf(s.w.QueryContext(ctx, `
+		UPDATE messages SET status = 'read' WHERE rowid IN (
+			SELECT rowid FROM messages WHERE chat_id = ? AND is_me = 1 AND ts <= ? AND status IN ('sent','delivered') ORDER BY ts DESC LIMIT 50)
+		RETURNING id`, chatID, ts))
 	if err != nil {
 		return err
 	}
-	var ids []string
-	for rows.Next() {
-		var id string
-		if rows.Scan(&id) == nil {
-			ids = append(ids, id)
-		}
-	}
-	_ = rows.Close()
-	for _, id := range ids {
-		if _, err = s.w.ExecContext(ctx, `UPDATE messages SET status = 'read' WHERE id = ?`, id); err != nil {
-			return err
-		}
-		_, _ = s.emitMessage(ctx, id)
+	if err = s.emitMessages(ctx, ids); err != nil {
+		return err
 	}
 	if len(ids) > 0 {
 		_, _ = s.emitChat(ctx, chatID) // the inbox shows how far the last message got

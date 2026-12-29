@@ -1,12 +1,56 @@
 package events
 
 import (
+	"slices"
 	"testing"
 	"time"
 )
 
-func TestReplayAcrossRingWrap(t *testing.T) {
+// A client that comes back after a restart of the core has to load everything again, however many
+// events the new core already sent.
+func TestRestartAlwaysResyncs(t *testing.T) {
+	before := NewHub()
+	for range 5 {
+		before.Publish("x", nil)
+	}
+	seen := before.Seq()
+	time.Sleep(20 * time.Millisecond) // the clock of Windows can stand still for 16 ms
+	after := NewHub()
+	for range 50 {
+		after.Publish("x", nil)
+	}
+	backlog, ok, _, cancel := after.Subscribe(seen)
+	defer cancel()
+	if ok || len(backlog) != 0 {
+		t.Fatalf("ok=%v with %d events: the client would miss what happened before the restart", ok, len(backlog))
+	}
+	if after.Seq() >= 1<<53 {
+		t.Fatalf("%d is more than JavaScript can count", after.Seq())
+	}
+}
+
+// What waits in PublishLatest is older than the event that takes its place.
+func TestPublishOverDropsWhatWaits(t *testing.T) {
 	h := NewHub()
+	_, _, ch, cancel := h.Subscribe(0)
+	defer cancel()
+	for _, chat := range []string{"a", "b"} {
+		h.PublishLatest("chat.updated", chat, chat+"1")
+		h.PublishLatest("chat.updated", chat, chat+"2") // waits
+	}
+	h.PublishOver("chat.removed", "gone", "chat.updated", "a")
+	time.Sleep(3 * coalesceWindow)
+	var got []any
+	for len(ch) > 0 {
+		got = append(got, (<-ch).Data)
+	}
+	if want := []any{"a1", "b1", "gone", "b2"}; !slices.Equal(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+}
+
+func TestReplayAcrossRingWrap(t *testing.T) {
+	h := newHubAt(0)
 	total := ringSize + 500
 	for i := 0; i < total; i++ {
 		h.Publish("x", i)

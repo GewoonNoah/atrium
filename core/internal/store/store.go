@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"net/url"
 	"path/filepath"
+	"strconv"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -47,9 +48,14 @@ type Store struct {
 	cancel    context.CancelFunc
 	bg        sync.WaitGroup
 	unwatch   func() // see dbidle
+	journal   *sqlitedb.Checkpoints
 	// known chats, so a message does not cost a write just to make sure its
 	// chat exists. Emptied whenever a chat can disappear.
 	chats sync.Map
+	// telling is held from reading a chat or message until it is sent as an event. Without it an
+	// older state could go out after a newer one and stay on the screen. Nothing that holds it may
+	// call one of the emit functions, and nobody may take it inside a transaction.
+	telling sync.Mutex
 	// last time an account was touched, to write that at most once a second.
 	touched sync.Map
 	stats   yearCache
@@ -76,7 +82,8 @@ type Store struct {
 //     re-deliver; FULL would add an fsync to every message.
 //   - wal_autocheckpoint: checkpoint (an fsync) every 8,000 pages instead of
 //     every 1,000, so a burst or backfill does not stall on it all the time;
-//     journal_size_limit gives the space back afterwards.
+//     journal_size_limit gives the space back afterwards. After the start
+//     sqlitedb.Checkpoint does them next to the writer instead of in it.
 //   - cache_size: pages stay in memory between queries (the default is 2 MB), until the
 //     connection has been quiet for a while (see dbidle). Less with little memory (see memlimit).
 //   - mmap_size: readers map the file, which the OS shares between all of them.
@@ -103,11 +110,13 @@ func dsn(v *atrest.Vault, name, path string, readOnly bool) (string, error) {
 		q.Add("_pragma", "mmap_size(268435456)")
 	} else {
 		q.Add("_pragma", writer)
-		q.Add("_pragma", "wal_autocheckpoint(8000)")
+		q.Add("_pragma", "wal_autocheckpoint("+strconv.Itoa(checkpointPages)+")")
 		q.Add("_pragma", "journal_size_limit(67108864)")
 	}
 	return v.DSN(name, path, q)
 }
+
+const checkpointPages = 8000
 
 // What the vault calls the databases here: that of the chats, and one with the accounts that another
 // computer moves to this one.
@@ -151,8 +160,19 @@ func OpenSealed(ctx context.Context, path string, hub *events.Hub, v *atrest.Vau
 		return nil, fmt.Errorf("search index: %w", err)
 	}
 	sqlitedb.Private(path)
+	at, err := dsn(v, DBName, path, false)
+	if err != nil {
+		_ = w.Close()
+		return nil, err
+	}
+	journal, err := sqlitedb.Checkpoint(ctx, w, at, checkpointPages)
+	if err != nil {
+		_ = w.Close()
+		return nil, fmt.Errorf("journal: %w", err)
+	}
 	r, err := openDB(driverName, v, DBName, path, true)
 	if err != nil {
+		journal.Stop()
 		_ = w.Close()
 		return nil, err
 	}
@@ -161,7 +181,7 @@ func OpenSealed(ctx context.Context, path string, hub *events.Hub, v *atrest.Vau
 	const readers = 4
 	r.SetMaxOpenConns(readers)
 	r.SetMaxIdleConns(readers)
-	s := &Store{w: w, r: r, hub: hub, path: path, v: v}
+	s := &Store{w: w, r: r, hub: hub, path: path, v: v, journal: journal}
 	// A message that was being sent when the program ended may or may not have gone out.
 	// It is never sent again by itself; the person decides (see ScheduledInterrupted).
 	_, _ = w.ExecContext(ctx, `UPDATE scheduled SET error = ? WHERE error = ?`, ScheduledInterrupted, ScheduledSending)
@@ -215,6 +235,7 @@ func (s *Store) Close() error {
 		s.cancel()
 	}
 	s.bg.Wait()
+	s.journal.Stop()
 	return errors.Join(s.r.Close(), s.w.Close())
 }
 
@@ -239,6 +260,7 @@ func (s *Store) Close() error {
 // the chats where a person took that back. push_devices are the browsers that get notifications.
 const extraTables = `
 CREATE INDEX IF NOT EXISTS chats_search ON chats(hidden, last_activity_at DESC, title, custom_title, community, kind, network, other_remote_id);
+CREATE INDEX IF NOT EXISTS chats_person ON chats(other_remote_id, network) WHERE other_remote_id <> '';
 CREATE VIRTUAL TABLE IF NOT EXISTS message_terms USING fts5vocab(messages_fts, 'instance');
 CREATE TABLE IF NOT EXISTS read_times (
 	chat_id   TEXT NOT NULL REFERENCES chats(id) ON DELETE CASCADE,

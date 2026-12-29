@@ -71,7 +71,7 @@ func (s *Store) sameTalk(ctx context.Context, chat *model.Chat) ([]string, error
 	if chat.Kind != "dm" || chat.ContactID == "" {
 		return ids, nil
 	}
-	same, err := s.chatsForContact(ctx, chat.ContactID)
+	same, err := s.ContactChats(ctx, chat.ContactID)
 	for _, c := range same {
 		if c.Kind == "dm" && c.ID != chat.ID {
 			ids = append(ids, c.ID)

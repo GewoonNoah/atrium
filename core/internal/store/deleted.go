@@ -380,7 +380,9 @@ var errScrubBusy = errors.New("the journal of the database is in use")
 // It fails when something reads the database for so long that the journal has to stay.
 func (s *Store) Scrub(ctx context.Context) error {
 	var busy, log, done int
-	err := s.w.QueryRowContext(ctx, `PRAGMA wal_checkpoint(TRUNCATE)`).Scan(&busy, &log, &done)
+	err := s.journal.Alone(func() error {
+		return s.w.QueryRowContext(ctx, `PRAGMA wal_checkpoint(TRUNCATE)`).Scan(&busy, &log, &done)
+	})
 	if err == nil && busy != 0 { // SQLite does not call this an error
 		err = errScrubBusy
 	}

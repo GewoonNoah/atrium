@@ -77,7 +77,7 @@ func (s *Store) UpsertIdentity(ctx context.Context, in IdentityInput) (contactID
 	if c, err := s.GetContact(ctx, contactID); err == nil {
 		s.emit("contact.updated", c)
 	}
-	return contactID, nil
+	return contactID, s.emitChatsWith(ctx, in.Network, in.RemoteID)
 }
 
 // addIdentity stores a new person, unless the identity is there already.
@@ -395,10 +395,12 @@ func (s *Store) afterContactChange(ctx context.Context, id string) (*model.Conta
 	}
 	s.emit("contact.updated", c)
 	// DMs with this person now belong to another inbox row: resend them.
-	chats, err := s.chatsForContact(ctx, id)
+	chats, err := idsOf(s.w.QueryContext(ctx, `
+		SELECT h.id FROM identities i JOIN chats h ON h.other_remote_id = i.remote_id AND h.network = i.network AND h.other_remote_id <> ''
+		WHERE i.contact_id = ? AND h.kind = 'dm' AND h.hidden = 0`, id))
 	if err == nil {
-		for _, ch := range chats {
-			s.emit("chat.updated", ch)
+		for _, chat := range chats {
+			_, _ = s.emitChat(ctx, chat)
 		}
 	}
 	if sugg, err := s.Suggestions(ctx); err == nil {

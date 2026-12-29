@@ -66,8 +66,9 @@ func (s *Store) FillNoticeWith(ctx context.Context, n NewMessage) (bool, error) 
 	// The line itself is nothing to notify about, so what takes its place counts as new. Not for old
 	// files that come in: rules must not change a chat for those.
 	isNews := kind != "notice" && !m.Sender.IsMe && now()-m.Timestamp < filledFresh.Milliseconds()
+	var alert *model.Alert
 	if isNews {
-		m.Alert = s.judgeMessage(ctx, NewMessage{
+		alert = s.judgeMessage(ctx, NewMessage{
 			ID: m.ID, ChatID: m.ChatID, SenderID: m.Sender.ID, SenderName: m.Sender.Name,
 			Kind: m.Kind, Text: m.Text, Attachments: m.Attachments, CountUnread: true,
 		})
@@ -78,7 +79,9 @@ func (s *Store) FillNoticeWith(ctx context.Context, n NewMessage) (bool, error) 
 			return false, err
 		}
 	}
-	s.emit("message.upserted", m)
+	if m, err = s.sendMessage(ctx, id, alert); err != nil {
+		return false, err
+	}
 	chat, err := s.emitChat(ctx, m.ChatID)
 	if err == nil && isNews && s.OnIncoming != nil {
 		s.OnIncoming(m, chat)

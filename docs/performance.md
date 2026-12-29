@@ -461,6 +461,50 @@ folders took 1.60–1.76 s before and 1.56–1.59 s after. The date index lets a
 stop when the page has enough distinct conversations. Empty folders skip lookups for lines
 that cannot be there yet.
 
+## Round 13: what the networks do by themselves
+
+Machine: MacBook Pro, 14 cores, macOS. The heavy account with all indexes ready. Old and new ran in
+turn, in an order that switched every round; these are medians of six rounds.
+
+| Store operation | Before | After |
+| --- | ---: | ---: |
+| Name 500 chats again, nothing changed | 39.4 ms | 12.4 ms |
+| The other side read 50 messages | 2.12 ms | 0.42 ms |
+| A batch of 200 new messages | 8.4 ms | 6.8 ms |
+| Mark a chat as read | 0.045 ms | 0.038 ms |
+| One incoming message | 0.25 ms | 0.28 ms |
+| A burst of 1,000 messages | 199 ms | 198 ms |
+
+Writing 12,000 messages one by one, in the same way:
+
+| Per run | Before | After |
+| --- | ---: | ---: |
+| Messages that took more than 5 ms | 33 | 4 |
+| Time in those together | 246 ms | 49 ms |
+| Slowest in a thousand (p99.9) | 7.0 ms | 4.5 ms |
+| Slowest one | 28 ms | 28 ms |
+
+So a burst is not faster on average, but it stalls far less often. One incoming message on its own
+differs by less than the runs do among themselves.
+
+- After a start a network names its chats again, nearly all as they were. `ResolveChat` and the
+  other writes to a chat now skip one that is right already, with its event. A new name or photo of
+  a person tells the direct chats with them, found with the index `chats_person`.
+- Read receipts are one `UPDATE ... RETURNING` instead of one write for each message. Messages of a
+  batch are read back together.
+- The journal of SQLite goes to the database on a connection of its own (`sqlitedb.Checkpoint`),
+  instead of in the commit that made it long enough. SQLite still does it itself when the journal
+  gets four times as long. An encrypted database keeps the way of SQLite.
+
+This round also made events more reliable. Each has a test in `hub_test.go` or `telling_test.go`:
+
+- Event numbers go on after a restart, so a client can no longer miss what happened in between.
+- An update that was waiting can no longer come after the event that removed the chat.
+- A message that is stored is always told, also when something that belongs to it goes wrong.
+- Reading the state and sending it are one step, so an older state cannot go out last.
+
+The benchmarks are in `perf_quiet_bench_test.go`.
+
 ## Searching mail
 
 Measured with `MAIL_FIND=100000 go test -run TestSearchSpeed -v ./internal/mail`, 100,000 mails in

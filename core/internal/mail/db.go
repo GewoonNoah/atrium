@@ -86,7 +86,11 @@ END;
 type db struct {
 	w, r    *sql.DB
 	unwatch func() // see dbidle
+	journal *sqlitedb.Checkpoints
 }
+
+// checkpointPages is how much mail is written between two checkpoints, see sqlitedb.Checkpoint.
+const checkpointPages = 2000
 
 func openDB(ctx context.Context, path string) (*db, error) {
 	dsn := func(readOnly bool) string {
@@ -117,18 +121,25 @@ func openDB(ctx context.Context, path string) (*db, error) {
 		return nil, fmt.Errorf("mail tables: %w", err)
 	}
 	sqlitedb.Private(path)
+	journal, err := sqlitedb.Checkpoint(ctx, w, dsn(false), checkpointPages)
+	if err != nil {
+		_ = w.Close()
+		return nil, fmt.Errorf("mail journal: %w", err)
+	}
 	r, err := sql.Open(sqlitedb.Name, dsn(true))
 	if err != nil {
+		journal.Stop()
 		_ = w.Close()
 		return nil, err
 	}
 	r.SetMaxOpenConns(3)
 	r.SetMaxIdleConns(3)
-	return &db{w: w, r: r, unwatch: dbidle.Watch(w, r)}, nil
+	return &db{w: w, r: r, unwatch: dbidle.Watch(w, r), journal: journal}, nil
 }
 
 func (d *db) close() error {
 	d.unwatch()
+	d.journal.Stop()
 	return errors.Join(d.r.Close(), d.w.Close())
 }
 
@@ -151,7 +162,9 @@ func (d *db) scrub(ctx context.Context) error {
 		return err
 	}
 	var busy, log, done int
-	err := d.w.QueryRowContext(ctx, `PRAGMA wal_checkpoint(TRUNCATE)`).Scan(&busy, &log, &done)
+	err := d.journal.Alone(func() error {
+		return d.w.QueryRowContext(ctx, `PRAGMA wal_checkpoint(TRUNCATE)`).Scan(&busy, &log, &done)
+	})
 	if err == nil && busy != 0 { // SQLite does not call this an error
 		err = errors.New("the journal of the mail is in use")
 	}
