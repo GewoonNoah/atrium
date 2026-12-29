@@ -30,6 +30,8 @@ export const DEVICE_PREFS: ReadonlySet<string> = new Set([
   'panelOpen',
   'inboxWidth',
   'panelSide',
+  'viewerDetails',
+  'viewerDetailsMore',
   'hotkeys',
   'quietUntil',
   'privacyScreen',

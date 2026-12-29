@@ -105,6 +105,7 @@ export function ShortcutsDialog() {
     { label: 'Whole photo', keys: '0' },
     { label: 'Full size', keys: '1' },
     { label: 'Rotate', keys: 'R' },
+    { label: 'Details', keys: 'I' },
   ]
   const pages = [
     { title: 'In mail', lines: wanted('In mail', mail) },

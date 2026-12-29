@@ -108,14 +108,11 @@ export function ImageStage(props: Props) {
     [move, fit],
   )
 
-  const rotate = useCallback(() => {
-    const next = turn + 90
+  const refit = useCallback((turn: number) => {
     const pic = img.current
     const box = stage.current
-    setView(FIT)
-    setTurn(next)
     setFit(
-      pic && box && next % 180 !== 0
+      pic && box && turn % 180 !== 0
         ? turnedScale(
             { width: pic.offsetWidth, height: pic.offsetHeight },
             { width: pic.naturalWidth, height: pic.naturalHeight },
@@ -123,7 +120,21 @@ export function ImageStage(props: Props) {
           )
         : 1,
     )
-  }, [turn])
+  }, [])
+  const rotate = useCallback(() => {
+    setView(FIT)
+    setTurn(turn + 90)
+    refit(turn + 90)
+  }, [turn, refit])
+
+  // The details beside it, or another size of the window, leave a photo on its side less room.
+  useEffect(() => {
+    const box = stage.current
+    if (!box || turn % 180 === 0) return
+    const watch = new ResizeObserver(() => refit(turn))
+    watch.observe(box)
+    return () => watch.disconnect()
+  }, [turn, refit])
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {

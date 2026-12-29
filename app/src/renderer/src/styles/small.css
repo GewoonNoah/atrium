@@ -1343,11 +1343,28 @@
   }
 
   .lightbox-nav.prev {
-    left: calc(8px + var(--safe-left));
+    left: 8px;
   }
 
   .lightbox-nav.next {
-    right: calc(8px + var(--safe-right));
+    right: 8px;
+  }
+
+  /* The details come below the photo, and their button takes the place of the face. */
+  .lightbox-bar:has(.lightbox-info) > .avatar {
+    display: none;
+  }
+
+  .lightbox-main {
+    flex-direction: column;
+  }
+
+  .viewer-details {
+    width: auto;
+    max-height: 45%;
+    padding: 4px 16px 16px;
+    border-top: 1px solid rgba(255, 255, 255, 0.12);
+    border-left: 0;
   }
 
   .status-frame {

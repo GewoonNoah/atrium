@@ -365,6 +365,8 @@ const APP: Record<AppName, Setting<any>> = {
   linkPreviews: onOff(
     'Show a preview of links in messages. For a link that is sent, its page is opened to make one.',
   ),
+  viewerDetails: onOff('Show the technical details beside a photo, video or file that is open.'),
+  viewerDetailsMore: onOff('Show all technical details there, not only the usual ones.'),
   playNextVoice: onOff('After a voice message, play the one right after it too.'),
   readOnArchive: onOff('Mark a chat as read when it is archived.'),
   aiModel: words('The model for summaries and translations.', 100),
