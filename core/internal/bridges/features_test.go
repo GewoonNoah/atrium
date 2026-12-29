@@ -282,6 +282,11 @@ func TestPrivateReplyReachesTheConnector(t *testing.T) {
 		}
 		return nil, false
 	})
+	// It is in the chat a moment before the bridge knows it, and until then the reply goes without a quote.
+	eventually(t, "the bridge to know the message", func() (bool, bool) {
+		part, err := client.login.Bridge.DB.Message.GetPartByMXID(ctx, EventIDFromMessage(msg.ID))
+		return true, err == nil && part != nil
+	})
 	if _, err := m.SendText(ctx, bob, model.Outgoing{Text: "I do", ReplyTo: msg.ID}); err != nil {
 		t.Fatal(err)
 	}
