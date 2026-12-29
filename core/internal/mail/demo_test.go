@@ -22,7 +22,7 @@ func TestRichDemo(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(o.Unread.Messages) == 0 || o.Unread.Lists == 0 || len(o.Waiting.Due) != 1 || len(o.Planned) != 4 || o.Snoozed.Total != 1 || len(o.Trouble) != 2 {
+	if len(o.Unread.Messages) == 0 || o.Unread.Lists == 0 || len(o.Waiting.Due) != 1 || len(o.Planned) != 5 || o.Snoozed.Total != 1 || len(o.Trouble) != 2 {
 		t.Errorf("overview: %+v", o)
 	}
 	id := func(subject, email string) string {

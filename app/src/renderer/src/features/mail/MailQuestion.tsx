@@ -8,7 +8,7 @@ import { thenLines, whenLines } from '@/lib/mailRules'
 import { formatFileSize } from '@/lib/time'
 import { useStore } from '@/store'
 import { Modal, useAction } from '../dialogs/kit'
-import { mailWhen } from './compose'
+import { changePlanned, mailWhen } from './compose'
 import { leavingText } from './leave'
 import { mailQuestionTitle } from './questionTitle'
 
@@ -76,6 +76,13 @@ export function MailQuestion({ request }: { request: AgentRequest }) {
 
   const no = (): void => {
     void run(async () => void (await answerAgent(request, 'declined')))
+  }
+  /** A mail of the outbox can be changed first. That is a no: what the agent asked about is another version. */
+  const change = (id: string): void => {
+    void run(async () => {
+      await answerAgent(request, 'declined')
+      await changePlanned({ id, rev: 0 })
+    })
   }
   const yes = (): void => {
     void run(async () => {
@@ -171,6 +178,16 @@ export function MailQuestion({ request }: { request: AgentRequest }) {
           >
             {careful ? 'No' : 'Not now'}
           </button>
+          {send && request.outbox_id && !request.send_at && (
+            <button
+              type="button"
+              className="btn"
+              disabled={busy}
+              onClick={() => request.outbox_id && change(request.outbox_id)}
+            >
+              Change it first
+            </button>
+          )}
           <button
             type="submit"
             className={`btn ${/_remove$/.test(request.action) ? 'danger solid' : 'primary'}`}

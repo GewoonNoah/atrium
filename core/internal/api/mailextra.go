@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -391,7 +392,12 @@ func (s *Server) mailExtraRoutes(route func(string, handlerFunc)) {
 		return ok(s.Mail.CancelPlanned(r.Context(), r.PathValue("id"), r.URL.Query().Get("draft") == "1"))
 	})
 	route("POST /v1/mail/outbox/{id}/send", func(_ http.ResponseWriter, r *http.Request) (any, error) {
-		return ok(s.Mail.SendPlanned(r.Context(), r.PathValue("id"), 0))
+		// With rev it only sends the version that was on the screen: an agent can change a mail too.
+		rev, err := strconv.ParseInt(cmp.Or(r.URL.Query().Get("rev"), "0"), 10, 64)
+		if err != nil {
+			return nil, badRequest("rev is a number")
+		}
+		return ok(s.Mail.SendPlanned(r.Context(), r.PathValue("id"), rev))
 	})
 
 	saveRule := func(w http.ResponseWriter, r *http.Request) (any, error) {
@@ -463,6 +469,8 @@ func (s *Server) agentMailExtra(route func(string, handlerFunc), needs func(stri
 	route("PUT /v1/agent/mail/mailboxes/{id}/signature", needs(changing, s.agentSignature))
 	route("POST /v1/agent/mail/outbox", needs(changing, s.agentPlan))
 	route("PATCH /v1/agent/mail/outbox/{id}", needs(changing, s.agentReplan))
+	route("POST /v1/agent/mail/prepared", needs(changing, s.agentPrepare))
+	route("PATCH /v1/agent/mail/prepared/{id}", needs(changing, s.agentPrepareAgain))
 	route("DELETE /v1/agent/mail/outbox/{id}", needs(changing, func(_ http.ResponseWriter, r *http.Request) (any, error) {
 		// The text stays with the drafts: an agent does not throw away what somebody wrote.
 		return ok(s.Mail.CancelPlanned(r.Context(), r.PathValue("id"), true))
@@ -559,6 +567,104 @@ func (s *Server) agentPlan(w http.ResponseWriter, r *http.Request) (any, error) 
 	return map[string]any{"status": "planned", "mail": plan}, err
 }
 
+// agentPrepare puts a mail ready in the outbox, where the person can read and change it. It sends
+// nothing: that is up to the person, or to agentReplan.
+func (s *Server) agentPrepare(w http.ResponseWriter, r *http.Request) (any, error) {
+	var in struct {
+		mail.Outgoing
+		ReplyAll bool  `json:"reply_all"`
+		Quote    *bool `json:"quote"`
+	}
+	if err := decodeLarge(w, r, &in); err != nil {
+		return nil, err
+	}
+	ctx, out := r.Context(), in.Outgoing
+	if _, _, web := mail.SplitWebID(out.ReplyTo); !web && out.ReplyTo != "" && len(out.To)+len(out.Cc)+len(out.Bcc) == 0 {
+		if err := s.addressAnswer(ctx, &out, in.ReplyAll); err != nil {
+			return nil, err
+		}
+	}
+	out, box, err := s.checkAgentMail(ctx, out, true)
+	if err != nil {
+		return nil, err
+	}
+	if strings.TrimSpace(out.Subject+out.Text) == "" && len(out.Files) == 0 {
+		return nil, badRequest("Give a subject or a text")
+	}
+	if out, err = s.finished(ctx, out, box, in.Quote == nil || *in.Quote); err != nil {
+		return nil, err
+	}
+	p, err := s.Mail.Prepare(ctx, out)
+	if err != nil {
+		return nil, err
+	}
+	var by any // the page of a web mailbox adds its own
+	if box.Kind != mail.KindWeb {
+		if by, err = s.signedBy(ctx, box.ID); err != nil {
+			return nil, err
+		}
+	}
+	return withSignature(prepared(p), by), nil
+}
+
+// prepared is what an agent hears about a mail in review, with the text as it is now.
+func prepared(p *mail.Planned) map[string]any {
+	done := draftSaved(p.Mail, p.ID)
+	done["status"], done["rev"], done["text"], done["files"] = "ready to look at", p.Rev, p.Mail.Text, p.Files
+	return done
+}
+
+// agentPrepareAgain changes a mail in review. What is left out stays. The rev says which version the
+// agent read, so that it never writes over what the person changed.
+func (s *Server) agentPrepareAgain(w http.ResponseWriter, r *http.Request) (any, error) {
+	var in struct {
+		mail.Outgoing
+		Rev int64 `json:"rev"`
+	}
+	if err := decodeLarge(w, r, &in); err != nil {
+		return nil, err
+	}
+	ctx := r.Context()
+	p, err := s.Mail.OutboxItem(ctx, r.PathValue("id"))
+	if err != nil {
+		return nil, err
+	}
+	if in.Rev != p.Rev {
+		return nil, badRequest("This mail is not as you last read it: the user may have changed it. Read it again with list_planned_mail, keep what the user changed, and give the rev that is there")
+	}
+	if in.MailboxID != "" && in.MailboxID != p.MailboxID {
+		return nil, badRequest("That mail goes out from another mailbox. Prepare a new one, and cancel this one")
+	}
+	if in.ReplyTo != "" || in.Forward != "" {
+		return nil, badRequest("Leave out reply_to_id and forward_id: the mail keeps what it answers or forwards")
+	}
+	out := p.Mail
+	if len(in.To)+len(in.Cc)+len(in.Bcc) > 0 {
+		out.To, out.Cc, out.Bcc = in.To, in.Cc, in.Bcc
+	}
+	out.Subject = cmp.Or(in.Subject, out.Subject)
+	if strings.TrimSpace(in.Text) != "" {
+		// The formatting is that of the old text, and so is what was done with the signature in it.
+		out.Text, out.HTML, out.Signed, out.SignEdited = in.Text, "", false, false
+		box, err := s.Mail.Mailbox(ctx, p.MailboxID)
+		if err != nil {
+			return nil, err
+		}
+		if box.Kind != mail.KindWeb {
+			signature, err := s.Mail.Signature(ctx, box.ID)
+			if err != nil {
+				return nil, err
+			}
+			out.Text = signature.Under(out.Text)
+		}
+	}
+	out.Files = in.Files
+	if p, err = s.Mail.ChangePlanned(ctx, p.ID, mail.PlannedPatch{Mail: &out, Rev: in.Rev, Review: true}); err != nil {
+		return nil, err
+	}
+	return prepared(p), nil
+}
+
 func tooMuchMail() error {
 	return badRequest("That is more than 30 mails in an hour. Ask the user to go on by hand")
 }
@@ -579,11 +685,15 @@ func (s *Server) agentReplan(w http.ResponseWriter, r *http.Request) (any, error
 	if in.SendAt != 0 && in.SendAt <= time.Now().UnixMilli() {
 		return nil, badRequest("Give a send_at in the future, or leave it out to send now")
 	}
+	if _, err = s.Mail.Validate(r.Context(), p.Mail, false); err != nil {
+		return nil, err // no question about a mail that cannot go out yet
+	}
 	shown := p.Mail
 	shown.HTML = ""
 	ask := agent.Request{Action: agent.ActionMailSend, MailboxID: p.MailboxID, Mail: &shown, MailFiles: p.Files, SendAt: in.SendAt, OutboxID: p.ID, OutboxRev: p.Rev}
-	// Sending again what was maybe sent is never up to an agent.
-	if s.Agent.MailLevel() != agent.MailFull || p.State == mail.OutUnsure {
+	// Sending again what was maybe sent is never up to an agent, and neither are files: it can have
+	// added those itself.
+	if s.Agent.MailLevel() != agent.MailFull || p.State == mail.OutUnsure || len(p.Files) > 0 {
 		return s.askPerson(ask)
 	}
 	if !s.mailSent.take(time.Now()) {

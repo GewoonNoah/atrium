@@ -5633,5 +5633,17 @@
   "Search the calendar  /": "Rechercher dans l’agenda  /",
   "Manage calendars": "Gérer les agendas",
   "Calendar tools": "Outils de l’agenda",
-  "Could not connect {0}. {1}": "Impossible de connecter {0}. {1}"
+  "Could not connect {0}. {1}": "Impossible de connecter {0}. {1}",
+  "Your AI agent prepared a mail": "Votre agent IA a préparé un e-mail",
+  "This mail was sent or thrown away in the meantime. What you see here is your own version, which was not sent.": "Cet e-mail a été envoyé ou supprimé entre-temps. Vous voyez ici votre propre version, qui n’a pas été envoyée.",
+  "Your AI agent changed this mail in the meantime. Save or send it to use your version, or throw yours away to see the other one.": "Votre agent IA a modifié cet e-mail entre-temps. Enregistrez-le ou envoyez-le pour garder votre version, ou supprimez la vôtre pour voir l’autre.",
+  "This mail is not in the outbox": "Cet e-mail n’est pas dans la boîte d’envoi",
+  "Your changes were not saved. Try again.": "Vos modifications n’ont pas été enregistrées. Réessayez.",
+  "Your changes to the mail were not saved": "Vos modifications de l’e-mail n’ont pas été enregistrées",
+  "Your AI agent prepared this mail. It goes out when you press Send, or when you tell your agent to send it.": "Votre agent IA a préparé cet e-mail. Il part quand vous appuyez sur Envoyer, ou quand vous dites à votre agent de l’envoyer.",
+  "Your agent goes on with your version": "Votre agent continue avec votre version",
+  "Prepared by your AI agent. Read it before it goes out.": "Préparé par votre agent IA. Lisez-le avant qu’il parte.",
+  "Nobody filled in yet": "Aucun destinataire pour l’instant",
+  "From your AI agent": "De votre agent IA",
+  "Change it first": "Le modifier d’abord"
 }

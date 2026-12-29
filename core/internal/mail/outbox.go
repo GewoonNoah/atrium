@@ -17,6 +17,7 @@ const (
 	OutSending = "sending"
 	OutUnsure  = "unsure" // it may have been sent
 	OutFailed  = "failed" // refused; needs a person
+	OutReview  = "review" // an agent prepared it; it has no time and never goes out by itself
 	OutSent    = "sent"   // only in events, just like cancelled
 	OutGone    = "cancelled"
 
@@ -60,6 +61,9 @@ type PlannedPatch struct {
 	KeepFiles *[]int `json:"keep_files"`
 	// Rev refuses the change when the mail is not the same any more. 0 does not check.
 	Rev int64 `json:"rev"`
+	// Review refuses the change when the mail is not in review any more: an agent may not touch what
+	// somebody sends.
+	Review bool `json:"-"`
 }
 
 // thread is what a mail answers. It is kept with the mail, because the id of a message changes when
@@ -225,7 +229,17 @@ func (s *Service) Schedule(ctx context.Context, out Outgoing, at int64) (*Planne
 	if err := checkTime(at); err != nil {
 		return nil, err
 	}
-	out, err := s.Validate(ctx, out, false)
+	return s.put(ctx, out, OutWaiting, max(at, time.Now().UnixMilli()))
+}
+
+// Prepare puts a mail in the outbox to look at and change first. It stays there until it is sent,
+// gets a time or is thrown away, and it does not have to be complete yet.
+func (s *Service) Prepare(ctx context.Context, out Outgoing) (*Planned, error) {
+	return s.put(ctx, out, OutReview, 0)
+}
+
+func (s *Service) put(ctx context.Context, out Outgoing, state string, at int64) (*Planned, error) {
+	out, err := s.Validate(ctx, out, state == OutReview)
 	if err != nil {
 		return nil, err
 	}
@@ -245,7 +259,7 @@ func (s *Service) Schedule(ctx context.Context, out Outgoing, at int64) (*Planne
 		if n >= maxOutbox {
 			return invalid("There are already %d mails waiting to be sent", maxOutbox)
 		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO outbox (id, mailbox_id, state, send_at, mail, created, rev) VALUES (?, ?, ?, ?, ?, ?, 1)`, id, out.MailboxID, OutWaiting, max(at, now), out.stored(), now); err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO outbox (id, mailbox_id, state, send_at, mail, created, rev) VALUES (?, ?, ?, ?, ?, ?, 1)`, id, out.MailboxID, state, at, out.stored(), now); err != nil {
 			return err
 		}
 		return putFiles(ctx, tx, id, 0, out.Files)
@@ -302,6 +316,9 @@ func (s *Service) ChangePlanned(ctx context.Context, id string, patch PlannedPat
 	if patch.Rev != 0 && patch.Rev != p.Rev {
 		return nil, invalid("This mail was changed in the meantime")
 	}
+	if patch.Review && p.State != OutReview {
+		return nil, invalid("This mail is not waiting to be looked at any more: the user sent it or gave it a time")
+	}
 	if patch.SendAt != nil {
 		if err = checkTime(*patch.SendAt); err != nil {
 			return nil, err
@@ -343,7 +360,7 @@ func (s *Service) ChangePlanned(ctx context.Context, id string, patch PlannedPat
 		files = out.Files
 	}
 	out.Files = files
-	if out, err = s.Validate(ctx, out, false); err != nil {
+	if out, err = s.Validate(ctx, out, p.State == OutReview); err != nil {
 		return nil, err
 	}
 	if err = s.db.tx(ctx, func(tx *sql.Tx) error {
@@ -413,6 +430,11 @@ func (s *Service) SendPlanned(ctx context.Context, id string, rev int64) error {
 	}
 	if rev != 0 && rev != p.Rev {
 		return invalid("This mail was changed in the meantime")
+	}
+	if p.State == OutReview {
+		if _, err = s.Validate(ctx, p.Mail, false); err != nil {
+			return err // it stays where it is, to be completed
+		}
 	}
 	if _, err = s.db.w.ExecContext(ctx, `UPDATE outbox SET state = ?, send_at = ?, try_at = 0, tries = 0, first_try = 0, error = '' WHERE id = ?`, OutWaiting, time.Now().UnixMilli(), id); err != nil {
 		return err

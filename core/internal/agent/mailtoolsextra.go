@@ -16,6 +16,8 @@ import (
 type extraInput struct {
 	mailInput
 	SendAt     string          `json:"send_at"`
+	PreparedID string          `json:"prepared_id"`
+	Rev        int64           `json:"rev"`
 	Until      string          `json:"until"`
 	Action     string          `json:"action"`
 	Days       int             `json:"days"`
@@ -220,8 +222,36 @@ var mailToolsExtra = []tool{
 				SendAt int64 `json:"send_at"`
 			}{out, at.UnixMilli()})
 		}),
+	extraTool("prepare_mail", "Prepare a mail together",
+		"Puts a mail ready in Atrium for the user to look at and change, such as a test mail or one that you write together. It works in every mailbox and never goes out by itself: the user sends it in Atrium, or you do with change_planned_mail (send_now) after they say so. Tell the user that it is in the outbox. Before you change it or send it, read it again with list_planned_mail (state review): the user can have changed it. When it is not there any more, the user sent it or threw it away. To change it give prepared_id, rev and only what should be different. The signature, and below an answer the old mail, are added by themselves. Only with reply_to_id you can leave out to and subject.",
+		object(nil, with(writeProps, props{
+			"mailbox_id":  typed("string", mailboxHelp+" The mail is sent from this one. Needed for a new mail."),
+			"reply_to_id": typed("string", "The id of the message this answers. Not for a web mailbox: use draft_mail there."),
+			"reply_all":   typed("boolean", "With reply_to_id: answer everybody in that mail, not only the sender."),
+			"quote":       typed("boolean", "Default true. false leaves the old mail out of an answer."),
+			"remind_days": remindProp,
+			"prepared_id": typed("string", "Changes this mail: the id from an earlier prepare_mail. text replaces the whole text, and to, cc and bcc go together; what you leave out stays, and files adds files."),
+			"rev":         typed("integer", "With prepared_id: the rev of the version that you read last."),
+		})), hints(false, false),
+		func(ctx context.Context, c *client, in extraInput) (any, error) {
+			out, err := in.attached(c)
+			if err != nil {
+				return nil, err
+			}
+			if in.PreparedID != "" {
+				return c.call(ctx, "PATCH", "/mail/prepared/"+url.PathEscape(in.PreparedID), struct {
+					mail.Outgoing
+					Rev int64 `json:"rev"`
+				}{out, in.Rev})
+			}
+			return c.call(ctx, "POST", "/mail/prepared", struct {
+				mail.Outgoing
+				ReplyAll bool  `json:"reply_all"`
+				Quote    *bool `json:"quote,omitempty"`
+			}{out, in.All, in.Quote})
+		}),
 	extraTool("list_planned_mail", "List planned mail",
-		"What has a time: mail in the outbox (state waiting, failed, or unsure when it may have been sent), snoozed mail, and sent mail that waits for an answer (state due when the time passed).",
+		"What waits to go out or has a time: mail in the outbox (state review when it was prepared with prepare_mail and waits for a yes, waiting, failed, or unsure when it may have been sent), with its text and rev, snoozed mail, and sent mail that waits for an answer (state due when the time passed).",
 		object(nil, nil), hints(true, false),
 		func(ctx context.Context, c *client, _ extraInput) (any, error) {
 			out := map[string]any{}
@@ -235,7 +265,7 @@ var mailToolsExtra = []tool{
 			return out, nil
 		}),
 	extraTool("change_planned_mail", "Change planned mail",
-		"Gives a mail in the outbox another time, sends it now, or cancels it. Cancelling keeps the text with the drafts. A new time and sending now can need the yes of the user, just like send_mail.",
+		"Gives a mail in the outbox another time, sends it now, or cancels it. A mail from prepare_mail you only send or plan when the user said so. Cancelling keeps the text with the drafts. A new time and sending now can need the yes of the user, just like send_mail.",
 		object([]string{"id", "action"}, props{"id": typed("string", "The id from the outbox in list_planned_mail."), "action": choice("What to do.", "time", "send_now", "cancel"), "send_at": typed("string", "For time. "+whenHelp)}), hints(false, true),
 		func(ctx context.Context, c *client, in extraInput) (any, error) {
 			id, err := needID("id", in.ID)

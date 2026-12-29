@@ -258,7 +258,11 @@ func (c *mailCLI) plannedLines(w io.Writer, list []cliPlanned) {
 		if p.Error != "" {
 			state += ": " + p.Error
 		}
-		fmt.Fprintf(w, "  %s\t%s\t%s\t%s\t%s\n", p.ID, when(p.SendAt), short(to, 30), short(p.Mail.Subject, 50), short(state, 100))
+		at := "-" // one to look at first has no time
+		if p.SendAt > 0 {
+			at = when(p.SendAt)
+		}
+		fmt.Fprintf(w, "  %s\t%s\t%s\t%s\t%s\n", p.ID, at, short(to, 30), short(p.Mail.Subject, 50), short(state, 100))
 	}
 }
 

@@ -9,7 +9,7 @@ vi.stubGlobal('window', globalThis)
 vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {}, removeItem: () => {} })
 vi.stubGlobal('document', { hasFocus: () => true })
 const { useStore } = await import('@/store')
-const { answerMail, changePlanned, planMail, savePlanned, sendMail, takeBack } =
+const { answerMail, changePlanned, keepPrepared, planMail, savePlanned, sendMail, takeBack } =
   await import('./compose')
 
 const get = () => useStore.getState()
@@ -115,6 +115,54 @@ it('changes a planned mail for the version that was on screen, with the files th
   await savePlanned(draft.id, 'now')
   expect(get().mail.drafts).toEqual([])
   expect(get().toast?.text).toBe('Sent')
+})
+
+describe('a mail that an agent prepared', () => {
+  const review = (patch: Partial<PlannedMail> = {}): PlannedMail =>
+    planned({ state: 'review', send_at: 0, files: [], ...patch })
+  const open = async (): Promise<string> => {
+    api.planned.mockResolvedValueOnce(review())
+    await changePlanned(review())
+    return get().mail.drafts[0]?.id ?? ''
+  }
+
+  it('saves what somebody changed when they leave it, and nothing when they only looked', async () => {
+    const id = await open()
+    await keepPrepared(id)
+    expect(api.changePlanned).not.toHaveBeenCalled()
+    get().patchDraft(id, { text: 'Hello' })
+    api.changePlanned.mockResolvedValueOnce(review({ rev: 5 }))
+    get().closeComposer()
+    await keepPrepared(id)
+    expect(api.changePlanned).toHaveBeenCalledWith(
+      'o1',
+      expect.objectContaining({ rev: 4, send_at: undefined }),
+    )
+    expect(get().mail.drafts).toEqual([])
+  })
+
+  it('sends the version that was on the screen', async () => {
+    const id = await open()
+    api.changePlanned.mockResolvedValueOnce(review({ rev: 5 }))
+    await savePlanned(id, 'now')
+    expect(api.sendPlanned).toHaveBeenCalledWith('o1', 5)
+  })
+
+  it('keeps what somebody typed when the agent changed it too', async () => {
+    const id = await open()
+    get().patchDraft(id, { text: 'Mine' })
+    api.changePlanned.mockRejectedValueOnce(new Error('This mail was changed in the meantime'))
+    api.planned.mockResolvedValueOnce(review({ rev: 6 }))
+    await expect(savePlanned(id)).rejects.toThrow('Your AI agent changed this mail')
+    expect(get().mail.drafts[0]).toMatchObject({ text: 'Mine', planned: { rev: 6 } })
+    // Opened again from the outbox after another change.
+    api.planned.mockResolvedValueOnce(review({ rev: 7 }))
+    await changePlanned(review({ rev: 7 }))
+    expect(get().mail.drafts).toMatchObject([{ id, text: 'Mine', planned: { rev: 7 } }])
+    api.changePlanned.mockResolvedValueOnce(review({ rev: 8 }))
+    await savePlanned(id)
+    expect(get().toast?.text).toBe('Saved')
+  })
 })
 
 it('answers mail of Gmail on the web in its page', async () => {

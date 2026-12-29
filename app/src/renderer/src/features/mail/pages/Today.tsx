@@ -15,7 +15,7 @@ import { BoxMark, boxProblem } from '../BoxMark'
 import { useAiReady } from '../../chatActions'
 import { askSnooze } from '../later'
 import { signInAtBox } from '../signIn'
-import { FollowLine } from './lines'
+import { FollowLine, PlannedLine } from './lines'
 import { PrepareButton } from './Ready'
 import { attempt, Line, LineTool, MailLine, Page, Section } from './kit'
 
@@ -131,6 +131,7 @@ function useMailNews(o: MailOverview | null) {
   const answers = useStore.getState().mail.drafts.some(isReadyAnswer)
   const quiet =
     !answers &&
+    !o.planned.some((p) => p.state === 'review') &&
     attention + o.unread.messages.length + o.unread.lists + pages.length === 0 &&
     o.waiting.due.length === 0
   return { signIns, pages, attention, quiet }
@@ -167,6 +168,7 @@ function MailSections({ o, news: { pages } }: { o: MailOverview; news: News }) {
   const { openMailPage, openMail, setMailFilter } = useStore.getState()
   const ai = useAiReady()
   const answers = useStore((s) => s.mail.drafts.filter(isReadyAnswer).length)
+  const review = o.planned.filter((p) => p.state === 'review')
   const seeUnread = (): void => {
     openMail(ALL_INBOXES)
     setMailFilter('unread')
@@ -183,6 +185,15 @@ function MailSections({ o, news: { pages } }: { o: MailOverview; news: News }) {
             onOpen={() => openMailPage('ready')}
           />
         </ul>
+      )}
+      {review.length > 0 && (
+        <Section title="From your AI agent">
+          <ul className="mail-lines">
+            {review.map((p) => (
+              <PlannedLine key={p.id} p={p} />
+            ))}
+          </ul>
+        </Section>
       )}
       {o.unread.messages.length > 0 && (
         <Section

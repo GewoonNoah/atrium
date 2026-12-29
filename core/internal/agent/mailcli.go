@@ -32,6 +32,8 @@ Settings, AI and speech. What you may do with mail is set there too.
   atriumd mail draft <mailbox> ...            the same, but keeps it with the drafts
         --reply <id> [text] answers a mail in every mailbox; add --reply-all to answer everybody
         --change <id> [text] puts another version in the place of a draft
+  atriumd mail prepare <mailbox> ...          the same, but puts it ready in Atrium for you to look at, change and send
+        --change <id> --rev <n> [text] puts another version there; atriumd mail send-now <id> sends it
   atriumd mail archive|trash|junk|inbox|seen|unseen|star|unstar <id>...
   atriumd mail move <folder-id> <id>...
   atriumd mail folders <mailbox>
@@ -178,7 +180,7 @@ func (c *mailCLI) run(ctx context.Context, cmd string, args []string) error {
 		return c.read(ctx, args)
 	case "file":
 		return c.file(ctx, args)
-	case "send", "draft":
+	case "send", "draft", "prepare":
 		return c.write(ctx, cmd, args)
 	case "add":
 		return c.add(ctx, args)
@@ -484,6 +486,7 @@ func (c *mailCLI) write(ctx context.Context, cmd string, args []string) error {
 	var files []string // not many: a name can have a comma
 	fs.Func("file", "", func(v string) error { files = append(files, v); return nil })
 	forward := fs.String("forward", "", "")
+	rev := fs.Int64("rev", 0, "")
 	at, remind := fs.String("at", "", ""), fs.Int("remind", 0, "")
 	// "-" is the text from stdin, not a flag.
 	words, err := parse(fs, args)
@@ -514,6 +517,25 @@ func (c *mailCLI) write(ctx context.Context, cmd string, args []string) error {
 		return c.done(c.call(ctx, "draft_mail", in, nil))
 	}
 	in["remind_days"] = *remind
+	if cmd == "prepare" {
+		in["reply_all"], in["prepared_id"], in["rev"] = *replyAll, *change, *rev
+		var raw json.RawMessage
+		if err = c.call(ctx, "prepare_mail", in, &raw); err != nil {
+			return err
+		}
+		if c.json {
+			return c.dump(raw)
+		}
+		var p struct {
+			ID  string
+			Rev int64
+		}
+		if err = json.Unmarshal(raw, &p); err != nil {
+			return err
+		}
+		_, err = fmt.Fprintf(c.out, "Ready to look at in the outbox of Atrium: %s (rev %d)\n", p.ID, p.Rev)
+		return err
+	}
 	if *at != "" {
 		in["send_at"] = *at
 		return c.ask(ctx, "schedule_mail", in)

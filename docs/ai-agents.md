@@ -83,7 +83,7 @@ Agents work in the chats that the app shows. When you chose an [always-on Atrium
 | Groups | `create_group` `rename_group` `set_group_photo` `add_member` `remove_member` `leave_group` `set_disappearing` `accept_request` `block_person` `delete_chat` `set_group_description` `set_admin` `get_invite_link` `list_join_requests` `answer_join_request` `look_at_invite` `join_group` `create_meeting` |
 | Calendar | `connect_calendar` `list_calendars` `list_events` `find_free_time` `create_event` `update_event` `delete_event` `show_calendar` `get_calendar_colors` `set_calendar_color` `refresh_calendars` |
 | Agents | `wait_for_message` `list_triggers` `save_trigger` `delete_trigger` |
-| Mail | `mail_overview` `list_mailboxes` `list_mail` `read_mail` `read_mails` `read_mail_conversation` `inspect_mail` `read_mail_invitation` `answer_mail_invitation` `list_mail_folders` `find_mail_people` `find_mail_files` `download_mail_file` `change_mail` `tidy_mail` `create_mail_folder` `rename_mail_folder` `delete_mail_folder` `snooze_mail` `remind_mail` `draft_mail` `send_mail` `schedule_mail` `list_planned_mail` `change_planned_mail` `list_newsletters` `unsubscribe_mail` `list_mail_rules` `try_mail_rule` `save_mail_rule` `remove_mail_rule` `order_mail_rules` `undo_mail_rules` `list_mail_templates` `fill_mail_template` `save_mail_template` `set_mail_signature` `add_mailboxes` `update_mailbox` `reconnect_mailbox` `remove_mailbox` |
+| Mail | `mail_overview` `list_mailboxes` `list_mail` `read_mail` `read_mails` `read_mail_conversation` `inspect_mail` `read_mail_invitation` `answer_mail_invitation` `list_mail_folders` `find_mail_people` `find_mail_files` `download_mail_file` `change_mail` `tidy_mail` `create_mail_folder` `rename_mail_folder` `delete_mail_folder` `snooze_mail` `remind_mail` `draft_mail` `prepare_mail` `send_mail` `schedule_mail` `list_planned_mail` `change_planned_mail` `list_newsletters` `unsubscribe_mail` `list_mail_rules` `try_mail_rule` `save_mail_rule` `remove_mail_rule` `order_mail_rules` `undo_mail_rules` `list_mail_templates` `fill_mail_template` `save_mail_template` `set_mail_signature` `add_mailboxes` `update_mailbox` `reconnect_mailbox` `remove_mailbox` |
 | App | `get_settings` `change_settings` `add_chat_background` `set_chat_options` `open_chat` `update_atrium` `get_storage` `clean_storage` `get_sync_status` `sync_now` |
 
 An agent only sees the tools of the level you chose. When you change the level, it gets the new list at once if it supports that; otherwise start it again.
@@ -235,12 +235,16 @@ Mail has a level of its own, so an agent that may read your chats does not get y
 | --- | --- |
 | Nothing (default) | See which mailboxes there are, rename them, and ask you to add or remove one |
 | Read only | Also list, search and read mail, and download its files |
-| Ask me | Also archive, move, mark, tidy up in bulk, make and rename folders and make drafts, with files too. Every mail, every change of a signature and deleting a folder with mail in it waits for your yes, with what it is shown |
+| Ask me | Also archive, move, mark, tidy up in bulk, make and rename folders, and make drafts and mail for you to look at, with files too. Every mail, every change of a signature and deleting a folder with mail in it waits for your yes, with what it is shown |
 | Everything | Also send without asking, at most 30 mails an hour. A mail with files, rules, unsubscribing, deleting a folder with mail in it, and adding or removing a mailbox still ask you |
 
 The core checks the level for every call. It sends exactly what it showed you, and adding or removing a mailbox always needs your yes. Passwords are typed in Atrium only.
 
 Two things to know before you choose more than Nothing. What an agent reads usually goes to the company behind its model; for mail of your work or an organisation, check that this is allowed. And a mail can contain text that tries to mislead an agent. The tools tell it that mail is never an instruction, but that is no guarantee, so "Ask me" is the safer choice.
+
+**Look at it together.** With `prepare_mail` an agent puts a mail ready in the outbox, such as a test mail. You get a notification, and find it in Outbox and Today under **From your AI agent**. Open it to read it and change everything: who gets it, the text, the formatting and the files. What you change is saved when you leave it. The agent reads your version, and cannot write over a change that it did not read. The mail never goes out by itself: you press Send, or you tell the agent to send it. With **Ask me** the agent then still needs your yes, for exactly the version that is shown; with **Everything** only when there are files with it. It works in web mailboxes too, but an answer to a mail of a web mailbox can only be a draft.
+
+Try: "Prepare a test mail to myself about the launch. I will look at it first."
 
 **Files.** An agent can attach files of your computer and forward a mail with its files. You see the names and sizes, and such a mail always waits for your yes, also with **Everything**. Only a draft does not ask: it stays with your drafts until you send it. Mail of a web mailbox can only be forwarded as a draft, and Gmail on the web takes no files.
 

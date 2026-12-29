@@ -13,7 +13,7 @@ import {
   webMailOf,
   writesHere,
 } from '@/lib/mail'
-import type { MailDraft } from '@/lib/mailDrafts'
+import { isUntouched, type MailDraft } from '@/lib/mailDrafts'
 import { draftHtml, quoteHtml, wrapMail } from '@/lib/mailRich'
 import { quoteStart } from '@/lib/mailText'
 import { formatClock, formatWake } from '@/lib/time'
@@ -304,8 +304,21 @@ export async function saveToServer(id: string): Promise<void> {
   s.showToast('Saved in your drafts', { tone: 'done' })
 }
 
+const plannedPart = (p: PlannedMail): NonNullable<MailDraft['planned']> => ({
+  id: p.id,
+  rev: p.rev,
+  at: p.send_at,
+  waiting: p.state === 'waiting',
+  ...(p.state === 'review' && { review: true }),
+  files: p.files.map(({ name, size }) => ({ name, size })),
+  keep: p.files.map((_, i) => i),
+})
+
+const CHANGED =
+  'Your AI agent changed this mail in the meantime. Save or send it to use your version, or throw yours away to see the other one.'
+
 /** Goes on with a mail from the outbox. It goes out as it was until the change is saved. */
-export async function changePlanned(listed: PlannedMail): Promise<void> {
+export async function changePlanned(listed: Pick<PlannedMail, 'id' | 'rev'>): Promise<void> {
   const s = useStore.getState()
   const open = s.mail.drafts.find((d) => d.planned?.id === listed.id)
   if (open?.planned?.rev === listed.rev) return s.resumeMail(open.id)
@@ -316,6 +329,11 @@ export async function changePlanned(listed: PlannedMail): Promise<void> {
   if (!p) return s.showToast('This mail could not be opened', { tone: 'error' })
   const started = useStore.getState().mail.drafts.find((d) => d.planned?.id === p.id)
   if (started?.planned?.rev === p.rev) return s.resumeMail(started.id)
+  if (started && p.state === 'review' && !isUntouched(started)) {
+    // What somebody typed here does not go away because an agent changed the mail too.
+    s.patchDraft(started.id, { planned: plannedPart(p), problem: CHANGED })
+    return s.resumeMail(started.id)
+  }
   if (started) s.dropDraft(started.id)
   s.startMail({
     mailboxId: p.mailbox_id,
@@ -327,14 +345,7 @@ export async function changePlanned(listed: PlannedMail): Promise<void> {
     ...(p.mail.html && { html: p.mail.html }),
     replyTo: p.mail.reply_to_id || undefined,
     remindDays: p.mail.remind_days || undefined,
-    planned: {
-      id: p.id,
-      rev: p.rev,
-      at: p.send_at,
-      waiting: p.state === 'waiting',
-      files: p.files.map(({ name, size }) => ({ name, size })),
-      keep: p.files.map((_, i) => i),
-    },
+    planned: plannedPart(p),
   })
 }
 
@@ -357,19 +368,64 @@ export async function planMail(id: string, at: number): Promise<void> {
   forgetOld(d)
 }
 
+/** Drafts of prepared mail that are being saved now. */
+const saving = new Set<string>()
+
+/** Gives the core the mail as it is in the composer. */
+async function storePlanned(d: MailDraft, send_at?: number): Promise<PlannedMail> {
+  const { mail } = getClient()
+  const { planned } = d
+  if (!planned) throw new Error('This mail is not in the outbox')
+  saving.add(d.id)
+  try {
+    return await mail.changePlanned(planned.id, {
+      mail: await outgoing(d),
+      keep_files: planned.keep,
+      rev: planned.rev,
+      send_at,
+    })
+  } catch (error) {
+    const now = planned.review ? await mail.planned(planned.id).catch(() => null) : null
+    if (!now || now.rev === planned.rev) throw error
+    useStore.getState().patchDraft(d.id, { planned: plannedPart(now) })
+    throw new Error(CHANGED, { cause: error })
+  } finally {
+    saving.delete(d.id)
+  }
+}
+
+/**
+ * Keeps what somebody changed in a prepared mail when they leave it, so that their agent does not send
+ * the version from before.
+ */
+export async function keepPrepared(id: string): Promise<void> {
+  const s = useStore.getState()
+  const d = draftOf(id)
+  if (!d?.planned?.review || saving.has(id) || d.state !== 'writing' || isUntouched(d)) return
+  try {
+    const saved = await storePlanned(d)
+    const now = draftOf(id)
+    if (!now) return
+    // Somebody went on with it in the meantime.
+    if (useStore.getState().mail.composing === id || now.text !== d.text || now.html !== d.html)
+      s.patchDraft(id, { files: [], planned: plannedPart(saved) })
+    else s.dropDraft(id)
+  } catch (error) {
+    s.patchDraft(id, { problem: errorMessage(error, 'Your changes were not saved. Try again.') })
+    s.showToast('Your changes to the mail were not saved', {
+      tone: 'error',
+      action: { label: 'Open', run: () => useStore.getState().resumeMail(id) },
+    })
+  }
+}
+
 /** Saves a change of a mail in the outbox, for its own time, another one, or to go out now. */
 export async function savePlanned(id: string, when?: number | 'now'): Promise<void> {
   const s = useStore.getState()
   const d = draftOf(id)
   if (!d?.planned) return
-  const { mail } = getClient()
   const { planned } = d
-  const saved = await mail.changePlanned(planned.id, {
-    mail: await outgoing(d),
-    keep_files: planned.keep,
-    rev: planned.rev,
-    send_at: typeof when === 'number' ? when : undefined,
-  })
+  const saved = await storePlanned(d, typeof when === 'number' ? when : undefined)
   // From here on a second try has to be about the mail as it is now.
   s.patchDraft(id, {
     files: [],
@@ -380,9 +436,14 @@ export async function savePlanned(id: string, when?: number | 'now'): Promise<vo
       keep: saved.files.map((_, i) => i),
     },
   })
-  if (when === 'now') await mail.sendPlanned(planned.id)
+  if (when === 'now') await getClient().mail.sendPlanned(planned.id, saved.rev)
   s.dropDraft(id)
-  s.showToast(when === 'now' ? 'Sent' : `Goes out ${formatWake(saved.send_at, Date.now())}`, {
-    tone: 'done',
-  })
+  s.showToast(
+    when === 'now'
+      ? 'Sent'
+      : saved.state === 'review'
+        ? 'Saved'
+        : `Goes out ${formatWake(saved.send_at, Date.now())}`,
+    { tone: 'done' },
+  )
 }

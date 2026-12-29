@@ -215,6 +215,9 @@ func (s *Service) seedPlans(ctx context.Context, now time.Time, ids map[string]s
 			}
 		}
 	}
+	if _, err := s.Prepare(ctx, Outgoing{MailboxID: demoWork, To: []Address{demoJonas}, Subject: "Test: invitation for the launch", Text: "Hi Jonas,\n\nOn Thursday we show the new website. Are you coming?\n\nAlex"}); err != nil {
+		return err
+	}
 	for id, days := range map[string]int{"open-1": 7, "open-2": 3} {
 		f, err := s.Follow(ctx, ids[id], days)
 		if err != nil {

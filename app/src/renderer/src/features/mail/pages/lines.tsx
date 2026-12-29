@@ -83,6 +83,7 @@ const dayOf = (ts: number): string => day.format(ts)
 
 const SURE = {
   waiting: null,
+  review: 'Prepared by your AI agent. Read it before it goes out.',
   sending: 'Being sent right now',
   failed: 'Not sent',
   unsure: 'It may have been sent. Look in your sent mail before you send it again.',
@@ -106,7 +107,7 @@ export function PlannedLine({ p, all, at }: { p: PlannedMail; all?: boolean; at?
     p.files.length === 0 ? '' : p.files.length === 1 ? ' · 1 file' : ` · ${p.files.length} files`
 
   const send = (): void => {
-    const go = (): Promise<void> => mail.sendPlanned(p.id)
+    const go = (): Promise<void> => mail.sendPlanned(p.id, p.state === 'review' ? p.rev : undefined)
     if (p.state !== 'unsure') return attempt(go(), 'Sent')
     openDialog({
       type: 'confirm',
@@ -151,7 +152,7 @@ export function PlannedLine({ p, all, at }: { p: PlannedMail; all?: boolean; at?
           <span className={trouble ? 'warn' : undefined}>{state}</span>
           <span className="mail-line-snippet">
             {' · '}
-            {`To ${to.map(personName).join(', ')}`}
+            {to.length > 0 ? `To ${to.map(personName).join(', ')}` : 'Nobody filled in yet'}
             {files}
           </span>
         </>

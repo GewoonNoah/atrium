@@ -138,13 +138,14 @@ These kinds of `mail.job` have an answer of their own:
 | `GET /v1/mail/outbox/{id}` | | `Planned` |
 | `PATCH /v1/mail/outbox/{id}` | `{send_at?, mail?, keep_files?, rev?}` | `Planned` |
 | `DELETE /v1/mail/outbox/{id}` | `draft=1` keeps it with the drafts | |
-| `POST /v1/mail/outbox/{id}/send` | | Sends it now and waits for the result |
+| `POST /v1/mail/outbox/{id}/send` | `rev=` only sends that version | Sends it now and waits for the result |
 
 `Planned` is `{id, mailbox_id, state, send_at, created_at, error?, mail, files: [{name, type, size}], rev}`. `mail` is an `Outgoing` without files; the list and `mail.outbox` leave out `html`.
 
 | `state` | Meaning |
 | --- | --- |
 | `waiting` | Goes out at `send_at`. With an `error` it did not work yet and is tried again, for three days. |
+| `review` | An agent prepared it. `send_at` is 0 and it can still lack a receiver. It goes out only with `/send` or a `send_at`. |
 | `sending` | Being sent right now. It cannot be changed. |
 | `failed` | Refused by the server, or the password is wrong. It stays until a person does something. |
 | `unsure` | The connection or the program stopped while it was being sent. It is **never** sent again by itself. |
@@ -347,8 +348,8 @@ An agent uses the same functions under `/v1/agent/mail`, with its own key; see [
 | --- | --- |
 | Any, also off | `GET /mailboxes` (with `allowed`: the level), `PATCH /mailboxes/{id}` (`sender` from `ask`), `POST /mailboxes/{id}/reconnect`, `POST /requests` (`mail_add`, `mail_remove`) |
 | `read` | `GET /mailboxes/{id}/folders`, `/messages`, `/messages/{id}`, `/messages/{id}/insight`, `/messages/{id}/conversation`, `/messages/{id}/invite`, `/messages/{id}/file` (`name=`), `/overview`, `/outbox`, `/snoozed`, `/followups`, `/rules`, `/rules/log`, `/newsletters`, `/people`, `/people/{email}`, `/files`, `/templates`, `/mailboxes/{id}/signature`; `POST /rules/try`, `/templates/{id}/fill` |
-| `ask` | `POST /change` (`{ids, change, folder_id?}`), `/tidy`, `/drafts`, `/mailboxes/{id}/folders` (`{name, parent_id?}`, also by name), `/snooze`, `/followups`, `/rules/undo`, `/templates`; `PATCH /mailboxes/{id}/folders/{folder}` (`{name}`; gives the folder, with another id); `PATCH` and `DELETE /followups/{id}`; `PUT` and `DELETE /templates/{id}`; `PUT /rules/order` (`{ids}`); `DELETE /outbox/{id}` (always keeps it with the drafts) |
-| `ask`, with a question | `POST /send`, `POST /messages/{id}/invite` (`{answer, lang?}`), `POST /outbox` (`Outgoing` with `send_at`), `PATCH /outbox/{id}` (`{send_at}`; without it the mail goes now), `PUT /mailboxes/{id}/signature`. At level `full` these work at once, at most 30 an hour; sending an `unsure` mail again, and a new mail with files, always ask. |
+| `ask` | `POST /change` (`{ids, change, folder_id?}`), `/tidy`, `/drafts`, `/prepared` (`Outgoing` with `reply_all?` and `quote?`: a mail in the outbox with the state `review`), `/mailboxes/{id}/folders` (`{name, parent_id?}`, also by name), `/snooze`, `/followups`, `/rules/undo`, `/templates`; `PATCH /mailboxes/{id}/folders/{folder}` (`{name}`; gives the folder, with another id); `PATCH /prepared/{id}` (`Outgoing` with the `rev` that was read; what is empty stays, and another `rev` is refused); `PATCH` and `DELETE /followups/{id}`; `PUT` and `DELETE /templates/{id}`; `PUT /rules/order` (`{ids}`); `DELETE /outbox/{id}` (always keeps it with the drafts) |
+| `ask`, with a question | `POST /send`, `POST /messages/{id}/invite` (`{answer, lang?}`), `POST /outbox` (`Outgoing` with `send_at`), `PATCH /outbox/{id}` (`{send_at}`; without it the mail goes now), `PUT /mailboxes/{id}/signature`. At level `full` these work at once, at most 30 an hour; sending an `unsure` mail again, and a mail with files, always ask. |
 | `ask`, always with a question | `POST /rules`, `DELETE /rules/{id}`, `POST /messages/{id}/unsubscribe`, `DELETE /mailboxes/{id}/folders/{folder}` (an empty folder goes at once: `{status: "removed", name}`) |
 
 A question is an `agent.request`. The person answers with `POST /v1/agent-requests/{id}`, and `accepted` makes the core do exactly what it stored:

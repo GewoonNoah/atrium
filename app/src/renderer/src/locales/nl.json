@@ -5633,5 +5633,17 @@
   "Search the calendar  /": "Zoeken in je agenda  /",
   "Manage calendars": "Agenda's beheren",
   "Calendar tools": "Knoppen van de agenda",
-  "Could not connect {0}. {1}": "{0} is niet gekoppeld. {1}"
+  "Could not connect {0}. {1}": "{0} is niet gekoppeld. {1}",
+  "Your AI agent prepared a mail": "Je AI-agent heeft een mail klaargezet",
+  "This mail was sent or thrown away in the meantime. What you see here is your own version, which was not sent.": "Deze mail is intussen verstuurd of weggegooid. Wat je hier ziet is je eigen versie, en die is niet verstuurd.",
+  "Your AI agent changed this mail in the meantime. Save or send it to use your version, or throw yours away to see the other one.": "Je AI-agent heeft deze mail intussen gewijzigd. Sla op of verstuur om jouw versie te gebruiken, of gooi die van jou weg om de andere te zien.",
+  "This mail is not in the outbox": "Deze mail staat niet in het Postvak UIT",
+  "Your changes were not saved. Try again.": "Je wijzigingen zijn niet opgeslagen. Probeer het opnieuw.",
+  "Your changes to the mail were not saved": "Je wijzigingen in de mail zijn niet opgeslagen",
+  "Your AI agent prepared this mail. It goes out when you press Send, or when you tell your agent to send it.": "Je AI-agent heeft deze mail klaargezet. Hij gaat weg als je op Versturen drukt, of als je je agent zegt hem te versturen.",
+  "Your agent goes on with your version": "Je agent gaat verder met jouw versie",
+  "Prepared by your AI agent. Read it before it goes out.": "Klaargezet door je AI-agent. Lees hem voordat hij weggaat.",
+  "Nobody filled in yet": "Nog niemand ingevuld",
+  "From your AI agent": "Van je AI-agent",
+  "Change it first": "Eerst wijzigen"
 }

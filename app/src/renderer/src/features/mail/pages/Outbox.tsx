@@ -6,7 +6,8 @@ export default function Outbox() {
   const mail = useMailData(() => getClient().mail.outbox())
   const list = mail.data ?? []
   const stuck = list.filter((p) => p.state === 'failed' || p.state === 'unsure')
-  const waiting = list.filter((p) => !stuck.includes(p))
+  const review = list.filter((p) => p.state === 'review')
+  const waiting = list.filter((p) => !stuck.includes(p) && !review.includes(p))
   return (
     <Page
       title="Outbox"
@@ -21,6 +22,15 @@ export default function Outbox() {
           </>
         }
       />
+      {review.length > 0 && (
+        <Section title="From your AI agent">
+          <ul className="mail-lines">
+            {review.map((p) => (
+              <PlannedLine key={p.id} p={p} all />
+            ))}
+          </ul>
+        </Section>
+      )}
       {stuck.length > 0 && (
         <Section title="Needs you">
           <ul className="mail-lines">

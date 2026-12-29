@@ -789,9 +789,41 @@ export function createMailActions(set: SetState, get: Get): MailActions {
     )
   }
 
+  /** An AI agent put a mail ready to look at. */
+  function preparedMail(p: PlannedMail): void {
+    const title = 'Your AI agent prepared a mail'
+    if (mayNotify())
+      notify(
+        title,
+        get().prefs.notificationPreview ? p.mail.subject || 'No subject' : 'Open Atrium to see it',
+        'mail:page:outbox',
+      )
+    // The mail page gets no notification, and there it is only a number beside the outbox.
+    if (leads(get()) && get().view === 'mail' && mail().page !== 'outbox')
+      get().showToast(title, {
+        action: { label: 'Open', run: () => get().openMailPage('outbox') },
+      })
+  }
+
+  /** A prepared mail that is open here was sent or thrown away, maybe by the agent. */
+  function leftOutbox(id: string): void {
+    for (const d of mail().drafts) {
+      if (d.planned?.id !== id || !d.planned.review) continue
+      if (isUntouched(d)) get().dropDraft(d.id)
+      else
+        get().patchDraft(d.id, {
+          planned: undefined,
+          problem:
+            'This mail was sent or thrown away in the meantime. What you see here is your own version, which was not sent.',
+        })
+    }
+  }
+
   function plannedChanged(p: PlannedMail | { id: string; state: 'sent' | 'cancelled' }): void {
     moreChanged()
-    if (!mayNotify() || !('mail' in p) || (p.state !== 'failed' && p.state !== 'unsure')) return
+    if (!('mail' in p)) return leftOutbox(p.id)
+    if (p.state === 'review' && p.rev === 1) return preparedMail(p)
+    if (!mayNotify() || (p.state !== 'failed' && p.state !== 'unsure')) return
     notify(
       p.state === 'failed' ? 'A mail was not sent' : 'A mail may not have been sent',
       get().prefs.notificationPreview ? p.mail.subject || 'No subject' : 'Open Atrium to see it',

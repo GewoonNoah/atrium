@@ -39,6 +39,8 @@ export interface MailDraft {
     rev: number
     at: number
     waiting: boolean
+    /** An AI agent prepared it: it only goes out when somebody says so. */
+    review?: boolean
     files: { name: string; size: number }[]
     keep: number[]
   }

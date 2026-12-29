@@ -315,6 +315,29 @@ describe('the pages of mail', () => {
       expect.objectContaining({ body: 'Offer', chatId: 'mail:page:outbox' }),
     )
   })
+
+  it('says once that an agent prepared a mail, and keeps what was typed when it is gone', () => {
+    const review = {
+      id: 'o2',
+      mailbox_id: 'b1',
+      state: 'review',
+      rev: 1,
+      mail: { subject: 'Test' },
+    }
+    event('mail.outbox', review)
+    event('mail.outbox', { ...review, rev: 2 })
+    expect(notify).toHaveBeenCalledTimes(1)
+    const planned = { id: 'o2', rev: 2, at: 0, waiting: false, review: true, files: [], keep: [] }
+    const seen = get().startMail({ mailboxId: 'b1', text: 'a', planned }) ?? ''
+    const typed = get().startMail({ mailboxId: 'b1', text: 'a', planned }) ?? ''
+    get().patchDraft(typed, { text: 'b' })
+    event('mail.outbox', { id: 'o2', mailbox_id: 'b1', state: 'sent' })
+    const left = get().mail.drafts
+    expect(left.some((d) => d.id === seen)).toBe(false)
+    const mine = left.find((d) => d.id === typed)
+    expect(mine).toMatchObject({ text: 'b' })
+    expect(mine?.planned).toBeUndefined()
+  })
 })
 
 describe('mail events', () => {

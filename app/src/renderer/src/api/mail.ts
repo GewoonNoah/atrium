@@ -260,11 +260,14 @@ export interface OutgoingMail {
   remind_days?: number
 }
 
-/** A mail that goes out later. unsure: it may have been sent. */
+/**
+ * A mail that goes out later. unsure: it may have been sent. review: an AI agent prepared it, and it
+ * has no time.
+ */
 export interface PlannedMail {
   id: string
   mailbox_id: string
-  state: 'waiting' | 'sending' | 'failed' | 'unsure'
+  state: 'waiting' | 'sending' | 'failed' | 'unsure' | 'review'
   send_at: number
   created_at: number
   error?: string
@@ -638,7 +641,9 @@ export function mailClient(http: Http) {
     changePlanned: (id: string, body: PlannedPatch) => patch<PlannedMail>(planned(id), body),
     /** Takes a mail out of the outbox, and keeps it with the drafts when asked. */
     cancelPlanned: (id: string, draft: boolean) => del(planned(id, draft ? '?draft=1' : '')),
-    sendPlanned: (id: string) => post<void>(planned(id, '/send')),
+    /** With `rev` only when it is still that version. */
+    sendPlanned: (id: string, rev?: number) =>
+      post<void>(planned(id, rev === undefined ? '/send' : `/send?rev=${rev}`)),
 
     /** 0 puts it back in the inbox now. */
     snooze: (ids: string[], until: number) => post<void>('/v1/mail/snooze', { ids, until }),

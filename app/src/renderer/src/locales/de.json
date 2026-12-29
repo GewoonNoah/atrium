@@ -5633,5 +5633,17 @@
   "Search the calendar  /": "Kalender durchsuchen  /",
   "Manage calendars": "Kalender verwalten",
   "Calendar tools": "Kalenderwerkzeuge",
-  "Could not connect {0}. {1}": "{0} konnte nicht verbunden werden. {1}"
+  "Could not connect {0}. {1}": "{0} konnte nicht verbunden werden. {1}",
+  "Your AI agent prepared a mail": "Dein KI-Agent hat eine Mail vorbereitet",
+  "This mail was sent or thrown away in the meantime. What you see here is your own version, which was not sent.": "Diese Mail wurde inzwischen gesendet oder verworfen. Hier siehst du deine eigene Version, die nicht gesendet wurde.",
+  "Your AI agent changed this mail in the meantime. Save or send it to use your version, or throw yours away to see the other one.": "Dein KI-Agent hat diese Mail inzwischen geändert. Speichere oder sende sie, um deine Version zu verwenden, oder verwirf deine, um die andere zu sehen.",
+  "This mail is not in the outbox": "Diese Mail ist nicht im Postausgang",
+  "Your changes were not saved. Try again.": "Deine Änderungen wurden nicht gespeichert. Versuche es noch einmal.",
+  "Your changes to the mail were not saved": "Deine Änderungen an der Mail wurden nicht gespeichert",
+  "Your AI agent prepared this mail. It goes out when you press Send, or when you tell your agent to send it.": "Dein KI-Agent hat diese Mail vorbereitet. Sie geht raus, wenn du auf Senden drückst oder deinem Agenten sagst, dass er sie senden soll.",
+  "Your agent goes on with your version": "Dein Agent macht mit deiner Version weiter",
+  "Prepared by your AI agent. Read it before it goes out.": "Von deinem KI-Agenten vorbereitet. Lies sie, bevor sie rausgeht.",
+  "Nobody filled in yet": "Noch niemand eingetragen",
+  "From your AI agent": "Von deinem KI-Agenten",
+  "Change it first": "Erst ändern"
 }

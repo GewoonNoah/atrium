@@ -27,7 +27,15 @@ import { AddressField } from './AddressField'
 import { SuggestList } from '../thread-parts/SuggestList'
 import { OldMail } from './OldMail'
 import { LaterMenu, TemplateMenu, WriteHelp } from './ComposerTools'
-import { MAX_FILES_SIZE, oldMail, planMail, savePlanned, saveToServer, sendMail } from './compose'
+import {
+  MAX_FILES_SIZE,
+  keepPrepared,
+  oldMail,
+  planMail,
+  savePlanned,
+  saveToServer,
+  sendMail,
+} from './compose'
 import { goesOut } from './later'
 import { RemindMenu, afterDays } from './RemindMenu'
 import type { RichChange, RichHandle } from './RichText'
@@ -174,6 +182,9 @@ function Form({ draft: d }: { draft: MailDraft }) {
     const signEdited = sign !== signWas.current && { signEdited: true }
     change({ html, text, words, ...signEdited, ...(looks && { start: '' }) })
   }
+
+  // Leaving a prepared mail keeps the changes, a moment later: the editor still gives its last letters.
+  useEffect(() => () => void setTimeout(() => void keepPrepared(d.id)), [d.id])
 
   // A mail from a web mailbox that has no signature yet, such as one from before Atrium knew it.
   const [begins, setBegins] = useState(false)
@@ -359,7 +370,7 @@ function Form({ draft: d }: { draft: MailDraft }) {
     if (busy || !settle()) return
     setBusy(true)
     try {
-      await saveToServer(d.id)
+      await (planned ? savePlanned(d.id) : saveToServer(d.id))
     } catch (e) {
       setBusy(false)
       setError(errorMessage(e, 'Could not save the draft. It is still here.'))
@@ -417,7 +428,9 @@ function Form({ draft: d }: { draft: MailDraft }) {
         <p className="mail-notice">
           {planned.waiting
             ? `${goesOut(planned.at, d.at)}. Until you save, it goes as it was.`
-            : 'This mail is in the outbox and waits for you.'}
+            : planned.review
+              ? 'Your AI agent prepared this mail. It goes out when you press Send, or when you tell your agent to send it.'
+              : 'This mail is in the outbox and waits for you.'}
         </p>
       )}
       {d.ai && !d.ai.edited && (
@@ -691,6 +704,16 @@ function Form({ draft: d }: { draft: MailDraft }) {
           <button className="btn" disabled={busy} onClick={() => void save()}>
             Save draft
             <Tick />
+          </button>
+        )}
+        {planned?.review && (
+          <button
+            className="btn"
+            disabled={busy}
+            title="Your agent goes on with your version"
+            onClick={() => void save()}
+          >
+            Save
           </button>
         )}
         <button
