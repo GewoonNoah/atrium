@@ -446,6 +446,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - People without a profile photo show their initials on every network. Teams and some others give a grey picture of a person instead, which Atrium took for a photo. Those that were saved before go away by themselves.
 - Earlier mails in a conversation show with their formatting, the same as the mail that is open. They were plain text, with loose stars where a list was.
 - Mail with tables, such as the ones from GitHub, shows as its sender made it, for every kind of mailbox. Narrow columns were squeezed to one letter wide, and icons and logos in them were flattened or gone.
+- Pictures in a mail no longer lie over the text next to them, such as the photos in mail from LinkedIn. They keep the room that the sender gave them.
 - Signing in to Outlook on the web on macOS and Linux no longer gets stuck when Microsoft asks for a passkey, which Atrium cannot get there. Microsoft now asks for something else, such as your password or the app on your phone ([docs/mail.md](docs/mail.md#outlook-without-an-app-registration)).
 - A shared mailbox on a new computer says that it opens with the sign-in of the other mailbox, instead of asking you to sign in for each of them.
 - A mailbox that came along to a new computer no longer says that its password is in a file, and that the computer has no keychain, while there is no password there yet.
