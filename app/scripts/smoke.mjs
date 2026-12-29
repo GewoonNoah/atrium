@@ -274,8 +274,14 @@ try {
     await page.click('.mail-row', 'Your order is ready')
     await page.waitFor(`document.querySelector('iframe.mail-frame')?.style.height`)
     // The keys go to the frame after a click in the mail; Escape still closes it.
-    await page.click('iframe.mail-frame')
-    await page.waitFor(`document.activeElement?.matches('iframe.mail-frame')`)
+    // A click right after the mail appears can come before its frame listens, so click again then.
+    const inFrame = `document.activeElement?.matches('iframe.mail-frame')`
+    const end = Date.now() + 10_000
+    while (!(await page.evaluate(inFrame))) {
+      assert(Date.now() < end, 'A click in the mail did not give it the focus')
+      await page.click('iframe.mail-frame')
+      await page.waitFor(inFrame, 500).catch(() => undefined)
+    }
     await page.key('Escape')
     await page.waitFor(
       `!document.querySelector('iframe.mail-frame') && document.querySelector('.mail-list')`,
