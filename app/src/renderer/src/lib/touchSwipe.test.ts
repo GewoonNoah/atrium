@@ -137,6 +137,31 @@ describe('createRowSwipe', () => {
     expect(done).toEqual(['left', 'left'])
   })
 
+  it('takes a row that still moves from where it is', () => {
+    let place = 0
+    const taken = createRowSwipe({
+      room: () => 152,
+      width: () => 390,
+      move: (to) => (offset = to),
+      done: () => undefined,
+      place: () => place,
+    })
+    place = -100
+    taken.down(at(300))
+    taken.move(at(280))
+    expect(offset).toBe(-110)
+  })
+
+  it('does not tick back and forth for a finger that stays on the line', () => {
+    row.down(at(350))
+    row.move(at(120))
+    expect(full).toBe(true)
+    row.move(at(130))
+    expect(full).toBe(true)
+    row.move(at(160))
+    expect(full).toBe(false)
+  })
+
   it('goes back to how it was when the list scrolls instead', () => {
     row.down(at(300))
     row.move(at(100))

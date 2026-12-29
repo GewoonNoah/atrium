@@ -11,6 +11,7 @@ import {
   SlidersHorizontal,
 } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from 'react'
+import { Tick } from '@/components/Tick'
 import type { CalendarOverview } from '@/api/calendar'
 import { getClient } from '@/api/session'
 import { Popover } from '@/components/Popover'
@@ -393,6 +394,7 @@ export function CalendarPage() {
                       ) : (
                         <span className="hint">{key.toUpperCase()}</span>
                       )}
+                      <Tick />
                     </button>
                   ))
                 }
@@ -491,6 +493,7 @@ function Dock({
       <button type="button" className="cal-dock-today" aria-label="Today" onClick={onToday}>
         <small>{weekday.format(today)}</small>
         <b>{new Date(today).getDate()}</b>
+        <Tick />
       </button>
       <div className="cal-dock-bar">
         <Popover

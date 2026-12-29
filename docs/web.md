@@ -349,7 +349,9 @@ gesture of the phone goes back a step inside Atrium. Enter starts a new line; th
 - The phone gives a small tick when something changes under your finger: a swipe that goes far enough, a chat
   or message that you hold, a message that you send, a reaction, a vote, a switch, another tab or filter,
   a message that you select, and picking up or ending a call. What did not work gives two on Android. Opening a chat or a
-  menu does nothing. Turn it off under Settings, Actions and shortcuts, **Haptic feedback**. An iPhone with
+  menu does nothing. In mail and the calendar it ticks for what changes a mail or an event, for an answer to
+  an invitation, and when your finger pulls the calendar to other days. Turn it off under Settings,
+  Actions and shortcuts, **Haptic feedback**. An iPhone with
   iOS 26.5 or newer only ticks when you tap a button or switch: Safari does not let a web app do it for a
   swipe or a hold. An iPad and most computers have nothing that ticks, so the setting is not there, nor in
   the desktop app.

@@ -1,4 +1,5 @@
 import { useRef } from 'react'
+import { Tick } from '@/components/Tick'
 import { usePan } from '@/hooks/usePan'
 import { isWeekend, startOfWeek } from '@/lib/agenda'
 import { addDays } from '@/lib/time'
@@ -47,6 +48,7 @@ export function WeekStrip({
             >
               <span>{letter.format(d)}</span>
               <b>{new Date(d).getDate()}</b>
+              <Tick />
             </button>
           ))
         }

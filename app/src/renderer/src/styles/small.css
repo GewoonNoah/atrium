@@ -1643,14 +1643,6 @@
     touch-action: pan-y pinch-zoom;
   }
 
-  .msg .msg-body {
-    transition: transform var(--dur) var(--ease);
-  }
-
-  .msg[data-swipe] .msg-body {
-    transition: none;
-  }
-
   .row-wrap .row {
     margin-bottom: 0;
   }

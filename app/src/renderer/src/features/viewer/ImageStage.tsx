@@ -8,12 +8,24 @@ import {
   type PointerEvent as ReactPointerEvent,
   type WheelEvent as ReactWheelEvent,
 } from 'react'
+import { createSpeed, FLICK, glide, lessMotion, stretch } from '@/lib/glide'
+import { haptic } from '@/lib/haptics'
 import { StageError } from './StageError'
 import { FIT, MAX_ZOOM, MIN_ZOOM, hold, turnedScale, zoomAt, type Box, type View } from './view'
 
 const STEP = 1.4
 /** How far a finger goes sideways before it means the next photo. */
 const SWIPE = 60
+/** A finger that moves less than this has no direction yet. */
+const SLOP = 8
+/** The next photo waits for the last one to be gone, so that is quick. */
+const LEAVE_MS = 200
+/** How far aside the next photo begins. */
+const ENTER = 90
+
+/** Set by a swipe, for the photo that comes in its place: from the right is 1. */
+let comesFrom: 0 | 1 | -1 = 0
+
 /** A photo that is there within this time needs no spinner. */
 const SPINNER_AFTER = 150
 
@@ -27,6 +39,8 @@ interface Props {
   name: string
   onBackdrop: () => void
   onSwipe?: (delta: 1 | -1) => void
+  /** Whether there is one that way. Without it the photo comes back. */
+  canSwipe?: (delta: 1 | -1) => boolean
   onSave?: () => void
 }
 
@@ -39,7 +53,7 @@ interface Gesture {
 }
 
 export function ImageStage(props: Props) {
-  const { src, preview, width, height, name, onBackdrop, onSwipe, onSave } = props
+  const { src, preview, width, height, name, onBackdrop, onSwipe, canSwipe, onSave } = props
   const [view, setView] = useState<View>(FIT)
   const [turn, setTurn] = useState(0)
   const [fit, setFit] = useState(1)
@@ -51,6 +65,42 @@ export function ImageStage(props: Props) {
   const fingers = useRef(new Map<number, { x: number; y: number }>())
   const gesture = useRef<Gesture | null>(null)
   const moved = useRef(false)
+  /** How far a finger pulled the photo aside, and whether it goes sideways at all. */
+  const aside = useRef(0)
+  const sideways = useRef<boolean | null>(null)
+  const speed = useRef(createSpeed())
+  const leaving = useRef<ReturnType<typeof setTimeout>>(undefined)
+  useEffect(() => () => clearTimeout(leaving.current), [])
+
+  // The next photo comes from the side that the last one made room on.
+  useLayoutEffect(() => {
+    const from = comesFrom
+    comesFrom = 0
+    if (!from || lessMotion()) return
+    const { ms, easing } = glide(ENTER)
+    for (const pic of stage.current?.querySelectorAll('img') ?? [])
+      pic.animate({ translate: [`${from * ENTER}px`, '0px'] }, { duration: ms, easing })
+  }, [])
+
+  /** On the photo and its small version, next to the zoom that React sets. */
+  const shift = (to: number, transition = 'none'): void => {
+    aside.current = to
+    for (const pic of stage.current?.querySelectorAll('img') ?? []) {
+      pic.style.transition = transition
+      pic.style.translate = `${to}px`
+    }
+  }
+  const putBack = (pace = 0): void => {
+    sideways.current = null
+    if (aside.current === 0) return
+    const { ms, easing } = glide(-aside.current, pace)
+    shift(0, `translate ${ms}ms ${easing}`)
+    // Zooming has a transition of its own, in the styles.
+    for (const pic of stage.current?.querySelectorAll('img') ?? [])
+      pic.addEventListener('transitionend', () => pic.style.removeProperty('transition'), {
+        once: true,
+      })
+  }
   // The first one stays: swapping it while the photo loads would flash.
   const [small] = useState(preview)
   const [late, setLate] = useState(false)
@@ -167,7 +217,12 @@ export function ImageStage(props: Props) {
   }
   const onPointerDown = (event: ReactPointerEvent): void => {
     if (event.button !== 0 || (event.target as HTMLElement).closest('button')) return
+    if (leaving.current) return
     if (fingers.current.size === 0) moved.current = false
+    // A second finger zooms.
+    else putBack()
+    sideways.current = null
+    speed.current.start(event.timeStamp, event.clientX)
     fingers.current.set(event.pointerId, { x: event.clientX, y: event.clientY })
     begin()
     if (view.scale > 1 || fingers.current.size > 1) {
@@ -193,22 +248,43 @@ export function ImageStage(props: Props) {
       })
     } else if (g.from.scale > 1) {
       move(() => ({ ...g.from, x: g.from.x + x - g.x, y: g.from.y + y - g.y }))
+    } else if (onSwipe && event.pointerType !== 'mouse') {
+      const dx = x - g.x
+      speed.current.add(event.timeStamp, event.clientX)
+      if (sideways.current === null && Math.hypot(dx, y - g.y) > SLOP) {
+        sideways.current = Math.abs(dx) > Math.abs(y - g.y)
+        // Without this the photo would jump over the first bit.
+        g.x += Math.sign(dx) * SLOP
+      }
+      if (!sideways.current) return
+      const way = x - g.x
+      const free = canSwipe?.(way < 0 ? 1 : -1) ?? true
+      shift(free ? way : Math.sign(way) * stretch(Math.abs(way), 80))
     }
   }
   const onPointerUp = (event: ReactPointerEvent): void => {
-    const g = gesture.current
     if (!fingers.current.delete(event.pointerId)) return
-    const dx = g ? event.clientX - g.x : 0
-    if (
-      g &&
-      event.type === 'pointerup' &&
-      event.pointerType !== 'mouse' &&
-      !g.spread &&
-      g.from.scale === 1 &&
-      Math.abs(dx) > SWIPE &&
-      Math.abs(dx) > 2 * Math.abs(event.clientY - g.y)
-    )
-      onSwipe?.(dx < 0 ? 1 : -1)
+    const way = aside.current
+    if (sideways.current && way !== 0) {
+      const pace = speed.current.now(event.timeStamp)
+      const delta = way < 0 ? 1 : -1
+      const far =
+        Math.abs(pace) > FLICK ? Math.sign(pace) === Math.sign(way) : Math.abs(way) > SWIPE
+      if (event.type === 'pointerup' && far && (canSwipe?.(delta) ?? true)) {
+        haptic()
+        const to = -delta * (stage.current?.clientWidth ?? 0)
+        const { ms, easing } = glide(to - way, pace)
+        const quick = lessMotion() ? 0 : Math.min(ms, LEAVE_MS)
+        shift(to, `translate ${quick}ms ${easing}`)
+        leaving.current = setTimeout(() => {
+          leaving.current = undefined
+          comesFrom = delta
+          onSwipe?.(delta)
+          // A video does not ask for it.
+          setTimeout(() => (comesFrom = 0), 100)
+        }, quick)
+      } else putBack(pace)
+    }
     begin()
     if (fingers.current.size === 0) setDragging(false)
   }

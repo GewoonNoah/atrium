@@ -18,6 +18,7 @@ import {
   Video,
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Tick } from '@/components/Tick'
 import type { CalendarDraft, CalendarItem } from '@/api/calendar'
 import { copiesOf, twinsOf } from '@/lib/mergeEvents'
 import { alertText, answersText, isOwn, ownAddresses, ownAnswer } from '@/lib/eventPeople'
@@ -101,10 +102,12 @@ export function EventDialog({ event: e }: { event: CalendarItem }) {
       {e.repeats && (
         <button type="button" className="btn danger" onClick={() => remove(true)}>
           The whole series
+          <Tick />
         </button>
       )}
       <button type="button" className="btn danger" onClick={() => remove(false)}>
         {e.repeats ? 'Only this time' : 'Delete'}
+        <Tick />
       </button>
     </>
   ) : (
@@ -254,6 +257,7 @@ export function EventDialog({ event: e }: { event: CalendarItem }) {
               }}
             >
               Unmerge
+              <Tick />
             </button>
           </Line>
         )}
@@ -269,6 +273,7 @@ export function EventDialog({ event: e }: { event: CalendarItem }) {
               }}
             >
               Merge
+              <Tick />
             </button>
           </Line>
         )}

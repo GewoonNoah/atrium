@@ -32,6 +32,7 @@ import type { MailWebState } from '@shared/ipc'
 import { useNow } from '@/hooks/useNow'
 import { useCompactMail, usePhone } from '@/hooks/useNarrow'
 import { usePullToRefresh } from '@/hooks/usePullToRefresh'
+import { haptic } from '@/lib/haptics'
 import { hasMod, isComposing, isTypingTarget } from '@/lib/keys'
 import {
   folderName,
@@ -614,6 +615,7 @@ function SelectionBar() {
           onClick={() => useStore.setState((s) => ({ mail: { ...s.mail, selected: all } }))}
         >
           All
+          <Tick />
         </button>
       )}
       <button
@@ -623,6 +625,7 @@ function SelectionBar() {
         onClick={() => toggleUnread(selected)}
       >
         {unread ? <MailOpen size={16} /> : <Mail size={16} />}
+        <Tick />
       </button>
       <button
         className="icon-btn small"
@@ -639,6 +642,7 @@ function SelectionBar() {
         onClick={() => void moveMail(selected, { role: 'archive' })}
       >
         <Archive size={16} />
+        <Tick />
       </button>
       {mailbox && <MoveMenu ids={selected} mailbox={mailbox} small />}
       <button
@@ -648,6 +652,7 @@ function SelectionBar() {
         onClick={() => void moveMail(selected, { role: 'trash' })}
       >
         <Trash2 size={16} />
+        <Tick />
       </button>
       <button
         className="icon-btn small"
@@ -704,9 +709,10 @@ const Row = memo(function Row({ id, tabbable, mixed, onMenu }: RowProps) {
   const onClick = (event: MouseEvent): void => {
     const s = useStore.getState()
     const picked = event.target instanceof Element && event.target.closest('.mail-pick')
-    if (picked || event.shiftKey || hasMod(event) || s.mail.selected.length > 0)
+    if (picked || event.shiftKey || hasMod(event) || s.mail.selected.length > 0) {
+      haptic()
       s.selectMail(id, event.shiftKey)
-    else s.openMessageMail(id)
+    } else s.openMessageMail(id)
   }
   const onKeyDown = (event: KeyboardEvent<HTMLElement>): void => {
     if (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey)) {

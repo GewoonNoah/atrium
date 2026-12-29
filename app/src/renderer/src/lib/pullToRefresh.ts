@@ -1,8 +1,11 @@
+import { stretch } from './glide'
+
 /** How far the list has to come down before letting go counts. */
 export const PULL_AT = 64
 /** The list follows the finger less than one to one, so it feels like pulling. */
 const LOOSE = 0.5
-const MOST = 96
+/** Once letting go counts, it comes down at most this much further. */
+const BEYOND = 60
 /** A finger that moves less than this has no direction yet. */
 const SLOP = 4
 /** After this long without a wheel event, the next one starts a new movement. */
@@ -79,7 +82,8 @@ export function createTouchPull(on: {
         }
         pulling = true
       }
-      offset = Math.min(MOST, Math.max(0, down * LOOSE))
+      const way = Math.max(0, down * LOOSE)
+      offset = Math.min(PULL_AT, way) + stretch(way - PULL_AT, BEYOND)
       on.move(offset, offset >= PULL_AT)
       return true
     },

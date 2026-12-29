@@ -33,6 +33,26 @@
 .msg[data-swipe] .msg-body {
   z-index: 1;
   transform: translateX(var(--swipe, 0));
+  will-change: transform;
+}
+
+/* Let go: on from the speed that the finger had (lib/glide.ts). */
+.msg[data-swipe='back'] .msg-body {
+  transition: transform var(--glide) var(--glide-ease);
+}
+
+/* The sign grows into view with the finger. */
+.msg[data-swipe]::before,
+.msg[data-swipe]::after {
+  opacity: var(--near, 0);
+  scale: calc(0.5 + 0.5 * var(--near, 0));
+}
+
+.msg[data-swipe='back']::before,
+.msg[data-swipe='back']::after {
+  transition:
+    opacity var(--dur) var(--ease),
+    scale var(--dur) var(--ease);
 }
 
 .msg[data-swipe]::before {
@@ -101,6 +121,15 @@
   transform: translateX(var(--swipe, 0));
 }
 
+.row-wrap.swipe-back:has(> .swipe-hint) .row {
+  transition: transform var(--glide) var(--glide-ease);
+}
+
+.row-wrap.swipe-back > .swipe-hint {
+  opacity: 0;
+  transition: opacity var(--dur) var(--ease);
+}
+
 .row-wrap:has(> .swipe-hint) .row-tools {
   visibility: hidden;
 }
@@ -131,6 +160,13 @@
 }
 
 /* ---- Buttons beside a chat or mail that a finger swiped aside (features/SwipeActions.tsx) ---- */
+/* How much of the room the first button takes. Known as a number, so that it can go over. */
+@property --reach {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 1;
+}
+
 .row-wrap.swiping {
   overflow: hidden;
 }
@@ -140,50 +176,50 @@
   border-radius: 0;
   background: var(--ring, var(--bg));
   transform: translateX(var(--swipe, 0));
-  transition: transform var(--dur-slow) var(--ease);
+  transition: transform var(--glide) var(--glide-ease);
+  will-change: transform;
 }
 
 .row-wrap.swiping > :not(.row, .swipe-actions) {
   visibility: hidden;
 }
 
-/* As wide as the room that the row leaves, so the buttons grow with it. */
+/*
+ * The buttons share the room that the row leaves, and grow with it. Each is as wide as the row and
+ * lies over the next, from the edge of the screen on, so they only have to move: a width would lay
+ * out the row again in every frame.
+ */
 .swipe-actions {
   position: absolute;
-  inset-block: 0;
-  display: flex;
-  overflow: hidden;
-  transition: width var(--dur-slow) var(--ease);
-}
-
-.swipe-actions.right {
-  left: 0;
-  width: max(0px, var(--swipe, 0px));
-}
-
-.swipe-actions.left {
-  right: 0;
-  flex-direction: row-reverse;
-  width: max(0px, -1 * var(--swipe, 0px));
-}
-
-.row-wrap.swipe-held > .row,
-.row-wrap.swipe-held > .swipe-actions {
-  transition: none;
+  inset: 0;
+  isolation: isolate;
 }
 
 .swipe-actions button {
+  --reach: calc(var(--i) / var(--n));
+
+  position: absolute;
+  inset: 0;
   display: flex;
-  flex: 1 1 0;
   align-items: center;
-  justify-content: center;
-  min-width: 0;
-  overflow: hidden;
   background: var(--border-strong);
   color: var(--text);
   font-size: var(--fs-xs);
   font-weight: var(--fw-medium);
-  transition: flex-grow var(--dur) var(--ease);
+  transition:
+    transform var(--glide) var(--glide-ease),
+    --reach var(--dur) var(--ease);
+  will-change: transform;
+}
+
+.swipe-actions.left button {
+  justify-content: flex-start;
+  transform: translateX(calc(100% + var(--swipe, 0px) * var(--reach)));
+}
+
+.swipe-actions.right button {
+  justify-content: flex-end;
+  transform: translateX(calc(-100% + var(--swipe, 0px) * var(--reach)));
 }
 
 .swipe-actions button:first-child {
@@ -201,11 +237,38 @@
   padding-inline: 4px;
   line-height: 1.15;
   text-align: center;
+  transition: transform var(--glide) var(--glide-ease);
 }
 
-/* Letting go now does the first one, so the others make room for it. */
-.swipe-full > .swipe-actions button:not(:first-child) {
-  flex-grow: 0;
+/* In the middle of the part of the button that shows. */
+.swipe-actions.left span {
+  transform: translateX(calc((var(--swipe, 0px) * var(--share) * -1 - 76px) / 2));
+}
+
+.swipe-actions.right span {
+  transform: translateX(calc((76px - var(--swipe, 0px) * var(--share)) / 2));
+}
+
+.swipe-actions button {
+  --share: calc(1 / var(--n));
+}
+
+.swipe-actions button:first-child {
+  --share: var(--reach);
+}
+
+.row-wrap.swipe-held > .row,
+.row-wrap.swipe-held > .swipe-actions span {
+  transition: none;
+}
+
+.row-wrap.swipe-held > .swipe-actions button {
+  transition: --reach var(--dur) var(--ease);
+}
+
+/* Letting go now does the first one, so it covers the others. */
+.swipe-full > .swipe-actions button:first-child {
+  --reach: 1;
 }
 
 /* ---- Formatting buttons above the message field ---- */

@@ -1,4 +1,5 @@
 import { Merge } from 'lucide-react'
+import { Tick } from '@/components/Tick'
 import type { CalendarItem } from '@/api/calendar'
 import { alwaysMerge, chooseFor, copiesOf, type MergeChoices } from '@/lib/mergeEvents'
 import { useStore } from '@/store'
@@ -81,9 +82,11 @@ export function MergeQuestion({ groups }: { groups: CalendarItem[][] }) {
         <div className="cal-ask-do">
           <button type="button" className="btn" onClick={() => keepApart(copies)}>
             Keep apart
+            <Tick />
           </button>
           <button type="button" className="btn primary" onClick={() => mergeThese(copies)}>
             Merge
+            <Tick />
           </button>
           <button
             type="button"
@@ -92,6 +95,7 @@ export function MergeQuestion({ groups }: { groups: CalendarItem[][] }) {
             onClick={() => mergeAlways(copies)}
           >
             Always merge
+            <Tick />
           </button>
         </div>
       </div>

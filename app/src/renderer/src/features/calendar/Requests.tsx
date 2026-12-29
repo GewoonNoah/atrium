@@ -1,5 +1,6 @@
 import { EyeOff, Inbox, Mail, TriangleAlert } from 'lucide-react'
 import { useMemo } from 'react'
+import { Tick } from '@/components/Tick'
 import type { MailInvite } from '@/api/mail'
 import { Popover } from '@/components/Popover'
 import { useNow } from '@/hooks/useNow'
@@ -187,6 +188,7 @@ function Request(props: { invite: MailInvite; reload: () => void; close: () => v
           onClick={hide}
         >
           <EyeOff size={16} aria-hidden="true" />
+          <Tick />
         </button>
       </div>
     </li>

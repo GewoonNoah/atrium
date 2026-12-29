@@ -1,10 +1,14 @@
 import { useEffect, useRef, type RefObject } from 'react'
 import { haptic, hapticOnRelease } from '@/lib/haptics'
-import { createTouchPull, createWheelPull } from '@/lib/pullToRefresh'
+import { glide } from '@/lib/glide'
+import { createTouchPull, createWheelPull, PULL_AT } from '@/lib/pullToRefresh'
+
+const { ms: BACK_MS, easing: BACK_EASE } = glide(-PULL_AT)
 
 /**
  * Scrolling up at the top of a list gets what is new, with a wheel, a trackpad or a finger. `mark`
- * is the first thing in the list: it opens above the rest as far as the finger pulls.
+ * is the first thing in the list, without a height: what comes after it moves down as far as the
+ * finger pulls, and the mark shows in that room. Nothing is laid out again for it.
  */
 export function usePullToRefresh(
   scroller: RefObject<HTMLElement | null>,
@@ -28,6 +32,12 @@ export function usePullToRefresh(
         wasReady = ready
         const shown = mark.current
         if (!shown) return
+        for (let next = shown.nextElementSibling; next; next = next.nextElementSibling) {
+          const { style } = next as HTMLElement
+          style.transition = offset > 0 ? 'none' : `translate ${BACK_MS}ms ${BACK_EASE}`
+          style.translate = offset > 0 ? `0 ${offset}px` : 'none'
+        }
+        shown.style.setProperty('--near', String(Math.min(1, offset / PULL_AT)))
         shown.style.setProperty('--pull', `${offset}px`)
         shown.style.setProperty('--turn', `${offset * 3}deg`)
         shown.classList.toggle('held', offset > 0)

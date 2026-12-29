@@ -1,5 +1,6 @@
 import { Folder, FolderInput, FolderPlus } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
+import { Tick } from '@/components/Tick'
 import { Popover } from '@/components/Popover'
 import { isComposing } from '@/lib/keys'
 import { allFolders, findFolders, foldersAbove, folderTree } from '@/lib/mailFolders'
@@ -122,6 +123,7 @@ export function FolderChoices({
               <bdi>{n.label}</bdi>
             </span>
             {where && <span className="hint truncate">{where}</span>}
+            <Tick />
           </button>
         )
       })}

@@ -1,3 +1,4 @@
+import { glide, setGlide } from '@/lib/glide'
 import { haptic } from '@/lib/haptics'
 import { Tick } from '@/components/Tick'
 import { AccountAvatar } from '@/components/AccountAvatar'
@@ -1020,7 +1021,25 @@ const Row = memo(function Row({ conversation: c, tabbable, jump, onMenu }: RowPr
   useEffect(() => {
     latestGesture.current = gesture
   })
+  const swipeEnd = useRef<ReturnType<typeof setTimeout>>(undefined)
+  useEffect(() => () => clearTimeout(swipeEnd.current), [])
   const showSwipe = (offset: number, bound: (direction: 'left' | 'right') => ChatGesture): void => {
+    clearTimeout(swipeEnd.current)
+    const el = wrap.current
+    if (offset === 0 && el) {
+      // The sign stays until the row is back over it.
+      const way = glide(SWIPE_AT)
+      setGlide(el, way)
+      el.classList.add('swipe-back')
+      el.classList.remove('swipe-ready')
+      el.style.setProperty('--swipe', '0px')
+      swipeEnd.current = setTimeout(() => {
+        el.classList.remove('swipe-back')
+        setSwiped(null)
+      }, way.ms)
+      return
+    }
+    el?.classList.remove('swipe-back')
     const direction = offset < 0 ? 'left' : 'right'
     const action = offset === 0 ? 'none' : bound(direction)
     const on = action !== 'none'

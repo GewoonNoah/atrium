@@ -1,5 +1,6 @@
 import { CalendarDays, MapPin, Sparkles, Text, TriangleAlert, Video } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
+import { Tick } from '@/components/Tick'
 import type { Calendar, CalendarDraft, CalendarItem } from '@/api/calendar'
 import { dayKey, shownItems } from '@/lib/agenda'
 import { colorOfCalendar, colorOfEvent } from '@/lib/eventColor'
@@ -325,6 +326,7 @@ export function EditEvent({
               checked={allDay}
               onChange={(e) => setAllDay(e.target.checked)}
             />
+            <Tick />
           </label>
           {!allDay && (
             <Clashes start={moment(day, time)} end={moment(lastDay, endTime)} event={event} />

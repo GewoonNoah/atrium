@@ -1,4 +1,5 @@
 import { Copy } from 'lucide-react'
+import { Tick } from '@/components/Tick'
 import { useStore } from '@/store'
 
 export function copyCode(code: string): void {
@@ -22,6 +23,7 @@ export function CodeChip({ id }: { id: string }) {
       onClick={() => copyCode(code)}
     >
       {code} <Copy size={12} aria-hidden="true" />
+      <Tick />
     </button>
   )
 }

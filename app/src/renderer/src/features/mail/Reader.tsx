@@ -29,6 +29,7 @@ import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 import { getClient } from '@/api/session'
 import type { MailAddress, MailAttachment, MailBody, MailMessage } from '@/api/mail'
 import { Popover } from '@/components/Popover'
+import { Tick } from '@/components/Tick'
 import { formatAddress, pageDoesMore, pageLabel, personName, webMailOf } from '@/lib/mail'
 import { useDarkPage } from '@/hooks/useDarkPage'
 import { isReadyAnswer } from '@/lib/mailAnswers'
@@ -299,12 +300,15 @@ function Tool({
   label,
   action,
   on,
+  does,
   onClick,
 }: {
   icon: LucideIcon
   label: string
   action?: MailKey
   on?: boolean
+  /** Changes the mail right away, which a phone lets you feel. */
+  does?: boolean
   onClick: () => void
 }) {
   const hotkeys = useStore((s) => s.prefs.hotkeys)
@@ -318,6 +322,7 @@ function Tool({
       onClick={onClick}
     >
       <Icon size={17} />
+      {does && <Tick />}
     </button>
   )
 }
@@ -411,6 +416,7 @@ function Toolbar({
           icon={Star}
           label={m.starred ? 'Remove the star' : 'Add a star'}
           action="star"
+          does
           on={m.starred}
           onClick={() => toggleStar(ids)}
         />
@@ -420,6 +426,7 @@ function Toolbar({
           icon={m.snoozed_until ? Undo2 : Clock}
           label={m.snoozed_until ? 'Back to the inbox now' : 'Snooze'}
           action="snooze"
+          does={!!m.snoozed_until}
           onClick={() => (m.snoozed_until ? void snoozeMail(ids, 0) : askSnooze(ids))}
         />
       )}
@@ -435,6 +442,7 @@ function Toolbar({
         <Tool
           icon={Inbox}
           label="Move to the inbox"
+          does
           onClick={() => void moveMail(ids, { role: 'inbox' })}
         />
       ) : (
@@ -442,6 +450,7 @@ function Toolbar({
           icon={Archive}
           label="Archive"
           action="archive"
+          does
           onClick={() => void moveMail(ids, { role: 'archive' })}
         />
       )}
@@ -450,6 +459,7 @@ function Toolbar({
           icon={Trash2}
           label="Move to the trash"
           action="trash"
+          does
           onClick={() => void moveMail(ids, { role: 'trash' })}
         />
       )}

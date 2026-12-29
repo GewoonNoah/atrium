@@ -629,19 +629,12 @@ img.box-mark {
   flex-shrink: 0;
 }
 
-/* Opens above the list while a finger pulls it down. */
+/* In the room above the list while a finger pulls that down (hooks/usePullToRefresh.ts). */
 .mail-pull {
   display: flex;
-  align-items: center;
   justify-content: center;
-  height: var(--pull, 0);
-  overflow: hidden;
+  height: 0;
   color: var(--muted);
-  transition: height var(--dur-slow) var(--ease);
-}
-
-.mail-pull.held {
-  transition: none;
 }
 
 .mail-pull.ready {
@@ -650,7 +643,17 @@ img.box-mark {
 
 .mail-pull svg {
   flex-shrink: 0;
+  opacity: var(--near, 0);
+  translate: 0 calc(var(--pull, 0px) / 2 - 50%);
   rotate: var(--turn, 0deg);
+  transition:
+    opacity var(--dur) var(--ease),
+    translate var(--dur-slow) var(--ease),
+    rotate var(--dur-slow) var(--ease);
+}
+
+.mail-pull.held svg {
+  transition: none;
 }
 
 .mail-list .empty {

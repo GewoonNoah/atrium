@@ -1,3 +1,4 @@
+import { stretch } from './glide'
 import { isBigEmoji } from './emoji'
 
 /** What can be done to a message with one click, one gesture or one key. */
@@ -102,6 +103,8 @@ export function completeSmiley(
 }
 
 export const SWIPE_AT = 60
+/** How much further two fingers on a trackpad can pull something. */
+const SWIPE_BEYOND = 36
 const SWIPE_QUIET_MS = 160
 
 export interface Swipe {
@@ -140,7 +143,9 @@ export function createSwipe(
       timer = setTimeout(end, SWIPE_QUIET_MS)
       if (state !== 'sideways') return false
       total += dx
-      onMove(-Math.sign(total) * Math.min(SWIPE_AT + 8, Math.abs(total)))
+      const far = Math.abs(total)
+      const shown = Math.min(SWIPE_AT, far) + stretch(far - SWIPE_AT, SWIPE_BEYOND)
+      onMove(-Math.sign(total) * shown)
       return true
     },
     stop: () => clearTimeout(timer),

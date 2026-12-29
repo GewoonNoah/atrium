@@ -1,4 +1,5 @@
 import { Repeat } from 'lucide-react'
+import { Tick } from '@/components/Tick'
 import type { CalendarProvider } from '@/api/calendar'
 import { td } from '@/lib/i18n'
 import { capital, dayOf, monthlyText, repeatText } from '@/lib/invite'
@@ -117,6 +118,7 @@ export function EditRepeats({
                 }
               >
                 {letter.format(sample(code))}
+                <Tick />
               </button>
             )
           })}

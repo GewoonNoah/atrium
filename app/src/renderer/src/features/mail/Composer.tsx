@@ -690,6 +690,7 @@ function Form({ draft: d }: { draft: MailDraft }) {
         {!planned && (
           <button className="btn" disabled={busy} onClick={() => void save()}>
             Save draft
+            <Tick />
           </button>
         )}
         <button
@@ -700,6 +701,7 @@ function Form({ draft: d }: { draft: MailDraft }) {
           onClick={discard}
         >
           <Trash2 size={17} />
+          <Tick />
         </button>
       </footer>
       {dragging && <div className="mail-drop">Drop files to add them</div>}

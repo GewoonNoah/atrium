@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { Tick } from '@/components/Tick'
 import { shownItems } from '@/lib/agenda'
 import { freeTime, type Free } from '@/lib/freeTime'
 import { addDays, formatClock, startOfDay } from '@/lib/time'
@@ -103,6 +104,7 @@ export function FreeTimeDialog() {
             }}
           >
             Copy
+            <Tick />
           </button>
           <button
             type="button"
@@ -137,6 +139,7 @@ export function FreeTimeDialog() {
                 onClick={() => toggle(f.start)}
               >
                 {times(f)}
+                <Tick />
               </button>
             ))}
           </div>

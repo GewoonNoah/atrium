@@ -9,6 +9,7 @@ import {
   Settings2,
 } from 'lucide-react'
 import { useEffect, useId, useMemo, useState, type ReactNode } from 'react'
+import { Tick } from '@/components/Tick'
 import type { Calendar, CalendarAccount, CalendarOverview } from '@/api/calendar'
 import { dayKey, daysOf, isOn, monthKey, movedBy } from '@/lib/agenda'
 import { CALENDAR_COLORS, colorOfCalendar, withColor } from '@/lib/eventColor'
@@ -137,7 +138,9 @@ function ColorPicker(props: {
           title={o.name}
           aria-pressed={shared === o.color}
           onClick={() => choose(o.color)}
-        />
+        >
+          <Tick />
+        </button>
       ))}
       <label className="cal-colors-own">
         <input
@@ -151,6 +154,7 @@ function ColorPicker(props: {
       {chosen.length > 0 && (
         <button type="button" className="link-btn" onClick={() => choose(null)}>
           <RotateCcw size={12} aria-hidden="true" /> Back to the original
+          <Tick />
         </button>
       )}
       {children}
@@ -172,6 +176,7 @@ function CalendarRow({ calendar: c }: { calendar: Calendar }) {
         <span className="truncate">
           <bdi>{c.name}</bdi>
         </span>
+        <Tick />
       </label>
       <button
         type="button"
@@ -247,6 +252,7 @@ function CalendarGroup({ name, calendars }: { name: string; calendars: Calendar[
                 onClick={() => showAll(true)}
               >
                 <Eye size={12} aria-hidden="true" /> Show all
+                <Tick />
               </button>
               <button
                 type="button"
@@ -255,6 +261,7 @@ function CalendarGroup({ name, calendars }: { name: string; calendars: Calendar[
                 onClick={() => showAll(false)}
               >
                 <EyeOff size={12} aria-hidden="true" /> Hide all
+                <Tick />
               </button>
             </div>
           </ColorPicker>

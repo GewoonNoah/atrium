@@ -22,6 +22,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
+import { Tick } from '@/components/Tick'
 import type { MailMessage } from '@/api/mail'
 import { pageDoesMore, pageLabel, writesHere } from '@/lib/mail'
 import { showMailKey, type MailKey } from '@/lib/mailKeys'
@@ -35,6 +36,9 @@ import { FolderChoices } from './MoveMenu'
 import { mailboxOf, useMailRole } from './role'
 import { searchAllMail } from './searchAll'
 import { shareMail } from './share'
+
+// What they do is done at once; the others open something first.
+const DOES = new Set<MailKey>(['unread', 'star', 'archive', 'junk', 'trash'])
 
 /** What can be done with a mail in a list, or with all that are selected there. */
 export function MailMenu({
@@ -74,7 +78,14 @@ export function MailMenu({
   const starred = found.every((m) => m.starred)
   const away = role === 'archive' || role === 'trash' || role === 'junk'
 
-  const item = (icon: LucideIcon, label: string, run: () => void, action?: MailKey) => {
+  /** `does`: changes the mail right away, which a phone lets you feel. */
+  const item = (
+    icon: LucideIcon,
+    label: string,
+    run: () => void,
+    action?: MailKey,
+    does = !!action && DOES.has(action),
+  ) => {
     const Icon = icon
     const keys = action ? showMailKey(action, hotkeys) : ''
     return (
@@ -89,6 +100,7 @@ export function MailMenu({
         <Icon size={15} aria-hidden="true" />
         <span className="truncate">{label}</span>
         {keys && <span className="hint keys">{keys}</span>}
+        {does && <Tick />}
       </button>
     )
   }
@@ -141,13 +153,19 @@ export function MailMenu({
       {more &&
         item(Star, starred ? 'Remove the star' : 'Add a star', () => toggleStar(ids), 'star')}
       {one?.snoozed_until
-        ? item(Undo2, 'Back to the inbox now', () => void s.snoozeMail(ids, 0), 'snooze')
+        ? item(Undo2, 'Back to the inbox now', () => void s.snoozeMail(ids, 0), 'snooze', true)
         : !away &&
           role !== 'drafts' &&
           role !== 'sent' &&
           item(Clock, 'Snooze', () => askSnooze(ids), 'snooze')}
       {away
-        ? item(Inbox, 'Move to the inbox', () => void s.moveMail(ids, { role: 'inbox' }))
+        ? item(
+            Inbox,
+            'Move to the inbox',
+            () => void s.moveMail(ids, { role: 'inbox' }),
+            undefined,
+            true,
+          )
         : item(Archive, 'Archive', () => void s.moveMail(ids, { role: 'archive' }), 'archive')}
       {more && mailbox && (
         <button type="button" className="menu-item" onClick={() => setMoving(true)}>

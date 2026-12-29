@@ -1,5 +1,6 @@
 import { CalendarClock, ChevronDown, FileText, Plus, Send, Settings2, Sparkles } from 'lucide-react'
 import { useState, type RefObject } from 'react'
+import { Tick } from '@/components/Tick'
 import { getClient } from '@/api/session'
 import type { MailTemplate } from '@/api/mail'
 import { Popover } from '@/components/Popover'
@@ -55,6 +56,7 @@ export function LaterMenu({
               }}
             >
               <Send size={15} aria-hidden="true" /> Send now
+              <Tick />
             </button>
           )}
           {snoozePresets(Date.now()).map((t) => (
@@ -69,6 +71,7 @@ export function LaterMenu({
             >
               <CalendarClock size={15} aria-hidden="true" /> {t.label}
               <span className="hint">{t.hint}</span>
+              <Tick />
             </button>
           ))}
           <button

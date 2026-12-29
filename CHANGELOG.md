@@ -304,6 +304,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Changed
 
 - Short messages in Atrium, such as “Archived” or “Could not reconnect”, look like the cards of new messages: in the colours of your theme, with a button to close them and an icon that tells whether it worked, went wrong or can be undone.
+- Swiping feels smoother everywhere: chats, mail and messages, the days of the calendar, photos and the panels from the bottom go on at the speed of your finger when you let go, and you can take them again while they still move. A photo now follows your finger to the next one ([docs/web.md](docs/web.md#on-a-phone)).
+- The small tick of a phone is now in all of mail and the calendar: archiving, moving, starring and selecting mail, answering an invitation, copying a code, going to other days, choosing days and calendars, and deleting or merging events ([docs/web.md](docs/web.md#on-a-phone)).
 - The settings are shorter and easier to scan. What belongs together is now in one place, what you rarely change is folded under a clear name with what is in it, and a long explanation shows its first sentence with **More** behind it. Labels moved from Writing to **Labels and rules**. Search still finds every setting and opens the part it is in.
 - The menus of chats, messages and mail are shorter and in a fixed order: what you use most on top, the rest under **More**, and leaving or deleting at the bottom. **Rename** and **Merge with another contact** are in **Edit chat**, and **Block** is under **More**. The filter button of the inbox has your accounts under **Show in All chats**.
 - "Edited" now stands under the time in the corner of a message, instead of between the text and the time.

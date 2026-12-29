@@ -21,13 +21,7 @@ const TAPPED = 'a, button, input, textarea, select, label, [contenteditable]'
 export function Dialog({ label, width, onClose, children }: Props) {
   const ref = useRef<HTMLDivElement>(null)
   const phone = usePhone()
-  const { onPointerDown, ...pull } = usePullDown(ref, () => {
-    onClose()
-    // Some stay open, such as while they send: those go back to their place.
-    requestAnimationFrame(() => {
-      if (ref.current) ref.current.style.translate = 'none'
-    })
-  })
+  const { onPointerDown, ...pull } = usePullDown(ref, onClose)
   const startPull = (event: PointerEvent): void => {
     const target = event.target as HTMLElement
     // A dialog or menu that this one opened is not part of it.

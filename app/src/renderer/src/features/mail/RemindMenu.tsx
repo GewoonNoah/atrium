@@ -1,5 +1,6 @@
 import { BellOff, BellRing, CalendarClock } from 'lucide-react'
 import type { ReactNode } from 'react'
+import { Tick } from '@/components/Tick'
 import { Popover } from '@/components/Popover'
 import { REMIND_DAYS, askRemind } from './later'
 
@@ -62,6 +63,7 @@ export function RemindMenu({
                 onClick={() => pick(n)}
               >
                 <BellRing size={15} aria-hidden="true" /> {afterDays(n)}
+                <Tick />
               </button>
             ))}
             <button
@@ -77,6 +79,7 @@ export function RemindMenu({
             {!!days && (
               <button type="button" className="menu-item" onClick={() => pick(0)}>
                 <BellOff size={15} aria-hidden="true" /> Do not remind me
+                <Tick />
               </button>
             )}
           </>

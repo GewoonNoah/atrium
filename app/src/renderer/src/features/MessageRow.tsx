@@ -1,5 +1,6 @@
 import { ReactionEmoji } from '@/components/ReactionEmoji'
 import { reactionName } from '@/lib/customEmoji'
+import { glide, setGlide, shiftOf } from '@/lib/glide'
 import { haptic } from '@/lib/haptics'
 import { t3Installed, useT3 } from '@/lib/t3'
 import { MessagesSquare, MoreHorizontal } from 'lucide-react'
@@ -337,12 +338,21 @@ export const MessageRow = memo(function MessageRow(props: MessageRowProps) {
     act({ action: gesture }, { x: event.clientX, y: event.clientY })
   }
 
-  const showSwipe = (offset: number): void => {
+  const swipeEnd = useRef<ReturnType<typeof setTimeout>>(undefined)
+  useEffect(() => () => clearTimeout(swipeEnd.current), [])
+  const showSwipe = (offset: number, speed = 0): void => {
     const el = row.current
     if (!el) return
+    clearTimeout(swipeEnd.current)
+    if (offset === 0) {
+      if (!el.dataset.swipe) return
+      const way = glide(-shiftOf(el.querySelector('.msg-body')), speed)
+      setGlide(el, way)
+      el.dataset.swipe = 'back'
+      swipeEnd.current = setTimeout(() => delete el.dataset.swipe, way.ms)
+    } else el.dataset.swipe = Math.abs(offset) >= SWIPE_AT ? 'ready' : 'on'
     el.style.setProperty('--swipe', `${offset}px`)
-    if (offset === 0) delete el.dataset.swipe
-    else el.dataset.swipe = Math.abs(offset) >= SWIPE_AT ? 'ready' : 'on'
+    el.style.setProperty('--near', String(Math.min(1, Math.abs(offset) / SWIPE_AT)))
   }
   const latestCanDo = useRef(canDo)
   useEffect(() => {

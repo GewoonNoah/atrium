@@ -5,10 +5,12 @@ import {
   useEffect,
   useRef,
   useState,
+  type CSSProperties,
   type PointerEvent,
   type ReactNode,
   type RefObject,
 } from 'react'
+import { glide, setGlide, shiftOf } from '@/lib/glide'
 import { createRowSwipe, type Direction } from '@/lib/touchSwipe'
 
 export interface SwipeAction {
@@ -37,9 +39,8 @@ interface Swipeable {
   buttons: ReactNode
 }
 
+/** As wide as in the styles. */
 const BUTTON = 76
-/** As long as --dur-slow, in which the row goes back or away. */
-const SETTLE_MS = 240
 
 /** One row at a time has its buttons open. */
 let closeOther: (() => void) | null = null
@@ -57,19 +58,27 @@ export function useSwipeActions(sides: () => SwipeSides | null): Swipeable {
     let side: Direction | null = null
     let timer: ReturnType<typeof setTimeout> | undefined
     let stopWatching: (() => void) | undefined
+    /** The first action is on its way, so a finger does not take the row any more. */
+    let leaving = false
 
-    const paint = (offset: number, full: boolean, held: boolean): void => {
+    const place = (): number => shiftOf(wrap.current?.querySelector(':scope > .row'))
+    /** Gives back how long it takes to get there, in ms. */
+    const paint = (offset: number, full: boolean, held: boolean, speed = 0): number => {
       const el = wrap.current
-      if (!el) return
+      if (!el) return 0
+      const way = held ? null : glide(offset - place(), speed)
+      if (way) setGlide(el, way)
       el.style.setProperty('--swipe', `${offset}px`)
       el.classList.add('swiping')
       el.classList.toggle('swipe-held', held)
       el.classList.toggle('swipe-full', full)
+      return way?.ms ?? 0
     }
     const clear = (): void => {
       wrap.current?.classList.remove('swiping', 'swipe-held', 'swipe-full')
       wrap.current?.style.removeProperty('--swipe')
       side = null
+      leaving = false
       setShown(null)
     }
     /** Shuts it when something else is touched or the list moves; that touch does nothing more. */
@@ -112,7 +121,8 @@ export function useSwipeActions(sides: () => SwipeSides | null): Swipeable {
     const row = createRowSwipe({
       room: (direction) => (now?.[direction].length ?? 0) * BUTTON,
       width: () => wrap.current?.clientWidth ?? 0,
-      move(offset, full, held) {
+      place: () => (side ? place() : 0),
+      move(offset, full, held, speed) {
         clearTimeout(timer)
         const next = offset === 0 ? side : offset < 0 ? 'left' : 'right'
         if (next && next !== side) {
@@ -120,33 +130,33 @@ export function useSwipeActions(sides: () => SwipeSides | null): Swipeable {
           setShown({ side: next, actions: now?.[next] ?? [] })
         }
         if (!side) return
-        paint(offset, full, held)
+        const ms = paint(offset, full, held, speed)
         if (held) return
         // The click that shuts it can still be on its way, so watching goes on until the next touch.
         if (offset !== 0) watch()
-        else timer = setTimeout(clear, SETTLE_MS)
+        else timer = setTimeout(clear, ms)
       },
-      done(direction) {
+      done(direction, speed) {
         const action = now?.[direction][0]
         stopWatching?.()
         clearTimeout(timer)
         const width = wrap.current?.clientWidth ?? 0
-        paint(action?.leaves ? (direction === 'left' ? -width : width) : 0, true, false)
+        const to = action?.leaves ? (direction === 'left' ? -width : width) : 0
+        const ms = paint(to, true, false, speed)
+        leaving = true
         if (!action?.leaves) action?.run()
         timer = setTimeout(() => {
           if (action?.leaves) action.run()
           clear()
-        }, SETTLE_MS)
+        }, ms)
       },
     })
     return {
       ...row,
       down(event: PointerEvent) {
-        if (!row.isOpen()) {
-          clearTimeout(timer)
-          if (side) clear()
-          now = latest.current()
-        }
+        if (leaving) return
+        // One that is still closing keeps its buttons: the finger can take it from there.
+        if (!row.isOpen() && !side) now = latest.current()
         if (now) row.down(event)
       },
       end() {
@@ -174,9 +184,18 @@ export function useSwipeActions(sides: () => SwipeSides | null): Swipeable {
       onPointerCancel: swipe.cancel,
     },
     buttons: shown && (
-      <div className={`swipe-actions ${shown.side}`}>
-        {shown.actions.map((action) => (
-          <button key={action.id} type="button" tabIndex={-1} onClick={() => press(action)}>
+      <div
+        className={`swipe-actions ${shown.side}`}
+        style={{ '--n': shown.actions.length } as CSSProperties}
+      >
+        {shown.actions.map((action, i) => (
+          <button
+            key={action.id}
+            type="button"
+            tabIndex={-1}
+            style={{ '--i': i + 1, zIndex: shown.actions.length - i } as CSSProperties}
+            onClick={() => press(action)}
+          >
             <span>
               <action.icon size={20} aria-hidden="true" />
               {action.label}

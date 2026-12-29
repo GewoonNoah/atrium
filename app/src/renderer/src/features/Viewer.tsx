@@ -361,6 +361,7 @@ function MediaViewer({ lightbox }: { lightbox: MediaLightbox }) {
               name={name}
               onBackdrop={close}
               onSwipe={go}
+              canSwipe={(delta) => at + delta >= 0 && at + delta < count}
               onSave={save}
             />
           ) : stage === 'video' || stage === 'audio' ? (

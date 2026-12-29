@@ -13,6 +13,7 @@ import { ApiError } from '@/api/client'
 import { getClient } from '@/api/session'
 import type { CalendarItem } from '@/api/calendar'
 import type { MailAnswer, MailBody, MailInvite, MailMessage } from '@/api/mail'
+import { Tick } from '@/components/Tick'
 import { useNow } from '@/hooks/useNow'
 import { eventOfInvite, shownItems } from '@/lib/agenda'
 import { bridgeError } from '@/lib/ai'
@@ -267,6 +268,7 @@ export function Answers({ i, state }: { i: MailInvite; state: InviteState }) {
             <span className={sure ? undefined : 'off'} aria-hidden={!sure}>
               Sure?
             </span>
+            <Tick />
           </button>
         )
       })}
