@@ -29,7 +29,8 @@ vi.mock('@/store', () => ({
 const computers = vi.fn()
 vi.mock('./account', () => ({ computers }))
 
-const { chooseComputer, chosenComputer, saveSession } = await import('./session')
+const { arrived, chooseComputer, chosenComputer, leavingComputer, saveSession, switchComputer } =
+  await import('./session')
 const { followMoved } = await import('./moved')
 
 const account = (id: string, moved: boolean): Account =>
@@ -60,6 +61,18 @@ beforeEach(() => {
     true,
   )
   chooseComputer('pc')
+})
+
+describe('going to another computer', () => {
+  it('knows the way back until the other one is there', () => {
+    switchComputer('cloud')
+    expect(chosenComputer()).toBe('cloud')
+    expect(leavingComputer()).toBe('pc')
+    chooseComputer('cloud') // connected, but the app is not there yet
+    expect(leavingComputer()).toBe('pc')
+    arrived()
+    expect(leavingComputer()).toBeNull()
+  })
 })
 
 describe('a browser that remembers a computer whose accounts moved', () => {

@@ -1,5 +1,7 @@
+import { Laptop, Server } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { SyncCloud } from '@/api/types'
+import { Popover } from '@/components/Popover'
 import { Group, Row, Switch } from '@/features/settings-parts/kit'
 import { CloudSettings } from '@/features/sync/Cloud'
 import { Problem, useSubmit } from '@/features/sync/authKit'
@@ -7,6 +9,7 @@ import { BOTH_LABEL, useBoth } from '@/features/sync/both'
 import { Passkeys } from '@/features/sync/Passkeys'
 import { TwoStep } from '@/features/sync/TwoStep'
 import { startAgain } from '@/lib/page'
+import { useStore } from '@/store'
 import {
   cloudStatus,
   computers,
@@ -20,11 +23,11 @@ import { keepsCopy, setKeepsCopy } from './copy'
 import { addPasskey, canUsePasskeys, mayAddPasskey, passkeys, removePasskey } from './passkey'
 import { signOutOfBrowser } from './runtime'
 import {
-  askForComputer,
   chooseComputer,
   chosenComputer,
   loadSession,
   staysSignedIn,
+  switchComputer,
   type WebSession,
 } from './session'
 
@@ -165,16 +168,36 @@ export function WebCloud() {
           }
         >
           {others.length > 0 && (
-            <button
-              className="btn"
-              type="button"
-              onClick={() => {
-                askForComputer()
-                startAgain()
-              }}
+            <Popover
+              label="Choose a computer"
+              trigger={(p) => (
+                <button className="btn" type="button" {...p}>
+                  Use another computer
+                </button>
+              )}
             >
-              Use another computer
-            </button>
+              {() =>
+                others.map((c) => (
+                  <button
+                    key={c.id}
+                    className="menu-item"
+                    type="button"
+                    onClick={() => {
+                      useStore.getState().flushHeld() // a message that waits for Undo belongs to the chats of now
+                      switchComputer(c.id)
+                      startAgain()
+                    }}
+                  >
+                    {c.alwaysOn ? (
+                      <Server size={16} aria-hidden="true" />
+                    ) : (
+                      <Laptop size={16} aria-hidden="true" />
+                    )}
+                    <span>{c.name}</span>
+                  </button>
+                ))
+              }
+            </Popover>
           )}
         </Row>
         {both.can && (

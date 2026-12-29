@@ -17,6 +17,9 @@ with Atrium running**.
 With more than one computer switched on you choose which one to open. The same page of the
 settings shows how many browsers are connected right now.
 
+To go to another computer later, use **Use another computer** under Settings, Cloud and browser in the
+browser. When that one cannot be reached, the back button brings you to the one you came from.
+
 A browser stays signed in until you close the tab, or longer if you tick **Stay signed in**. It
 is in the list of your computers in the app, where you can sign it out. That also ends its
 connection. A closed tab stays in that list until you sign it out, there or in the browser.

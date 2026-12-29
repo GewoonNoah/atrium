@@ -17,7 +17,7 @@ export interface WebSession {
 
 const KEY = 'atrium.web.session'
 const HOST = 'atrium.web.computer'
-const ASK = 'atrium.web.choose'
+const FROM = 'atrium.web.computer.from'
 const STAY = 'atrium.web.stay'
 const NOTICE = 'atrium.web.notice'
 /** The chat list of last time, sealed (copy.ts). Only there when the person wants it. */
@@ -106,7 +106,7 @@ export function storedHere(): StoredHere {
   const lock = local['atrium.lock']
   // Face ID and the like belong to the address. The passcode works on.
   if (lock) local['atrium.lock'] = JSON.stringify({ ...(JSON.parse(lock) as object), bio: '' })
-  return { local, tab: pick(sessionStorage, (k) => [HOST, STAY, ASK].includes(k)) }
+  return { local, tab: pick(sessionStorage, (k) => [HOST, STAY, FROM].includes(k)) }
 }
 
 export function storeHere({ local, tab }: StoredHere): void {
@@ -154,17 +154,21 @@ export function chooseComputer(id: string | null): void {
   if (id !== chosenComputer()) dropCopy() // the chats of another computer
   localStorage.removeItem(HOST)
   sessionStorage.removeItem(HOST)
-  sessionStorage.removeItem(ASK)
   if (id) (localStorage.getItem(KEY) ? localStorage : sessionStorage).setItem(HOST, id)
 }
 
-/** The person wants to choose, so nothing is chosen for them until they did. */
-export function askForComputer(): void {
-  chooseComputer(null)
-  sessionStorage.setItem(ASK, '1')
+/** The person goes to another computer. Until that one is there, they can go back to this one. */
+export function switchComputer(id: string): void {
+  const from = chosenComputer()
+  chooseComputer(id)
+  if (from) sessionStorage.setItem(FROM, from)
 }
 
-export const mustAsk = (): boolean => sessionStorage.getItem(ASK) !== null
+/** The computer that the person is leaving. */
+export const leavingComputer = (): string | null => sessionStorage.getItem(FROM)
+
+/** The other computer is there. */
+export const arrived = (): void => sessionStorage.removeItem(FROM)
 
 /** The person wants the old chats of this computer, although its accounts moved (moved.ts). */
 export function stayHere(): void {

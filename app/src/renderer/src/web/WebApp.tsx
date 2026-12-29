@@ -42,10 +42,11 @@ import { followNotifications } from './push'
 import { followShared, forgetOldShared } from './shared'
 import { sessionEnded, signOutOfBrowser } from './runtime'
 import {
+  arrived,
   chooseComputer,
   chosenComputer,
+  leavingComputer,
   loadSession,
-  mustAsk,
   saveSession,
   takeNotice,
   type WebSession,
@@ -80,7 +81,7 @@ export function WebApp() {
   const [solo] = useState(() => !leads(useStore.getState()))
   const main = ready && !solo
   const { signingIn, go } = useDoor()
-  /** The computer that the person chose from the list just now. */
+  /** The computer that the person chose just now, here or in the settings. */
   const picked = useRef<string | null>(null)
   useEffect(() => {
     if (offer) void canUsePasskeys().then((can) => !can && setOffer(false))
@@ -556,6 +557,8 @@ function Computers({
       followCopy(session, id)
       void home.look()
       reopen()
+      if (leavingComputer()) onPick(id)
+      arrived()
       ready.current = true
       onReady()
     } catch (e) {
@@ -581,7 +584,7 @@ function Computers({
         const chosen = chosenComputer()
         let pick = found.find((c) => c.id === chosen) ?? (found.length === 1 ? found[0] : null)
         // The same chats on every device: those of the cloud, unless the person chose another.
-        if (!pick && found.length > 1 && !chosen && !mustAsk()) {
+        if (!pick && found.length > 1 && !chosen) {
           const id = (await cloud)?.device_id
           pick = found.find((c) => c.id === id) ?? null
           if (!alive) return
@@ -622,19 +625,21 @@ function Computers({
       </div>
     )
   if (!list?.length) return <NoComputer session={session} error={error} signOut={signOut} />
+  const pick = (id: string): void => {
+    onPick(id)
+    void join(id)
+  }
+  const from = list.find((c) => c.id === leavingComputer())
   return (
-    <AuthCard title="Choose a computer" sub="These have Atrium running right now.">
+    <AuthCard
+      title="Choose a computer"
+      sub="These have Atrium running right now."
+      onBack={from && (() => pick(from.id))}
+    >
       <div className="sync-form">
         <div className="auth-options">
           {list.map((c) => (
-            <button
-              key={c.id}
-              type="button"
-              onClick={() => {
-                onPick(c.id)
-                void join(c.id)
-              }}
-            >
+            <button key={c.id} type="button" onClick={() => pick(c.id)}>
               {c.alwaysOn ? (
                 <Server size={20} aria-hidden="true" />
               ) : (
