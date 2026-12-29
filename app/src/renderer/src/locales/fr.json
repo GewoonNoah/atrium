@@ -79,6 +79,7 @@
   "Send all Atrium traffic directly, without the proxy {0}.": "Faire passer tout le trafic d’Atrium en direct, sans le proxy {0}.",
   "Show {0} as {1}, only for you?": "Afficher {0} sous le nom {1}, seulement pour vous ?",
   "Logos of senders": "Logos des expéditeurs",
+  "Open in calendar": "Ouvrir dans l’agenda",
   "In Atrium itself while you are busy in it, and otherwise as a notification outside it. Muted chats stay quiet.": "Dans Atrium même quand vous l’utilisez, sinon comme notification en dehors. Les discussions en sourdine restent silencieuses.",
   "Change all calendars of {0}": "Modifier tous les calendriers de {0}",
   "Change all at once": "Tout modifier en une fois",

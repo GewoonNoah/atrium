@@ -1,11 +1,23 @@
 import type { CalendarEvent } from '@shared/ipc'
+import type { CalendarItem } from '@/api/calendar'
+import { spanOf } from './agenda'
 import type { EventSource } from './eventSource'
 import { downloadBlob, fileName } from './files'
 import { isWebVersion } from './web'
 import { useStore } from '@/store'
-import { canWrite } from '@/store/calendar'
+import { canWrite, useCalendar } from '@/store/calendar'
 
 export const canOpenEvent = (): boolean => canWrite() || isWebVersion || !!window.atrium?.openEvent
+
+/** Goes to a day in the calendar of Atrium, with an event of that day open. */
+export function showInCalendar(at: number, event?: CalendarItem): void {
+  useCalendar.getState().go(at)
+  const s = useStore.getState()
+  s.setView('calendar')
+  if (event) s.openDialog({ type: 'calendar-event', event })
+}
+
+export const showEvent = (event: CalendarItem): void => showInCalendar(spanOf(event)[0], event)
 
 /**
  * Puts an appointment in a calendar. With one connected in Atrium that is filled in here. Without

@@ -18,6 +18,7 @@ import type { Person, SearchResult } from '@/api/types'
 import { Avatar } from '@/components/Avatar'
 import { Dialog } from '@/components/Dialog'
 import { NetworkBadge } from '@/components/NetworkBadge'
+import { showEvent } from '@/lib/calendar'
 import { useActiveConversation, useAllConversations } from '@/hooks/useConversations'
 import { isComposing } from '@/lib/keys'
 import { laterSearch } from '@/lib/laterSearch'
@@ -36,7 +37,6 @@ import {
   type Chip,
   type FilterKey,
 } from '@/lib/searchScope'
-import { spanOf } from '@/lib/agenda'
 import { isStatusChat } from '@/lib/status'
 import { addDays, formatRelative, formatWake } from '@/lib/time'
 import { parseWhen } from '@/lib/when'
@@ -196,13 +196,6 @@ function settingRow(entry: SettingEntry): Row {
       </>
     ),
   }
-}
-
-function openEvent(event: CalendarItem): void {
-  useCalendar.getState().go(spanOf(event)[0])
-  const s = useStore.getState()
-  s.setView('calendar')
-  s.openDialog({ type: 'calendar-event', event })
 }
 
 function openMailHit(mail: MailMessage): void {
@@ -588,7 +581,7 @@ export function CommandPalette() {
       .slice(0, only ? MAX_ONLY : MAX_EVENTS)
       .map<Row>((e) => ({
         id: `event:${e.id}`,
-        run: () => openEvent(e),
+        run: () => showEvent(e),
         content: (
           <>
             <CalendarDays

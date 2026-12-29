@@ -1,4 +1,5 @@
 import type { Calendar, CalendarItem } from '@/api/calendar'
+import type { MailInvite } from '@/api/mail'
 import { dayOf } from './invite'
 import { addDays, startOfDay } from './time'
 
@@ -210,6 +211,17 @@ export function placeBars(events: readonly CalendarItem[], days: number[], all =
 
 /** Titles and moments that are the same: an invitation in the mail is in the calendar as well. */
 export const sameKey = (title: string, at: number): string => `${title.trim().toLowerCase()}\n${at}`
+
+/** The event of an invitation, when it is in the calendar. */
+export function eventOfInvite(
+  events: readonly CalendarItem[],
+  i: MailInvite,
+): CalendarItem | undefined {
+  const at = i.day ? dayOf(i.day) : i.start
+  if (!at) return undefined
+  const key = sameKey(i.title, at)
+  return events.find((e) => !!e.day === !!i.day && sameKey(e.title, spanOf(e)[0]) === key)
+}
 
 /** What is in the calendars that are shown, each event once. */
 export function shownItems(

@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import type { Calendar, CalendarItem } from '@/api/calendar'
+import type { MailInvite } from '@/api/mail'
 import {
   dayKey,
   daysOf,
+  eventOfInvite,
   hoursAround,
   isOn,
   monthStart,
@@ -158,6 +160,27 @@ describe('shownItems', () => {
     expect(isOn(whole('w', '2026-12-28'), at(28))).toBe(true)
     expect(isOn(whole('w', '2026-12-28'), at(29))).toBe(false)
     expect(isOn(event('moment', at(28), at(28)), at(28))).toBe(true)
+  })
+})
+
+describe('eventOfInvite', () => {
+  const invite = (more: Partial<MailInvite>): MailInvite =>
+    ({ message_id: 'm', kind: 'answer', title: 'Visit', can_answer: false, ...more }) as MailInvite
+  const events = [
+    event('Other', at(13, 14), at(13, 15)),
+    event('visit ', at(13, 14), at(13, 15)),
+    whole('Visit', '2026-12-13'),
+  ]
+
+  it('finds the event with the same title and start', () => {
+    expect(eventOfInvite(events, invite({ start: at(13, 14) }))).toBe(events[1])
+    expect(eventOfInvite(events, invite({ day: '2026-12-13' }))).toBe(events[2])
+  })
+
+  it('finds nothing at another time, or without one', () => {
+    expect(eventOfInvite(events, invite({ start: at(13, 15) }))).toBeUndefined()
+    expect(eventOfInvite(events, invite({ start: at(13) }))).toBeUndefined()
+    expect(eventOfInvite(events, invite({}))).toBeUndefined()
   })
 })
 
