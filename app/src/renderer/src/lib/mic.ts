@@ -1,3 +1,4 @@
+import { chosenMic, openMic } from './micChoice'
 import worklet from './mic.worklet.js?url&no-inline'
 
 /**
@@ -22,6 +23,8 @@ interface Mic {
   close(): void
   /** Another microphone was connected or taken out, so the next sentence opens a new one. */
   old: boolean
+  /** What was chosen when it opened. */
+  choice: string
 }
 
 let mic: Promise<Mic> | null = null
@@ -30,13 +33,12 @@ let kept: Float32Array[] = []
 let closing: ReturnType<typeof setTimeout> | undefined
 
 async function open(): Promise<Mic> {
-  const stream = await navigator.mediaDevices.getUserMedia({
-    audio: {
-      echoCancellation: true,
-      noiseSuppression: true,
-      autoGainControl: true,
-      channelCount: 1,
-    },
+  const choice = chosenMic()
+  const stream = await openMic({
+    echoCancellation: true,
+    noiseSuppression: true,
+    autoGainControl: true,
+    channelCount: 1,
   })
   const audio = new AudioContext({ sampleRate: SAMPLE_RATE })
   try {
@@ -57,6 +59,7 @@ async function open(): Promise<Mic> {
   const changed = (): void => void (self.old = true)
   const self: Mic = {
     old: false,
+    choice,
     close() {
       navigator.mediaDevices.removeEventListener('devicechange', changed)
       stream.getTracks().forEach((t) => t.stop())
@@ -88,7 +91,10 @@ export async function holdMic(
   next: Listener,
 ): Promise<{ release(): void; before: Float32Array[] }> {
   clearTimeout(closing)
-  if (mic && (await mic.catch(() => null))?.old !== false) closeMic()
+  if (mic) {
+    const last = await mic.catch(() => null)
+    if (!last || last.old || last.choice !== chosenMic()) closeMic()
+  }
   mic ??= open()
   const mine = mic
   try {

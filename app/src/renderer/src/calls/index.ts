@@ -4,6 +4,7 @@ import { getClient } from '@/api/session'
 import type { Call } from '@/api/types'
 import { td } from '@/lib/i18n'
 import { newTxnId } from '@/lib/id'
+import { openMic } from '@/lib/micChoice'
 import { useStore } from '@/store'
 import type { PeerState, Session, SessionHandlers } from './session'
 import { pickScreen, type Choice } from './share'
@@ -66,9 +67,7 @@ let hideOver: ReturnType<typeof setTimeout> | undefined
 const ended = new Map<string, Call>()
 
 const microphone = (): Promise<MediaStream> =>
-  navigator.mediaDevices.getUserMedia({
-    audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-  })
+  openMic({ echoCancellation: true, noiseSuppression: true, autoGainControl: true })
 
 const camera = (): Promise<MediaStream> =>
   navigator.mediaDevices.getUserMedia({

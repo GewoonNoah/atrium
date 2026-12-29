@@ -3,6 +3,8 @@ import type { DesktopSettings } from '@shared/ipc'
 import { LANGUAGES, languages } from '@shared/languages'
 import { getClient } from '@/api/session'
 import type { Chat, Storage } from '@/api/types'
+import { MicSelect } from '@/components/MicSelect'
+import { useMicrophones } from '@/hooks/useMicrophones'
 import { startAgain } from '@/lib/page'
 import type { UiLanguage } from '@/lib/i18n'
 import { isWebVersion } from '@/lib/web'
@@ -34,6 +36,7 @@ export function SystemSettings() {
     <>
       <Group title={isWebVersion ? 'This browser' : 'This computer'}>
         <LanguageRow />
+        <MicrophoneRow />
         <Desktop />
       </Group>
       <StorageGroup />
@@ -97,6 +100,23 @@ function Desktop() {
         </div>
       )}
     </>
+  )
+}
+
+function MicrophoneRow() {
+  const list = useMicrophones()
+  return (
+    <Row
+      id="microphone"
+      title="Microphone"
+      hint={
+        list.length > 0
+          ? 'For voice messages, calls and hands-free.'
+          : 'For voice messages, calls and hands-free. You can choose one after you used the microphone once.'
+      }
+    >
+      <MicSelect list={list} className="field" />
+    </Row>
   )
 }
 

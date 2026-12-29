@@ -74,7 +74,13 @@ import { firstName } from './thread-parts/format'
 import { GifPanel } from './thread-parts/GifPanel'
 import { useMembers } from './thread-parts/hooks'
 import { useKeyboardPanel, type PanelKind } from './thread-parts/KeyboardPanel'
-import { GateBar, micMessage, RecordingBar, ScheduledStrip } from './thread-parts/ComposerParts'
+import {
+  GateBar,
+  micMessage,
+  RecordingBar,
+  ScheduledStrip,
+  SilentNote,
+} from './thread-parts/ComposerParts'
 import { cleanLinks } from '@/lib/cleanLinks'
 import { QuotePicture } from './thread-parts/QuotePicture'
 import { keepMentions, mentionsIn, mentionsOfDraft } from './thread-parts/mentions'
@@ -785,11 +791,11 @@ function Writer({ conversation, chat, messages, canSwitch, onSwitch, stage }: Pr
   }
 
   // Voice messages
-  const startRecording = async (): Promise<void> => {
+  const startRecording = async (begin = recorder.start): Promise<void> => {
     setNote('')
     setRecording(null)
     try {
-      await recorder.start()
+      await begin()
     } catch (error) {
       setNote(micMessage(error))
     }
@@ -982,6 +988,7 @@ function Writer({ conversation, chat, messages, canSwitch, onSwitch, stage }: Pr
           stage,
         )}
       <ScheduledStrip chatIds={conversation.chatIds} />
+      {recorder.silent && <SilentNote onMic={() => void startRecording(recorder.restart)} />}
       {note && (
         <p className="composer-note" role="alert">
           {note}

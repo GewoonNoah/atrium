@@ -6,11 +6,13 @@ describe('record', () => {
   const close = vi.fn(async () => undefined)
   const start = vi.fn()
   let supported = true
+  let sound = 0
 
   beforeEach(() => {
     vi.useFakeTimers()
     vi.clearAllMocks()
     supported = true
+    sound = 0
     vi.stubGlobal('navigator', {
       mediaDevices: { getUserMedia: async () => ({ getTracks: () => [{ stop }] }) },
     })
@@ -18,7 +20,10 @@ describe('record', () => {
       'AudioContext',
       class {
         close = close
-        createAnalyser = (): object => ({ fftSize: 0, getFloatTimeDomainData: () => undefined })
+        createAnalyser = (): object => ({
+          fftSize: 0,
+          getFloatTimeDomainData: (into: Float32Array) => into.fill(sound),
+        })
         createMediaStreamSource = (): object => ({ connect: () => undefined })
       },
     )
@@ -49,7 +54,27 @@ describe('record', () => {
     expect(start).toHaveBeenCalledTimes(1)
     expect(stop).not.toHaveBeenCalled()
     vi.advanceTimersByTime(80)
-    expect(onLevel).toHaveBeenCalledWith(80, [0])
+    expect(onLevel).toHaveBeenCalledWith(80, [0], false)
+    clearInterval(session?.timer)
+  })
+
+  it('says it when nothing at all is heard, until something is', async () => {
+    const onLevel = vi.fn()
+    const silent = (): unknown => onLevel.mock.lastCall?.[2]
+    // The noise of a plug without a microphone.
+    sound = 0.00005
+    const session = await record(() => true, onLevel)
+    vi.advanceTimersByTime(1920)
+    expect(silent()).toBe(false)
+    vi.advanceTimersByTime(80)
+    expect(silent()).toBe(true)
+    sound = 0.003
+    vi.advanceTimersByTime(80)
+    expect(silent()).toBe(false)
+    // A pause after that is only a pause.
+    sound = 0
+    vi.advanceTimersByTime(8000)
+    expect(silent()).toBe(false)
     clearInterval(session?.timer)
   })
 

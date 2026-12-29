@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { openMic } from './micChoice'
 
 export interface Recording {
   file: File
@@ -8,6 +9,10 @@ export interface Recording {
 
 const BARS = 48
 const SAMPLE_MS = 80
+/** A microphone that works is louder than this, also in a quiet room. An empty plug is not. */
+const HEARD = 0.002
+/** How long nothing at all is heard before Atrium says so. */
+const SILENT_MS = 2000
 
 /** Squeezes any number of loudness samples into the bars a voice message shows. */
 export function toWaveform(levels: number[], bars = BARS): number[] {
@@ -40,10 +45,12 @@ interface Session {
  */
 export async function record(
   wanted: () => boolean,
-  onLevel: (elapsed: number, levels: number[]) => void,
+  onLevel: (elapsed: number, levels: number[], silent: boolean) => void,
 ): Promise<Session | null> {
-  const stream = await navigator.mediaDevices.getUserMedia({
-    audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 },
+  const stream = await openMic({
+    echoCancellation: true,
+    noiseSuppression: true,
+    channelCount: 1,
   })
   const letGo = (): void => stream.getTracks().forEach((t) => t.stop())
   if (!wanted()) {
@@ -66,12 +73,16 @@ export async function record(
     recorder.ondataavailable = (e) => e.data.size > 0 && chunks.push(e.data)
     recorder.start()
     const startedAt = Date.now()
+    let heard = false
     const timer = setInterval(() => {
       analyser.getFloatTimeDomainData(samples)
       let sum = 0
       for (const v of samples) sum += v * v
-      levels.push(Math.min(1, Math.sqrt(sum / samples.length) * 4))
-      onLevel(Date.now() - startedAt, levels.slice(-BARS))
+      const level = Math.min(1, Math.sqrt(sum / samples.length) * 4)
+      levels.push(level)
+      heard ||= level > HEARD
+      const elapsed = Date.now() - startedAt
+      onLevel(elapsed, levels.slice(-BARS), !heard && elapsed >= SILENT_MS)
     }, SAMPLE_MS)
     return { recorder, stream, audio, chunks, levels, timer, startedAt }
   } catch (error) {
@@ -95,7 +106,11 @@ export interface Recorder {
   active: boolean
   elapsed: number
   levels: number[]
+  /** Nothing at all was heard so far: probably the wrong microphone. */
+  silent: boolean
   start: () => Promise<void>
+  /** Begins again, with the microphone that is chosen now. */
+  restart: () => Promise<void>
   /** Ends the recording; null when nothing useful was recorded. */
   stop: () => Promise<Recording | null>
   cancel: () => void
@@ -105,7 +120,11 @@ export function useRecorder(): Recorder {
   const session = useRef<Session | null>(null)
   /** The question for the microphone that is open. */
   const asking = useRef<object | null>(null)
-  const [state, setState] = useState<{ elapsed: number; levels: number[] } | null>(null)
+  const [state, setState] = useState<{
+    elapsed: number
+    levels: number[]
+    silent: boolean
+  } | null>(null)
 
   const release = useCallback(() => {
     const s = session.current
@@ -134,14 +153,21 @@ export function useRecorder(): Recorder {
     const own = (asking.current = {})
     try {
       const wanted = (): boolean => asking.current === own
-      const s = await record(wanted, (elapsed, levels) => setState({ elapsed, levels }))
+      const s = await record(wanted, (elapsed, levels, silent) =>
+        setState({ elapsed, levels, silent }),
+      )
       if (!s) return
       session.current = s
-      setState({ elapsed: 0, levels: [] })
+      setState({ elapsed: 0, levels: [], silent: false })
     } finally {
       if (asking.current === own) asking.current = null
     }
   }, [])
+
+  const restart = useCallback(() => {
+    cancel()
+    return start()
+  }, [cancel, start])
 
   const stop = useCallback(async () => {
     const s = session.current
@@ -158,7 +184,9 @@ export function useRecorder(): Recorder {
     active: state !== null,
     elapsed: state?.elapsed ?? 0,
     levels: state?.levels ?? [],
+    silent: state?.silent ?? false,
     start,
+    restart,
     stop,
     cancel,
   }

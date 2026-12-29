@@ -5663,5 +5663,10 @@
   "Nobody filled in yet": "Aucun destinataire pour l’instant",
   "From your AI agent": "De votre agent IA",
   "Colour of the app icon": "Couleur de l’icône de l’app",
-  "Change it first": "Le modifier d’abord"
+  "Change it first": "Le modifier d’abord",
+  "Microphone": "Micro",
+  "For voice messages, calls and hands-free.": "Pour les messages vocaux, les appels et le mode mains libres.",
+  "For voice messages, calls and hands-free. You can choose one after you used the microphone once.": "Pour les messages vocaux, les appels et le mode mains libres. Vous pourrez en choisir un après avoir utilisé le micro une fois.",
+  "Atrium hears nothing. Choose another microphone.": "Atrium n’entend rien. Choisissez un autre micro.",
+  "Atrium hears nothing. Check your microphone.": "Atrium n’entend rien. Vérifiez votre micro."
 }

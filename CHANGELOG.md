@@ -42,6 +42,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- Choose the microphone for voice messages, calls and hands-free in Settings, System. When a voice message records nothing at all, Atrium says so and lets you choose another microphone right there.
 - An AI agent can prepare a mail, such as a test mail, for you to look at in Atrium. You find it in the outbox and on Today, change what you want, and send it yourself or tell the agent to. It never goes out by itself, and the agent cannot write over your changes ([docs/ai-agents.md](docs/ai-agents.md#mail)).
 - On a phone the month in the calendar has an arrow back to the whole year. Scroll to another year and tap a month to open it ([docs/calendar.md](docs/calendar.md#use-it)).
 - The Status page can show the stories of one network: choose **WhatsApp** or **Instagram** above them, with how many people have something new there. The viewer and **Mark all as seen** then keep to that network too.

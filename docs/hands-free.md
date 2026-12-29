@@ -197,7 +197,7 @@ What leaves your computer, and to whom, is in [privacy.md](privacy.md). In short
 
 | You notice | Try this |
 | --- | --- |
-| Atrium cannot hear you | Check the microphone that your system uses, and the AI key in Settings, AI and speech |
+| Atrium cannot hear you | Check **Microphone** in Settings, System, and the AI key in Settings, AI and speech |
 | “Nothing answers at that address” | Start the tunnel again, and check that Atrium is open |
 | Siri says that the key is not right | You made a new key: copy it into the shortcut again |
 | Siri stops in the middle | Say “Hey Siri, Atrium” again. Atrium remembers what you were talking about for a while |

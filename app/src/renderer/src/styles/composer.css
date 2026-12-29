@@ -286,6 +286,15 @@ label:has(> input:disabled) > .tick {
   font-size: var(--fs-sm);
 }
 
+.composer-note .mic-select {
+  flex: 0 1 220px;
+  min-width: 120px;
+  height: 30px;
+  padding: 0 8px;
+  color: var(--text);
+  text-overflow: ellipsis;
+}
+
 .drop-hint {
   position: absolute;
   inset: 0 var(--thread-pad) 12px;

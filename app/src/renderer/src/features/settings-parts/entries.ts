@@ -606,6 +606,12 @@ const ENTRIES: SettingEntry[] = [
     title: 'Giphy key',
     words: 'gif gifs api key add search sleutel toevoegen',
   },
+  {
+    id: 'microphone',
+    section: 'system',
+    title: 'Microphone',
+    words: 'mic sound audio input record recording voice message call headset device microfoon',
+  },
   { id: 'tray', section: 'system', title: 'Keep running in the tray', words: 'background close' },
   { id: 'login', section: 'system', title: 'Open at login', words: 'startup autostart boot' },
   { id: 'proxy', section: 'system', title: 'Proxy', words: 'network socks vpn' },

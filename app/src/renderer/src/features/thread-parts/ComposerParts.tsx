@@ -1,8 +1,10 @@
+import { MicSelect } from '@/components/MicSelect'
 import { Tick } from '@/components/Tick'
 import { CalendarClock, Mic, Send, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { getClient } from '@/api/session'
 import type { Scheduled } from '@/api/types'
+import { useMicrophones } from '@/hooks/useMicrophones'
 import { useNow } from '@/hooks/useNow'
 import { td } from '@/lib/i18n'
 import { useStore } from '@/store'
@@ -226,6 +228,21 @@ export function RecordingBar(props: {
           </>
         )
       )}
+    </div>
+  )
+}
+
+/** While a recording hears nothing at all, such as from an empty plug that the system prefers. */
+export function SilentNote({ onMic }: { onMic: () => void }) {
+  const list = useMicrophones()
+  return (
+    <div className="composer-note">
+      <span role="alert">
+        {list.length > 1
+          ? 'Atrium hears nothing. Choose another microphone.'
+          : 'Atrium hears nothing. Check your microphone.'}
+      </span>
+      {list.length > 1 && <MicSelect list={list} className="mic-select" onChange={onMic} />}
     </div>
   )
 }
