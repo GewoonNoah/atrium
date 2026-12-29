@@ -30,6 +30,7 @@ import {
   MESSAGE_GESTURES,
   isOneEmoji,
 } from './quick'
+import { ownSounds } from './ownSounds'
 import { SOUNDS } from './sound'
 
 /**
@@ -62,6 +63,9 @@ const oneOf = <T extends string | number>(
 
 /** The pictures have to be loaded (loadChatPictures). */
 const backgrounds = (): string[] => ['none', 'dots', 'lines', ...chatPictures().map((p) => p.id)]
+
+/** Those of the user have to be loaded too (loadOwnSounds). */
+const sounds = (): string[] => [...SOUNDS, ...ownSounds()].map((s) => s.id)
 
 const onOff = (about: string): Setting<boolean> => ({
   about,
@@ -361,7 +365,15 @@ const APP: Record<AppName, Setting<any>> = {
   notificationPreview: onOff('Show the text of a message in its notification.'),
   notifyReactions: onOff('Notify when somebody reacts to a message of the user.'),
   copyCodes: onOff('Copy the sign-in code in a new message to the clipboard by itself.'),
-  sound: oneOf('The sound of a new message.', ...SOUNDS.map((s) => s.id)),
+  sound: {
+    about: 'The sound of a new message: one of Atrium, or a sound file of the user by its id.',
+    get values() {
+      return `one of: ${sounds().join(', ')}`
+    },
+    // One that is on another computer only can stay, but not be chosen here.
+    parse: (value, now) =>
+      value === now ? now : oneOf('', ...sounds()).parse(value, now as string),
+  },
   quietUntil: quiet,
   quietHours: onOff('Do not disturb every day between quietFrom and quietTo.'),
   quietFrom: clock('When the daily quiet hours start.'),

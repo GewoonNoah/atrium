@@ -43,6 +43,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- Use a sound file of your own for new messages, such as an mp3: Settings, Notifications, **Add your own sound**. You can also choose it for one chat. Atrium makes a loud file softer and plays at most 10 seconds. The file stays on the device where you added it; your other devices play Soft instead.
 - The label with the name of a mailbox beside a mail also shows the logo of that mailbox, so you see faster where a mail came in.
 - Choose the microphone for voice messages, calls and hands-free in Settings, System. When a voice message records nothing at all, Atrium says so and lets you choose another microphone right there.
 - Choose which photo you see for a person you merged from several networks, such as the one of WhatsApp. Choose one network for everybody in Settings, Appearance, **Photo of merged people**, or choose for one person under **Photo** in the details of the chat and in **Edit chat**. It is the same on all your devices.

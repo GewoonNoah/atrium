@@ -32,6 +32,7 @@ describe('playSound', () => {
       class {
         currentTime = 0
         play = play
+        pause = vi.fn()
       },
     )
     playSound('from a newer Atrium' as SoundId)

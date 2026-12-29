@@ -318,6 +318,10 @@ iPhone or iPad they only work from the home screen: Share, **Add to Home Screen*
   Android and computers have a button to join the meeting; Safari has no buttons. Leave it off when the calendar
   of your phone tells you already, or you hear everything twice.
 - **Do not disturb** in the app is about that computer. Use the one of your phone here.
+- The sound you choose in Settings plays while Atrium is open. A notification that comes in while it is closed has the
+  sound of the browser or phone: a website cannot choose that one.
+- **Add your own sound** keeps the file in this browser only, as the app keeps it on that computer. Signing out removes
+  it. Without **Stay signed in** it is also gone after you close or reload the tab, and you hear Soft.
 - They go through the push service of the browser: Google, Apple, Mozilla or Microsoft. The text is
   sealed for your browser, and so is the profile photo, so that service cannot read it. It does see that something came, when,
   how large it is and from which address. Without **Show message text** the text is not sent at all.

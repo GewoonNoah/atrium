@@ -1,6 +1,7 @@
 import { clearChatPictures } from '@/lib/chatPictures'
 import { clearGifPreviews } from '@/lib/gifPreviews'
 import { clearMailStore } from '@/lib/mailFiles'
+import { clearOwnSounds } from '@/lib/ownSounds'
 import { isExtra, isPane } from '@/lib/page'
 import { fromBase64, toBase64, type Bytes } from './crypto'
 import { STASH } from './session-keys'
@@ -87,7 +88,7 @@ export async function forgetEverything(notice?: string): Promise<void> {
   clearLocal()
   sessionStorage.clear()
   if (notice) sessionStorage.setItem(NOTICE, notice)
-  await Promise.all([clearChatPictures(), clearMailStore(), clearGifPreviews()])
+  await Promise.all([clearChatPictures(), clearOwnSounds(), clearMailStore(), clearGifPreviews()])
 }
 
 /** What goes along to another address: the settings, the drafts and the computer of last time. */
@@ -213,6 +214,7 @@ export function keepStorageWithTheTab(): void {
     if (!sessionStorage.getItem(STASH) && !loadSession()) {
       clearLocal()
       void clearChatPictures()
+      void clearOwnSounds()
       void clearMailStore()
       void clearGifPreviews()
     }
@@ -224,6 +226,7 @@ export function keepStorageWithTheTab(): void {
         sessionStorage.setItem(STASH, JSON.stringify({ ...localStorage }))
       clearLocal()
       void clearChatPictures()
+      void clearOwnSounds()
     })
     window.addEventListener('pageshow', (e) => {
       if (e.persisted) restore()

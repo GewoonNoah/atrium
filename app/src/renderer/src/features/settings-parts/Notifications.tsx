@@ -1,13 +1,12 @@
-import { Play } from 'lucide-react'
 import { useNow } from '@/hooks/useNow'
 import { clockMinutes, isQuiet, quietHoursEnd } from '@/lib/prefs'
-import { SOUNDS, playSound } from '@/lib/sound'
 import { formatClock, formatUntil } from '@/lib/time'
 import { useStore } from '@/store'
 import { isWebVersion } from '@/lib/web'
 import { AlertWords } from './AlertWords'
 import { ChatNotices } from './ChatNotices'
 import { PushSettings } from './PushSettings'
+import { SoundPicker } from './SoundPicker'
 import { Group, Row, Switch } from './kit'
 
 const HOUR = 3_600_000
@@ -68,23 +67,13 @@ export function NotificationSettings() {
           disabled={!prefs.notifications}
           onChange={(v) => setPref('notifyReactions', v)}
         />
-        <Row id="sound" title="Sound for new messages" hint="Click a sound to hear it.">
-          <div className="sounds" role="radiogroup" aria-label="Sound">
-            {SOUNDS.map((s) => (
-              <button
-                key={s.id}
-                type="button"
-                role="radio"
-                aria-checked={prefs.sound === s.id}
-                onClick={() => {
-                  setPref('sound', s.id)
-                  playSound(s.id)
-                }}
-              >
-                {s.id !== 'none' && <Play size={12} aria-hidden="true" />} {s.label}
-              </button>
-            ))}
-          </div>
+        <Row
+          id="sound"
+          title="Sound for new messages"
+          hint="Click a sound to hear it. Your own sounds stay on this device, up to 10 seconds of each. Your other devices then play Soft."
+          stacked
+        >
+          <SoundPicker />
         </Row>
         <Switch
           id="copy-codes"

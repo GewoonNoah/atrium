@@ -749,7 +749,6 @@
   "Clear selection": "Quitar selección",
   "Clear selection (Esc)": "Quitar selección (Esc)",
   "Click a shortcut to change it. Single letters only work when you are not typing.": "Haz clic en un atajo para cambiarlo. Las letras sueltas solo funcionan cuando no estás escribiendo.",
-  "Click a sound to hear it.": "Haz clic en un sonido para oírlo.",
   "Click on a reaction": "Clic en una reacción",
   "Click to copy": "Haz clic para copiar",
   "Click to remove": "Haz clic para quitarla",
@@ -5736,5 +5735,15 @@
   "Atrium hears nothing. Check your microphone.": "Atrium no oye nada. Comprueba tu micrófono.",
   "Could not change the photo": "No se pudo cambiar la foto",
   "Photo of merged people": "Foto de las personas combinadas",
-  "The network whose photo you see for someone on several networks. If they have none there, you see another. You can also choose for one person, in the details of the chat.": "La red cuya foto ves de alguien que está en varias redes. Si no tiene foto allí, ves otra. También puedes elegir para una sola persona, en los detalles del chat."
+  "The network whose photo you see for someone on several networks. If they have none there, you see another. You can also choose for one person, in the details of the chat.": "La red cuya foto ves de alguien que está en varias redes. Si no tiene foto allí, ves otra. También puedes elegir para una sola persona, en los detalles del chat.",
+  "Click a sound to hear it. Your own sounds stay on this device, up to 10 seconds of each. Your other devices then play Soft.": "Haz clic en un sonido para oírlo. Tus propios sonidos se quedan en este dispositivo, hasta 10 segundos de cada uno. Tus otros dispositivos reproducen entonces Suave.",
+  "Add your own sound": "Añadir tu propio sonido",
+  "Remove this sound": "Eliminar este sonido",
+  "Sound removed.": "Sonido eliminado.",
+  "Not on this device": "No está en este dispositivo",
+  "This sound could not be read": "No se pudo leer este sonido",
+  "This sound could not be saved": "No se pudo guardar este sonido",
+  "This sound file is too large": "Este archivo de sonido es demasiado grande",
+  "There is nothing to hear in this file": "En este archivo no se oye nada",
+  "Remove a sound first to add more": "Elimina primero un sonido para añadir más"
 }

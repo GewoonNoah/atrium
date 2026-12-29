@@ -4,6 +4,7 @@ import { describeSettings, parseSettings } from '@/lib/agentSettings'
 import { addChatPicture, loadChatPictures } from '@/lib/chatPictures'
 import { parseCalendarColor, withColor } from '@/lib/eventColor'
 import { savePrefs, withChatPref, withIncognito, type ChatPrefs } from '@/lib/prefs'
+import { loadOwnSounds } from '@/lib/ownSounds'
 import { SOUNDS } from '@/lib/sound'
 import { applyTheme } from '@/lib/theme'
 import { conversationKeyOfChat } from './selectors'
@@ -58,7 +59,7 @@ export async function doForAgent(call: AgentAppCall, get: Get, set: Set): Promis
     }
 
     case 'settings.get':
-      await loadChatPictures()
+      await Promise.all([loadChatPictures(), loadOwnSounds()])
       return describeSettings(get().prefs, (await bridge?.getDesktopSettings?.()) ?? null)
 
     case 'background.add': {
@@ -71,7 +72,7 @@ export async function doForAgent(call: AgentAppCall, get: Get, set: Set): Promis
     }
 
     case 'settings.set': {
-      await loadChatPictures()
+      await Promise.all([loadChatPictures(), loadOwnSounds()])
       const desktop = (await bridge?.getDesktopSettings?.()) ?? null
       const change = parseSettings(data.settings, get().prefs, desktop)
       // The system can refuse these, so they go first: then nothing has changed.

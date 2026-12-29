@@ -382,7 +382,12 @@ const ENTRIES: SettingEntry[] = [
     title: 'Copy sign-in codes by themselves',
     words: 'otp 2fa verification clipboard sms automatic',
   },
-  { id: 'sound', section: 'notifications', title: 'Sound for new messages', words: 'tone ding' },
+  {
+    id: 'sound',
+    section: 'notifications',
+    title: 'Sound for new messages',
+    words: 'tone ding own custom file mp3 ringtone',
+  },
   {
     id: 'quiet',
     section: 'notifications',

@@ -970,6 +970,17 @@ details.sgroup > .srows {
   font-size: var(--fs-base);
 }
 
+.sounds button > .truncate {
+  max-width: 180px;
+}
+
+.sound-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
 .sounds button:hover {
   background: var(--hover);
 }

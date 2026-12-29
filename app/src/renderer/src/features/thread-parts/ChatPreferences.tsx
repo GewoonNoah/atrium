@@ -7,7 +7,8 @@ import { Tick } from '@/components/Tick'
 import { labelsOf } from '@/lib/labels'
 import type { Conversation } from '@/lib/merge'
 import { privacyOf } from '@/lib/prefs'
-import { playSound, SOUNDS, type SoundId } from '@/lib/sound'
+import { useSounds } from '@/hooks/useSounds'
+import { playSound, type SoundId } from '@/lib/sound'
 import { useStore } from '@/store'
 import { isMentionsOnly } from '../chatActions'
 import { LabelIcon } from '../labelIcon'
@@ -59,6 +60,7 @@ export function ChatPreferences({
   const incognito = useStore((s) => !privacyOf(s.prefs, c.key).receipts)
   const typing = useStore((s) => privacyOf(s.prefs, c.key).typing)
   const sound = useStore((s) => s.prefs.chats[c.key]?.sound ?? '')
+  const sounds = useSounds(sound)
   const globalSound = useStore((s) => s.prefs.sound)
   const { setChatPref, toggleIncognito, changeChat } = useStore.getState()
   const timers = c.chats.filter((chat) => (chat.capabilities.disappearing?.length ?? 0) > 0)
@@ -102,7 +104,7 @@ export function ChatPreferences({
             }}
           >
             <option value="">Default</option>
-            {SOUNDS.map((s) => (
+            {sounds.map((s) => (
               <option key={s.id} value={s.id}>
                 {s.label}
               </option>

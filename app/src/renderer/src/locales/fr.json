@@ -749,7 +749,6 @@
   "Clear selection": "Effacer la sélection",
   "Clear selection (Esc)": "Effacer la sélection (Esc)",
   "Click a shortcut to change it. Single letters only work when you are not typing.": "Cliquez sur un raccourci pour le modifier. Les lettres seules ne fonctionnent que lorsque vous n’écrivez pas.",
-  "Click a sound to hear it.": "Cliquez sur un son pour l’écouter.",
   "Click on a reaction": "Cliquer sur une réaction",
   "Click to copy": "Cliquer pour copier",
   "Click to remove": "Cliquer pour retirer",
@@ -5736,5 +5735,15 @@
   "Atrium hears nothing. Check your microphone.": "Atrium n’entend rien. Vérifiez votre micro.",
   "Could not change the photo": "Impossible de changer la photo",
   "Photo of merged people": "Photo des personnes fusionnées",
-  "The network whose photo you see for someone on several networks. If they have none there, you see another. You can also choose for one person, in the details of the chat.": "Le réseau dont vous voyez la photo pour quelqu’un présent sur plusieurs réseaux. S’il n’y en a pas, vous en voyez une autre. Vous pouvez aussi choisir pour une seule personne, dans les détails de la discussion."
+  "The network whose photo you see for someone on several networks. If they have none there, you see another. You can also choose for one person, in the details of the chat.": "Le réseau dont vous voyez la photo pour quelqu’un présent sur plusieurs réseaux. S’il n’y en a pas, vous en voyez une autre. Vous pouvez aussi choisir pour une seule personne, dans les détails de la discussion.",
+  "Click a sound to hear it. Your own sounds stay on this device, up to 10 seconds of each. Your other devices then play Soft.": "Cliquez sur un son pour l’écouter. Vos propres sons restent sur cet appareil, 10 secondes au plus pour chacun. Vos autres appareils jouent alors Arrondi.",
+  "Add your own sound": "Ajouter votre propre son",
+  "Remove this sound": "Supprimer ce son",
+  "Sound removed.": "Son supprimé.",
+  "Not on this device": "Pas sur cet appareil",
+  "This sound could not be read": "Impossible de lire ce son",
+  "This sound could not be saved": "Impossible d’enregistrer ce son",
+  "This sound file is too large": "Ce fichier audio est trop volumineux",
+  "There is nothing to hear in this file": "Il n’y a rien à entendre dans ce fichier",
+  "Remove a sound first to add more": "Supprimez d’abord un son pour en ajouter d’autres"
 }

@@ -752,7 +752,6 @@
   "Clear selection": "Selectie wissen",
   "Clear selection (Esc)": "Selectie wissen (Esc)",
   "Click a shortcut to change it. Single letters only work when you are not typing.": "Klik op een sneltoets om die te wijzigen. Losse letters werken alleen als je niet typt.",
-  "Click a sound to hear it.": "Klik op een geluid om het te horen.",
   "Click on a reaction": "Klik op een reactie",
   "Click to copy": "Klik om te kopiëren",
   "Click to remove": "Klik om te verwijderen",
@@ -5736,5 +5735,15 @@
   "Atrium hears nothing. Check your microphone.": "Atrium hoort niets. Controleer je microfoon.",
   "Could not change the photo": "Kan de foto niet wijzigen",
   "Photo of merged people": "Foto van samengevoegde personen",
-  "The network whose photo you see for someone on several networks. If they have none there, you see another. You can also choose for one person, in the details of the chat.": "Het netwerk waarvan je de foto ziet bij iemand op meerdere netwerken. Heeft diegene daar geen foto, dan zie je een andere. Je kunt het ook voor één persoon kiezen, in de details van de chat."
+  "The network whose photo you see for someone on several networks. If they have none there, you see another. You can also choose for one person, in the details of the chat.": "Het netwerk waarvan je de foto ziet bij iemand op meerdere netwerken. Heeft diegene daar geen foto, dan zie je een andere. Je kunt het ook voor één persoon kiezen, in de details van de chat.",
+  "Click a sound to hear it. Your own sounds stay on this device, up to 10 seconds of each. Your other devices then play Soft.": "Klik op een geluid om het te horen. Je eigen geluiden blijven op dit apparaat, van elk maximaal 10 seconden. Je andere apparaten spelen dan Rond.",
+  "Add your own sound": "Eigen geluid toevoegen",
+  "Remove this sound": "Dit geluid verwijderen",
+  "Sound removed.": "Geluid verwijderd.",
+  "Not on this device": "Niet op dit apparaat",
+  "This sound could not be read": "Dit geluid kon niet worden gelezen",
+  "This sound could not be saved": "Dit geluid kon niet worden opgeslagen",
+  "This sound file is too large": "Dit geluidsbestand is te groot",
+  "There is nothing to hear in this file": "In dit bestand is niets te horen",
+  "Remove a sound first to add more": "Verwijder eerst een geluid om er meer toe te voegen"
 }

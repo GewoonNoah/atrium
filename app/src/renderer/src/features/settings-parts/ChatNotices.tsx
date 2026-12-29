@@ -18,8 +18,9 @@ import type { Chat, ChatPatch } from '@/api/types'
 import { Avatar } from '@/components/Avatar'
 import { Popover } from '@/components/Popover'
 import { useNow } from '@/hooks/useNow'
+import { useSounds } from '@/hooks/useSounds'
 import { isMuted } from '@/lib/chats'
-import { SOUNDS, playSound } from '@/lib/sound'
+import { playSound } from '@/lib/sound'
 import { formatUntil } from '@/lib/time'
 import { useStore } from '@/store'
 import { Fold } from './kit'
@@ -57,8 +58,9 @@ const SEARCH_FROM = 9
 function ChatRow({ chat, mode, now }: { chat: Chat; mode: Mode; now: number }) {
   const key = `chat:${chat.id}`
   const sound = useStore((s) => s.prefs.chats[key]?.sound)
+  const sounds = useSounds(sound)
   const { setChatPref, patchChats } = useStore.getState()
-  const soundLabel = SOUNDS.find((s) => s.id === sound)?.label
+  const soundLabel = sounds.find((s) => s.id === sound)?.label
   const until = mode === 'muted' && chat.muted_until && chat.muted_until > 0 ? chat.muted_until : 0
   const facts = [until ? `Muted until ${formatUntil(until, now)}` : '', soundLabel ?? ''].filter(
     Boolean,
@@ -127,7 +129,7 @@ function ChatRow({ chat, mode, now }: { chat: Chat; mode: Mode; now: number }) {
               >
                 Usual sound
               </button>
-              {SOUNDS.map((s) => (
+              {sounds.map((s) => (
                 <button
                   key={s.id}
                   type="button"
@@ -138,7 +140,8 @@ function ChatRow({ chat, mode, now }: { chat: Chat; mode: Mode; now: number }) {
                     playSound(s.id)
                   }}
                 >
-                  {s.id !== 'none' && <Play size={12} aria-hidden="true" />} {s.label}
+                  {s.id !== 'none' && <Play size={12} aria-hidden="true" />}
+                  <span className="truncate">{s.label}</span>
                 </button>
               ))}
             </div>

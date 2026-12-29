@@ -1,4 +1,8 @@
-export type SoundId = 'soft' | 'pop' | 'bell' | 'none'
+import { isOwnSoundId, loadOwnSounds, ownSounds, toWav, type OwnSoundId } from './ownSounds'
+
+type Tone = 'soft' | 'pop' | 'bell'
+/** A sound of Atrium, or one of your own (lib/ownSounds.ts). */
+export type SoundId = Tone | 'none' | OwnSoundId
 
 export const SOUNDS: { id: SoundId; label: string }[] = [
   { id: 'soft', label: 'Soft' },
@@ -8,7 +12,7 @@ export const SOUNDS: { id: SoundId; label: string }[] = [
 ]
 
 /** Notes of each sound: frequency in Hz, start and length in seconds. */
-const NOTES: Record<Exclude<SoundId, 'none'>, [number, number, number][]> = {
+const NOTES: Record<Tone, [number, number, number][]> = {
   soft: [
     [587, 0, 0.22],
     [880, 0.09, 0.32],
@@ -34,23 +38,7 @@ export function renderSound(
 ): Uint8Array<ArrayBuffer> {
   const seconds = Math.max(...notes.map(([, at, length]) => at + length))
   const count = Math.ceil(seconds * RATE)
-  const bytes = new Uint8Array(44 + count * 2)
-  const view = new DataView(bytes.buffer)
-  const ascii = (at: number, text: string): void => {
-    for (let i = 0; i < text.length; i += 1) bytes[at + i] = text.charCodeAt(i)
-  }
-  ascii(0, 'RIFF')
-  view.setUint32(4, 36 + count * 2, true)
-  ascii(8, 'WAVEfmt ')
-  view.setUint32(16, 16, true)
-  view.setUint16(20, 1, true)
-  view.setUint16(22, 1, true)
-  view.setUint32(24, RATE, true)
-  view.setUint32(28, RATE * 2, true)
-  view.setUint16(32, 2, true)
-  view.setUint16(34, 16, true)
-  ascii(36, 'data')
-  view.setUint32(40, count * 2, true)
+  const samples = new Float32Array(count)
   const attack = 0.012
   for (let i = 0; i < count; i += 1) {
     let value = 0
@@ -63,29 +51,46 @@ export function renderSound(
           : loud * (1 / 1200) ** ((t - attack) / (length - attack))
       value += volume * Math.sin(2 * Math.PI * frequency * t)
     }
-    view.setInt16(44 + i * 2, Math.round(value * 32_767), true)
+    samples[i] = value
   }
-  return bytes
+  return toWav(samples, RATE)
+}
+
+function start(id: SoundId, sound: () => Blob): void {
+  const player = players.get(id) ?? new Audio(URL.createObjectURL(sound()))
+  players.set(id, player)
+  player.currentTime = 0
+  void player.play().catch(() => undefined)
+}
+
+function playTone(id: SoundId): void {
+  // Another computer can have chosen a sound that is not here: of a newer Atrium, or its own.
+  const notes = Object.hasOwn(NOTES, id) ? NOTES[id as Tone] : NOTES.soft
+  start(id, () => new Blob([renderSound(notes)], { type: 'audio/wav' }))
+}
+
+async function playOwn(id: OwnSoundId): Promise<void> {
+  const find = (): Blob | undefined => ownSounds().find((s) => s.id === id)?.blob
+  if (!find()) await loadOwnSounds()
+  const sound = find()
+  if (sound) start(id, () => sound)
+  // Not kept under its own id: it can still be added or put back.
+  else playTone('soft')
 }
 
 /**
- * Plays a short synthesized tone, so no sound files are needed. An audio element and not an
- * AudioContext: creating a context waits for the audio device and froze the window for 300 ms.
+ * Plays a short sound; those of Atrium are made here, so they need no files. An audio element and
+ * not an AudioContext: creating a context waits for the audio device and froze the window for 300 ms.
  */
 export function playSound(id: SoundId): void {
   if (id === 'none') return
   const now = performance.now()
   if (lastPlayed && now - lastPlayed < MIN_GAP_MS) return
   lastPlayed = now
-  let player = players.get(id)
-  if (!player) {
-    // Another computer with a newer Atrium can have chosen a sound that is not here yet.
-    const notes = Object.hasOwn(NOTES, id) ? NOTES[id] : NOTES.soft
-    player = new Audio(URL.createObjectURL(new Blob([renderSound(notes)], { type: 'audio/wav' })))
-    players.set(id, player)
-  }
-  player.currentTime = 0
-  void player.play().catch(() => undefined)
+  // One that is still going, as your own can take seconds, makes place for this one.
+  for (const player of players.values()) player.pause()
+  if (isOwnSoundId(id)) void playOwn(id)
+  else playTone(id)
 }
 
 /** A phone that rings here, and the tone while it rings at the other side. The last note is silence. */
