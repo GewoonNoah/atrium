@@ -321,7 +321,7 @@
 }
 
 .status-frame:has(> img),
-.status-frame:has(> video) {
+.status-frame:has(> video:not([hidden])) {
   background: #000;
 }
 

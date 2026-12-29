@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AtriumClient } from '@/api/client'
-import { setClient } from '@/api/session'
+import { getClient, setClient } from '@/api/session'
+import { chat, message } from '@/testing/fixtures'
 import type { Get, Set } from './slice'
 import { createStatusActions } from './status'
 import type { AppState } from './types'
@@ -44,4 +45,40 @@ describe('what you looked at', () => {
     await state.readStatuses()
     expect(state.statusSeen).toEqual({ noor: 5 })
   })
+})
+
+it('shares a refresh when reopening Status and releases it even on failure', async () => {
+  const refresh = vi.fn(async () => undefined)
+  getClient().refreshStatuses = refresh
+  const first = state.loadStatuses()
+  const again = state.loadStatuses()
+  expect(state.statusBusy).toBe(true)
+  await Promise.all([first, again])
+  expect(refresh).toHaveBeenCalledTimes(1)
+  expect(statusSeen).toHaveBeenCalledTimes(2)
+  expect(state.statusBusy).toBe(false)
+
+  refresh.mockRejectedValueOnce(new Error('offline'))
+  await expect(state.loadStatuses()).rejects.toThrow('offline')
+  expect(state.statusBusy).toBe(false)
+  await state.loadStatuses()
+  expect(refresh).toHaveBeenCalledTimes(3)
+})
+
+it('keeps a file that arrived while the list of updates was being refreshed', async () => {
+  const photo = { id: '', url: '', name: 'story.jpg', kind: 'image', mime: 'image/jpeg' } as const
+  const waiting = message('first', {
+    attachments: [{ ...photo, state: 'queued', retry_ref: 'file' }],
+  })
+  const ready = message('first', { attachments: [{ ...photo, id: 'photo', url: '/photo' }] })
+  const second = message('second')
+  state.chats = { c1: chat('c1', { kind: 'status' }) }
+  state.messages = { c1: [waiting] }
+  getClient().messages = async () => {
+    // The stream delivers the photo before the older answer comes back.
+    state.messages = { c1: [ready] }
+    return { messages: [waiting, second], has_more: false }
+  }
+  await state.readStatuses()
+  expect(state.messages.c1).toEqual([ready, second])
 })

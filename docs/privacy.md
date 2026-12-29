@@ -30,7 +30,7 @@ Atrium is local-first. This page says exactly what is stored where and what leav
 
 Reading your accounts from Beeper stays on this computer: Atrium asks the Beeper app itself, after you approve it there, takes only the list of accounts and gives the access back. See [switching.md](switching.md).
 
-With an Instagram account connected, Atrium also asks Instagram for the stories of the people you follow: about once an hour, and when you open the Status page (at most every ten minutes). It gets small previews as you scroll and the photo or video itself when you open a story or the one before it. They are stored on your computer and removed after 24 hours. Whether Instagram hears which ones you looked at is [your choice](#read-privately-and-typing).
+With an Instagram account connected, Atrium also asks Instagram for the stories of the people you follow about once an hour and when you open the Status page (at most every ten minutes). It gets small previews as you scroll. If you rest the pointer or keyboard focus on a tile, Atrium can load the first photo you would see. When you open a story, it loads that story and the next one. These files are stored on your computer and removed after 24 hours. Loading ahead does not mark a story as seen. Whether Instagram hears which ones you looked at is [your choice](#read-privately-and-typing).
 
 When you choose a network under **All your messages** (Numbers), Atrium asks that network, or for WhatsApp your phone, for the older messages of your chats until it has them all. They are stored like the others.
 
