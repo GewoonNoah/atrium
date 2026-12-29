@@ -371,6 +371,8 @@ A contact is one person, merged across networks: `{id, display_name, avatar_url?
 | `POST /v1/contacts/suggestions/{id}/dismiss` | | `204`. |
 | `GET /v1/search` | query `q`, `limit` (default 30, at most 100), `chat_ids`, `contacts` (default true) | `{chats, contacts, messages}`. Set `contacts=false` to skip the contact lookup and return an empty contacts list. Messages are also found by what is said in their voice messages. |
 
+Everybody in a group is a contact too. When there are more contacts than `limit` and there is no `q`, those with a direct chat go first.
+
 Search reads filters from `q`: `from:sanne`, `in:whatsapp`, `has:photo` (also `video`, `audio`, `file`, `link`), `before:2026-01-31` and `after:2026-01-31`. Put values with spaces in double quotes. Anything else is plain text. With `chat_ids` (at most 20) only messages of those chats are searched and `chats` and `contacts` are empty. Closing the connection stops the search.
 
 `GET /v1/shared` lists what was shared in all chats, newest first: `kind` is `media`, `files` or `links`, with `q` (words in the name of the file, the text, the person or the chat), `network`, `account_id`, `chat_ids` (at most 20, comma separated), `limit` (default 60, at most 200) and `cursor`. The answer is `{messages, next_cursor}`; `next_cursor` is empty at the end. A file that is not here yet is in it, with its `state`. With `chat_ids` it lists those chats only, also a hidden one: `q` then does not look at the name of the chat, and `links` also has messages with a `www.` address or a link preview.
