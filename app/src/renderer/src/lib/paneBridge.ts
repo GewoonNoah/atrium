@@ -61,6 +61,7 @@ export function paneBridge(
     setLocked: nothing,
     setTheme: nothing,
     setWindowColors: nothing,
+    setAppIcon: nothing,
     // The window grows as a whole, and its panes with it.
     setZoom: nothing,
     mailWebShow: (id, bounds) => {

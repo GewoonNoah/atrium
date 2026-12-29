@@ -1,4 +1,4 @@
-import { Check, Copy, ImagePlus, RotateCcw, Trash2 } from 'lucide-react'
+import { Check, Copy, ImagePlus, Link2, RotateCcw, Trash2 } from 'lucide-react'
 import {
   useEffect,
   useId,
@@ -12,6 +12,14 @@ import {
 } from 'react'
 import { Avatar } from '@/components/Avatar'
 import { deriveAccent } from '@/lib/accent'
+import {
+  ACCENT_ICON,
+  appIconSvg,
+  iconHex,
+  ORIGINAL_ICON,
+  svgUrl,
+  type IconStyle,
+} from '@/lib/appIcon'
 import {
   addChatPicture,
   chatPictures,
@@ -36,12 +44,14 @@ import {
 } from '@/lib/palette'
 import { defaultPrefs, type ChatBackground, type Prefs } from '@/lib/prefs'
 import { formatClock } from '@/lib/time'
+import { isWebVersion } from '@/lib/web'
 import { useStore } from '@/store'
 import { CalendarOptions } from '../calendar/CalendarOptions'
 import { Group, Problem, Row, Segmented, Switch } from '../settings-parts/kit'
 import {
   chooseAccent,
   chooseColor,
+  chooseIconColor,
   chooseTheme,
   colorsKey,
   currentChoice,
@@ -191,11 +201,29 @@ function usePalette(): { palette: Palette; colors: Prefs['lightColors'] } {
   )
 }
 
-function AccentPicker() {
-  const accent = usePref('accent')
+interface Dot {
+  id: string
+  label: string
+  hex: string
+  /** Shows while another one is chosen. */
+  mark?: ReactNode
+}
+
+/** Colours to choose from, and one of your own. */
+function ColorDots({
+  label,
+  value,
+  dots,
+  onChange,
+}: {
+  label: string
+  value: string
+  dots: readonly Dot[]
+  onChange: (value: string) => void
+}) {
   const { palette } = usePalette()
-  const preset = ACCENTS.find((a) => a.id === accent)
-  const custom = preset ? null : accentHex(accent)
+  const preset = dots.find((a) => a.id === value)
+  const custom = preset ? null : accentHex(value)
   const [text, setText] = useState(custom ?? '')
   const [invalid, setInvalid] = useState(false)
 
@@ -204,24 +232,24 @@ function AccentPicker() {
     const v = value.startsWith('#') ? value : `#${value}`
     const ok = /^#[0-9a-f]{6}$/i.test(v)
     setInvalid(value.length > 0 && !ok && value.replace('#', '').length >= 6)
-    if (ok) chooseAccent(v.toLowerCase())
+    if (ok) onChange(v.toLowerCase())
   }
   const pickColour = (value: string): void => {
     setText(value)
     setInvalid(false)
-    chooseAccent(value)
+    onChange(value)
   }
   const shown = (hex: string): string => deriveAccent(hex, palette).accent
   const onShown = (hex: string): string => deriveAccent(hex, palette).onAccent
 
   return (
-    <div className="ap-dots" role="radiogroup" aria-label="Accent colour">
-      {ACCENTS.map((a) => (
+    <div className="ap-dots" role="radiogroup" aria-label={label}>
+      {dots.map((a) => (
         <button
           key={a.id}
           type="button"
           role="radio"
-          aria-checked={accent === a.id}
+          aria-checked={value === a.id}
           aria-label={a.label}
           title={a.label}
           className="ap-dot"
@@ -229,10 +257,10 @@ function AccentPicker() {
           onClick={() => {
             setText('')
             setInvalid(false)
-            chooseAccent(a.id)
+            onChange(a.id)
           }}
         >
-          {accent === a.id && <Check size={15} strokeWidth={2.5} aria-hidden="true" />}
+          {value === a.id ? <Check size={15} strokeWidth={2.5} aria-hidden="true" /> : a.mark}
         </button>
       ))}
       <span className="ap-custom">
@@ -257,6 +285,76 @@ function AccentPicker() {
       </span>
     </div>
   )
+}
+
+function AccentPicker() {
+  return (
+    <ColorDots
+      label="Accent colour"
+      value={usePref('accent')}
+      dots={ACCENTS}
+      onChange={chooseAccent}
+    />
+  )
+}
+
+const ICON_LABELS: Record<IconStyle, string> = {
+  color: 'In colour',
+  light: 'Light',
+  dark: 'Dark',
+}
+
+function IconPicker() {
+  const color = usePref('iconColor')
+  const accent = usePref('accent')
+  const style = usePref('iconStyle')
+  const hex = iconHex(color, accent)
+  const dots: Dot[] = [
+    { id: ORIGINAL_ICON, label: 'Original', hex: iconHex(ORIGINAL_ICON, accent) },
+    {
+      id: ACCENT_ICON,
+      label: 'Same as the accent colour',
+      hex: iconHex(ACCENT_ICON, accent),
+      mark: <Link2 size={14} aria-hidden="true" />,
+    },
+    // The original is teal already.
+    ...ACCENTS.filter((a) => a.id !== 'teal'),
+  ]
+  return (
+    <>
+      <Radios
+        label="Style of the app icon"
+        className="ap-cards"
+        itemClass="ap-tile"
+        value={style in ICON_LABELS ? style : 'color'}
+        onChange={(iconStyle) => updatePrefs({ iconStyle })}
+        options={(Object.keys(ICON_LABELS) as IconStyle[]).map((id) => ({
+          value: id,
+          label: ICON_LABELS[id],
+          art: (
+            <span className="ap-art icon" aria-hidden="true">
+              <img src={svgUrl(appIconSvg(hex, id))} width={44} height={44} alt="" />
+            </span>
+          ),
+        }))}
+      />
+      <ColorDots
+        label="Colour of the app icon"
+        value={color}
+        dots={dots}
+        onChange={chooseIconColor}
+      />
+    </>
+  )
+}
+
+/** Where the icon changes: that differs for each system. */
+function iconHint(): string {
+  if (isWebVersion)
+    return 'On the tab of your browser, and in the app on your computer. An icon on a home screen stays as it is.'
+  if (window.atrium?.platform === 'darwin')
+    return 'In the Dock while Atrium is open. When it is closed, macOS shows the original.'
+  return 'In the taskbar, next to the clock and on the shortcuts to Atrium.'
 }
 
 const COLOR_LABELS: Record<OwnColor, string> = {
@@ -776,6 +874,9 @@ export function AppearanceSettings() {
           stacked
         >
           <AccentPicker />
+        </Row>
+        <Row id="app-icon" title="App icon" hint={iconHint()} stacked>
+          <IconPicker />
         </Row>
       </Group>
 

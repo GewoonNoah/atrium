@@ -19,6 +19,7 @@ func TestSettingAllowedIsClosedByDefault(t *testing.T) {
 		"pref:theme":        `1`,
 		"pref:theme.":       `"dark"`,
 		"pref:accent":       `"url(javascript:1)"`,
+		"pref:iconColor":    `"url(javascript:1)"`,
 		"pref:language":     big,
 		"pref:inboxWidth":   `"wide"`,
 		"pref:hotkeys":      `{"a":{"b":1}}`,
@@ -45,6 +46,8 @@ func TestSettingAllowedIsClosedByDefault(t *testing.T) {
 	good := map[string]string{
 		"pref:theme":          `"dark"`,
 		"pref:accent":         `"#E5382B"`,
+		"pref:iconColor":      `"accent"`,
+		"pref:iconStyle":      `"dark"`,
 		"pref:darkColors":     `{"bg":"#10203a"}`,
 		"pref:compact":        `true`,
 		"pref:hotkeys":        `{"search":"mod+k"}`,

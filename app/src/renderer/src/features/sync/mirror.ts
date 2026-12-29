@@ -53,7 +53,8 @@ export const NEVER_SYNCED: ReadonlySet<string> = new Set(['aiUrl'])
 function plausible(name: string, value: unknown): boolean {
   if (typeof value === 'string') {
     if (value.length > 2000) return false
-    if (name === 'accent') return /^(#[0-9a-fA-F]{6}|[a-z][a-z0-9-]{0,30})$/.test(value)
+    if (name === 'accent' || name === 'iconColor')
+      return /^(#[0-9a-fA-F]{6}|[a-z][a-z0-9-]{0,30})$/.test(value)
   }
   // The other lists have keys of their own. What is in these is checked again where it is used.
   if (Array.isArray(value)) {

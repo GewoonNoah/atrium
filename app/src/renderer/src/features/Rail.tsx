@@ -23,7 +23,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { Logo } from '@/components/Logo'
+import { AppLogo } from '@/components/AppLogo'
 import { NetworkBadge } from '@/components/NetworkBadge'
 import { Popover } from '@/components/Popover'
 import { usePhone } from '@/hooks/useNarrow'
@@ -512,7 +512,7 @@ function SideRail() {
   return (
     <nav className="rail" aria-label="Networks and labels">
       <span className="rail-logo">
-        <Logo />
+        <AppLogo />
       </span>
       {newChat && (
         <RailButton

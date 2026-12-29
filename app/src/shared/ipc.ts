@@ -477,6 +477,11 @@ export interface AtriumBridge {
   setTheme(mode: ThemeMode): void
   /** The colours of the page, for the window itself and its buttons on Windows and Linux. */
   setWindowColors?(colors: WindowColors): void
+  /**
+   * The icon of Atrium in other colours: a PNG as a data URL for each size, or null for the one it
+   * comes with. Not in an older desktop shell.
+   */
+  setAppIcon?(pictures: Record<number, string> | null): void
   /** The language of the tray, the Mac menu and native dialogs. */
   setLanguage(language: Language): void
   notify(payload: NotifyPayload): void
@@ -635,6 +640,7 @@ export const IPC = {
   askTouchId: 'atrium:ask-touch-id',
   setTheme: 'atrium:set-theme',
   setWindowColors: 'atrium:set-window-colors',
+  setAppIcon: 'atrium:set-app-icon',
   setLanguage: 'atrium:set-language',
   notify: 'atrium:notify',
   clearNotification: 'atrium:clear-notification',

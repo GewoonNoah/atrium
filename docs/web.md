@@ -385,6 +385,12 @@ The start screen, which the phone shows before Atrium itself is there, has the c
   then. Did you add it earlier or choose another theme? Remove it from the home screen and add it
   again; you then sign in again.
 
+The icon that you choose in **Settings, Appearance, App icon** shows on the tab of the browser. The icon
+on a home screen, or of an Atrium that the browser installed as an app, stays the original: the browser
+takes that one from the server when you add it, and the server does not know what you chose. In the
+desktop app the icon changes in the taskbar, next to the clock and on the shortcuts (Windows and Linux),
+or in the Dock while Atrium is open (macOS).
+
 An [always-on Atrium](always-on.md) on a server of your own, or
 [Atrium in the cloud](cloud.md) where the sync server offers it, replaces the computer: then nothing
 has to be on at home, and networks can be connected from the browser.

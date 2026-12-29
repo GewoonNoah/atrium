@@ -1,4 +1,5 @@
 import type { ThemeMode } from '@shared/ipc'
+import { isIconColor } from '@/lib/appIcon'
 import { resolveScheme } from '@/lib/appearance'
 import { hasColors, schemeOf, type OwnColor } from '@/lib/ownColors'
 import { accentHex, INFARIS_ACCENT, OWN_FILLS, ZINC_ACCENT } from '@/lib/palette'
@@ -142,6 +143,10 @@ export function moveBackground(): void {
 
 export function chooseAccent(accent: string): void {
   if (accentHex(accent)) updatePrefs({ accent })
+}
+
+export function chooseIconColor(iconColor: string): void {
+  if (isIconColor(iconColor)) updatePrefs({ iconColor })
 }
 
 /** Only the settings a look code carries. */

@@ -1,3 +1,4 @@
+import { ICON_STYLES, isIconColor, ORIGINAL_ICON } from '@/lib/appIcon'
 import { EMOJI_CHOICES } from '@/lib/emojiStyle'
 import { cleanColors, type OwnColor, type OwnColors } from '@/lib/ownColors'
 import { accentHex, DEFAULT_ACCENT } from '@/lib/palette'
@@ -27,6 +28,7 @@ const CHOICES = {
   avatars: ['on', 'off'],
   logos: ['small', 'normal', 'large'],
   tone: ['quiet', 'color'],
+  iconstyle: ICON_STYLES,
   clock: ['system', '12', '24'],
   panel: ['right', 'left'],
 } as const
@@ -64,6 +66,7 @@ const FIELDS: {
   },
   { word: 'logos', pref: 'logoSize', out: (p) => p.logoSize, in: (v) => v },
   { word: 'tone', pref: 'logoTone', out: (p) => p.logoTone, in: (v) => v },
+  { word: 'iconstyle', pref: 'iconStyle', out: (p) => p.iconStyle, in: (v) => v },
   { word: 'clock', pref: 'clock', out: (p) => p.clock, in: (v) => v },
   { word: 'panel', pref: 'panelSide', out: (p) => p.panelSide, in: (v) => v },
 ]
@@ -83,6 +86,7 @@ const COLORS: Record<string, { pref: 'lightColors' | 'darkColors'; name: OwnColo
 export const LOOK_KEYS = [
   ...FIELDS.map((f) => f.pref),
   'accent',
+  'iconColor',
   'lightColors',
   'darkColors',
   'inboxWidth',
@@ -94,14 +98,19 @@ export function encodeLook(prefs: Prefs): string {
     .filter(({ word, value }) => (CHOICES[word] as readonly string[]).includes(value))
     // An older Atrium refuses a code with a word that it does not know.
     .filter(({ word, value }) => word !== 'emoji' || value !== 'system')
+    .filter(({ word, value }) => word !== 'iconstyle' || value !== 'color')
     .map(({ word, value }) => `${word}=${value}`)
   const accent = accentHex(prefs.accent) ? prefs.accent : DEFAULT_ACCENT
+  const icon =
+    prefs.iconColor !== ORIGINAL_ICON && isIconColor(prefs.iconColor)
+      ? [`icon=${prefs.iconColor}`]
+      : []
   const colors = Object.entries(COLORS).flatMap(([word, { pref, name }]) => {
     const color = cleanColors(prefs[pref])[name]
     return color ? [`${word}=${color}`] : []
   })
   const inbox = `inbox=${Math.round(prefs.inboxWidth)}`
-  return [PREFIX, ...words, `accent=${accent}`, ...colors, inbox].join(' ')
+  return [PREFIX, ...words, `accent=${accent}`, ...icon, ...colors, inbox].join(' ')
 }
 
 export type Decoded = { ok: true; patch: Partial<Prefs> } | { ok: false; error: string }
@@ -126,6 +135,9 @@ export function decodeLook(code: string): Decoded {
     if (word === 'accent') {
       if (!accentHex(value)) return { ok: false, error: 'The accent colour is not valid.' }
       patch.accent = value.startsWith('#') ? value.toLowerCase() : value
+    } else if (word === 'icon') {
+      if (!isIconColor(value)) return { ok: false, error: 'The colour of the icon is not valid.' }
+      patch.iconColor = value.startsWith('#') ? value.toLowerCase() : value
     } else if (Object.hasOwn(COLORS, word)) {
       const { pref, name } = COLORS[word] as (typeof COLORS)[string]
       const color = cleanColors({ [name]: value })[name]

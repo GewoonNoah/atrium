@@ -1,6 +1,7 @@
 import { join } from 'node:path'
 import { Notification, app, globalShortcut, powerMonitor } from 'electron'
 import { IPC } from '../shared/ipc'
+import { AppIcon } from './appIcon'
 import { CoreSupervisor } from './core'
 import { coreKey } from './coreKey'
 import { DesktopSettingsStore } from './desktop'
@@ -63,6 +64,7 @@ const core: CoreSupervisor = new CoreSupervisor(
   }),
 )
 const tray = new TrayIcon(() => windows.showMain())
+const icon = new AppIcon(tray)
 const desktop = new DesktopSettingsStore({
   setTray: (on) => {
     if (on) tray.show()
@@ -171,6 +173,7 @@ if (installerBusyNow()) {
     registerIpc({
       core,
       windows,
+      icon,
       desktop,
       secrets: new Secrets(),
       speech,
@@ -186,7 +189,7 @@ if (installerBusyNow()) {
     onLanguage(menu)
     // The proxy must be known before the core starts. The core and the window then start side by
     // side; the rest of the settings can wait for them.
-    await Promise.all([windows.loadState(), desktop.load()])
+    await Promise.all([windows.loadState(), desktop.load(), icon.load()])
     core.start()
     const back = comesBack()
     windows.showMain({
@@ -201,6 +204,7 @@ if (installerBusyNow()) {
     app.on('activate', () => windows.showMain())
     await desktop.apply()
     await addToMenu().catch((error: unknown) => console.warn('No menu entry:', error))
+    icon.refresh()
   })
   app.on('window-all-closed', () => {
     if (!isMac && !desktop.tray) app.quit()

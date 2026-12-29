@@ -55,6 +55,7 @@ var laterPrefKinds = map[string]int{
 	"calendarWeekends": kindBool, "calendarWeekNumbers": kindBool, "calendarFrom": kindString, "calendarTo": kindString,
 	"calendarLength": kindNumber, "calendarDimPast": kindBool, "calendarAlert": kindNumber, "calendarColors": kindStringMap,
 	"calendarMerged": kindStringMap, "viewerDetails": kindBool, "viewerDetailsMore": kindBool,
+	"iconColor": kindString, "iconStyle": kindString,
 }
 
 // laterSetting says whether an older Atrium can remove this key without anybody asking for it.
@@ -178,7 +179,7 @@ func prefValueOK(name string, kind int, v json.RawMessage) bool {
 		if json.Unmarshal(v, &s) != nil || len(s) > maxStringValue {
 			return false
 		}
-		return name != "accent" || accentPattern.MatchString(s)
+		return name != "accent" && name != "iconColor" || accentPattern.MatchString(s)
 	case kindBool:
 		var b bool
 		return json.Unmarshal(v, &b) == nil

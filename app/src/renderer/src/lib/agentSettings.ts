@@ -4,6 +4,7 @@ import type { DesktopSettings } from '@shared/ipc'
 import { languages } from '@shared/languages'
 import { INBOX_WIDTH } from './appearance'
 import { chatPictures } from './chatPictures'
+import { ICON_STYLES, isIconColor } from './appIcon'
 import { EMOJI_CHOICES } from './emojiStyle'
 import { HOTKEYS } from './hotkeys'
 import { newTxnId } from './id'
@@ -208,6 +209,16 @@ const accent: Setting<string> = {
   },
 }
 
+const iconValues = `one of: original, accent (the same as the accent colour), ${accents}, or a colour such as #0D9488`
+const iconColor: Setting<string> = {
+  about: 'The colour of the icon of Atrium itself, such as in the taskbar or the Dock.',
+  values: iconValues,
+  parse(value) {
+    if (typeof value !== 'string' || !isIconColor(value)) throw new Error(`must be ${iconValues}`)
+    return value
+  },
+}
+
 const colors = (theme: string): Setting<Prefs['lightColors']> => ({
   about: `Colours of the user on top of the ${theme} theme: bg (background), sidebar, bubble (messages of others) and text. Give only what changes. Text stays readable by itself.`,
   values: 'an object such as {"bg": "#10203a"}. null takes a colour away',
@@ -242,6 +253,11 @@ const APP: Record<AppName, Setting<any>> = {
   lightVariant: oneOf('The light theme.', 'default', 'warm', 'infaris', 'zinc'),
   darkVariant: oneOf('The dark theme.', 'default', 'dim', 'black', 'infaris', 'zinc'),
   accent,
+  iconColor,
+  iconStyle: oneOf(
+    'The icon of Atrium itself: on its colour, or in its colour on a light or dark square.',
+    ...ICON_STYLES,
+  ),
   lightColors: colors('light'),
   darkColors: colors('dark'),
   textSize: oneOf('Size of the text.', 'small', 'normal', 'large', 'huge'),

@@ -1,3 +1,4 @@
+import { ORIGINAL_ICON, type IconStyle } from './appIcon'
 import type { EmojiChoice } from './emojiStyle'
 import type { ThemeMode } from '@shared/ipc'
 import { DEFAULT_ACCENT } from './palette'
@@ -89,6 +90,9 @@ export interface Prefs {
   darkVariant: 'default' | 'dim' | 'black' | 'infaris' | 'zinc'
   /** A preset id or "#rrggbb". */
   accent: string
+  /** The icon of the app: "original", "accent" for the colour above, a preset id or "#rrggbb". */
+  iconColor: string
+  iconStyle: IconStyle
   /** Your own background and other colours on top of the light and the dark theme. */
   lightColors: OwnColors
   darkColors: OwnColors
@@ -250,6 +254,8 @@ export const defaultPrefs: Prefs = {
   lightVariant: 'default',
   darkVariant: 'default',
   accent: DEFAULT_ACCENT,
+  iconColor: ORIGINAL_ICON,
+  iconStyle: 'color',
   lightColors: {},
   darkColors: {},
   messageStyle: 'bubbles',

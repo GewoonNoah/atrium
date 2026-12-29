@@ -755,6 +755,10 @@
   );
 }
 
+.ap-art.icon {
+  height: 68px;
+}
+
 .ap-art.photo {
   background-position: center;
   background-size: cover;

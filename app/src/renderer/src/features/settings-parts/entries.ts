@@ -152,6 +152,12 @@ const ENTRIES: SettingEntry[] = [
     words: 'colour color highlight custom',
   },
   {
+    id: 'app-icon',
+    section: 'appearance',
+    title: 'App icon',
+    words: 'icon logo colour color taskbar dock tray tab desktop shortcut light dark custom',
+  },
+  {
     id: 'colours',
     section: 'appearance',
     title: 'Your own colours',

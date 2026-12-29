@@ -1,6 +1,6 @@
 import { RefreshCw, Star } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { Logo } from '@/components/Logo'
+import { AppLogo } from '@/components/AppLogo'
 import { useUpdate } from '@/hooks/useUpdate'
 import { LICENSE_NAME, REPO_URL } from '@/lib/app'
 import { formatBuild } from '@/lib/time'
@@ -43,7 +43,7 @@ export function AboutSettings() {
   return (
     <>
       <div className="about">
-        <Logo size={48} />
+        <AppLogo size={48} />
         <p>
           <b>{isWebVersion ? 'Atrium in the browser' : `Atrium ${version}`}</b>
           <br />

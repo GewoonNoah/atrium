@@ -15,6 +15,7 @@ import {
 } from 'electron'
 import { isLanguage } from '../shared/languages'
 import { IPC, type CoreConnection, type LoginWindowParams } from '../shared/ipc'
+import type { AppIcon } from './appIcon'
 import { aiChat, aiHear, aiTranscribe } from './ai'
 import { pageLocked } from './beside'
 import { makeBackup, restoreBackup } from './backup'
@@ -48,6 +49,7 @@ import type { Windows } from './windows'
 export interface IpcDeps {
   core: CoreSupervisor
   windows: Windows
+  icon: AppIcon
   desktop: DesktopSettingsStore
   secrets: Secrets
   speech: Speech
@@ -182,6 +184,7 @@ export function registerIpc(deps: IpcDeps): void {
     if (mode === 'system' || mode === 'light' || mode === 'dark') nativeTheme.themeSource = mode
   })
   listen(IPC.setWindowColors, (_event, colors: unknown) => windows.setColors(colors))
+  listen(IPC.setAppIcon, (_event, pictures: unknown) => deps.icon.set(pictures))
   listen(IPC.setLanguage, (_event, language: unknown) => {
     if (isLanguage(language)) void setLanguage(language)
   })

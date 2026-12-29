@@ -1,4 +1,5 @@
 import { deriveAccent } from './accent'
+import { ICON_STYLES, iconHex, paintAppIcon, type IconStyle } from './appIcon'
 import {
   chatPictureUrl,
   isPictureId,
@@ -39,6 +40,9 @@ export interface Look {
   scheme: Scheme
   variant: Variant
   accent: string
+  /** The icon of the app, as "#rrggbb". */
+  icon: string
+  iconStyle: IconStyle
   /** Your own colours for this scheme. */
   colors: OwnColors
   density: 'comfortable' | 'compact'
@@ -105,10 +109,13 @@ export function lookOf(prefs: Partial<Prefs>): Look {
   const dark = pick(prefs.darkVariant, ['default', 'dim', 'black', 'infaris', 'zinc'], 'default')
   const width = Number(prefs.inboxWidth)
   const font = pick(prefs.font, ['inter', 'system', 'readable'], 'inter')
+  const accent = accentHex(String(prefs.accent ?? '')) ? String(prefs.accent) : DEFAULT_ACCENT
   return {
     scheme,
     variant: scheme === 'light' ? light : dark,
-    accent: accentHex(String(prefs.accent ?? '')) ? String(prefs.accent) : DEFAULT_ACCENT,
+    accent,
+    icon: iconHex(String(prefs.iconColor ?? ''), accent),
+    iconStyle: pick(prefs.iconStyle, ICON_STYLES, 'color'),
     colors: cleanColors(scheme === 'light' ? prefs.lightColors : prefs.darkColors),
     density: prefs.compact === true ? 'compact' : 'comfortable',
     textSize: pick(prefs.textSize, ['small', 'normal', 'large', 'huge'], 'normal'),
@@ -240,6 +247,9 @@ export function applyAppearance(prefs: Prefs): Look {
     root.style.setProperty('--on-accent-soft', tokens.onAccentSoft)
     root.style.setProperty('--link', tokens.link)
   }
+
+  if (!before || before.icon !== look.icon || before.iconStyle !== look.iconStyle)
+    paintAppIcon(look.icon, look.iconStyle)
 
   if (!before || before.clock !== look.clock) {
     setClockFormat(look.clock)

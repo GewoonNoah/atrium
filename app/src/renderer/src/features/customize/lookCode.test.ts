@@ -19,6 +19,8 @@ describe('look codes', () => {
       chatBackground: 'dots',
       font: 'system',
       emojiStyle: 'apple',
+      iconColor: '#7c3aed',
+      iconStyle: 'dark',
       showAvatars: false,
       logoSize: 'large',
       clock: '12',
@@ -53,6 +55,13 @@ describe('look codes', () => {
   it('names the emoji only when they are not those of the system', () => {
     expect(encodeLook(defaultPrefs)).not.toContain('emoji=')
     expect(encodeLook(prefs({ emojiStyle: 'google' }))).toContain('emoji=google')
+  })
+
+  it('names the icon of the app only when it is not the original', () => {
+    expect(encodeLook(defaultPrefs)).not.toContain('icon')
+    expect(encodeLook(prefs({ iconColor: 'accent' }))).toContain(' icon=accent')
+    expect(encodeLook(prefs({ iconColor: 'url(x)' }))).not.toContain('icon')
+    expect(decodeLook('atrium-look-1 icon=url').ok).toBe(false)
   })
 
   it('stays short', () => {

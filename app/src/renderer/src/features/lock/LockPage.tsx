@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { Arcade } from '@/components/Arcade'
-import { Logo } from '@/components/Logo'
+import { AppLogo } from '@/components/AppLogo'
 
 /** The page that asks for a passcode or sets one. It looks like signing in in the browser (gate.css). */
 export function LockPage({
@@ -25,7 +25,7 @@ export function LockPage({
       <div className="web-gate">
         <div className="web-pane scroll">
           <div className="web-brand">
-            <Logo size={32} />
+            <AppLogo size={32} />
             Atrium
           </div>
           {children}

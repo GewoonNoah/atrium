@@ -44,6 +44,7 @@ const bridge: AtriumBridge = {
   mouseHere: () => ipcRenderer.invoke(IPC.mouseHere),
   setTheme: (mode: ThemeMode) => ipcRenderer.send(IPC.setTheme, mode),
   setWindowColors: (colors) => ipcRenderer.send(IPC.setWindowColors, colors),
+  setAppIcon: (pictures) => ipcRenderer.send(IPC.setAppIcon, pictures),
   setLanguage: (language: Language) => ipcRenderer.send(IPC.setLanguage, language),
   notify: (payload: NotifyPayload) => ipcRenderer.send(IPC.notify, payload),
   clearNotification: (tag: string) => ipcRenderer.send(IPC.clearNotification, tag),
