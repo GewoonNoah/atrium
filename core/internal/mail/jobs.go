@@ -89,6 +89,8 @@ type Job struct {
 	// puts under it. With KeepSign the one of the page may stay when it says the same.
 	OwnSign  bool `json:"own_sign,omitempty"`
 	KeepSign bool `json:"keep_sign,omitempty"`
+	// Told is WebTold from before a change, for WebDone.
+	Told int `json:"-"`
 }
 
 // JobKey is one of several messages.

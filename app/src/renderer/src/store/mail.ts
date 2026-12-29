@@ -377,6 +377,11 @@ export function createMailActions(set: SetState, get: Get): MailActions {
   /** Changes that the core has not confirmed yet; a list read meanwhile must not undo them. */
   const marking = new Map<string, Partial<MailMessage>>()
   const moving = new Set<string>()
+  /**
+   * Mailboxes with a change that the core does not count yet. `told` is what the core said last and
+   * `shown` is what is on screen; `up` says that something was marked as unread here.
+   */
+  const ahead = new Map<string, { told: number; shown: number; up: boolean; busy: number }>()
   /** Only the newest answer for a list counts. */
   const asked = new Map<string, number>()
   let latestRefresh = 0
@@ -387,7 +392,7 @@ export function createMailActions(set: SetState, get: Get): MailActions {
   const readUpTo = new Map<string, number>()
   const jobs = new Set<string>()
   /** Web mailboxes whose page told a number since Atrium started. */
-  const counted = new Set<string>()
+  const numbered = new Set<string>()
   /** Counts that are told if the mail itself does not come. */
   const counting = new Map<string, ReturnType<typeof setTimeout>>()
   let settle: ReturnType<typeof setTimeout> | undefined
@@ -957,8 +962,79 @@ export function createMailActions(set: SetState, get: Get): MailActions {
     if (mail().view.mailbox === id) show({ ...ALL_INBOXES, filter: 'all', search: '' })
   }
 
-  const putBox = (box: Mailbox): void =>
+  /** A mailbox as the core has it, with the count that is ahead of it while a change is on its way. */
+  function counted(box: Mailbox): Mailbox {
+    const a = ahead.get(box.id)
+    if (!a) return box
+    // Less can be the change itself, and more is new mail unless it was marked as unread here.
+    if (box.unread > a.told && !a.up) a.shown += box.unread - a.told
+    a.told = box.unread
+    return { ...box, unread: Math.max(0, a.shown) }
+  }
+
+  const putBox = (raw: Mailbox): void => {
+    const box = counted(raw)
     patch((m) => ({ boxes: sortBoxes([...m.boxes.filter((b) => b.id !== box.id), box]) }))
+  }
+
+  /** What the core said, without what is ahead of it. */
+  const toldUnread = (box: Mailbox): number => ahead.get(box.id)?.told ?? box.unread
+
+  function inInbox(m: MailMessage): boolean {
+    if (m.snoozed_until) return false // that is not in the count
+    if (m.web) return !m.folder
+    const folder = messageFolder(m, mail().folders[m.mailbox_id])
+    if (folder) return folder.role === 'inbox'
+    // The folders are only read when somebody opens them. Without them the place on screen tells.
+    const { view } = mail()
+    return get().view === 'inbox' || (!view.folder && !view.role && !view.search.trim())
+  }
+
+  /**
+   * Counts a change at once, because a server or the page of a web mailbox can take seconds. What it
+   * gives is for when the change is done or failed: then the count of the core is right again.
+   */
+  function countAhead(changes: Iterable<readonly [box: string, by: number]>): () => Promise<void> {
+    const sums = new Map<string, number>()
+    for (const [id, by] of changes) sums.set(id, (sums.get(id) ?? 0) + by)
+    const shown = (): void =>
+      patch((m) => ({
+        boxes: m.boxes.map((b) => {
+          const a = sums.has(b.id) && ahead.get(b.id)
+          return a ? { ...b, unread: Math.max(0, a.shown) } : b
+        }),
+      }))
+    for (const [id, by] of sums) {
+      const box = mail().boxes.find((b) => b.id === id)
+      const a = ahead.get(id) ?? {
+        ...{ told: box?.unread ?? 0, shown: box?.unread ?? 0 },
+        ...{ up: false, busy: 0 },
+      }
+      a.shown += by
+      a.up ||= by > 0
+      a.busy += 1
+      ahead.set(id, a)
+    }
+    if (sums.size > 0) shown()
+    return async () => {
+      if (sums.size === 0) return
+      for (const id of sums.keys()) {
+        const a = ahead.get(id)
+        if (a) a.busy -= 1
+      }
+      // The event with the new count can come after the answer, so ask for it.
+      const now = await getClient()
+        .mail.mailboxes()
+        .catch(() => [])
+      for (const id of sums.keys()) {
+        const a = ahead.get(id)
+        if (!a || a.busy > 0) continue // the last change does it
+        a.shown = now.find((b) => b.id === id)?.unread ?? a.told
+      }
+      shown()
+      for (const id of sums.keys()) if (ahead.get(id)?.busy === 0) ahead.delete(id)
+    }
+  }
 
   /** The same between the chats in the inbox, where the next one can be a chat. */
   function rowAfter(ids: ReadonlySet<string>): string | null {
@@ -1044,7 +1120,7 @@ export function createMailActions(set: SetState, get: Get): MailActions {
       } catch {
         return // A core without mail; the chats work as always.
       }
-      patch({ boxes: sortBoxes(boxes), loaded: true })
+      patch({ boxes: sortBoxes(boxes.map(counted)), loaded: true })
       moreChanged()
       clearNotices()
       const { view, folders } = mail()
@@ -1463,6 +1539,14 @@ export function createMailActions(set: SetState, get: Get): MailActions {
       })
       if ('starred' in change && all.some(pageOnly)) get().showToast(IN_PAGE, { tone: 'error' })
       if (ids.length === 0) return
+      const { unread } = change
+      const settled = countAhead(
+        ids.flatMap((id) => {
+          const m = mail().messages[id]
+          if (!m || unread === undefined || m.unread === unread || !inInbox(m)) return []
+          return [[m.mailbox_id, unread ? 1 : -1] as const]
+        }),
+      )
       for (const id of ids) marking.set(id, { ...marking.get(id), ...change })
       patch((m) => {
         const messages = { ...m.messages }
@@ -1483,6 +1567,7 @@ export function createMailActions(set: SetState, get: Get): MailActions {
         const own = marking.get(id)
         if (own && keys.every((k) => own[k] === change[k])) marking.delete(id)
       }
+      void settled()
       if (!problem) return
       get().showToast(reason(problem, 'That did not work'), { tone: 'error' })
       await reread()
@@ -1519,6 +1604,12 @@ export function createMailActions(set: SetState, get: Get): MailActions {
       })
       if (list.length === 0) return
       const ids = new Set(list.map((m) => m.id))
+      const settled = countAhead(
+        list.flatMap((m) => {
+          const by = Number(role === 'inbox') - Number(inInbox(m))
+          return m.unread && by !== 0 ? [[m.mailbox_id, by] as const] : []
+        }),
+      )
       takeOut(ids)
       // A text that is here already has to know too: pictures do not load by themselves in junk.
       const setJunk = (of: (id: string) => boolean | undefined): void =>
@@ -1564,6 +1655,8 @@ export function createMailActions(set: SetState, get: Get): MailActions {
         outAgain(ids, true)
         await reread()
         return
+      } finally {
+        void settled()
       }
       setJunk(() => role === 'junk')
       outAgain(ids)
@@ -1636,20 +1729,21 @@ export function createMailActions(set: SetState, get: Get): MailActions {
       const box = mail().boxes.find((b) => b.id === state.id)
       if (!box || state.unread === null || !leads(get())) return
       // The page also counts what is snoozed here, so its numbers are compared with each other.
-      const said = box.page_unread ?? box.unread
-      const known = counted.has(box.id) || said > 0
-      counted.add(box.id)
+      const had = toldUnread(box)
+      const said = box.page_unread ?? had
+      const known = numbered.has(box.id) || said > 0
+      numbered.add(box.id)
       if (state.unread === said) return
-      const unread = Math.max(0, box.unread + state.unread - said)
+      const unread = Math.max(0, had + state.unread - said)
       // The first number after signing in is all that was there, not news.
-      if (unread > box.unread && known && box.notify) {
-        const before = box.unread
+      if (unread > had && known && box.notify) {
+        const before = had
         clearTimeout(counting.get(box.id))
         counting.set(
           box.id,
           setTimeout(() => {
             const now = mail().boxes.find((b) => b.id === box.id)
-            const fresh = (now?.unread ?? 0) - before
+            const fresh = (now ? toldUnread(now) : 0) - before
             if (!now?.notify || fresh <= 0 || !mayNotify()) return
             const text = fresh === 1 ? '1 new mail' : `${fresh} new mails`
             notify(

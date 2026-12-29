@@ -6,6 +6,54 @@ import (
 	"time"
 )
 
+func TestJobsChangeTheCountOfAWebMailbox(t *testing.T) {
+	s := open(t, t.TempDir())
+	box := webBox(t, s)
+	now := time.Now()
+	row := func(key string, minutes int, unread bool) WebRow {
+		return WebRow{Key: key, From: "Noor <noor@org.example>", Subject: "S" + key, Date: now.Add(-time.Duration(minutes) * time.Minute).UnixMilli(), Unread: unread}
+	}
+	if err := s.PutWeb(t.Context(), box, WebPage{Tab: "focused", Messages: []WebRow{row("1", 1, true), row("2", 2, true), row("3", 3, true), row("4", 4, false)}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.PutWeb(t.Context(), box, WebPage{Tab: tabFound, Messages: []WebRow{row("old", 9000, true)}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.SetWebUnread(t.Context(), box, 5); err != nil {
+		t.Fatal(err)
+	}
+	told := s.WebTold(box)
+	for _, c := range []struct {
+		key, action string
+		want        int
+	}{
+		{"1", JobSeen, 4},
+		{"1", JobSeen, 4}, // it was read already
+		{"2", JobArchive, 3},
+		{"4", JobUnread, 4},
+		{"3", JobStar, 4},
+		{"old", JobSeen, 4}, // not in the inbox
+		{"4", JobTrash, 3},
+	} {
+		if err := s.WebDone(t.Context(), box, c.key, Job{Action: c.action, Told: told}); err != nil {
+			t.Fatal(err)
+		}
+		if m, err := s.Mailbox(t.Context(), box); err != nil || m.Unread != c.want || m.PageUnread != c.want {
+			t.Errorf("%s %s: %d and %d, want %d (%v)", c.action, c.key, m.Unread, m.PageUnread, c.want, err)
+		}
+	}
+	// The page told its own count during the job, with this change in it.
+	if _, err := s.SetWebUnread(t.Context(), box, 2); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.WebDone(t.Context(), box, "3", Job{Action: JobSeen, Told: told}); err != nil {
+		t.Fatal(err)
+	}
+	if m, err := s.Mailbox(t.Context(), box); err != nil || m.Unread != 2 {
+		t.Errorf("counted twice: %d %v", m.Unread, err)
+	}
+}
+
 func TestSnoozeInAWebMailbox(t *testing.T) {
 	s := open(t, t.TempDir())
 	box := webBox(t, s)

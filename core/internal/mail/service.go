@@ -77,6 +77,7 @@ type Service struct {
 	ctx      context.Context
 	workers  map[string]*worker
 	web      map[string]string // state of web mailboxes, as the app reports it
+	webTold  map[string]int    // how often the page of each told its count
 	busy     map[string]bool   // mail of the outbox and reminders that something happens to
 	looked   map[string]bool   // unsure mail that was looked for in the sent mail
 	logosNow map[string]bool   // sites that are looked at for a logo
@@ -787,9 +788,23 @@ func (s *Service) SetWebUnread(ctx context.Context, id string, unread int) (*Mai
 	if n, _ := res.RowsAffected(); n == 0 {
 		return nil, ErrNotFound
 	}
+	s.mu.Lock()
+	if s.webTold == nil {
+		s.webTold = map[string]int{}
+	}
+	s.webTold[id]++
+	s.mu.Unlock()
 	s.publishMailbox(id)
 	m, err := s.Mailbox(ctx, id)
 	return &m, err
+}
+
+// WebTold is how often the page of a web mailbox told its count. When that did not change during a
+// job, the count is still the one from before it.
+func (s *Service) WebTold(id string) int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.webTold[id]
 }
 
 // --- reading ----------------------------------------------------------------

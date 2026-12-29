@@ -75,7 +75,7 @@ func (s *Server) changeWeb(ctx context.Context, ids []string, change mail.Job) e
 
 // changeInBox changes messages of one mailbox and says how many are done.
 func (s *Server) changeInBox(ctx context.Context, box string, keys []string, change mail.Job) (int, error) {
-	change.MailboxID = box
+	change.MailboxID, change.Told = box, s.Mail.WebTold(box)
 	// What was done in the page has to be known here, also when nobody waits for the answer any more.
 	keep := context.WithoutCancel(ctx)
 	noTime := badRequest("There was no time for it. Try again")

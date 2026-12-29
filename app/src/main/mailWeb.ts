@@ -138,6 +138,8 @@ const ANSWERS: readonly MailWebAnswer[] = ['reply', 'replyAll', 'forward']
 const AWAKE_SEARCH_MS = 15_000
 /** How long a person must have been away from a page before Atrium searches in it. */
 const LEFT_MS = 60_000
+/** After a change an awake page can show the old count this long. */
+const RECOUNT_MS = 10_000
 const PAGE_SIZE = { width: 1280, height: 900 }
 /** The page for jobs is higher: a list only has the rows that fit, so this saves scrolling. */
 const HELPER_SIZE = { width: 1280, height: 1800 }
@@ -232,6 +234,8 @@ export class MailWeb {
   private boxes = new Map<string, MailWebBox>()
   private settings: MailWebSettings = { awake: 1, checkMinutes: 0 }
   private readonly states = new Map<string, MailWebState>()
+  /** From when the count of a page is told once more after a change, also when it is the same. */
+  private readonly recounts = new Map<string, number>()
   private readonly awake = new Map<string, Awake>()
   private readonly opening = new Set<string>()
   private readonly ending = new Set<Promise<void>>()
@@ -630,6 +634,11 @@ export class MailWeb {
         }
       }
     }
+    // The core counted the change already, so the number from before it may not be told again.
+    if (done.length > 0 && (away || action === 'seen' || action === 'unread')) {
+      if (this.awake.has(id)) this.recounts.set(id, Date.now() + RECOUNT_MS)
+      else this.set(id, { unread: null })
+    }
     // Other mail came up in the list, which would show here only after a while.
     const awake = this.awake.get(id)
     if (awake && action === 'recent') this.wasRead(awake)
@@ -983,7 +992,11 @@ export class MailWeb {
     if (state.status === 'signed_out') {
       if (old.status !== 'signed_out') this.signedOutAt.set(id, Date.now())
     } else if (state.status !== 'loading') this.signedOutAt.delete(id)
+    const recount =
+      typeof next.unread === 'number' && Date.now() > (this.recounts.get(id) ?? Infinity)
+    if (recount) this.recounts.delete(id)
     if (
+      !recount &&
       this.states.has(id) &&
       state.status === old.status &&
       state.unread === old.unread &&

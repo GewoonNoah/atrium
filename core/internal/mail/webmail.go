@@ -269,6 +269,13 @@ func leaves(action string) bool {
 func (s *Service) WebDone(ctx context.Context, mailboxID, key string, change Job) error {
 	action := change.Action
 	s.talks.done(WebID(mailboxID, key), action)
+	counted, err := s.countDone(ctx, mailboxID, key, change)
+	if err != nil {
+		return err
+	}
+	if counted {
+		defer s.publishMailbox(mailboxID)
+	}
 	query, args := `UPDATE web_messages SET unread = ? WHERE mailbox_id = ? AND key = ?`, []any{action == JobUnread, mailboxID, key}
 	switch {
 	case leaves(action):
@@ -283,7 +290,7 @@ func (s *Service) WebDone(ctx context.Context, mailboxID, key string, change Job
 			return err
 		}
 	}
-	_, err := s.db.w.ExecContext(ctx, query, args...)
+	_, err = s.db.w.ExecContext(ctx, query, args...)
 	if err == nil && (action == JobSeen || action == JobUnread) {
 		_, err = s.db.w.ExecContext(ctx, `UPDATE web_lines SET unread = ? WHERE mailbox_id = ? AND key = ?`, args...)
 	}
@@ -296,6 +303,28 @@ func (s *Service) WebDone(ctx context.Context, mailboxID, key string, change Job
 	}
 	s.webChanged(mailboxID)
 	return err
+}
+
+// countDone changes the count of the page for what a job did to a message in the inbox, because a page
+// that sleeps only counts again at the next check. A page that told its count meanwhile knows better.
+func (s *Service) countDone(ctx context.Context, mailboxID, key string, change Job) (bool, error) {
+	by, was := -1, true
+	switch {
+	case change.Action == JobUnread:
+		by, was = 1, false
+	case change.Action != JobSeen && !leaves(change.Action), change.Action == JobMove && change.Folder == RoleInbox:
+		return false, nil
+	}
+	if s.WebTold(mailboxID) != change.Told {
+		return false, nil
+	}
+	res, err := s.db.w.ExecContext(ctx, `UPDATE mailboxes SET web_unread = MAX(0, web_unread + ?) WHERE id = ?
+		AND EXISTS (SELECT 1 FROM web_messages WHERE mailbox_id = mailboxes.id AND key = ? AND tab != ? AND unread = ?)`, by, mailboxID, key, tabFound, was)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
 }
 
 // WebSeen says when the inbox of each web mailbox was last read. One that is missing never was.

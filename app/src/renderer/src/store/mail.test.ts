@@ -194,6 +194,80 @@ describe('changing mail', () => {
     await done
   })
 
+  describe('the count', () => {
+    const unread = () => get().mail.boxes.find((b) => b.id === 'b1')?.unread
+    const core = (n: number) => api.mailboxes.mockResolvedValue([box('b1', { unread: n })])
+    const later = () => {
+      let finish = (): void => undefined
+      const answer = new Promise<undefined>((r) => (finish = () => r(undefined)))
+      return { answer, finish: () => finish() }
+    }
+    beforeEach(() => event('mail.mailbox', box('b1', { unread: 3 })))
+    afterEach(() => api.mailboxes.mockImplementation(async () => [box('b1')]))
+
+    it('goes down at once, and not up again while other mail is still being marked', async () => {
+      const [one, two] = [later(), later()]
+      api.mark.mockReturnValueOnce(one.answer).mockReturnValueOnce(two.answer)
+      const first = get().markMail(['m1'], { unread: false })
+      expect(unread()).toBe(2)
+      const second = get().markMail(['m2'], { unread: false })
+      expect(unread()).toBe(1)
+      core(2)
+      event('mail.mailbox', box('b1', { unread: 2 }))
+      one.finish()
+      await first
+      expect(unread()).toBe(1)
+      event('mail.mailbox', box('b1', { unread: 3 })) // new mail
+      expect(unread()).toBe(2)
+      core(2)
+      two.finish()
+      await second
+      await vi.waitFor(() => expect(api.mailboxes).toHaveBeenCalledTimes(3))
+      expect(unread()).toBe(2)
+      // From here on the core decides again.
+      await Promise.resolve()
+      event('mail.mailbox', box('b1', { unread: 0 }))
+      expect(unread()).toBe(0)
+    })
+
+    it('comes back when the core refuses', async () => {
+      core(3)
+      api.mark.mockRejectedValueOnce(new Error('This mailbox is not connected right now'))
+      const done = get().markMail(['m1', 'm2'], { unread: false })
+      expect(unread()).toBe(1)
+      await done
+      await vi.waitFor(() => expect(unread()).toBe(3))
+    })
+
+    it('goes up once for mail that is marked as unread', async () => {
+      const job = later()
+      server = [mail(1, { unread: false }), mail(2), mail(3)]
+      await get().loadMailList()
+      api.mark.mockReturnValueOnce(job.answer)
+      const done = get().markMail(['m1'], { unread: true })
+      expect(unread()).toBe(4)
+      event('mail.mailbox', box('b1', { unread: 4 }))
+      expect(unread()).toBe(4)
+      core(4)
+      job.finish()
+      await done
+    })
+
+    it('goes down for unread mail that leaves the inbox, and not for a star', async () => {
+      const job = later()
+      api.move.mockReturnValueOnce(job.answer)
+      const done = get().moveMail(['m1', 'm2'], { role: 'archive' })
+      expect(unread()).toBe(1)
+      core(1)
+      job.finish()
+      await done
+      await vi.waitFor(() => expect(api.mailboxes).toHaveBeenCalledTimes(2))
+      const star = get().markMail(['m3'], { starred: true })
+      expect(unread()).toBe(1)
+      await star
+    })
+  })
+
   it('archives, opens the next one and puts it back, also with a new id', async () => {
     get().openMessageMail('m2')
     const done = get().moveMail(['m2'], { role: 'archive' })
