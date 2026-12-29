@@ -1,7 +1,8 @@
 /**
  * Outlook gets its mail in a worker, which hands it to the page in messages. This looks along while
  * the page takes them: it sees the lists and the mails that Outlook loaded for itself. It asks for
- * nothing, changes nothing and keeps nothing else of what comes by.
+ * nothing, changes nothing and keeps nothing else of what comes by. In the same way it sees the photos
+ * of people, which the page itself gets with fetch from an address with their email address in it.
  *
  * Unlike the script in mailWebScript.ts this runs in the world of the page, because only there the
  * messages can be seen. So what it gives is from a stranger: util/mailWebData.ts checks all of it,
@@ -16,6 +17,8 @@ export const TAP = String.raw`(() => {
   const LISTS = 60
   const TALKS = 30
   const LONG = 6000000
+  const PHOTOS = 100
+  const PHOTO = 150000
   let lists = []
   const talks = new Map()
   const seen = new WeakSet()
@@ -86,9 +89,41 @@ export const TAP = String.raw`(() => {
       if (c && c.conversationNodes && Array.isArray(c.conversationNodes.edges)) talk(c)
     }
   }
+  const photos = new Map()
+  const personIn = (asked) => {
+    const { pathname } = new URL(typeof asked === 'string' ? asked : asked.url || String(asked), location.href)
+    const found = /\/imageB2\/v1\.0\/users\/([^/]+)\/image\//i.exec(pathname) || /\/people\/SMTP:([^/]+)\/[^/]*photo/i.exec(pathname)
+    const email = found ? decodeURIComponent(found[1]).toLowerCase() : ''
+    return email.includes('@') ? email : ''
+  }
+  const photo = async (email, answer) => {
+    let data = ''
+    if (answer.ok) {
+      const bytes = new Uint8Array(await answer.arrayBuffer())
+      // Outlook takes less than this for no photo too.
+      if (bytes.length < 100 || bytes.length > PHOTO) return
+      let raw = ''
+      for (const b of bytes) raw += String.fromCharCode(b)
+      data = btoa(raw)
+    } else if (answer.status !== 404) return
+    photos.delete(email)
+    photos.set(email, data)
+    if (photos.size > PHOTOS) photos.delete(photos.keys().next().value)
+  }
+  const ask = window.fetch
+  if (typeof ask === 'function') {
+    window.fetch = function (...args) {
+      const answer = ask.apply(this, args)
+      try {
+        const email = personIn(args[0])
+        // Before the page reads it: afterwards there is nothing left to copy.
+        if (email) answer.then((r) => photo(email, r.clone())).catch(() => {})
+      } catch { /* an address that Atrium does not know */ }
+      return answer
+    }
+  }
   const own = Object.getOwnPropertyDescriptor(MessageEvent.prototype, 'data')
-  if (!own || !own.get) return
-  Object.defineProperty(MessageEvent.prototype, 'data', {
+  if (own && own.get) Object.defineProperty(MessageEvent.prototype, 'data', {
     ...own,
     get() {
       const value = own.get.call(this)
@@ -101,6 +136,11 @@ export const TAP = String.raw`(() => {
   })
   Object.defineProperty(window, '${NAME}', {
     value: {
+      photos: () => {
+        const all = [...photos].map(([email, data]) => ({ email, data }))
+        photos.clear()
+        return all
+      },
       lists: () => { const all = lists; lists = []; return all },
       talk: (key, after) => {
         const found = talks.get(key)
@@ -112,6 +152,9 @@ export const TAP = String.raw`(() => {
 
 /** The lists that came since the last time. */
 export const TAKE_LISTS = `window.${NAME} ? window.${NAME}.lists() : null`
+
+/** The photos of people that came since the last time. */
+export const TAKE_PHOTOS = `window.${NAME} ? window.${NAME}.photos() : null`
 
 /** The mails of one conversation, when Outlook has loaded them later than `after`. */
 export const takeTalk = (key: string, after: number): string =>

@@ -8,6 +8,7 @@ import type {
   MailWebDoubt,
   MailWebFolderChange,
   MailWebJob,
+  MailWebPhotos,
   MailWebRecent,
   MailWebSettings,
   MailWebState,
@@ -114,6 +115,10 @@ const QUIET_MS = 2 * 60_000
 const SHOW_MS = 30_000
 /** One job often follows another: reading after a search, an answer after reading. */
 const LINGER_MS = 3 * 60_000
+/** When to look for the photos that the hidden page loads after a job: they come after the text. */
+const PHOTOS_MS = [800, 2500, 6000]
+/** The core takes 1 MB at once. In characters of base64. */
+const PHOTOS_AT_ONCE = 500_000
 /** Leave a moment to open a result before a background check takes the page. */
 const FOLLOW_UP_MS = 2000
 /** Outlook can hold a mail back for 10 s after Send, and needs its page for that. */
@@ -211,6 +216,7 @@ export interface MailWebOptions {
   mainWindow: () => BrowserWindow | null
   changed: (state: MailWebState) => void
   recent: (list: MailWebRecent) => void
+  photos: (list: MailWebPhotos) => void
 }
 
 /**
@@ -1275,6 +1281,7 @@ export class MailWeb {
         if (news) void this.drawNews(page)
         changed = await this.readList(page, facts)
         if (!here()) return
+        void this.tellPhotos(box, page.page)
         this.follow(page)
         if (page.timer) return
       }
@@ -1503,6 +1510,33 @@ export class MailWeb {
     helper.timer = setTimeout(() => {
       if (this.helper === helper) this.endHelper()
     }, LINGER_MS)
+    void this.photosAfter(helper)
+  }
+
+  private async photosAfter(helper: Helper): Promise<void> {
+    let waited = 0
+    for (const ms of PHOTOS_MS) {
+      await wait(ms - waited)
+      waited = ms
+      if (this.helper !== helper || !helper.page.alive) return
+      await this.tellPhotos(helper.box, helper.page)
+    }
+  }
+
+  /** Passes on the photos of people that the page loaded for itself. */
+  private async tellPhotos({ id }: MailWebBox, page: MailPage): Promise<void> {
+    let photos: MailWebPhotos['photos'] = []
+    let size = 0
+    for (const photo of await page.photos()) {
+      if (photos.length > 0 && size + photo.data.length > PHOTOS_AT_ONCE) {
+        this.options.photos({ id, photos })
+        photos = []
+        size = 0
+      }
+      photos.push(photo)
+      size += photo.data.length
+    }
+    if (photos.length > 0 && this.boxes.has(id)) this.options.photos({ id, photos })
   }
 
   private endHelper(): void {

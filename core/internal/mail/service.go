@@ -727,6 +727,9 @@ func (s *Service) Drop(ctx context.Context, id string) error {
 	if _, err = s.db.w.ExecContext(ctx, `DELETE FROM sender_logos`); err != nil {
 		return err
 	}
+	if _, err = s.db.w.ExecContext(ctx, `DELETE FROM sender_photos WHERE mailbox_id = ?`, id); err != nil {
+		return err
+	}
 	s.talks.forget(id)
 	s.left.forget(id)
 	s.hub.Publish("mail.removed", map[string]string{"id": id})

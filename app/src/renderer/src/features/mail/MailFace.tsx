@@ -14,19 +14,24 @@ interface Props {
 }
 
 /**
- * Who a mail is from: a photo or logo that Atrium has already, else the logo of their organisation,
- * else the letters of the name.
+ * Who a mail is from: a photo or logo that Atrium has already, else their photo in Microsoft 365,
+ * else the logo of their organisation, else the letters of the name.
  */
 export function MailFace({ who, size, mail }: Props) {
-  const url = useStore((s) => faceOf(who, s.contacts, s.mail.boxes))
-  const domain = useStore((s) => {
+  const known = useStore((s) => faceOf(who, s.contacts, s.mail.boxes))
+  // What to ask with: nothing for who has a face already, or for junk.
+  const email = useStore((s) => {
     const junk = !!mail && messageFolder(mail, s.mail.folders[mail.mailbox_id])?.role === 'junk'
     const inJunk = !!mail && s.mail.view.role === 'junk'
-    return s.prefs.mailLogos && !url && !junk && !inJunk && who.email.includes('@')
-      ? domainOf(who.email)
-      : ''
+    return !known && !junk && !inJunk && who.email.includes('@') ? who.email.toLowerCase() : ''
   })
+  const photo = useStore((s) => s.mail.photos[email])
+  const url = known || photo || undefined
+  const domain = useStore((s) => (s.prefs.mailLogos && email && !photo ? domainOf(email) : ''))
   const logo = useStore((s) => s.mail.logos[s.mail.sites[domain] ?? ''])
+  useEffect(() => {
+    if (email) useStore.getState().askSenderPhoto(email)
+  }, [email])
   useEffect(() => {
     if (domain) useStore.getState().askSenderLogo(domain)
   }, [domain])

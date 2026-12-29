@@ -53,6 +53,7 @@ export function paneBridge(
     onComputerLock: never,
     onNotificationClick: never,
     onMailWebRecent: never,
+    onMailWebPhotos: never,
     onMailto: never,
     onShared: never,
     setBadgeCount: nothing,

@@ -31,6 +31,7 @@ A route that changes something and has nothing to give back answers `204`, or `{
 | `POST /v1/mail/mailboxes/{id}/reconnect` | | `Mailbox` |
 | `PUT /v1/mail/mailboxes/{id}/unread` | `{unread}` | Only for a web mailbox: the count that its page shows |
 | `PUT /v1/mail/mailboxes/{id}/recent` | `{tab, complete, messages: [{key, from, subject, snippet, date, unread, files?, starred?}]}` | Only for a web mailbox: the start of the inbox as its page shows it, newest first, at most 200. `tab` is `focused` or `other` when Outlook splits the inbox. `complete` says that there is no more, so what is missing is gone. |
+| `PUT /v1/mail/mailboxes/{id}/photos` | `{photos: [{email, data}]}`, at most 100 | Only for a web mailbox: photos of people that its page loaded, in base64. Empty `data` says that this person has none. The core makes a small square of each. |
 | `DELETE /v1/mail/mailboxes/{id}/recent` | | Forgets that, for when somebody signs out |
 | `GET /v1/mail/mailboxes/{id}/folders` | | A list of `{id, mailbox_id, name, role?, unread, total}` |
 | `POST /v1/mail/mailboxes/{id}/folders` | `{name, parent_id?}` | The new folder, inside `parent_id` or at the top. Not for web mailboxes. Agents have [their own route](#for-agents) |
@@ -289,6 +290,7 @@ When a SOCKS proxy is set, the proxy looks up the name of the server. A name tha
 | `GET /v1/mail/people` | `q, limit` | Suggestions: `{name, email, received, sent, last}`, ranked by how often and how recent. Every word of `q` has to start a word of the name or address. |
 | `GET /v1/mail/people/{email}` | | `{name, email, received, sent, first, last, unread, mailboxes, files, messages}`. `messages` are the newest 20, `files` the newest 50. |
 | `POST /v1/mail/logos` | body `{domains}`, at most 200 | `{sites, logos}`. `sites` gives the site of each mail domain, without those where everybody can have an address; `logos` is a list of `{site, logo, logo_dark?}` with what is here already. The core looks for the others on the sites themselves, and each that it finds follows with a `mail.logo` event. |
+| `POST /v1/mail/photos` | body `{emails}`, at most 200 | `{photos: [{email, photo}]}`: the photos out of Microsoft 365 that are here, as data addresses. Others follow with a `mail.photo` event when the page of a web mailbox shows that person. |
 | `POST /v1/mail/unread` | body `{ids}`, of which it takes the first 500 | `{ids}`: those that are still there and unread. A mail that was moved has another id, so it is not among them. For notifications that can go. |
 | `GET /v1/mail/files` | `q, kind, from, mailbox, after, until, before, before_id, limit` | `{files, more}`, newest first |
 
@@ -333,6 +335,7 @@ The fields are `{first name}`, `{last name}`, `{name}`, `{email}`, `{date}`, `{d
 | `mail.outbox` | `Planned`, or `{id, mailbox_id, state}` with `sent` or `cancelled` when it is gone |
 | `mail.followup` | `FollowUp`; `state` can also be `answered` (with `answer_id`) or `removed` |
 | `mail.logo` | `{site, logo, logo_dark?}`: the logo of a sender was found |
+| `mail.photo` | `{email, photo}`: the photo of a sender came or changed; empty when it is gone |
 | `mail.rules` | `{}`: the rules or their log changed |
 
 ## For agents

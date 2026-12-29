@@ -111,6 +111,17 @@ function MainMail(): null {
     [],
   )
 
+  useEffect(
+    () =>
+      window.atrium?.onMailWebPhotos?.(({ id, photos }) => {
+        // They come again when the page shows these people the next time.
+        getClient()
+          .mail.putPhotos(id, photos)
+          .catch(() => undefined)
+      }),
+    [],
+  )
+
   useEffect(() => {
     let last = Date.now()
     const look = (): void => {

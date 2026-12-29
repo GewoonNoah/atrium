@@ -5,7 +5,7 @@
  *
  * Pure, no electron imports. What comes in is from a page, so nothing about it is taken for granted.
  */
-import type { MailWebPart, MailWebWhole } from '../../shared/ipc'
+import type { MailWebPart, MailWebPhoto, MailWebWhole } from '../../shared/ipc'
 import { tidy, type MailRow } from './mailWebRead'
 
 interface Person {
@@ -43,6 +43,9 @@ interface List {
 }
 
 const MAX_LISTS = 16
+const MAX_PHOTOS = 100
+/** 150 kB as base64. */
+const MAX_PHOTO = 200_000
 const MAX_ROWS = 10_000
 /** The page can show a time without its day, or a day without its time. */
 const NEAR_MS = 36 * 3600_000
@@ -314,6 +317,19 @@ export function parseTalk(raw: unknown): Talk | null {
   if (parts.length === 0 || parts.some((part) => !part)) return null
   const sorted = (parts as MailWebPart[]).sort((a, b) => a.date - b.date)
   return { at: raw.at, parts: sorted }
+}
+
+/** Photos of people. Whether it is a picture is up to the core, which makes it anew. */
+export function parsePhotos(raw: unknown): MailWebPhoto[] {
+  const out: MailWebPhoto[] = []
+  for (const one of Array.isArray(raw) ? raw.slice(0, MAX_PHOTOS) : []) {
+    const { email } = parsePerson(one)
+    const data = isObject(one) ? one.data : undefined
+    if (!email || typeof data !== 'string' || data.length > MAX_PHOTO) continue
+    if (data && !/^[A-Za-z0-9+/]+={0,2}$/.test(data)) continue
+    out.push({ email: email.toLowerCase(), data })
+  }
+  return out
 }
 
 /** Whether the text of the newest mail is there, and nothing newer than `date` is missing. */

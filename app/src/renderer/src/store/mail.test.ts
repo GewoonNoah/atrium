@@ -111,6 +111,7 @@ const api = {
     sites: { 'em.shop.nl': 'shop.nl', 'late.nl': 'late.nl' },
     logos: [{ site: 'shop.nl', logo: 'data:shop' }],
   })),
+  photos: vi.fn(async (_: string[]) => [{ email: 'noor@org.nl', photo: 'data:noor' }]),
 }
 
 const initial = useStore.getState()
@@ -354,6 +355,16 @@ describe('mail events', () => {
     expect(api.logos).toHaveBeenLastCalledWith(['em.shop.nl', 'late.nl', 'fails.nl'])
     event('mail.logo', { site: 'late.nl', logo: 'data:late' })
     expect(Object.keys(get().mail.logos)).toEqual(['shop.nl', 'late.nl'])
+  })
+
+  it('asks for the photos of senders once and together, and takes those that come later', async () => {
+    for (const e of ['noor@org.nl', 'tim@org.nl', 'noor@org.nl', '']) get().askSenderPhoto(e)
+    await vi.waitFor(() => expect(get().mail.photos['noor@org.nl']).toBe('data:noor'))
+    expect(api.photos).toHaveBeenCalledOnce()
+    expect(api.photos).toHaveBeenCalledWith(['noor@org.nl', 'tim@org.nl'])
+    event('mail.photo', { email: 'tim@org.nl', photo: 'data:tim' })
+    event('mail.photo', { email: 'noor@org.nl', photo: '' })
+    expect(get().mail.photos).toEqual({ 'noor@org.nl': '', 'tim@org.nl': 'data:tim' })
   })
 
   it('does a job once and gives the answer', async () => {

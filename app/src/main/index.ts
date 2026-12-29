@@ -117,6 +117,10 @@ const mailWeb = new MailWeb({
     const contents = windows.mainWindow?.webContents
     if (contents && !contents.isCrashed()) contents.send(IPC.mailWebRecent, list)
   },
+  photos: (list) => {
+    const contents = windows.mainWindow?.webContents
+    if (contents && !contents.isCrashed()) contents.send(IPC.mailWebPhotos, list)
+  },
 })
 const mailto = new Mailto(() => windows.showMain())
 const shared = new Shared(() => windows.showMain())

@@ -179,6 +179,13 @@ CREATE TABLE IF NOT EXISTS sender_logos (
 	logo_dark TEXT NOT NULL,
 	again INTEGER NOT NULL
 ) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS sender_photos (
+	email TEXT NOT NULL,
+	mailbox_id TEXT NOT NULL,
+	photo TEXT NOT NULL,
+	seen INTEGER NOT NULL,
+	PRIMARY KEY (email, mailbox_id)
+) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS settings (
 	key TEXT PRIMARY KEY,
 	value TEXT NOT NULL

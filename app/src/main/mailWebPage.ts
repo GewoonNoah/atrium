@@ -1,8 +1,8 @@
 import type { WebContents } from 'electron'
-import type { MailWebBox } from '../shared/ipc'
+import type { MailWebBox, MailWebPhoto } from '../shared/ipc'
 import { MAIL_WORLD, mailCall, type MailCall } from './mailWebScript'
-import { TAKE_LISTS, TAP, takeTalk } from './mailWebTap'
-import { MailData, parseTalk, type Talk } from './util/mailWebData'
+import { TAKE_LISTS, TAKE_PHOTOS, TAP, takeTalk } from './mailWebTap'
+import { MailData, parsePhotos, parseTalk, type Talk } from './util/mailWebData'
 import { parseRow, type MailRow, type PageFacts, type RawRow } from './util/mailWebRead'
 import { onProvider } from './util/mailWebUrls'
 
@@ -117,6 +117,11 @@ export class MailPage {
   /** The mails of a conversation that Outlook loaded later than `after`, with their text. */
   async talk(key: string, after = 0): Promise<Talk | null> {
     return this.kind === 'outlook' ? parseTalk(await this.inPage(takeTalk(key, after))) : null
+  }
+
+  /** The photos of people that Outlook loaded since the last time. */
+  async photos(): Promise<MailWebPhoto[]> {
+    return this.kind === 'outlook' ? parsePhotos(await this.inPage(TAKE_PHOTOS)) : []
   }
 
   /** The start of the text on the page. */

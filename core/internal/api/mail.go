@@ -69,6 +69,15 @@ func (s *Server) mailRoutes(mux *http.ServeMux, route func(string, handlerFunc))
 		}
 		return nil, s.Mail.PutWeb(r.Context(), r.PathValue("id"), in)
 	})
+	route("PUT /v1/mail/mailboxes/{id}/photos", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		var in struct {
+			Photos []mail.PagePhoto `json:"photos"`
+		}
+		if err := decode(w, r, &in); err != nil {
+			return nil, err
+		}
+		return nil, s.Mail.PutPhotos(r.Context(), r.PathValue("id"), in.Photos)
+	})
 	route("DELETE /v1/mail/mailboxes/{id}/recent", func(_ http.ResponseWriter, r *http.Request) (any, error) {
 		return nil, s.Mail.ForgetWeb(r.Context(), r.PathValue("id"))
 	})
@@ -109,6 +118,16 @@ func (s *Server) mailRoutes(mux *http.ServeMux, route func(string, handlerFunc))
 			return nil, err
 		}
 		return s.Mail.SenderLogos(r.Context(), in.Domains)
+	})
+	route("POST /v1/mail/photos", func(w http.ResponseWriter, r *http.Request) (any, error) {
+		var in struct {
+			Emails []string `json:"emails"`
+		}
+		if err := decode(w, r, &in); err != nil {
+			return nil, err
+		}
+		photos, err := s.Mail.SenderPhotos(r.Context(), in.Emails)
+		return map[string][]mail.SenderPhoto{"photos": photos}, err
 	})
 	route("POST /v1/mail/unread", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		var in struct {

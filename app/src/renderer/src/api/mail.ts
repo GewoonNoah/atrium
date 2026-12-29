@@ -1,6 +1,6 @@
 /** The mail part of the core API. Times are Unix milliseconds. */
 
-import type { MailWebRecent } from '@shared/ipc'
+import type { MailWebPhoto, MailWebRecent } from '@shared/ipc'
 
 export type MailProvider =
   'gmail' | 'imap' | 'microsoft' | 'outlook' | 'outlook-live' | 'gmail-web' | 'owa' | (string & {})
@@ -88,6 +88,13 @@ export interface MailSenderLogo {
   logo: string
   /** For dark themes. Without one `logo` is good there too. */
   logo_dark?: string
+}
+
+/** The photo that an organisation has of somebody in Microsoft 365. */
+export interface MailSenderPhoto {
+  email: string
+  /** Empty when there is none any more. */
+  photo: string
 }
 
 export interface MailSenderLogos {
@@ -566,6 +573,8 @@ export function mailClient(http: Http) {
     /** The start of the inbox as that page shows it. */
     putRecent: (id: string, recent: Omit<MailWebRecent, 'id'>) =>
       put<void>(box(id, '/recent'), recent),
+    /** The photos of people that it loaded. */
+    putPhotos: (id: string, photos: MailWebPhoto[]) => put<void>(box(id, '/photos'), { photos }),
     forgetRecent: (id: string) => del(box(id, '/recent')),
     folders: (id: string) => get<MailFolder[]>(box(id, '/folders')),
     /** One name, and the folder it comes in; without one it is at the top. */
@@ -668,6 +677,9 @@ export function mailClient(http: Http) {
     person: (email: string) => get<MailPerson>(`/v1/mail/people/${enc(email)}`),
     /** What is known now; the rest follows with mail.logo events. */
     logos: (domains: string[]) => post<MailSenderLogos>('/v1/mail/logos', { domains }),
+    /** The photos that are here; others come with mail.photo events. */
+    photos: (emails: string[]) =>
+      post<{ photos: MailSenderPhoto[] }>('/v1/mail/photos', { emails }).then((r) => r.photos),
     /** Which of these, at most 500, are still there and unread. */
     unread: (ids: readonly string[]) =>
       post<{ ids: string[] }>('/v1/mail/unread', { ids }).then((r) => r.ids),
