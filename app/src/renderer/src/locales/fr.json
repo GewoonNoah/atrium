@@ -5598,5 +5598,6 @@
   "Search the calendar": "Rechercher dans l’agenda",
   "Search the calendar  /": "Rechercher dans l’agenda  /",
   "Manage calendars": "Gérer les agendas",
-  "Calendar tools": "Outils de l’agenda"
+  "Calendar tools": "Outils de l’agenda",
+  "Could not connect {0}. {1}": "Impossible de connecter {0}. {1}"
 }

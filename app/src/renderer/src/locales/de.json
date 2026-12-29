@@ -5598,5 +5598,6 @@
   "Search the calendar": "Kalender durchsuchen",
   "Search the calendar  /": "Kalender durchsuchen  /",
   "Manage calendars": "Kalender verwalten",
-  "Calendar tools": "Kalenderwerkzeuge"
+  "Calendar tools": "Kalenderwerkzeuge",
+  "Could not connect {0}. {1}": "{0} konnte nicht verbunden werden. {1}"
 }

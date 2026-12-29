@@ -5598,5 +5598,6 @@
   "Search the calendar": "Zoeken in je agenda",
   "Search the calendar  /": "Zoeken in je agenda  /",
   "Manage calendars": "Agenda's beheren",
-  "Calendar tools": "Knoppen van de agenda"
+  "Calendar tools": "Knoppen van de agenda",
+  "Could not connect {0}. {1}": "{0} is niet gekoppeld. {1}"
 }

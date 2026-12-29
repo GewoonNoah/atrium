@@ -35,7 +35,7 @@ export function MoveAccounts() {
       // After this page has really closed; development mounts every page twice.
       setTimeout(() => {
         if (mounted.current) return
-        void useStore.getState().cancelLogin()
+        void useStore.getState().leaveLogin()
         if (asked) useStore.getState().endAgentLogin(asked)
       })
     }

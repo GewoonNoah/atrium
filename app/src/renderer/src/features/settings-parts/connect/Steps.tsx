@@ -328,40 +328,16 @@ export function Fields({
 }
 
 export function CookieLogin({
-  step,
   name,
   busy,
   failed,
 }: {
-  step: LoginStep
   name: string
   busy: boolean
   failed: boolean
 }) {
-  const [open, setOpen] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const spec = step.cookies
+  const open = useStore((s) => s.login.onSite === true)
   const robot = useStore((s) => s.login.extra?.flowId === ROBOT_FLOW)
-
-  const signIn = async (): Promise<void> => {
-    if (!spec || !window.atrium) return
-    setOpen(true)
-    setError(null)
-    try {
-      const result = await window.atrium.openLoginWindow({
-        url: spec.url,
-        userAgent: spec.user_agent,
-        waitForUrlPattern: spec.wait_for_url_pattern,
-        extractJs: spec.extract_js,
-        fields: spec.fields,
-      })
-      if (result.ok) await useStore.getState().submitLogin({ cookies: result.values })
-      else if (!result.cancelled) setError(result.error ?? 'The sign-in did not finish.')
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'The sign-in window could not open.')
-    }
-    setOpen(false)
-  }
 
   if (!window.atrium?.openLoginWindow) {
     return (
@@ -378,8 +354,11 @@ export function CookieLogin({
   }
   return (
     <>
-      {error && <Problem text={error} />}
-      <button className="btn primary wide" disabled={open || busy} onClick={() => void signIn()}>
+      <button
+        className="btn primary wide"
+        disabled={open || busy}
+        onClick={() => void useStore.getState().signInOnSite()}
+      >
         {open || busy ? (
           <span className="spinner" aria-hidden="true" />
         ) : (
@@ -389,7 +368,7 @@ export function CookieLogin({
           ? 'Finish in the other window…'
           : busy
             ? 'Connecting…'
-            : failed || error
+            : failed
               ? 'Try again'
               : robot
                 ? 'Open the check'

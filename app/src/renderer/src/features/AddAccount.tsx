@@ -39,8 +39,12 @@ export function AddAccount() {
   const flow = useRef<{ network: string; flowId: string; aside?: boolean } | null>(null)
   const { startLogin, cancelLogin } = useStore.getState()
 
-  // Leaving the page half way must not leave a login running in the core.
-  useEffect(() => () => void useStore.getState().cancelLogin(), [])
+  // Leaving the page half way must not leave a login running in the core. One that only has to
+  // finish goes on, and is on this page again when the person comes back.
+  useEffect(() => {
+    useStore.getState().returnToLogin()
+    return () => void useStore.getState().leaveLogin()
+  }, [])
 
   const begin = (network: string, flowId: string): void => {
     flow.current = { network, flowId, aside: signInAside }
@@ -53,14 +57,15 @@ export function AddAccount() {
     const flows = useStore.getState().networks[asked.network]?.login_flows ?? []
     const only = asked.flow_id ?? (flows.length === 1 ? flows[0]?.id : undefined)
     const timer = setTimeout(() => {
-      if (only) begin(asked.network, only)
+      if (only && !useStore.getState().login.network) begin(asked.network, only)
     })
     return () => {
       clearTimeout(timer)
       mounted.current = false
       // After this page has really closed; development mounts every page twice.
       setTimeout(() => {
-        if (!mounted.current) useStore.getState().endAgentLogin(asked)
+        const { login, endAgentLogin } = useStore.getState()
+        if (!mounted.current && !login.away) endAgentLogin(asked)
       })
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the page opens
@@ -349,9 +354,7 @@ export function Step({
       {step.type === 'user_input' && (
         <Fields key={step.step_id} step={step} busy={busy} failed={failed} />
       )}
-      {step.type === 'cookies' && (
-        <CookieLogin step={step} name={name} busy={busy} failed={failed} />
-      )}
+      {step.type === 'cookies' && <CookieLogin name={name} busy={busy} failed={failed} />}
       {step.type === 'webauthn' && (
         <Problem text="This sign-in needs a passkey, which Atrium does not support yet. Go back and choose another way to sign in." />
       )}
