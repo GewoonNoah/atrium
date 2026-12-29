@@ -288,6 +288,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Changed
 
 - A WhatsApp status or Instagram story you look at in Atrium is now seen in WhatsApp and Instagram too, so who posted it can see that you looked. This goes along with your read receipts: if you hide those, nobody is told, as before. Choose **Always** or **Never** under **Show that I looked at stories** in Settings, Privacy.
+- A PDF, Word or Excel file in a mail opens in Atrium itself, over your mail, and no longer in a bare window of its own. Atrium draws a PDF itself now, in mail and in chats, in the app and in the browser: only the pages, with the page you are at, zoom, text to select, links, and a field for the password. **Print or search** opens the reader you had before.
 - Mail uses the whole width of a phone. The strip with icons beside your mail is gone. The arrow at the top left, or a second tap on **Mail**, goes to a page with all your mailboxes, and below them the folders of all mailboxes together and of each one, in sections that you can close.
 - On a phone or in a small window you can pull every dialog down by its top to close it, as you already could with menus ([docs/web.md](docs/web.md#on-a-phone)).
 - The side bar shows how many chats and mails are unread, instead of only a dot.

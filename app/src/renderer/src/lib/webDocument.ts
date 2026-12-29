@@ -54,21 +54,14 @@ export async function unpack(data: Uint8Array): Promise<Zip> {
   }
 }
 
-export type WebDocument = { pdf: Blob } | { html: string }
-
-export async function readDocument(blob: Blob, name: string): Promise<WebDocument> {
+/** The HTML of a Word, Excel, csv or text file. */
+export async function readDocument(blob: Blob, name: string): Promise<string> {
   const kind = kindOf(name)
-  if (!kind) {
-    // Only what is a PDF gets the reader of the browser. Anything else could be a page that runs.
-    const head = new Uint8Array(await blob.slice(0, 1024).arrayBuffer())
-    if (!new TextDecoder('latin1').decode(head).includes('%PDF-'))
-      throw new Error('Atrium could not read this file.')
-    return { pdf: new Blob([blob], { type: 'application/pdf' }) }
-  }
+  if (!kind) throw new Error('Atrium could not read this file.')
   if (blob.size > MAX_OFFICE) throw new Error('This file is too large to show here.')
   const data = new Uint8Array(await blob.arrayBuffer())
   const zip = kind === 'word' || kind === 'sheet' ? await unpack(data) : null
   const html = documentPage(kind, data, name, dateLocale, () => zip!)
   // A link opens in a new tab. A sheet only has links to its own tabs.
-  return { html: kind === 'word' ? html.replace('<title>', '<base target="_blank"><title>') : html }
+  return kind === 'word' ? html.replace('<title>', '<base target="_blank"><title>') : html
 }

@@ -1,7 +1,7 @@
 /** The most pixels of one page. A phone closes Atrium when its pictures take too much memory. */
 export const MOST_PIXELS = 8_000_000
 
-interface Size {
+export interface Size {
   width: number
   height: number
 }
@@ -44,8 +44,19 @@ export function linkBoxes(annotations: unknown[], page: PageSize): LinkBox[] {
   return found
 }
 
+export const isPdf = (name: string): boolean => /\.pdf$/i.test(name)
+
+/** Only what is a PDF gets a reader. Anything else could be a page that runs. */
+export async function asPdf(blob: Blob): Promise<Blob> {
+  // Some programs write a few bytes before the header; readers accept it within the first 1 kB.
+  const head = new Uint8Array(await blob.slice(0, 1024).arrayBuffer())
+  if (!new TextDecoder('latin1').decode(head).includes('%PDF-'))
+    throw new Error('Atrium could not read this file.')
+  return new Blob([blob], { type: 'application/pdf' })
+}
+
 /**
- * Does a PDF in a frame show here? On an iPhone or iPad it stays white or stops after the first
+ * Does a PDF in a frame show here, to print it or search in it? On an iPhone or iPad it stays white or stops after the first
  * page, whatever the browser says about it. Android has no reader in the page and says so.
  */
 export function framesPdf({

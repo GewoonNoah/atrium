@@ -165,9 +165,11 @@ the same chats, or an AI key in the cloud.
 A key that you [saved in the cloud](cloud.md#keys-and-settings) needs no computer: the cloud does it then.
 
 PDF, Word, Excel and csv files open in the browser itself, without a service in between.
-A PDF opens in the reader of the browser. An iPhone, iPad or Android phone has none that works inside a
-page, so there Atrium draws the pages itself: pinch or use the buttons to zoom, and tap a link to open
-it. Selecting text and typing a password do not work there; save the file for that.
+Atrium draws a PDF itself, the same as in the app: zoom with the buttons, a pinch or Ctrl and the wheel,
+select text, tap a link, and type the password of a file that has one. **Print or search** opens it in the
+reader of the browser, in the same place. An iPhone, iPad or Android phone has none that works inside a
+page, so the button is not there; save the file for that. In the app the button opens the file in a window
+of its own.
 
 ## Split screen and more windows
 

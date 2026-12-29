@@ -9,6 +9,7 @@ import { build, defineConfig, type HtmlTagDescriptor, type Rollup } from 'vite'
 import { frontPage } from './front.mts'
 import { fonts } from './fonts.mts'
 import { i18n } from './i18n/plugin.mts'
+import { scanFiles, scanNames } from './pdf-scans.mts'
 import { LogoLoading } from './src/renderer/src/components/LogoLoading'
 import { PICTURE, pictureFile, SCREENS, sizesOf } from './src/renderer/src/web/startScreen'
 
@@ -169,27 +170,6 @@ function keptFiles(bundle: Rollup.OutputBundle) {
   return named('files', 'json', JSON.stringify(files))
 }
 
-/**
- * Scans in a PDF, for a page that may not run WebAssembly (lib/pdfFile.ts). The reader asks for them
- * by a fixed name; here they get one with their content in it, like everything in /assets.
- */
-const scans = ['jbig2', 'openjpeg'].map((kind) => {
-  const asked = `${kind}_nowasm_fallback.js`
-  const source = readFileSync(resolve(__dirname, 'node_modules/pdfjs-dist/wasm', asked))
-  return { asked, ...named(`pdf-${kind}`, 'js', source) }
-})
-const scanNames = {
-  name: 'atrium-web-scans',
-  transform(code: string, id: string) {
-    if (!/pdf\.worker\.min\.mjs/.test(id)) return
-    for (const { asked, fileName } of scans) {
-      if (!code.includes(asked)) throw new Error(`The PDF reader does not ask for ${asked}`)
-      code = code.replace(asked, fileName.replace('assets/', ''))
-    }
-    return { code, map: null }
-  },
-}
-
 const alias = {
   '@shared': resolve(__dirname, 'src/shared'),
   '@': resolve(__dirname, 'src/renderer/src'),
@@ -232,6 +212,7 @@ export default defineConfig({
     i18n(),
     fonts(),
     react(),
+    scanFiles,
     {
       name: 'atrium-web-head',
       transformIndexHtml: {
@@ -257,7 +238,6 @@ export default defineConfig({
           look,
           ...manifests,
           ...pictures,
-          ...scans,
           touchIcon,
           ...icons,
           sharePicture,

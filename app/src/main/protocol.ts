@@ -40,7 +40,7 @@ export function resolveAsset(root: string, pathname: string): string | null {
 }
 
 /** Serves the built renderer from `root` on atrium://app, and documents on atrium://reader. */
-export function serveApp(root: string, reader: (pathname: string) => Promise<Response>): void {
+export function serveApp(root: string, reader: (pathname: string) => Response): void {
   protocol.handle('atrium', async (request) => {
     const url = new URL(request.url)
     if (url.host === 'reader') return reader(url.pathname)

@@ -504,7 +504,7 @@ export interface AtriumBridge {
   saveMedia(files: { url: string; name: string }[]): Promise<number | null>
   /** Shows a PDF, Word, Excel, csv or text file of a chat or a mail in a window of its own. */
   openFile(file: { url: string; name: string }): Promise<void>
-  /** Prepares the same kinds of file for a frame in the viewer and gives the address of that frame. */
+  /** Prepares such a file, but no PDF, for a frame in the viewer and gives the address of that frame. */
   showFile(file: { url: string; name: string }): Promise<string>
   /** Escape was pressed while such a frame had the keys. */
   onLeaveFile(listener: () => void): () => void

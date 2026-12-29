@@ -35,8 +35,8 @@ describe('documents in the browser version', () => {
         '<w:document><w:body><w:p><w:r><w:t>Plan één</w:t></w:r></w:p></w:body></w:document>',
     })
     const doc = await readDocument(new Blob([data]), 'a.docx')
-    expect(doc).toMatchObject({ html: expect.stringContaining('<p>Plan één</p>') as string })
-    expect('html' in doc && doc.html).toContain('<base target="_blank">')
+    expect(doc).toContain('<p>Plan één</p>')
+    expect(doc).toContain('<base target="_blank">')
   })
   it('only unpacks what a page is made of, up to a limit', async () => {
     const files = await unpack(zip({ 'xl/workbook.xml': 'book', 'xl/theme/theme1.xml': 'x' }))
@@ -44,9 +44,7 @@ describe('documents in the browser version', () => {
     expect(files('xl/theme/theme1.xml')).toBeNull()
     expect(files('xl/workbook.xml', 2)).toBeNull()
   })
-  it('gives the PDF reader nothing but a PDF', async () => {
-    const pdf = await readDocument(new Blob(['%PDF-1.7 …']), 'a.pdf')
-    expect('pdf' in pdf && pdf.pdf.type).toBe('application/pdf')
-    await expect(readDocument(new Blob(['<script>']), 'a.pdf')).rejects.toThrow()
+  it('leaves what it does not know alone', async () => {
+    await expect(readDocument(new Blob(['<script>']), 'a.html')).rejects.toThrow()
   })
 })

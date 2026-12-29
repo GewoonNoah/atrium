@@ -299,8 +299,6 @@ export class Windows {
         contextIsolation: true,
         nodeIntegration: false,
         sandbox: true,
-        // The PDF reader of Chromium, for documents in the viewer. There are no other plugins.
-        plugins: true,
         // Keeps the compiled code from the first start on, instead of after a few.
         v8CacheOptions: 'bypassHeatCheck',
       },

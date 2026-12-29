@@ -89,7 +89,8 @@ export async function openFile(file: unknown, core: CoreConnection | null): Prom
     windows.delete(win)
     clean()
   })
-  await win.loadURL(address)
+  // Without the list of pages, which takes a third of the width.
+  await win.loadURL(pdf ? `${address}#navpanes=0` : address)
 }
 
 const windows = new Set<BrowserWindow>()

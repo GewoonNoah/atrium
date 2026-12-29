@@ -4,6 +4,7 @@ import { defineConfig, externalizeDepsPlugin } from 'electron-vite'
 import type { Plugin } from 'vite'
 import { fonts } from './fonts.mts'
 import { i18n } from './i18n/plugin.mts'
+import { scanFiles, scanNames } from './pdf-scans.mts'
 import { buildCsp } from './src/shared/csp'
 
 const alias = {
@@ -65,7 +66,8 @@ export default defineConfig({
     define: { 'import.meta.env.VITE_ATRIUM_WEB': 'false' },
     // Read as JSON: much faster than as a script, and every other language than English waits for it.
     json: { namedExports: false, stringify: true },
-    plugins: [i18n(), fonts(), react(), cspMeta()],
+    plugins: [i18n(), fonts(), react(), scanFiles, cspMeta()],
+    worker: { plugins: () => [scanNames] },
     resolve: { alias },
   },
 })

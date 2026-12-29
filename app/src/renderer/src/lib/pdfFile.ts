@@ -1,16 +1,26 @@
-import { getDocument, PDFWorker, type PDFDocumentProxy } from 'pdfjs-dist/legacy/build/pdf.mjs'
+import {
+  getDocument,
+  PasswordResponses,
+  PDFWorker,
+  TextLayer,
+  type PDFDocumentProxy,
+} from 'pdfjs-dist/legacy/build/pdf.mjs'
 import Worker from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?worker'
 
-/** Opens a whole PDF, to draw its pages where the browser has no reader for them (PdfPages.tsx). */
+/** Opens a whole PDF, to draw its pages (PdfPages.tsx). */
 
-export type { PDFDocumentProxy }
+export { TextLayer, type PDFDocumentProxy }
 
 export interface OpenPdf {
   ready: Promise<PDFDocumentProxy>
   close: () => void
 }
 
-export function openPdf(blob: Blob): OpenPdf {
+/** `ask` gets the password of a file that has one; `wrong` after one that did not open it. */
+export function openPdf(
+  blob: Blob,
+  ask: (give: (password: string) => void, wrong: boolean) => void,
+): OpenPdf {
   // Not the one of pdfPage.ts: a file that closes there would take this one with it.
   const port = new Worker()
   const worker = PDFWorker.create({ port })
@@ -23,14 +33,14 @@ export function openPdf(blob: Blob): OpenPdf {
       data,
       worker,
       // The page may not run WebAssembly. Scans are read by scripts that the build puts there
-      // (vite.browser.config.mts).
+      // (pdf-scans.mts).
       useWasm: false,
       wasmUrl: '/assets/',
       verbosity: 0,
     })
     return new Promise((done, fail) => {
-      task!.onPassword = () =>
-        fail(new Error('This file has a password. Save it to open it in another app.'))
+      task!.onPassword = (give: (password: string) => void, reason: number) =>
+        ask(give, reason === PasswordResponses.INCORRECT_PASSWORD)
       task!.promise.then(done, () => fail(new Error('Atrium could not read this file.')))
     })
   }

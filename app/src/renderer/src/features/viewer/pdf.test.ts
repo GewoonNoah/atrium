@@ -1,8 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { framesPdf, linkBoxes, MOST_PIXELS, pixelScale } from './pdf'
+import { asPdf, framesPdf, linkBoxes, MOST_PIXELS, pixelScale } from './pdf'
 
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_2 like Mac OS X) AppleWebKit/605.1.15'
 const MAC = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15'
+
+describe('asPdf', () => {
+  it('gives the reader nothing but a PDF', async () => {
+    expect((await asPdf(new Blob(['%PDF-1.7 …']))).type).toBe('application/pdf')
+    await expect(asPdf(new Blob(['<script>']))).rejects.toThrow()
+  })
+})
 
 describe('framesPdf', () => {
   it('draws the pages itself on an iPhone and iPad, also when Safari says it has a reader', () => {

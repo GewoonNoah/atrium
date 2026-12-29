@@ -21,7 +21,6 @@ import {
   useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
-  type RefObject,
 } from 'react'
 import { Avatar } from '@/components/Avatar'
 import { bridgeError } from '@/lib/ai'
@@ -37,6 +36,7 @@ import { VideoPoster } from './thread-parts/VideoPoster'
 import { useAhead } from './viewer/ahead'
 import { DocumentStage, OtherStage } from './viewer/FileStage'
 import { FileDetails } from './viewer/FileDetails'
+import { trapTab, useViewerFocus } from './viewer/focus'
 import { ImageStage } from './viewer/ImageStage'
 import { stageOf } from './viewer/kind'
 import { useLiveItems } from './viewer/live'
@@ -45,41 +45,18 @@ import { PlayerStage } from './viewer/PlayerStage'
 import { shownPicture } from './viewer/preview'
 import { WaitingStage } from './viewer/WaitingStage'
 
-const FOCUSABLE =
-  'button:not(:disabled), a[href], video[controls], audio[controls], iframe, [tabindex="0"]'
 const THUMB_WINDOW = 30
 /** A video shows its picture this close to the current one; further away an icon does. */
 const THUMB_VIDEOS = 6
 const THUMB_WIDTH = 64
 
+async function fetchFile(url: string): Promise<Blob> {
+  const response = await fetch(url)
+  if (!response.ok) throw new Error('Atrium could not read this file.')
+  return response.blob()
+}
+
 const close = (): void => useStore.getState().setLightbox(null)
-
-/** Takes focus while the viewer is open and gives it back afterwards. */
-function useViewerFocus(): RefObject<HTMLDivElement | null> {
-  const ref = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    const before = document.activeElement as HTMLElement | null
-    ref.current?.focus()
-    return () => {
-      if (before?.isConnected) before.focus({ preventScroll: true })
-    }
-  }, [])
-  return ref
-}
-
-/** Keeps Tab inside the viewer. */
-function trapTab(event: ReactKeyboardEvent, root: HTMLElement | null): void {
-  const nodes = [...(root?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? [])]
-  const first = nodes[0]
-  const last = nodes.at(-1)
-  if (event.shiftKey && (document.activeElement === first || document.activeElement === root)) {
-    event.preventDefault()
-    last?.focus()
-  } else if (!event.shiftKey && document.activeElement === last) {
-    event.preventDefault()
-    first?.focus()
-  }
-}
 
 export function Viewer() {
   const lightbox = useStore((s) => s.lightbox)
@@ -190,15 +167,16 @@ function MediaViewer({ lightbox }: { lightbox: MediaLightbox }) {
       return
     }
     if (mod || event.altKey) return
-    if (event.key.toLowerCase() === 'i') {
+    const tag = (event.target as HTMLElement).tagName
+    if (tag !== 'INPUT' && event.key.toLowerCase() === 'i') {
       event.preventDefault()
       if (!event.repeat) toggleDetails()
       return
     }
     // Space and the arrows belong to the player and to a text while they have focus.
-    if (/^(VIDEO|AUDIO|PRE)$/.test((event.target as HTMLElement).tagName)) return
+    if (/^(VIDEO|AUDIO|PRE|INPUT)$/.test(tag)) return
     const to = { ArrowLeft: at - 1, ArrowRight: at + 1, Home: 0, End: count - 1 }[event.key]
-    if (to !== undefined) {
+    if (to !== undefined && count > 1) {
       event.preventDefault()
       setIndex(clamp(to, 0, count - 1))
       return
@@ -246,7 +224,7 @@ function MediaViewer({ lightbox }: { lightbox: MediaLightbox }) {
   return (
     <div
       ref={ref}
-      className="lightbox"
+      className={`lightbox ${stage === 'document' ? 'reading' : ''}`}
       role="dialog"
       aria-modal="true"
       aria-label={`${name}, ${at + 1} of ${count}`}
@@ -394,7 +372,14 @@ function MediaViewer({ lightbox }: { lightbox: MediaLightbox }) {
               onSave={save}
             />
           ) : stage === 'document' ? (
-            <DocumentStage key={key} attachment={attachment} onSave={save} />
+            <DocumentStage
+              key={key}
+              url={srcOf(attachment)}
+              name={readable ?? attachment.name}
+              load={() => fetchFile(srcOf(attachment))}
+              onSave={save}
+              onWindow={window.atrium && openWindow}
+            />
           ) : (
             <OtherStage key={key} attachment={attachment} onSave={save} />
           )}

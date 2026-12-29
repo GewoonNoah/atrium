@@ -21,6 +21,7 @@
     "i18n/**/*",
     "electron.vite.config.mts",
     "front.mts",
+    "pdf-scans.mts",
     "src/main/**/*",
     "src/preload/**/*",
     "src/shared/**/*"
