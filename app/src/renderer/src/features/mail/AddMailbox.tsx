@@ -1,7 +1,14 @@
 import { ExternalLink } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { getClient } from '@/api/session'
-import type { Mailbox, MicrosoftApp, MailProvider, MailServer, NewMailbox } from '@/api/mail'
+import type {
+  Mailbox,
+  MailGuess,
+  MicrosoftApp,
+  MailProvider,
+  MailServer,
+  NewMailbox,
+} from '@/api/mail'
 import type { AgentRequest } from '@/api/types'
 import { calendarOfMailbox, hasCalendar, type CalendarOffer } from '@/lib/calendarOffer'
 import { LABEL_COLORS } from '@/lib/labels'
@@ -116,7 +123,7 @@ export function AddMailbox({
   const [password, setPassword] = useState('')
   const [imap, setImap] = useState(asked?.imap ?? IMAP)
   const [smtp, setSmtp] = useState(asked?.smtp ?? SMTP)
-  const [appPassword, setAppPassword] = useState('')
+  const [guess, setGuess] = useState<MailGuess | null>(null)
   const [elsewhere, setElsewhere] = useState('')
   const [url, setUrl] = useState('')
   const [choosing, setChoosing] = useState(false)
@@ -153,7 +160,7 @@ export function AddMailbox({
         .then((g) => {
           if (stale) return
           setGuessed(g.provider)
-          setAppPassword(g.app_password ?? '')
+          setGuess(g)
           setElsewhere(g.elsewhere ?? '')
           if (g.imap) setImap(g.imap)
           if (g.smtp) setSmtp(g.smtp)
@@ -179,6 +186,14 @@ export function AddMailbox({
       : undefined)
   // Once it is clear what this is, the other ways step aside for the fields that matter.
   const listed = way && !choosing ? [way] : ways
+  // The address does not tell whether the provider moved this mailbox to its new servers already.
+  const onOld = !!guess?.old && imap.host.trim().toLowerCase() === guess.old.imap.host
+  const switchServers = (): void => {
+    const to = onOld ? guess : guess?.old
+    if (to?.imap) setImap(to.imap)
+    if (to?.smtp) setSmtp(to.smtp)
+    setError(null)
+  }
   const signedIn = boxes.filter((b) => b.provider === way?.provider && !b.session_of)
 
   const close = (): void => {
@@ -425,12 +440,17 @@ export function AddMailbox({
               autoComplete="off"
               onChange={(e) => setPassword(e.target.value)}
             />
-            {appPassword ? (
+            {onOld ? (
+              <span className="dlg-meta">
+                The old servers take the normal password of your mail.
+              </span>
+            ) : guess?.app_password ? (
               <span className="dlg-meta">
                 This provider wants an app password here, not your normal password.{' '}
-                <a href={appPassword} target="_blank" rel="noreferrer">
+                <a href={guess.app_password} target="_blank" rel="noreferrer">
                   Make an app password <ExternalLink size={12} aria-hidden="true" />
                 </a>
+                {guess.password_at && <span>{` You find it under: ${guess.password_at}.`}</span>}
               </span>
             ) : (
               <span className="dlg-meta">
@@ -441,6 +461,16 @@ export function AddMailbox({
           {elsewhere && [imap.host, smtp.host].some((h) => h.toLowerCase() === elsewhere) && (
             <p className="dlg-note">
               {`${elsewhere} is not of the same domain as this address, and it gets your password. Go on only if you know that your mail is there.`}
+            </p>
+          )}
+          {guess?.old && (
+            <p className="dlg-note">
+              {onOld
+                ? 'These are the old servers of your provider.'
+                : 'Your provider is moving mailboxes to these servers. Is yours not moved yet? Then use the old ones.'}{' '}
+              <button type="button" className="link-btn" onClick={switchServers}>
+                {onOld ? 'Use the new servers' : 'Use the old servers'}
+              </button>
             </p>
           )}
           {server('Incoming mail (IMAP)', imap, setImap, 'imap.example.com')}

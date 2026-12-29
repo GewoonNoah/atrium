@@ -15,9 +15,20 @@ type Guess struct {
 	// AppPassword is the page that tells how to make an app password, for a provider that does not
 	// take the normal password in a mail program.
 	AppPassword string `json:"app_password,omitempty"`
+	// PasswordAt is where on that page it is, when the page does not show it at once.
+	PasswordAt string `json:"password_at,omitempty"`
+	// Old has the servers that some mailboxes of the provider are still on, with the normal password.
+	// The address does not tell which ones.
+	Old *OldServers `json:"old,omitempty"`
 	// Elsewhere is a server that the DNS names and that is of another domain than the address. The
 	// answer of the DNS can be forged, and that server gets the password.
 	Elsewhere string `json:"elsewhere,omitempty"`
+}
+
+// OldServers are the servers of a provider that is moving its mailboxes to other ones.
+type OldServers struct {
+	IMAP Server `json:"imap"`
+	SMTP Server `json:"smtp"`
 }
 
 func servers(in string, out string, port int, security string) Guess {
@@ -34,6 +45,20 @@ var knownDomains = map[string]Guess{
 	"gmx.net":      servers("imap.gmx.net", "mail.gmx.net", 465, SecurityTLS),
 	"web.de":       servers("imap.web.de", "smtp.web.de", 587, SecuritySTARTTLS),
 	"fastmail.com": servers("imap.fastmail.com", "smtp.fastmail.com", 465, SecurityTLS),
+	"kpnmail.nl":   kpn,
+}
+
+// kpn moves its mailboxes to KPN Mail en Cloud, where everybody who came after 26 October 2026 is.
+var kpn = Guess{
+	Provider:    ProviderIMAP,
+	IMAP:        &Server{"imap.mailencloud.kpn.com", 993, SecurityTLS},
+	SMTP:        &Server{"smtp.mailencloud.kpn.com", 587, SecuritySTARTTLS},
+	AppPassword: "https://instellingen.mailencloud.kpn.com",
+	PasswordAt:  "Beheer mailbox, Geavanceerde instellingen, IMAP/SMTP-wachtwoord instellen",
+	Old: &OldServers{
+		IMAP: Server{"imap.kpnmail.nl", 993, SecurityTLS},
+		SMTP: Server{"smtp.kpnmail.nl", 587, SecuritySTARTTLS},
+	},
 }
 
 // hosts are providers that also handle the mail of domains of other people, by the names of their
@@ -46,6 +71,7 @@ var hosts = []struct {
 	{[]string{".cirrux.co", ".cirruxmail.com"}, withAppPassword(servers("imap.cirrux.co", "smtp.cirrux.co", 465, SecurityTLS), "https://cirrux.co/help/setup")},
 	{[]string{".messagingengine.com"}, knownDomains["fastmail.com"]},
 	{[]string{".mail.icloud.com"}, knownDomains["icloud.com"]},
+	{[]string{".kpnmail.nl"}, kpn}, // also planet.nl, hetnet.nl, kpnplanet.nl, xs4all.nl and telfort.nl
 }
 
 func withAppPassword(g Guess, page string) Guess {

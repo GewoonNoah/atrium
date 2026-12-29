@@ -35,7 +35,7 @@ A route that changes something and has nothing to give back answers `204`, or `{
 | `DELETE /v1/mail/mailboxes/{id}/recent` | | Forgets that, for when somebody signs out |
 | `GET /v1/mail/mailboxes/{id}/folders` | | A list of `{id, mailbox_id, name, role?, unread, total}` |
 | `POST /v1/mail/mailboxes/{id}/folders` | `{name, parent_id?}` | The new folder, inside `parent_id` or at the top. Not for web mailboxes. Agents have [their own route](#for-agents) |
-| `GET /v1/mail/guess` | `email` | The provider and servers for an address, and in `app_password` the page about app passwords when the normal password does not work |
+| `GET /v1/mail/guess` | `email` | The provider and servers for an address, and in `app_password` the page about app passwords when the normal password does not work, with in `password_at` where on that page. `old` has the servers (`imap`, `smtp`) that some mailboxes of the provider are still on, with the normal password |
 
 - `provider` is `microsoft`, `gmail`, `imap`, `outlook`, `outlook-live`, `gmail-web` or `owa`. `kind` is `web` for the last four and `imap` for the others.
 - `name` is what the person sees. `sender` is the name that others see on a mail, empty for only the address; a web mailbox has none.

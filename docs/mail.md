@@ -65,9 +65,19 @@ Agents and the command line work in web mailboxes too, by doing in the page what
 
 Some schools and companies turn app passwords off. Use **Gmail on the web** there.
 
+## KPN
+
+Fill in your address of kpnmail.nl, planet.nl, hetnet.nl, kpnplanet.nl, xs4all.nl or telfort.nl. Atrium fills in the servers of **KPN Mail en Cloud**, which wants a password of its own for mail programs:
+
+1. Sign in with your KPN ID on [instellingen.mailencloud.kpn.com](https://instellingen.mailencloud.kpn.com).
+2. Choose **Beheer mailbox**, **Geavanceerde instellingen**, **IMAP/SMTP-wachtwoord instellen**, and make the password.
+3. Fill in that password in Atrium.
+
+Did KPN not move your mail yet? Click **Use the old servers** and use the normal password of your mail.
+
 ## Your own domain
 
-Fill in the address. Atrium looks up who handles the mail of the domain and fills in the servers for Microsoft, Google, Cirrux, Fastmail and iCloud, and for others that publish them. For any other provider you type the servers from its help pages.
+Fill in the address. Atrium looks up who handles the mail of the domain and fills in the servers for Microsoft, Google, Cirrux, Fastmail, iCloud and KPN, and for others that publish them. For any other provider you type the servers from its help pages.
 
 **Cirrux** wants an app password: Settings, Mailboxes, your mailbox, **Passwords**, **New app password** ([its help page](https://cirrux.co/help/setup)). Make it under the mailbox that you add. When there is no Passwords tab, mail programs are turned off for your workspace.
 

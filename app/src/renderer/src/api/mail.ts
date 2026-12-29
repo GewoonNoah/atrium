@@ -205,6 +205,10 @@ export interface MailGuess {
   smtp?: MailServer
   /** The page about app passwords, when the provider does not take the normal password. */
   app_password?: string
+  /** Where on that page it is, in the words of the provider. */
+  password_at?: string
+  /** Servers that some mailboxes of the provider are still on, with the normal password. */
+  old?: { imap: MailServer; smtp: MailServer }
   /** A mail server of another domain than the address, which the DNS gave. It gets the password. */
   elsewhere?: string
 }
