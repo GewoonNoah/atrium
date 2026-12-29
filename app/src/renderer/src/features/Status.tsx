@@ -10,15 +10,15 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
 } from 'react'
 import { getClient } from '@/api/session'
-import type { Attachment, Message } from '@/api/types'
+import type { Attachment, Message, NetworkID } from '@/api/types'
 import { Avatar } from '@/components/Avatar'
-import { NetworkBadge } from '@/components/NetworkBadge'
+import { NetworkBadge, useNetwork } from '@/components/NetworkBadge'
 import { useNow } from '@/hooks/useNow'
 import { useStatusGroups } from '@/hooks/useStatusGroups'
 import { avatarColor } from '@/lib/colors'
 import { displayName } from '@/lib/files'
 import { storiesShown } from '@/lib/prefs'
-import type { StatusGroup } from '@/lib/status'
+import { statusNetworks, type StatusGroup } from '@/lib/status'
 import { formatRelative } from '@/lib/time'
 import { useStore } from '@/store'
 import { comesWhenSeen } from './thread-parts/missing'
@@ -87,9 +87,14 @@ export function StatusPage() {
 
   const chosen = useRef<string | null>(null)
   const [showSeen, setShowSeen] = useState(false)
-  const own = groups.filter((g) => g.isMe)
-  const fresh = groups.filter((g) => g.firstNew >= 0)
-  const seen = groups.filter((g) => !g.isMe && g.firstNew < 0)
+  const networks = useMemo(() => statusNetworks(groups), [groups])
+  const wanted = useStore((s) => s.statusNetwork)
+  // A network whose last update is gone has no tab any more: then everything shows.
+  const network = networks.length > 1 && networks.some((n) => n.id === wanted) ? wanted : null
+  const listed = network ? groups.filter((g) => g.network === network) : groups
+  const own = listed.filter((g) => g.isMe)
+  const fresh = listed.filter((g) => g.firstNew >= 0)
+  const seen = listed.filter((g) => !g.isMe && g.firstNew < 0)
   // Going on stays within the part you opened: after the last new one you are done.
   const open = (id: string): void => {
     const part = [own, fresh, seen].find((p) => p.some((g) => g.id === id)) ?? []
@@ -142,6 +147,21 @@ export function StatusPage() {
             </button>
           </p>
         </header>
+        {networks.length > 1 && (
+          <div className="side-tabs" role="tablist" aria-label="Network">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={!network}
+              onClick={() => useStore.getState().setStatusNetwork(null)}
+            >
+              All
+            </button>
+            {networks.map((n) => (
+              <NetworkTab key={n.id} id={n.id} fresh={n.fresh} on={n.id === network} />
+            ))}
+          </div>
+        )}
         {groups.length === 0 && busy && <GhostTiles />}
         {groups.length === 0 && !busy && failed && (
           <div className="empty">
@@ -210,6 +230,23 @@ export function StatusPage() {
         />
       )}
     </main>
+  )
+}
+
+/** Only the updates of one network, with how many people have something new there. */
+function NetworkTab({ id, fresh, on }: { id: NetworkID; fresh: number; on: boolean }) {
+  const { name } = useNetwork(id)
+  return (
+    <button
+      type="button"
+      role="tab"
+      aria-selected={on}
+      onClick={() => useStore.getState().setStatusNetwork(id)}
+    >
+      <NetworkBadge id={id} size={16} />
+      {name}
+      {fresh > 0 && <span>{fresh}</span>}
+    </button>
   )
 }
 

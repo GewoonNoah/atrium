@@ -78,6 +78,10 @@
   font-weight: var(--fw-medium);
 }
 
+.status-body .side-tabs {
+  padding: 0;
+}
+
 .status-part {
   display: flex;
   align-items: center;

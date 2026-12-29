@@ -41,6 +41,17 @@ export const newerSeen = (
 ): Record<string, number> =>
   Object.fromEntries(Object.entries(seen).filter(([id, at]) => at > (known[id] ?? 0)))
 
+/** The networks that have updates, by ID, with how many people posted something new there. */
+export function statusNetworks(groups: StatusGroup[]): { id: NetworkID; fresh: number }[] {
+  const fresh = new Map<NetworkID, number>()
+  for (const g of groups) {
+    fresh.set(g.network, (fresh.get(g.network) ?? 0) + (g.firstNew >= 0 ? 1 : 0))
+  }
+  return [...fresh]
+    .map(([id, count]) => ({ id, fresh: count }))
+    .sort((a, b) => (a.id < b.id ? -1 : 1))
+}
+
 /** One group per person: your own first, then people with something new, then the rest. */
 export function groupStatuses(
   messages: Message[],

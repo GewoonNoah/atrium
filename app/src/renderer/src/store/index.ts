@@ -61,6 +61,7 @@ export const useStore = create<AppState>()((set, get) => {
     drafts: loadDrafts(),
     statusSeen: loadStatusSeen(),
     statusBusy: false,
+    statusNetwork: null,
     history: null,
     rulesVersion: 0,
     typedVersions: {},
