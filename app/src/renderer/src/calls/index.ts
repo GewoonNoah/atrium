@@ -6,6 +6,7 @@ import { td } from '@/lib/i18n'
 import { newTxnId } from '@/lib/id'
 import { openMic } from '@/lib/micChoice'
 import { useStore } from '@/store'
+import { watchQuestion } from './askedAgain'
 import type { PeerState, Session, SessionHandlers } from './session'
 import { pickScreen, type Choice } from './share'
 
@@ -66,18 +67,13 @@ let hideOver: ReturnType<typeof setTimeout> | undefined
 /** Calls that ended, for when that is known here before the answer of the core is. */
 const ended = new Map<string, Call>()
 
-const microphone = (): Promise<MediaStream> =>
-  openMic({ echoCancellation: true, noiseSuppression: true, autoGainControl: true })
-
-const camera = (): Promise<MediaStream> =>
-  navigator.mediaDevices.getUserMedia({
-    video: {
-      width: { ideal: 640 },
-      height: { ideal: 480 },
-      frameRate: { ideal: 24, max: 30 },
-      facingMode: 'user',
-    },
-  })
+const AUDIO = { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+const VIDEO = {
+  width: { ideal: 640 },
+  height: { ideal: 480 },
+  frameRate: { ideal: 24, max: 30 },
+  facingMode: 'user',
+}
 
 function toast(text: string): void {
   useStore.getState().showToast(text, { tone: 'error' })
@@ -92,19 +88,47 @@ function micProblem(error: unknown): string {
 }
 
 /** A call goes on without the camera, so this only says what is wrong. */
+function cameraProblem(error: unknown): void {
+  const name = error instanceof DOMException ? error.name : ''
+  toast(
+    name === 'NotAllowedError' || name === 'SecurityError'
+      ? 'Atrium cannot use your camera. Allow camera access in your system settings.'
+      : name === 'NotFoundError'
+        ? 'No camera found'
+        : 'Your camera does not work. Is another app using it?',
+  )
+}
+
 async function openCamera(): Promise<MediaStream | null> {
   try {
-    return await camera()
+    return await navigator.mediaDevices.getUserMedia({ video: VIDEO })
   } catch (error) {
-    const name = error instanceof DOMException ? error.name : ''
-    toast(
-      name === 'NotAllowedError' || name === 'SecurityError'
-        ? 'Atrium cannot use your camera. Allow camera access in your system settings.'
-        : name === 'NotFoundError'
-          ? 'No camera found'
-          : 'Your camera does not work. Is another app using it?',
-    )
+    cameraProblem(error)
     return null
+  }
+}
+
+/**
+ * The microphone, and the camera for a video call. Both at once, so a browser asks one question and
+ * not two. Rejects without a microphone; when only that opens, the camera was the problem.
+ */
+async function openDevices(
+  video: boolean,
+  wanted: () => boolean,
+): Promise<{ mic: MediaStream; cam: MediaStream | null }> {
+  if (!video) return { mic: await openMic(AUDIO), cam: null }
+  try {
+    const both = await openMic(AUDIO, VIDEO)
+    // Apart, because the camera goes off and on during a call.
+    return {
+      mic: new MediaStream(both.getAudioTracks()),
+      cam: new MediaStream(both.getVideoTracks()),
+    }
+  } catch (error) {
+    if (!wanted()) throw error
+    const mic = await openMic(AUDIO)
+    if (wanted()) cameraProblem(error)
+    return { mic, cam: null }
   }
 }
 
@@ -134,21 +158,34 @@ export const useCalls = create<CallsState>()((set, get) => {
     attempt += 1
     const mine = attempt
     let mic: MediaStream
+    let cam: MediaStream | null
+    let askedAgain: () => Promise<boolean>
     let Media: Awaited<ReturnType<typeof media>>
     try {
       Media = await media()
-      mic = await microphone()
+      askedAgain = watchQuestion(video)
+      ;({ mic, cam } = await openDevices(video, () => mine === attempt))
     } catch (error) {
-      if (mine === attempt) set({ starting: null })
+      if (mine !== attempt) return
+      set({ starting: null })
       toast(micProblem(error))
       return
     }
-    const cam = video && mine === attempt ? await openCamera() : null
     const giveUp = (): void => {
       stop(mic)
       stop(cam)
     }
     if (mine !== attempt) return giveUp()
+    // Without a camera there is a more important thing to say.
+    if (!video || cam)
+      void askedAgain().then((again) => {
+        if (again)
+          useStore
+            .getState()
+            .showToast(
+              'Your browser asks for this again for every call. Always allow the microphone and camera in its settings for this website, and it stops asking.',
+            )
+      })
     let call: Call
     try {
       call = await connect()

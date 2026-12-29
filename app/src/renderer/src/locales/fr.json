@@ -4373,6 +4373,7 @@
   "Could not load the folders": "Impossible de charger les dossiers",
   "Your microphone does not work. Is another app using it?": "Votre micro ne fonctionne pas. Une autre application l’utilise-t-elle ?",
   "Atrium cannot use your camera. Allow camera access in your system settings.": "Atrium ne peut pas utiliser votre caméra. Autorisez l’accès à la caméra dans les réglages du système.",
+  "Your browser asks for this again for every call. Always allow the microphone and camera in its settings for this website, and it stops asking.": "Votre navigateur redemande cela à chaque appel. Autorisez toujours le micro et la caméra dans ses réglages pour ce site, et il ne le demandera plus.",
   "No camera found": "Aucune caméra trouvée",
   "Your camera does not work. Is another app using it?": "Votre caméra ne fonctionne pas. Une autre application l’utilise-t-elle ?",
   "Your camera could not be sent": "L’image de votre caméra n’a pas pu être envoyée",

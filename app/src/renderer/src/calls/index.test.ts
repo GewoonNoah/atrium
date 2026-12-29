@@ -35,6 +35,18 @@ const base: Call = {
   peer_video: false,
 }
 const track = { stop: vi.fn() }
+const both = {
+  getTracks: () => [track],
+  getAudioTracks: () => [track],
+  getVideoTracks: () => [track],
+}
+vi.stubGlobal(
+  'MediaStream',
+  class {
+    constructor(private tracks: unknown[]) {}
+    getTracks = () => this.tracks
+  },
+)
 const api = {
   calls: vi.fn(() => Promise.resolve([] as Call[])),
   startCall: vi.fn(() => Promise.resolve({ ...base, outgoing: true, client: CLIENT })),
@@ -42,12 +54,12 @@ const api = {
   hangUpCall: vi.fn(() => Promise.resolve()),
   setCall: vi.fn(() => Promise.resolve()),
 }
-const media = vi.fn(() => Promise.resolve({ getTracks: () => [track] }))
+const media = vi.fn((_wanted: MediaStreamConstraints) => Promise.resolve(both))
 const s = () => useCalls.getState()
 
 beforeEach(() => {
   vi.clearAllMocks()
-  media.mockImplementation(() => Promise.resolve({ getTracks: () => [track] }))
+  media.mockImplementation(() => Promise.resolve(both))
   vi.stubGlobal('navigator', { mediaDevices: { getUserMedia: media } })
   setClient(api as unknown as AtriumClient)
   useStore.setState({ chats: { c1: chat('c1', { network: 'whatsapp' }) }, toast: null })
@@ -88,12 +100,44 @@ it('goes on without a camera, and says so to the other side', async () => {
   const call = { ...base, id: 'k3', video: true }
   s().changed(call)
   api.answerCall.mockResolvedValueOnce({ ...call, client: CLIENT, state: 'connecting' })
-  media
-    .mockResolvedValueOnce({ getTracks: () => [track] })
-    .mockRejectedValueOnce(new DOMException('', 'NotFoundError'))
+  media.mockRejectedValueOnce(new DOMException('', 'NotFoundError'))
   await s().answer('k3', true)
   expect(s().mine).toMatchObject({ id: 'k3', camera: null })
   expect(api.setCall).toHaveBeenCalledWith('k3', CLIENT, { camera: false })
+  expect(media).toHaveBeenCalledTimes(2)
+  expect(media.mock.lastCall?.[0]).not.toHaveProperty('video')
+  expect(useStore.getState().toast?.text).toBe('No camera found')
+})
+
+it('asks for the microphone and the camera in one question', async () => {
+  api.startCall.mockResolvedValueOnce({ ...base, id: 'k6', video: true, client: CLIENT })
+  await s().start('c1', true)
+  expect(media).toHaveBeenCalledOnce()
+  expect(media.mock.lastCall?.[0]).toMatchObject({ audio: {}, video: {} })
+  expect(s().mine?.camera).toBeTruthy()
+})
+
+it('uses the chosen microphone in a video call too', async () => {
+  vi.stubGlobal('localStorage', { getItem: () => 'usb', setItem: () => {}, removeItem: () => {} })
+  api.startCall.mockResolvedValueOnce({ ...base, id: 'k7', video: true, client: CLIENT })
+  await s().start('c1', true)
+  vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {}, removeItem: () => {} })
+  expect(media).toHaveBeenCalledOnce()
+  expect(media.mock.lastCall?.[0]).toMatchObject({
+    audio: { deviceId: { exact: 'usb' } },
+    video: {},
+  })
+})
+
+it('does not ask again for a call that was given up during the question', async () => {
+  media.mockImplementationOnce(() => {
+    s().hangUp()
+    return Promise.reject(new DOMException('', 'NotAllowedError'))
+  })
+  await s().start('c1', true)
+  expect(media).toHaveBeenCalledOnce()
+  expect(api.startCall).not.toHaveBeenCalled()
+  expect(useStore.getState().toast).toBeNull()
 })
 
 it('stops ringing when the call is answered somewhere else', () => {

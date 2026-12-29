@@ -261,6 +261,19 @@ that keeps it away from your chats.
 You can share a screen, a window or a tab in a call. The browser itself asks which one, every time, and shows
 that you are sharing. The browsers of phones have no way to share a screen, so the button is not there.
 
+The browser also decides how long it remembers that Atrium may use your microphone and camera. The
+desktop app does not ask; only macOS does, the first time and possibly again after an update, because Atrium
+has no certificate of Apple yet. With your chats in the [cloud](cloud.md) it is the same page, so what you allow there
+stays allowed when you go from your computer to the cloud. When a browser asks again in a later call, Atrium says so
+once. To allow it for good:
+
+- **Chrome and Edge**: choose **Allow while visiting the site**, not **Allow this time**.
+- **Firefox**: tick **Remember this decision** in the question.
+- **Safari on a Mac**: **Safari, Settings for** this website, and set Camera and Microphone to **Allow**.
+- **Safari on an iPhone or iPad**: open the settings of the website from the page menu in the address bar,
+  and set Camera and Microphone to **Allow**. Atrium on the home screen has no such setting, so iOS can ask
+  again there.
+
 ## Notifications
 
 Settings, Notifications, **Notifications on this device** turns them on for the browser or phone

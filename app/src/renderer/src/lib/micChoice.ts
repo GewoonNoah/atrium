@@ -26,14 +26,19 @@ export function chooseMic(id: string): void {
 
 /**
  * Opens the chosen microphone, or the one of the system when that is not connected now. It asks for
- * exactly that one: Chromium gives the one of the system to who only prefers another.
+ * exactly that one: Chromium gives the one of the system to who only prefers another. With `video`
+ * the camera opens too, so a browser asks one question for both.
  */
-export async function openMic(audio: MediaTrackConstraints): Promise<MediaStream> {
+export async function openMic(
+  audio: MediaTrackConstraints,
+  video?: MediaTrackConstraints,
+): Promise<MediaStream> {
   const id = chosenMic()
   if (id) {
     try {
       return await navigator.mediaDevices.getUserMedia({
         audio: { ...audio, deviceId: { exact: id } },
+        ...(video && { video }),
       })
     } catch (error) {
       // An OverconstrainedError is a DOMException in some browsers only.
@@ -41,7 +46,7 @@ export async function openMic(audio: MediaTrackConstraints): Promise<MediaStream
       if (name !== 'OverconstrainedError' && name !== 'NotFoundError') throw error
     }
   }
-  return navigator.mediaDevices.getUserMedia({ audio })
+  return navigator.mediaDevices.getUserMedia({ audio, ...(video && { video }) })
 }
 
 /** The microphones that are connected. A browser only names them once the microphone was allowed. */
