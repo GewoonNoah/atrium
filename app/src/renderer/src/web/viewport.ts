@@ -53,6 +53,8 @@ function showField(): void {
  * instead of making the page smaller; there the app takes the height that is still visible, and
  * leaves no room for the home bar, which is under the keyboard then. --keyboard-height stays after
  * the keyboard has gone, for the panel that takes its place (thread-parts/AddPanel.tsx).
+ * --under-keyboard is the part of the page that the keyboard lies over. The keyboard of iOS 26 has
+ * round corners and lets the page through, so the background of a chat goes on there.
  *
  * Opened from the home screen an iPhone can make the page smaller too, with the room for the home
  * bar still in it, and leave it that small after the keyboard has gone, 100dvh as well. So the app
@@ -111,6 +113,7 @@ export function followKeyboard(): () => void {
   const reset = (): void => {
     style.removeProperty('--app-height')
     style.removeProperty('--safe-bottom')
+    style.removeProperty('--under-keyboard')
     delete dataset.keyboard
     shown = 0
   }
@@ -140,6 +143,9 @@ export function followKeyboard(): () => void {
       style.setProperty('--app-height', `${visible}px`)
       style.setProperty('--safe-bottom', '0px')
       style.setProperty('--keyboard-height', `${covered}px`)
+      // Nothing where the browser made the page smaller: going on there would let the page scroll.
+      const page = iPhone ? full : window.innerHeight
+      style.setProperty('--under-keyboard', `${Math.max(0, Math.round(page - visible))}px`)
       dataset.keyboard = ''
       // The field can be further down in a dialog or a mail than what is left of it.
       if (shown !== visible && isWriting()) showField()

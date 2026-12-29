@@ -82,6 +82,15 @@ describe('followKeyboard', () => {
     show(450)
     show(800)
     expect(values.get('--keyboard-height')).toBe('350px')
+    expect(values.get('--under-keyboard')).toBeUndefined()
+  })
+
+  it('tells how much of the page is under the keyboard', () => {
+    show(450)
+    expect(values.get('--under-keyboard')).toBe('350px')
+    page.innerHeight = 450 // the browser made the page smaller: nothing is under it
+    show(450)
+    expect(values.get('--under-keyboard')).toBe('0px')
   })
 
   it('sees the keyboard when the page itself gets smaller, as on the home screen of an iPhone', () => {
@@ -172,6 +181,7 @@ describe('followKeyboard on the home screen of an iPhone', () => {
     show(523)
     expect(values.get('--app-height')).toBe('456px')
     expect(values.get('--keyboard-height')).toBe('396px')
+    expect(values.get('--under-keyboard')).toBe('396px')
     // Also after the app was closed.
     stop()
     show(852)

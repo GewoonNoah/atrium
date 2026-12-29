@@ -619,6 +619,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - The last mail that you moved or deleted in Outlook or Gmail on the web stayed in All inboxes, for up to days. An inbox that is empty there is now empty in Atrium too, and a mailbox whose page is at another folder, or at one part of the inbox, is still looked at for what came in and what went.
 - The letters of a sender with a company in the name: “Noor Visser | Halden” is NV, not NH.
 - No empty strip between the message field and the keyboard when you open Atrium from the home screen of an iPhone.
+- The background of a chat goes on under the keyboard of an iPhone, instead of stopping at the message field.
 - The bar of iOS with the arrows and the check mark sometimes lay over the message field, when you open Atrium from the home screen of an iPhone. Not yet tested on a real iPhone.
 - After you moved your accounts to Atrium in the cloud, a browser that still showed your computer said that every network was signed out. It now opens the cloud by itself. Where you do see the old chats, Atrium says where the accounts work now, with a button to go there instead of Sign in.
 - Files in the More menu and Add snippet in Settings work again when Atrium is not in English; pressing them did nothing. The tip of Reply in Mail shows its shortcut in every language too.

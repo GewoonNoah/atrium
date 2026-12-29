@@ -26,7 +26,13 @@ type Looks = Partial<Record<Scheme, Look>>
 const LOOK =
   /^data-(theme|variant|density|text-size|message-style|bubble-width|corners|chat-bg|font|emoji-style|avatars|logos|logo-tone|panel-side|inbox-width)$/
 /** Variables on <html> that are about this moment: the keyboard, and an address that ends with the page. */
-const PASSING = ['--chat-photo', '--app-height', '--safe-bottom', '--keyboard-height']
+const PASSING = [
+  '--chat-photo',
+  '--app-height',
+  '--safe-bottom',
+  '--keyboard-height',
+  '--under-keyboard',
+]
 
 /** Without "Stay signed in" the settings wait in the storage of the tab (session.ts). */
 function read<T>(key: string): T | null {
