@@ -34,6 +34,8 @@ interface CalendarState {
   at: number
   /** Goes up when somebody goes to a day, and not when they scroll past it. */
   jump: number
+  /** A phone shows the whole year, from which you go to a month. */
+  year: boolean
 
   load(): Promise<void>
   /** Makes sure that this time is there, and then what is around it. */
@@ -43,6 +45,8 @@ interface CalendarState {
   /** Something is different in the core. */
   changed(): void
   go(at: number, view?: CalendarView): void
+  /** Opens the year of this day. Going anywhere else closes it. */
+  showYear(at: number): void
   /** The month was scrolled to this day. */
   passed(at: number): void
   toggle(ids: readonly string[], visible: boolean): Promise<void>
@@ -249,6 +253,7 @@ export const useCalendar = create<CalendarState>((set, get) => {
     view: storedView(),
     at: startOfDay(Date.now()),
     jump: 0,
+    year: false,
 
     async load() {
       const now = startOfDay(Date.now())
@@ -288,7 +293,11 @@ export const useCalendar = create<CalendarState>((set, get) => {
 
     go(at, view) {
       if (view) globalThis.localStorage?.setItem(VIEW_KEY, view)
-      set((s) => ({ at: startOfDay(at), view: view ?? s.view, jump: s.jump + 1 }))
+      set((s) => ({ at: startOfDay(at), view: view ?? s.view, jump: s.jump + 1, year: false }))
+    },
+
+    showYear(at) {
+      set((s) => ({ at: startOfDay(at), jump: s.jump + 1, year: true }))
     },
 
     passed(at) {

@@ -40,7 +40,8 @@ passwords to other programs.
   others. Or press <kbd>D</kbd>, <kbd>2</kbd>, <kbd>W</kbd>, <kbd>M</kbd> or <kbd>L</kbd>. The small month and the
   list of calendars at the side choose what you see. Hiding a calendar only counts in Atrium.
 - **On a phone** it starts with 2 days beside each other. Swipe the hours to go a day on or back, and the week above
-  them to go a week. The arrow at the top opens the month, and a day in the month opens that day. The round buttons
+  them to go a week. The arrow at the top opens the month, and a day in the month opens that day. The arrow in the
+  month opens the whole year: scroll to another year, and tap a month to open it. The round buttons
   at the bottom are for today, your calendars, requests, search and a new event. The other views are behind the
   button with the sliders.
 - **Events at the same time** lie on each other: one that starts later is a step to the right, on top of the one

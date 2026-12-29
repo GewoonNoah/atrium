@@ -2414,6 +2414,102 @@ textarea.cal-field {
     border-radius: 50%;
   }
 
+  /* ---- The year. The heights come from YearGrid.tsx. ---- */
+  .cal-years {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overflow-anchor: none;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+  }
+
+  .cal-years > div {
+    box-sizing: border-box;
+  }
+
+  .cal-year {
+    display: grid;
+    grid-template-rows: var(--name) repeat(4, var(--month));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    column-gap: 12px;
+    padding-inline: var(--space-4);
+  }
+
+  .cal-year h2 {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    display: grid;
+    grid-column: 1 / -1;
+    place-items: center;
+    margin-inline: calc(var(--space-4) * -1);
+    background: color-mix(in srgb, var(--bg) 82%, transparent);
+    backdrop-filter: blur(20px);
+    font-size: var(--fs-xl);
+    font-weight: var(--fw-bold, 700);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .cal-year button {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+    padding-top: 6px;
+    text-align: start;
+  }
+
+  .cal-year b {
+    display: block;
+    padding-inline-start: 3px;
+    font-size: var(--fs-md);
+    font-weight: var(--fw-semibold);
+    line-height: 20px;
+  }
+
+  .cal-year b::first-letter {
+    text-transform: uppercase;
+  }
+
+  .cal-year .now b {
+    color: var(--cal-now);
+  }
+
+  .cal-year-days {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    grid-auto-rows: 22px;
+    width: 100%;
+    font-size: 10px;
+    font-weight: var(--fw-medium);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .cal-year i {
+    position: relative;
+    display: grid;
+    place-items: center;
+    isolation: isolate;
+    font-style: normal;
+  }
+
+  .cal-year .today {
+    color: #fff;
+  }
+
+  .cal-year .today::before {
+    position: absolute;
+    inset: 50% auto auto 50%;
+    z-index: -1;
+    width: 19px;
+    height: 19px;
+    border-radius: 50%;
+    background: var(--cal-now);
+    content: '';
+    translate: -50% -50%;
+  }
+
   /* ---- The week above the hours ---- */
   .cal-strip {
     --days: 7;
@@ -2503,7 +2599,7 @@ textarea.cal-field {
     display: none;
   }
 
-  .cal-page:has(.cal-dock) :is(.cal-scroll, .cal-weeks, .cal-agenda) {
+  .cal-page:has(.cal-dock) :is(.cal-scroll, .cal-weeks, .cal-agenda, .cal-years) {
     padding-bottom: calc(var(--rail-bar) + 64px);
   }
 

@@ -231,6 +231,16 @@ it('says when an event of the day before ends', () => {
   expect(timesOn(event({ start: at(27, 9), end: at(30, 9) }), at(28, 0))).toEqual(['All day'])
 })
 
+describe('the year of a phone', () => {
+  it('opens on a day, and closes when somebody goes somewhere', () => {
+    const { go, showYear } = useCalendar.getState()
+    showYear(at(28, 11))
+    expect(useCalendar.getState()).toMatchObject({ year: true, at: at(28, 0) })
+    go(at(1, 0), 'month')
+    expect(useCalendar.getState()).toMatchObject({ year: false, view: 'month', at: at(1, 0) })
+  })
+})
+
 describe('a whole group of calendars', () => {
   it('shows and hides them together, and takes back only what failed', async () => {
     const calendar = (id: string): Calendar => ({ id, visible: true }) as Calendar

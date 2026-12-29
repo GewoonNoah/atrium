@@ -42,6 +42,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- On a phone the month in the calendar has an arrow back to the whole year. Scroll to another year and tap a month to open it ([docs/calendar.md](docs/calendar.md#use-it)).
 - The Status page can show the stories of one network: choose **WhatsApp** or **Instagram** above them, with how many people have something new there. The viewer and **Mark all as seen** then keep to that network too.
 - Share a screen or a window in a call on WhatsApp and Telegram, in the app and in the browser, and see what the other person shares. Your screen takes the place of your camera, which comes back when you stop. The browser of a phone cannot share a screen. Not yet tested in a real call.
 - The calendar looks and works like the one of Apple: 2 days beside each other, events that lie on each other with a bar in their colour, a red line for now, and on a phone a week to swipe, round buttons at the bottom and days that move along with your finger ([docs/calendar.md](docs/calendar.md#use-it)).
