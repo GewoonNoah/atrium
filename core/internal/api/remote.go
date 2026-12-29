@@ -147,6 +147,7 @@ var remoteRoutes = map[string]bool{
 	"PUT /v1/push/devices":                       true,
 	"POST /v1/push/devices/find":                 true,
 	"POST /v1/push/devices/remove":               true,
+	"POST /v1/push/shown":                        true,
 	"POST /v1/push/test":                         true,
 	"GET /v1/reminders":                          true,
 	"PUT /v1/reminders/{id}":                     true,

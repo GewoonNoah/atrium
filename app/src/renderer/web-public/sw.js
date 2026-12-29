@@ -152,10 +152,11 @@ async function notify(event) {
   }
   if (note.read === true) return void tidy(String(note.chat || note.mail))
   const open = await mainWindows()
-  // Whoever is looking at Atrium sees the message there. Safari takes the permission away from a
+  // Whoever is busy in Atrium sees the message there. Mostly this Atrium knows that and sends nothing
+  // (core/internal/push/shown.go). Safari takes the permission away from a
   // page that gets something and shows nothing, so there it is always shown.
   const safari = /^((?!chrome|android|firefox).)*safari/i.test(self.navigator.userAgent)
-  if (!safari && open.some((c) => c.focused && c.visibilityState === 'visible')) return
+  if (!safari && (await Promise.all(open.map(inUse))).includes(true)) return
   const chat = typeof note.chat === 'string' ? note.chat : ''
   const mail = typeof note.mail === 'string' ? note.mail : ''
   // With a passcode on Atrium in this browser it says that there is something, not from whom.
@@ -192,6 +193,23 @@ async function notify(event) {
       ...(Array.isArray(note.ids) && { ids: note.ids }),
     },
   })
+}
+
+/** How long a page has to answer. One that sleeps does not. */
+const ANSWER_MS = 700
+
+/** Whether somebody is busy in Atrium, by what its page says (src/lib/front.ts). */
+function inUse(client) {
+  const { port1: port, port2 } = new MessageChannel()
+  return new Promise((resolve) => {
+    const looks = client.focused && client.visibilityState === 'visible'
+    const timer = setTimeout(() => resolve(looks), ANSWER_MS)
+    port.onmessage = ({ data }) => {
+      clearTimeout(timer)
+      resolve(data === true)
+    }
+    client.postMessage({ type: 'in-use' }, [port2])
+  }).finally(() => port.close())
 }
 
 /**

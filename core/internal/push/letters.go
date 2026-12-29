@@ -59,11 +59,18 @@ func (s *Service) tellMail(boxID string) {
 	if len(w.list) == 0 {
 		return
 	}
+	ids := make([]string, len(w.list))
+	for i, l := range w.list {
+		ids[i] = l.ID
+	}
+	if devices = s.notShown(devices, ids...); len(devices) == 0 {
+		return
+	}
 	topic := "mailbox:" + boxID
 	if len(w.list) == 1 {
 		topic = "mail:" + w.list[0].ID
 	}
-	ids := w.unread()
+	ids = w.unread()
 	s.tellsMail(topic, ids)
 	if len(w.list) == 1 {
 		ids = nil // it is in the topic

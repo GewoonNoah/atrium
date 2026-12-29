@@ -4,7 +4,7 @@ import { getClient } from '@/api/session'
 import type { SyncApproval } from '@/api/types'
 import { td } from '@/lib/i18n'
 import { isWebVersion } from '@/lib/web'
-import { inUse } from '@/lib/appLock'
+import { busyHere } from '@/lib/front'
 import { notify } from '@/lib/notify'
 import { useStore } from '@/store'
 import { Modal, useAction } from '../dialogs/kit'
@@ -64,7 +64,7 @@ export function ApprovalRequests() {
   }, [ready, sample, soon])
 
   useEffect(() => {
-    if (!id || inUse()) return
+    if (!id || busyHere()) return
     notify({
       title: 'Somebody wants to sign in to your Atrium account',
       body: 'Was that you? Open Atrium to approve it.',

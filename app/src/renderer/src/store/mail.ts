@@ -18,10 +18,11 @@ import type {
   PlannedMail,
 } from '@/api/mail'
 import type { StreamEvent } from '@/api/types'
-import { atriumInUse } from '@/lib/front'
+import { busyPlace, showNotice } from '@/lib/front'
 import { isExtra, leads } from '@/lib/page'
 import { clearReadMail, mayShowMail, toldMail, type MailNotice } from '@/lib/mailNotices'
 import { notify as notifyComputer } from '@/lib/notify'
+import { wasShown } from '@/lib/shown'
 import { newTxnId } from '@/lib/id'
 import {
   ALL_INBOXES,
@@ -693,10 +694,16 @@ export function createMailActions(set: SetState, get: Get): MailActions {
 
   const mayNotify = (): boolean => {
     const { prefs } = get()
-    return leads(get()) && prefs.notifications && !isQuiet(prefs, Date.now()) && !atriumInUse()
+    return leads(get()) && prefs.notifications && !isQuiet(prefs, Date.now())
   }
 
   function notify(title: string, body: string, link: string, about?: MailNotice): void {
+    const place = busyPlace()
+    if (place) {
+      // The mail page shows it already.
+      if (!place.open.includes('mail')) showNotice(place, { title, body, chatId: link, tag: link })
+      return
+    }
     playSound(get().prefs.sound)
     notifyComputer({ title, body, chatId: link })
     if (!about) return
@@ -717,6 +724,7 @@ export function createMailActions(set: SetState, get: Get): MailActions {
   function notifyNew(mailboxId: string, list: MailMessage[]): void {
     const box = mail().boxes.find((b) => b.id === mailboxId)
     const first = list.at(-1)
+    if (leads(get()) && busyPlace()) wasShown(list.map((m) => m.id))
     if (!first || !mayNotify()) return
     const preview = get().prefs.notificationPreview
     const several = mail().boxes.length > 1 && box

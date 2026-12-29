@@ -24,6 +24,7 @@ import { ring } from '@/lib/sound'
 import { atriumInUse } from '@/lib/front'
 import { leads } from '@/lib/page'
 import { notify } from '@/lib/notify'
+import { wasShown } from '@/lib/shown'
 import { useStore } from '@/store'
 
 /** Everything about calls that shows over the app: who calls, and the call that goes on here. */
@@ -65,6 +66,7 @@ function Incoming({ call }: { call: Call }) {
 
   useEffect(() => {
     const { prefs } = useStore.getState()
+    if (atriumInUse()) wasShown([call.id])
     if (muted || !prefs.notifications || isQuiet(prefs, Date.now())) return
     if (!atriumInUse()) {
       const body = call.video ? 'Incoming video call' : 'Incoming call'

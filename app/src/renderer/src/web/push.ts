@@ -1,7 +1,9 @@
 import { getClient } from '@/api/session'
 import { uiLanguage } from '@/lib/i18n'
+import { atriumInUse } from '@/lib/front'
 import { keepLogos } from '@/lib/noticeIcon'
 import { openNotifiedChat, whenThere } from '@/lib/openNotified'
+import { onShown } from '@/lib/shown'
 import { useStore } from '@/store'
 import { isAppleTouch } from './installed'
 import { loadSession, staysSignedIn } from './session'
@@ -121,10 +123,18 @@ export async function testPush(): Promise<void> {
   if (sub) await getClient().testPush(sub.endpoint)
 }
 
+/** Atrium waits a few seconds before it sends a push message (core/internal/push/shown.go). */
+async function tellShown(ids: string[]): Promise<void> {
+  const sub = await subscription()
+  if (sub) await getClient().pushShown(sub.endpoint, ids)
+}
+
 /** Opens the chat or mail of a notification that was pressed, also one that started this page. */
 export function followNotifications(): () => void {
   followChanges().catch(() => undefined) // the next start tries again
   keepLogos().catch(() => undefined)
+  // An older Atrium does not know this. Then sw.js asks below.
+  onShown((ids) => void tellShown(ids).catch(() => undefined))
   const open = (chat: unknown): void => {
     if (typeof chat === 'string' && chat) openNotifiedChat(chat)
   }
@@ -145,9 +155,14 @@ export function followNotifications(): () => void {
   }
   const workers = navigator.serviceWorker as ServiceWorkerContainer | undefined
   const onMessage = (e: MessageEvent<{ type?: string; chat?: unknown; mail?: unknown }>): void => {
+    if (e.data?.type === 'in-use')
+      e.ports[0]?.postMessage(atriumInUse() && useStore.getState().streamOpen)
     if (e.data?.type === 'open-chat') open(e.data.chat)
     if (e.data?.type === 'open-mail') openMail(e.data.mail)
   }
   workers?.addEventListener('message', onMessage)
-  return () => workers?.removeEventListener('message', onMessage)
+  return () => {
+    onShown(undefined)
+    workers?.removeEventListener('message', onMessage)
+  }
 }

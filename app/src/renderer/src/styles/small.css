@@ -1292,6 +1292,13 @@
     height: 48px;
   }
 
+  .notices {
+    right: 12px;
+    left: 12px;
+    width: auto;
+    max-width: none;
+  }
+
   .toast,
   .update-notice {
     right: 12px;

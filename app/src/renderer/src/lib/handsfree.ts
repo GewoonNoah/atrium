@@ -2,7 +2,8 @@ import { create } from 'zustand'
 import { getClient } from '@/api/session'
 import type { Announcement, VoiceAnswer, VoiceJob, VoiceLanguage, VoiceTurn } from '@/api/types'
 import { useStore } from '@/store'
-import { inUse, isLocked, useLock } from './appLock'
+import { isLocked, useLock } from './appLock'
+import { busyHere } from './front'
 import { voiceLanguage } from './i18n'
 import { closeMic } from './mic'
 import { notify } from './notify'
@@ -430,7 +431,7 @@ export const useHands = create<Hands>()((set, get) => {
       }
       // Without hands-free the answer of an agent is still worth a word.
       if (item.kind !== 'agent') return
-      if (!inUse()) notify({ title: 'T3 Code', body: item.say, chatId: item.chat_id ?? '' })
+      if (!busyHere()) notify({ title: 'T3 Code', body: item.say, chatId: item.chat_id ?? '' })
       useStore.getState().showToast(item.say, {
         action: {
           label: 'Listen',

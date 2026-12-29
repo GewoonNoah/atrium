@@ -59,6 +59,25 @@ func (s *Server) aboutDevice(fn func(context.Context, string) (any, error)) hand
 	}
 }
 
+// pushShown hears what the page of a browser showed itself, so no notification of it follows there.
+func (s *Server) pushShown(w http.ResponseWriter, r *http.Request) (any, error) {
+	if err := s.pushOn(); err != nil {
+		return nil, err
+	}
+	var in struct {
+		Endpoint string   `json:"endpoint"`
+		IDs      []string `json:"ids"`
+	}
+	if err := decode(w, r, &in); err != nil {
+		return nil, err
+	}
+	if len(in.Endpoint) > 2000 || len(in.IDs) > 500 {
+		return nil, badRequest("That is too much at once")
+	}
+	s.Push.Shown(in.Endpoint, in.IDs)
+	return nil, nil
+}
+
 func (s *Server) pushRoutes(route func(string, handlerFunc)) {
 	route("GET /v1/push", s.pushKey)
 	route("PUT /v1/push/devices", s.putPushDevice)
@@ -72,6 +91,7 @@ func (s *Server) pushRoutes(route func(string, handlerFunc)) {
 	route("POST /v1/push/devices/remove", s.aboutDevice(func(ctx context.Context, e string) (any, error) {
 		return nil, s.Push.Remove(ctx, e)
 	}))
+	route("POST /v1/push/shown", s.pushShown)
 	route("POST /v1/push/test", s.aboutDevice(func(ctx context.Context, e string) (any, error) {
 		return nil, s.Push.Test(ctx, e)
 	}))

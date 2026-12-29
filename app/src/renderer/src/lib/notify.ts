@@ -1,6 +1,7 @@
 import type { NotifyPayload } from '@shared/ipc'
 import { getClient } from '@/api/session'
 import { isLocked } from './appLock'
+import { dropNotice } from './notices'
 import { noticeIcon, noticePhoto, type Face } from './noticeIcon'
 
 /** The last one of each chat, so that one that waited for its photo does not replace a newer one. */
@@ -54,6 +55,7 @@ export async function clearRead(isRead: (chat: string) => boolean): Promise<void
 /** Takes the notification of a chat away, on this computer or in this browser. */
 export function clearNotification(tag: string): void {
   latest.delete(tag)
+  dropNotice(tag)
   if (window.atrium) return window.atrium.clearNotification?.(tag)
   const workers = navigator.serviceWorker as ServiceWorkerContainer | undefined
   void workers

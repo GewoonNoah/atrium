@@ -36,6 +36,7 @@ const bridge: AtriumBridge = {
   canTouchId: () => ipcRenderer.invoke(IPC.canTouchId),
   askTouchId: () => ipcRenderer.invoke(IPC.askTouchId),
   inFront: () => ipcRenderer.invoke(IPC.inFront),
+  mouseHere: () => ipcRenderer.invoke(IPC.mouseHere),
   setTheme: (mode: ThemeMode) => ipcRenderer.send(IPC.setTheme, mode),
   setWindowColors: (colors) => ipcRenderer.send(IPC.setWindowColors, colors),
   setLanguage: (language: Language) => ipcRenderer.send(IPC.setLanguage, language),

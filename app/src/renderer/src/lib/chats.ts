@@ -18,7 +18,6 @@ export interface NotifyContext {
   message: Message
   chat: Chat | undefined
   now: number
-  windowFocused: boolean
   enabled: boolean
   /** Channels count like other chats. */
   channels: boolean
@@ -27,10 +26,10 @@ export interface NotifyContext {
 
 const FRESH_MS = 2 * 60_000
 
-/** New, recent, incoming messages in unmuted chats while the window is in the background. */
+/** New, recent, incoming messages in unmuted chats. */
 export function shouldNotify(ctx: NotifyContext): boolean {
   const { message, chat } = ctx
-  if (!ctx.enabled || ctx.windowFocused || !ctx.isNew || !chat) return false
+  if (!ctx.enabled || !ctx.isNew || !chat) return false
   if (message.sender.is_me || message.deleted) return false
   if (message.kind === 'system' || message.kind === 'notice') return false
   // A call that was answered or declined is no news. The same is in core/internal/push.

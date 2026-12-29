@@ -455,6 +455,77 @@
   font-weight: 600;
 }
 
+/* Notifications in Atrium itself, in the corner where a call comes in as well */
+.notices {
+  position: fixed;
+  top: calc(var(--titlebar) + var(--safe-top) + 12px);
+  right: calc(16px + var(--safe-right));
+  z-index: 59;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 340px;
+  max-width: calc(100vw - 32px);
+  pointer-events: none;
+}
+
+.notice-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--bg);
+  box-shadow: var(--shadow-pop);
+  font-size: var(--fs-base);
+  animation: rise var(--dur) var(--ease);
+  pointer-events: auto;
+}
+
+.notice-open {
+  display: flex;
+  flex: 1;
+  align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
+  padding: 8px;
+  border-radius: var(--r-md);
+  text-align: left;
+}
+
+.notice-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--field);
+}
+
+.notice-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.notice-text > b {
+  font-weight: 600;
+}
+
+.notice-text > span {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  color: var(--soft);
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
 /* Full-window states */
 .stage {
   display: flex;

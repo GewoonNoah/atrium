@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
 import { Closed, OverlayBoundary } from '@/components/ErrorBoundary'
 import { later } from '@/lib/later'
+import { isPane } from '@/lib/page'
 import { useStore } from '@/store'
+import { Notices } from './Notices'
 
 const closeDialog = (): void => useStore.setState({ dialog: null })
 const closePalette = (): void => useStore.setState({ paletteOpen: false })
@@ -43,6 +45,7 @@ export function Overlays() {
           <Viewer />
         </OverlayBoundary>
       )}
+      {!isPane && <Notices />}
       <ToastView />
     </>
   )

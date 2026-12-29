@@ -17,7 +17,6 @@ const base = (patch: Partial<NotifyContext> = {}, msg: Partial<Message> = {}): N
   message: message('m1', { timestamp: NOW - 1000, ...msg }),
   chat: chat('c1', { unread_count: 1 }),
   now: NOW,
-  windowFocused: false,
   enabled: true,
   channels: false,
   labels: {},
@@ -63,7 +62,6 @@ describe('shouldNotify', () => {
 
   it.each<[string, Partial<NotifyContext>, Partial<Message>?]>([
     ['notifications are off', { enabled: false }],
-    ['the window has focus', { windowFocused: true }],
     ['the message is not new', { isNew: false }],
     ['the chat is unknown', { chat: undefined }],
     ['it is my own message', {}, { sender: { id: 'me', name: 'Me', is_me: true } }],

@@ -47,7 +47,7 @@ export function NotificationSettings() {
         <Switch
           id="notify"
           title="Notify me about new messages"
-          hint="Only while Atrium is in the background. Muted chats stay quiet."
+          hint="In Atrium itself while you are busy in it, and otherwise as a notification outside it. Muted chats stay quiet."
           checked={prefs.notifications}
           onChange={(v) => setPref('notifications', v)}
         />

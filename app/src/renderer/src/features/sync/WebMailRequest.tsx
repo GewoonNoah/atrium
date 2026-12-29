@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { getClient } from '@/api/session'
-import { inUse } from '@/lib/appLock'
+import { busyHere } from '@/lib/front'
 import { td } from '@/lib/i18n'
 import { clearNotification, notify } from '@/lib/notify'
 import { isWebVersion } from '@/lib/web'
@@ -23,7 +23,7 @@ export function WebMailRequest() {
   const signingIn = useApprovals((s) => s.list.some((a) => !s.later.includes(a.id)))
 
   useEffect(() => {
-    if (!id || inUse()) return
+    if (!id || busyHere()) return
     notify({
       title: 'A browser asks for your mail',
       body: 'Was that you? Open Atrium to allow it.',

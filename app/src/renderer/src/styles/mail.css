@@ -1419,6 +1419,15 @@ button.mail-file:hover:not(:disabled) {
   max-width: 208px;
 }
 
+/* The page of a mailbox lies over everything in its place, so these go beside it too. */
+.app:has(.mail.has-web) .notices {
+  top: auto;
+  right: auto;
+  bottom: calc(120px + var(--safe-bottom));
+  left: calc(72px + var(--safe-left));
+  width: 208px;
+}
+
 /* Above More at the bottom of the side bar, so you can still press it. */
 @media (min-width: 721px) {
   .app:has(.mail-boxes) :is(.toast, .update-notice) {
@@ -2849,6 +2858,10 @@ button.mail-file:hover:not(:disabled) {
     width: 188px;
   }
 
+  .app:has(.mail.has-web) .notices {
+    width: 172px;
+  }
+
   .app:has(.mail.has-web) :is(.toast, .update-notice) {
     width: 172px;
     max-width: 172px;
@@ -3312,6 +3325,12 @@ button.mail-file:hover:not(:disabled) {
   .mail-who > time {
     flex-basis: 100%;
     padding-left: 48px;
+  }
+
+  .app:has(.mail.has-web) .notices {
+    right: 12px;
+    left: 12px;
+    width: auto;
   }
 
   .app:has(.mail.has-web) :is(.toast, .update-notice) {

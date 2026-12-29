@@ -437,6 +437,11 @@ export interface AtriumBridge {
   askTouchId?(): Promise<boolean>
   /** Whether this window is the one in front, also while a page of a mailbox in it has the keys. */
   inFront(): Promise<boolean>
+  /**
+   * Whether this window is in front with the mouse on it, also on its title bar or on the page of a
+   * mailbox, and somebody uses the computer. Not in an older desktop shell.
+   */
+  mouseHere?(): Promise<boolean>
   setTheme(mode: ThemeMode): void
   /** The colours of the page, for the window itself and its buttons on Windows and Linux. */
   setWindowColors?(colors: WindowColors): void
@@ -587,6 +592,7 @@ export const IPC = {
   setBadgeCount: 'atrium:set-badge-count',
   atComputer: 'atrium:at-computer',
   inFront: 'atrium:in-front',
+  mouseHere: 'atrium:mouse-here',
   computerLock: 'atrium:computer-lock',
   setLocked: 'atrium:set-locked',
   setBusy: 'atrium:set-busy',

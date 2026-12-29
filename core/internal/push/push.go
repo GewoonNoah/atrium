@@ -168,6 +168,7 @@ type Service struct {
 	letters map[string]*letters // by mailbox
 	told    map[string]bool     // chats that may have a notification now
 	mails   []*toldMail         // the same for mail, oldest first
+	shown   []shown             // what pages showed themselves, oldest first
 	looking bool                // it will look soon which of those were read
 	key     *signer
 	known   []string
@@ -405,7 +406,11 @@ func (s *Service) tell(chatID string) {
 	ctx, cancel := context.WithTimeout(s.ctx, time.Minute)
 	defer cancel()
 	list, err := s.devices(ctx)
-	if err != nil || len(list) == 0 {
+	id := w.msg.ID
+	if w.call != nil {
+		id = w.call.Info().ID
+	}
+	if list = s.notShown(list, id); err != nil || len(list) == 0 {
 		return
 	}
 	if w.unread {

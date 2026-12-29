@@ -8,6 +8,7 @@ import {
   nativeTheme,
   Notification,
   powerMonitor,
+  screen,
   systemPreferences,
   type IpcMainEvent,
   type IpcMainInvokeEvent,
@@ -163,6 +164,13 @@ export function registerIpc(deps: IpcDeps): void {
   )
   listen(IPC.setBusy, (event, on: unknown) => windows.setBusy(event.sender.id, on === true))
   handle(IPC.inFront, (event) => isInFront(senderWindow(event)))
+  handle(IPC.mouseHere, (event) => {
+    const win = senderWindow(event)
+    if (!win || !isInFront(win) || !atComputer(true)) return false
+    const { x, y } = screen.getCursorScreenPoint()
+    const at = win.getBounds()
+    return x >= at.x && x < at.x + at.width && y >= at.y && y < at.y + at.height
+  })
   listen(IPC.setTheme, (_event, mode: unknown) => {
     if (mode === 'system' || mode === 'light' || mode === 'dark') nativeTheme.themeSource = mode
   })
@@ -181,7 +189,9 @@ export function registerIpc(deps: IpcDeps): void {
   app.on('will-quit', () => notifications.empty())
   listen(IPC.notify, (event, raw: unknown) => {
     const p = parseNotification(raw)
-    if (!p || !Notification.isSupported() || isInFront(senderWindow(event))) return
+    // The page only asks for one when nobody is busy in Atrium (lib/front.ts). Its window can still be
+    // the one in front then, while somebody works on another screen.
+    if (!p || !Notification.isSupported()) return
     notifications.show(p, () => {
       windows.showMain()
       windows.mainWindow?.webContents.send(IPC.notificationClick, p.chatId)

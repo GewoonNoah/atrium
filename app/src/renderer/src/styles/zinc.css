@@ -374,7 +374,7 @@
   color: inherit;
 }
 
-:root[data-variant='zinc'] :is(.dialog, .update-notice, .toast) {
+:root[data-variant='zinc'] :is(.dialog, .update-notice, .toast, .notice-card) {
   background: var(--raised);
 }
 

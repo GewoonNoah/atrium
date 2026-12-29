@@ -3,7 +3,7 @@ import type { CalendarProvider } from '@/api/calendar'
 import type { AgentRequest } from '@/api/types'
 import { actCopy } from '@/lib/agentAct'
 import { networkInfo } from '@/lib/networks'
-import { inUse } from '@/lib/appLock'
+import { busyHere } from '@/lib/front'
 import { later } from '@/lib/later'
 import { notify } from '@/lib/notify'
 import { useStore } from '@/store'
@@ -41,7 +41,7 @@ export function AgentRequests() {
   const preview = useStore((s) => s.prefs.notificationPreview)
 
   useEffect(() => {
-    if (!id || inUse()) return
+    if (!id || busyHere()) return
     notify({
       title: 'Your AI agent has a question',
       body:

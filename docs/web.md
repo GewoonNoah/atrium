@@ -237,6 +237,12 @@ iPhone or iPad they only work from the home screen: Share, **Add to Home Screen*
   Atrium in the cloud your computers can be off.
 - Muted, archived and low priority chats stay quiet, as in the app. [Words and rules](../README.md)
   that always notify do so here too. What you read elsewhere within a few seconds does not come.
+- While you are busy in Atrium you see new messages and mail in Atrium itself, in the corner at the top, and not as a
+  notification of the browser or phone as well. A chat that is open shows nothing extra. The app on a computer does the same.
+  You are busy in it while the mouse is on its window, or while you type in it. With the mouse on another screen, or after two minutes
+  without touching anything, you get the normal notification. The page tells your Atrium what it showed, so that one sends nothing to
+  this browser; that also works for Atrium in the cloud, once it has this version. A browser cannot see the mouse on its own tabs and
+  address bar: there it counts as elsewhere, while the app knows its whole window.
 - Each chat has one notification, with its last four unread messages and how many there are. The newest
   is at the bottom, and somebody who sends more in a row in a group is named once. The title also names the network, and the account when you have more on that network, such
   as “Sanne (3) · WhatsApp · Work”. A sticker, photo or voice message is called what it is.

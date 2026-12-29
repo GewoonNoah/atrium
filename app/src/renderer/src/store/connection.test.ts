@@ -2,7 +2,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AtriumClient } from '@/api/http'
 import { setClient } from '@/api/session'
 import type { Chat, ChatFilter, Message, StreamEvent } from '@/api/types'
+import { useNotices } from '@/lib/notices'
 import { dropPile } from '@/lib/piles'
+import { onShown } from '@/lib/shown'
 import { chat as fullChat, message } from '@/testing/fixtures'
 import type { AppState } from './types'
 
@@ -201,6 +203,29 @@ describe('handleEvent', () => {
     name: 'Sanne',
     key: '👍',
     timestamp: Date.now(),
+  })
+
+  it('shows a message in Atrium itself to whoever is busy in it, unless that chat is open', async () => {
+    const shown = vi.fn()
+    onShown(shown)
+    vi.stubGlobal('document', { hasFocus: () => true })
+    let open: string | null = null
+    window.atriumFront = {
+      ...{ inside: true, typed: Date.now(), moved: 0, beside: false },
+      ...{ pages: new Set([() => open]), changed: new Set() },
+    }
+    event('message.upserted', message('n1', { text: 'Hi', timestamp: Date.now() }))
+    const { list } = useNotices.getState()
+    expect(list).toMatchObject([{ body: 'Hi', chatId: 'c1' }])
+    useNotices.setState({ list: [] })
+    open = list[0]?.key ?? ''
+    event('message.upserted', message('n2', { text: 'Hello?', timestamp: Date.now() }))
+    await drawn()
+    expect(useNotices.getState().list).toEqual([])
+    expect(notify).not.toHaveBeenCalled()
+    expect(shown.mock.calls).toEqual([[['n1']], [['n2']]])
+    onShown(undefined)
+    delete window.atriumFront
   })
 
   it('tells about a reaction to your message', async () => {

@@ -21,9 +21,10 @@ import type {
   StreamEvent,
   VoiceJob,
 } from '@/api/types'
-import { atriumInUse } from '@/lib/front'
+import { atriumInUse, busyPlace, showNotice } from '@/lib/front'
 import { isPane, leads, startPlace } from '@/lib/page'
 import { notify as notifyComputer } from '@/lib/notify'
+import { wasShown } from '@/lib/shown'
 import { codeToCopy, shouldNotify } from '@/lib/chats'
 import { networkInfo } from '@/lib/networks'
 import {
@@ -268,8 +269,9 @@ export function createConnectionActions(set: Set, get: Get): ConnectionActions {
   }
 
   /**
-   * Shows a notification with its sound, when the settings and the chat allow it. A chat has one: a
-   * message comes below the ones that are not read yet, and so does a reaction.
+   * Shows a notification, when the settings and the chat allow it. A chat has one: a
+   * message comes below the ones that are not read yet, and so does a reaction. Whoever is busy in Atrium gets
+   * it there, without a sound, unless that chat is open.
    */
   function notify(message: Message, chat: Chat, isNew: boolean, reaction?: NewReaction): void {
     const state = get()
@@ -279,14 +281,17 @@ export function createConnectionActions(set: Set, get: Get): ConnectionActions {
       message,
       chat,
       now,
-      windowFocused: atriumInUse(),
-      enabled: state.prefs.notifications && !isQuiet(state.prefs, now),
+      enabled: true,
       channels: state.prefs.channelsInInbox,
       labels: state.labels,
     })
     if (!wanted) return
+    const place = busyPlace()
+    if (place && !reaction) wasShown([message.id])
+    if (!state.prefs.notifications || isQuiet(state.prefs, now)) return
     const key = conversationKeyOfChat(state, chat.id) ?? ''
-    playSound(state.prefs.chats[key]?.sound ?? state.prefs.sound)
+    if (place?.open.includes(key)) return
+    if (!place) playSound(state.prefs.chats[key]?.sound ?? state.prefs.sound)
     const preview = state.prefs.notificationPreview
     const network = networkInfo(state.networks, chat.network)
     const via = viaName(state.accounts, chat.account_id, network.name)
@@ -302,26 +307,19 @@ export function createConnectionActions(set: Set, get: Get): ConnectionActions {
           photo: sentPhoto(message),
         })
     const body = !preview && count > 1 ? `${count} new messages` : text
-    notifyComputer(
-      {
-        title: notificationTitle(
-          chat,
-          via,
-          preview ? count : 1,
-          preview ? message.alert?.word : '',
-        ),
-        body: preview ? pileText(chat.id, reaction && text) : body,
-        chatId: chat.id,
-      },
-      undefined,
-      {
-        name: chat.title,
-        seed: chat.contact_id ?? chat.id,
-        url: chat.avatar_url || message.sender.avatar_url,
-        network: chat.network,
-      },
-      preview && !reaction ? pilePhoto(chat.id) : undefined,
-    )
+    const payload = {
+      title: notificationTitle(chat, via, preview ? count : 1, preview ? message.alert?.word : ''),
+      body: preview ? pileText(chat.id, reaction && text) : body,
+      chatId: chat.id,
+    }
+    const face = {
+      name: chat.title,
+      seed: chat.contact_id ?? chat.id,
+      url: chat.avatar_url || message.sender.avatar_url,
+      network: chat.network,
+    }
+    if (place) return showNotice(place, { ...payload, tag: chat.id, key, face })
+    notifyComputer(payload, undefined, face, preview && !reaction ? pilePhoto(chat.id) : undefined)
   }
 
   function onCoreStatus(status: CoreStatus): void {

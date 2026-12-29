@@ -11,7 +11,7 @@ import { wantsToConnect } from '@/lib/sample'
 import { followFront } from '@/lib/front'
 import { useHands } from '@/lib/handsfree'
 import { isPane, leads } from '@/lib/page'
-import { startSplit } from '@/lib/split'
+import { isOver, isSplit, startSplit } from '@/lib/split'
 import { reloadPage } from '@/lib/webUpdate'
 import { watchSpeech } from '@/lib/voiceText'
 import { applyTheme } from '@/lib/theme'
@@ -29,7 +29,14 @@ useStore.subscribe((s) => allowHaptics(s.prefs.haptics))
 watchTicks()
 watchArrowKeys()
 watchSpeech()
-followFront(leads(useStore.getState()))
+followFront(leads(useStore.getState()), () => {
+  const s = useStore.getState()
+  if (s.soloKey) return s.soloKey
+  // The panes lie over this page, and tell what they show themselves.
+  if (!isPane && isSplit() && !isOver(s.view)) return null
+  if (s.view === 'mail') return 'mail'
+  return s.view === 'inbox' ? s.activeKey : null
+})
 if (!isPane && !useStore.getState().soloKey)
   startSplit({ handsfree: () => useHands.getState().toggle(), reload: () => void reloadPage() })
 // The title bar is part of the page around a pane.

@@ -549,6 +549,8 @@ export function createHttpClient(
       },
     ) => put<void>('/v1/push/devices', device),
     removePushDevice: (endpoint: string) => post<void>('/v1/push/devices/remove', { endpoint }),
+    /** This page showed these messages, mails or calls itself: no notification has to follow here. */
+    pushShown: (endpoint: string, ids: string[]) => post<void>('/v1/push/shown', { endpoint, ids }),
     testPush: (endpoint: string) => post<void>('/v1/push/test', { endpoint }),
     bookmarks: () => get<Message[]>('/v1/bookmarks'),
 

@@ -9,6 +9,7 @@ import { useReadNotifications } from '@/hooks/useReadNotifications'
 import { useShortcuts } from '@/hooks/useShortcuts'
 import { useViewing } from '@/hooks/useViewing'
 import { inUse } from '@/lib/appLock'
+import { busyHere, whenBusy } from '@/lib/front'
 import { tellBusy } from '@/lib/busy'
 import { unreadBadgeTotal } from '@/lib/chats'
 import { flushDrafts, watchPrefs, type TextSize } from '@/lib/prefs'
@@ -232,11 +233,16 @@ function SystemHooks(): null {
   useEffect(() => {
     if (!key) return
     const read = (): void => {
-      if (inUse()) useStore.getState().markConversationRead(key)
+      // With the mouse on another screen this gave a notification, which reading would take away.
+      if (inUse() && busyHere()) useStore.getState().markConversationRead(key)
     }
     read()
     window.addEventListener('focus', read)
-    return () => window.removeEventListener('focus', read)
+    const stop = whenBusy(read)
+    return () => {
+      window.removeEventListener('focus', read)
+      stop()
+    }
   }, [key])
   return null
 }

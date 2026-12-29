@@ -16,6 +16,7 @@ vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {}, removeIt
 let focused = false
 vi.stubGlobal('document', { hasFocus: () => focused })
 const { useStore } = await import('./index')
+const { useNotices } = await import('@/lib/notices')
 
 const box = (id: string, patch: Partial<Mailbox> = {}): Mailbox => ({
   id,
@@ -331,8 +332,15 @@ describe('mail events', () => {
     expect(notify).toHaveBeenCalledWith({ title: 'Noor', body: 'Mail 9', chatId: 'mail:m9' })
     event('mail.new', { mailbox_id: 'b1', notify: false, messages: [mail(9)] })
     focused = true
+    const typed = Date.now()
+    window.atriumFront = {
+      ...{ inside: true, typed, moved: 0, beside: false },
+      ...{ pages: new Set(), changed: new Set() },
+    }
     event('mail.new', { mailbox_id: 'b1', notify: true, messages: [mail(9)] })
     expect(notify).toHaveBeenCalledOnce()
+    expect(useNotices.getState().list).toMatchObject([{ title: 'Noor', chatId: 'mail:m9' }])
+    delete window.atriumFront
   })
 
   it('asks for the logos of senders once and together, and takes those that come later', async () => {
