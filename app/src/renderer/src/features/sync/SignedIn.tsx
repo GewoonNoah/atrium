@@ -215,7 +215,7 @@ export function SignedIn({ status, onRecoveryKey }: Props) {
         <Row
           title="Synced"
           brief
-          hint="Settings, labels, merged contacts, your own chat names, pins, mutes, snoozes, archive, low priority, reminders, scheduled messages, snippets, bookmarks, drafts (text only), your mailboxes with their names, colours, logos and order, and the list of networks you use."
+          hint="Settings, labels, merged contacts, your own chat names, pins, mutes, snoozes, archive, low priority, reminders, scheduled messages, snippets, your own chat backgrounds, bookmarks, drafts (text only), your mailboxes with their names, colours, logos and order, and the list of networks you use."
         />
         <Row
           title="Not synced"

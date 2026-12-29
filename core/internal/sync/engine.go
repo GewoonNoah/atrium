@@ -382,11 +382,12 @@ func (e *Engine) scan(ctx context.Context) error {
 				} else if r.Present {
 					s := e.stamp()
 					r.Del, r.Present = &s, false
-					meant := r.Type == "set" && laterSetting(r.Key)
+					meant := r.Type == "set" && laterSetting(r.Key) || r.Type == typeBackground
 					for n, f := range r.Fields {
 						f.A = nil
 						if meant {
-							f.V, f.H = nil, s // tells it from a removal by an older Atrium
+							// It tells a setting from a removal by an older Atrium, and gives back the room of a picture.
+							f.V, f.H = nil, s
 						}
 						r.Fields[n] = f
 					}
@@ -651,7 +652,12 @@ func (e *Engine) apply(ctx context.Context) error {
 
 // --- pushing --------------------------------------------------------------------------
 
-const maxBlob = 250 << 10
+const (
+	maxBlob = 250 << 10
+	// The server limits a request in number and in size: 8 MB, of which base64 takes a quarter.
+	maxItems = 100
+	maxBatch = 4 << 20
+)
 
 func (e *Engine) dirty() []*rec {
 	var out []*rec
@@ -660,7 +666,13 @@ func (e *Engine) dirty() []*rec {
 			out = append(out, r)
 		}
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].id() < out[j].id() })
+	// Pictures go last: they are large, and nothing else has to wait for them.
+	sort.Slice(out, func(i, j int) bool {
+		if a, b := out[i].Type == typeBackground, out[j].Type == typeBackground; a != b {
+			return b
+		}
+		return out[i].id() < out[j].id()
+	})
 	return out
 }
 
@@ -671,21 +683,35 @@ func (e *Engine) push(ctx context.Context) error {
 			return nil
 		}
 		conflicted := false
+		room, asked := int64(0), false
 		for len(dirty) > 0 {
-			n := min(100, len(dirty))
-			chunk := dirty[:n]
-			dirty = dirty[n:]
+			size := 0
 			req := proto.PushRequest{}
 			byID := map[string]*rec{}
 			sent := map[string]string{}
-			for _, r := range chunk {
+			for len(dirty) > 0 && len(req.Items) < maxItems {
+				r := dirty[0]
 				w := r.wire()
 				rid := crypt.RecordID(e.creds.DataKey, r.Type, r.Key)
 				blob := crypt.SealRecord(e.creds.DataKey, e.creds.UserID, rid, w.Canonical())
+				if size > 0 && size+len(blob) > maxBatch {
+					break
+				}
+				dirty = dirty[1:]
 				if len(blob) > maxBlob {
 					r.Synced = hashOf(w) // too large to send; keep it local and move on
 					continue
 				}
+				if r.Type == typeBackground && r.Fields["img"].V != nil {
+					if !asked {
+						room, asked = e.roomForBackgrounds(ctx), true
+					}
+					if int64(len(blob)) > room {
+						continue // it waits until there is room
+					}
+					room -= int64(len(blob))
+				}
+				size += len(blob)
 				req.Items = append(req.Items, proto.PushItem{ID: rid, Base: r.Base, Blob: blob})
 				byID[rid], sent[rid] = r, hashOf(w)
 			}

@@ -708,6 +708,12 @@ export function createHttpClient(
     syncSettings: () => get<Record<string, unknown>>('/v1/sync/settings'),
     syncPutSettings: (changes: Record<string, unknown>, from: string) =>
       put<void>('/v1/sync/settings', { changes, from }),
+    syncBackgrounds: () => get<string[]>('/v1/sync/backgrounds'),
+    /** The bytes of one, in base64. */
+    syncBackground: (id: string) => get<{ data: string }>(`/v1/sync/backgrounds/${enc(id)}`),
+    syncPutBackground: (id: string, data: string) =>
+      put<void>(`/v1/sync/backgrounds/${enc(id)}`, { data }),
+    syncRemoveBackground: (id: string) => del(`/v1/sync/backgrounds/${enc(id)}`),
     syncChatKeys: () => get<Record<string, string>>('/v1/sync/chat-keys'),
     syncOptions: (options: {
       device_settings?: boolean

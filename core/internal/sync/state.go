@@ -238,7 +238,8 @@ func openState(dir string, v *atrest.Vault) (*db, error) {
 	_, err = d.Exec(`
 		CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL);
 		CREATE TABLE IF NOT EXISTS recs (id TEXT PRIMARY KEY, data TEXT NOT NULL);
-		CREATE TABLE IF NOT EXISTS settings (k TEXT PRIMARY KEY, v TEXT NOT NULL);`)
+		CREATE TABLE IF NOT EXISTS settings (k TEXT PRIMARY KEY, v TEXT NOT NULL);
+		CREATE TABLE IF NOT EXISTS backgrounds (id TEXT PRIMARY KEY, data BLOB NOT NULL);`)
 	if err != nil {
 		_ = d.Close()
 		return nil, err
@@ -301,7 +302,7 @@ func (d *db) saveRecs(recs []*rec) error {
 	return tx.Commit()
 }
 
-// reset forgets everything about a sync account but keeps the settings document.
+// reset forgets everything about a sync account but keeps the settings document and the backgrounds.
 func (d *db) reset() error {
 	_, err := d.sql.Exec(`DELETE FROM recs; DELETE FROM meta;`)
 	return err

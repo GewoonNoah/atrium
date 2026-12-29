@@ -376,6 +376,9 @@ func (e *Engine) rekeyLocked(ctx context.Context, password string, oldAuth []byt
 	passwords := e.resealPasswords(&next)
 	var items []proto.PushItem
 	for id, r := range e.recs {
+		if r.Type == typeBackground && r.Base == 0 {
+			continue // there was no room for it, and there still is none
+		}
 		rid := crypt.RecordID(newKey, r.Type, r.Key)
 		w := r.wire()
 		if f, ok := passwords[id]; ok {
@@ -388,8 +391,9 @@ func (e *Engine) rekeyLocked(ctx context.Context, password string, oldAuth []byt
 	}
 	sort.Slice(items, func(i, j int) bool { return items[i].ID < items[j].ID })
 	id := hex.EncodeToString(crypt.Random(12))
-	for i := 0; i < len(items); i += 100 {
-		part := items[i:min(i+100, len(items))]
+	for i, n := 0, 0; i < len(items); i += n {
+		n = batch(items[i:])
+		part := items[i : i+n]
 		req := proto.RekeyStageRequest{ID: id, Items: part}
 		err := e.srv.do(ctx, "POST", "/v1/rekey/stage", req, nil)
 		if isCode(err, "staging_busy") && i == 0 {

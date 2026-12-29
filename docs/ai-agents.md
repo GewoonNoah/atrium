@@ -109,7 +109,7 @@ An agent can ask to connect a calendar with `connect_calendar`, also when the le
 
 ## Chat backgrounds
 
-`add_chat_background` puts a picture of yours, from a file on this computer, behind the chats and turns it on. `get_settings` lists the ids of your pictures, and `change_settings` with `chatBackground` switches between them and the patterns. As when you add one yourself, a picture stays on this computer. Removing one is up to you, in Settings, Appearance.
+`add_chat_background` puts a picture of yours, from a file on this computer, behind the chats and turns it on. `get_settings` lists the ids of your pictures, and `change_settings` with `chatBackground` switches between them and the patterns. As when you add one yourself, with an Atrium account it goes to your other devices too. Removing one is up to you, in Settings, Appearance.
 
 Try: "Use ~/Pictures/mountains.png as my chat background."
 

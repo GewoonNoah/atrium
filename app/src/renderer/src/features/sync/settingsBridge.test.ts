@@ -40,6 +40,7 @@ beforeEach(() => {
     syncStatus: async () => ({ device_settings: false }),
     syncChatKeys: async () => ({ c1: 'k1', c2: 'k2' }),
     syncSettings: settings,
+    syncBackgrounds: async () => [],
     syncPutSettings: put,
     markRead,
     openStream: (handlers: StreamHandlers) => {

@@ -526,7 +526,7 @@ function BackgroundPicker() {
   useEffect(() => void loadChatPictures(), [])
 
   const current = pictures.find((p) => p.id === chosen)
-  // A picture that is on another computer only: the chats are plain here.
+  // A picture that did not come in from another device yet: the chats are plain here.
   const value: ChatBackground = isPictureId(chosen) && !current ? 'none' : chosen
   const choose = (chatBackground: ChatBackground): void => updatePrefs({ chatBackground })
   const failed = (error: unknown): void =>
@@ -858,7 +858,7 @@ export function AppearanceSettings() {
         <Row
           id="chat-bg"
           title="Chat background"
-          hint="Add pictures of your own and switch between them. They stay on this device."
+          hint="Add pictures of your own and switch between them. With an Atrium account they are on your other devices too."
           stacked
         >
           <BackgroundPicker />

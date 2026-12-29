@@ -34,10 +34,14 @@ func (s *Server) following() bool { return s.Source != nil && s.Source.On() }
 
 // ownRoutes are about this computer, also when a browser could ask the same of another one.
 var ownRoutes = map[string]bool{
-	"GET /v1/sync/status":   true,
-	"POST /v1/sync/now":     true,
-	"GET /v1/sync/settings": true,
-	"PUT /v1/sync/settings": true,
+	"GET /v1/sync/status":              true,
+	"POST /v1/sync/now":                true,
+	"GET /v1/sync/settings":            true,
+	"PUT /v1/sync/settings":            true,
+	"GET /v1/sync/backgrounds":         true,
+	"GET /v1/sync/backgrounds/{id}":    true,
+	"PUT /v1/sync/backgrounds/{id}":    true,
+	"DELETE /v1/sync/backgrounds/{id}": true,
 }
 
 // followed sends on what is about chats and networks. The rest, such as the account, backups and

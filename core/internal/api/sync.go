@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -57,6 +58,10 @@ func (s *Server) syncRoutes(route func(string, handlerFunc)) {
 	route("GET /v1/sync/chat-keys", s.syncChatKeys)
 	route("GET /v1/sync/settings", s.syncGetSettings)
 	route("PUT /v1/sync/settings", s.syncPutSettings)
+	route("GET /v1/sync/backgrounds", s.syncBackgrounds)
+	route("GET /v1/sync/backgrounds/{id}", s.syncBackground)
+	route("PUT /v1/sync/backgrounds/{id}", s.syncPutBackground)
+	route("DELETE /v1/sync/backgrounds/{id}", s.syncRemoveBackground)
 	route("PUT /v1/sync/options", s.syncOptions)
 	route("GET /v1/sync/cloud", s.syncCloud)
 	route("PUT /v1/sync/cloud", s.syncSetCloud)
@@ -465,6 +470,38 @@ func (s *Server) syncPutSettings(w http.ResponseWriter, r *http.Request) (any, e
 		s.Hub.Publish("sync.settings.here", map[string]any{"changes": in.Changes, "from": in.From})
 	}
 	return nil, nil
+}
+
+func (s *Server) syncBackgrounds(http.ResponseWriter, *http.Request) (any, error) {
+	return s.Sync.Backgrounds()
+}
+
+type backgroundData struct {
+	Data []byte `json:"data"`
+}
+
+func (s *Server) syncBackground(_ http.ResponseWriter, r *http.Request) (any, error) {
+	data, err := s.Sync.Background(r.PathValue("id"))
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, &apiError{http.StatusNotFound, "not_found", "This background is not there any more"}
+	}
+	return backgroundData{data}, err
+}
+
+func (s *Server) syncPutBackground(w http.ResponseWriter, r *http.Request) (any, error) {
+	var in backgroundData
+	if err := decode(w, r, &in); err != nil {
+		return nil, err
+	}
+	err := s.Sync.PutBackground(r.PathValue("id"), in.Data)
+	if errors.Is(err, sync.ErrBackground) || errors.Is(err, sync.ErrBackgroundsFull) {
+		return nil, badRequest(err.Error())
+	}
+	return nil, err
+}
+
+func (s *Server) syncRemoveBackground(_ http.ResponseWriter, r *http.Request) (any, error) {
+	return nil, s.Sync.RemoveBackground(r.PathValue("id"))
 }
 
 func (s *Server) syncOptions(w http.ResponseWriter, r *http.Request) (any, error) {

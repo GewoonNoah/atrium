@@ -15,6 +15,7 @@ import {
   type Doc,
   type Names,
 } from './mirror'
+import { startPictureBridge } from './pictureBridge'
 import { refreshSyncStatus, setSyncStatus, syncStatus } from './syncState'
 
 const KNOWN = 'atrium.sync.known'
@@ -89,6 +90,7 @@ class NameBook implements Names {
 export function startSettingsBridge(): () => void {
   let alive = true
   const names = new NameBook()
+  const pictures = startPictureBridge()
   const known = loadKnown()
   let mirror: Doc = {} // what the core's document holds as far as we know
   let waiting: Changes = {} // remote changes that cannot be applied yet
@@ -221,12 +223,15 @@ export function startSettingsBridge(): () => void {
     onEvent: (event: StreamEvent) => {
       if (event.type === 'hello') {
         const { resync } = event.data as { resync?: boolean }
+        pictures.look()
         // What changed while nobody listened can be a chat that is read privately now.
         if (resync) useStore.setState({ settled: false })
         // Only now, so that nothing can change unseen between reading and listening.
         if (resync || !ready) void readAll()
       } else if (event.type === 'sync.status') {
         setSyncStatus(event.data as Parameters<typeof setSyncStatus>[0])
+      } else if (event.type === 'sync.backgrounds') {
+        pictures.look()
       } else if (event.type === 'sync.settings' || event.type === 'sync.settings.here') {
         const { changes, from } = event.data as { changes?: Changes; from?: string }
         if (!changes || from === ME) return
@@ -278,6 +283,7 @@ export function startSettingsBridge(): () => void {
 
   return () => {
     alive = false
+    pictures.stop()
     clearTimeout(pushTimer)
     clearTimeout(namesTimer)
     clearInterval(retry)

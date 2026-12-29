@@ -89,7 +89,7 @@ export const LOOK_KEYS = [
 ] as const satisfies readonly (keyof Prefs)[]
 
 export function encodeLook(prefs: Prefs): string {
-  // Your own picture as a background stays on this computer, so it is not in the code.
+  // Your own picture as a background is only on your own devices, so it is not in the code.
   const words = FIELDS.map((f) => ({ word: f.word, value: f.out(prefs) }))
     .filter(({ word, value }) => (CHOICES[word] as readonly string[]).includes(value))
     // An older Atrium refuses a code with a word that it does not know.

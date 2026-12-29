@@ -163,6 +163,10 @@ var remoteRoutes = map[string]bool{
 	"GET /v1/sync/chat-keys":                     true,
 	"GET /v1/sync/settings":                      true,
 	"PUT /v1/sync/settings":                      true,
+	"GET /v1/sync/backgrounds":                   true,
+	"GET /v1/sync/backgrounds/{id}":              true,
+	"PUT /v1/sync/backgrounds/{id}":              true,
+	"DELETE /v1/sync/backgrounds/{id}":           true,
 }
 
 // connectRoutes are open as well on an always-on Atrium. Connecting a network needs the phone or

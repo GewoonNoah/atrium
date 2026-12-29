@@ -558,6 +558,10 @@ With two-step verification on, signing in without a `code` answers `403 sync_sec
 | `DELETE /v1/sync/approvals/{id}` | | `204`. Refuses it. |
 | `GET /v1/sync/settings` | | The settings of the app, by name. |
 | `PUT /v1/sync/settings` | `{changes, from?}` | `204`. `changes` has the settings that change, and `null` removes one. |
+| `GET /v1/sync/backgrounds` | | The ids of the pictures of the person for behind the chats, the oldest first. `chatBackground` in the settings is the one that is on. |
+| `GET /v1/sync/backgrounds/{id}` | | `{data}`: the picture in base64. `404` when it is not there. |
+| `PUT /v1/sync/backgrounds/{id}` | `{data}` | `204`. A WebP or JPEG of at most 180 KB and 2560 pixels, in base64. The app makes up the `id`: `photo-` and 6 to 20 small letters and digits. A picture never changes: with an `id` that is there already nothing happens. |
+| `DELETE /v1/sync/backgrounds/{id}` | | `204`. Removes it on the other devices too. |
 | `PUT /v1/sync/options` | `{device_settings?, connect_skipped?, mail_passwords?, mail_signed_in?, web_access?, web_mail?, web_mail_deny?}` | The `SyncStatus`. Choices of this computer. `web_mail` needs `web_access`. `web_mail_deny` is a no to a browser that asked for mail (`web_mail_ask` in the status, the time until when it waits). |
 | `GET /v1/sync/chat-keys` | | `{<chat id>: <key>}`: the names of chats that are the same on every computer. |
 | `GET /v1/sync/cloud` | | `{available, state: "off" \| "on" \| "locked" \| "stopped" \| "deleting", device_id?, paused?, full?}`: Atrium in the [cloud](cloud.md). |
@@ -647,6 +651,7 @@ The first frame is always `hello`:
 | `agent.app` | `{id, type, data, until}`: an agent asks something of the window. One client answers with `POST /v1/agent-app/{id}`, and does nothing after `until`. |
 | `source.changed` | none: the chats come from another computer now, or from this one again (`PUT /v1/sync/source`). Load everything again. |
 | `sync.status` | the `SyncStatus`, on every change |
+| `sync.backgrounds` | `{}`: a picture for behind the chats was added or removed, here or on another device. Ask for the list. |
 | `sync.settings` | `{changes}`: settings that came in from another computer; `null` is one that was removed. |
 | `sync.settings.here` | `{changes, from}`: another screen on this core changed settings with `PUT /v1/sync/settings`. `from` is the name that screen gave itself there, so it can leave out its own. |
 | `login.updated` | the `LoginStep` of a running login |

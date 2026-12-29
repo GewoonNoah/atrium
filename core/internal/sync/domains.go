@@ -80,6 +80,7 @@ func (e *Engine) makeDomains() []domain {
 		&networkDomain{e: e},
 		&deviceDomain{e: e},
 		&settingDomain{e: e},
+		&backgroundDomain{e: e},
 	}
 	if e.Mail != nil { // without its database an empty list would look like everything was removed
 		list = append(list, &mailboxDomain{e: e}, &mailOptDomain{e: e}, &passDomain{e: e})

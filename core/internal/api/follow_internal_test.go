@@ -56,7 +56,7 @@ func TestFollowedRoutes(t *testing.T) {
 	}
 	// What is about this computer or the account never goes elsewhere.
 	there.paths = nil
-	for _, c := range []string{"PUT /v1/sync/settings", "PUT /v1/sync/options", "PUT /v1/sync/source", "GET /v1/nothing", "POST /v1/stream/ticket", "GET /v1/mail/mailboxes", "GET /v1/mail/messages", "POST /v1/mail/send"} {
+	for _, c := range []string{"PUT /v1/sync/settings", "PUT /v1/sync/backgrounds/photo-aaaaaa", "PUT /v1/sync/options", "PUT /v1/sync/source", "GET /v1/nothing", "POST /v1/stream/ticket", "GET /v1/mail/mailboxes", "GET /v1/mail/messages", "POST /v1/mail/send"} {
 		method, path, _ := strings.Cut(c, " ")
 		h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(method, path, strings.NewReader("no json")))
 	}

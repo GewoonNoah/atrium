@@ -1,5 +1,11 @@
 import { deriveAccent } from './accent'
-import { chatPictureUrl, isPictureId, loadChatPictures } from './chatPictures'
+import {
+  chatPictureUrl,
+  isPictureId,
+  loadChatPictures,
+  onChatPictures,
+  type PictureId,
+} from './chatPictures'
 import { EMOJI_CHOICES, type EmojiChoice } from './emojiStyle'
 import { cleanColors, withOwnColors, type OwnColors } from './ownColors'
 import {
@@ -138,7 +144,19 @@ export function onClockChange(listener: () => void): () => void {
 /** The preferences last given to applyAppearance. */
 export const appliedPrefs = (): Prefs | null => latest
 
-/** A picture comes from the database, and may be on another computer only: then the chat is plain. */
+function paintPicture(id: PictureId): void {
+  const root = document.documentElement
+  const url = chatPictureUrl(id)
+  if (url) root.style.setProperty('--chat-photo', `url("${url}")`)
+  root.setAttribute('data-chat-bg', url ? 'photo' : 'none')
+}
+
+// The one that is on can come from another device after the setting did.
+onChatPictures(() => {
+  if (isPictureId(applied?.chatBackground)) paintPicture(applied.chatBackground)
+})
+
+/** A picture comes from the database. As long as it is on another device only, the chat is plain. */
 async function paintChat(background: ChatBackground): Promise<void> {
   const root = document.documentElement
   if (!isPictureId(background)) {
@@ -148,10 +166,7 @@ async function paintChat(background: ChatBackground): Promise<void> {
   }
   if (!chatPictureUrl(background)) await loadChatPictures()
   // Something else was chosen in the meantime.
-  if (applied?.chatBackground !== background) return
-  const url = chatPictureUrl(background)
-  if (url) root.style.setProperty('--chat-photo', `url("${url}")`)
-  root.setAttribute('data-chat-bg', url ? 'photo' : 'none')
+  if (applied?.chatBackground === background) paintPicture(background)
 }
 
 /**
