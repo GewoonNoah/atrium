@@ -218,7 +218,13 @@ const colors = (theme: string): Setting<Prefs['lightColors']> => ({
 
 type AppName = Exclude<
   keyof Prefs,
-  'chats' | 'aiUrl' | 'panelOpen' | 'hiddenAccounts' | 'calendarColors' | 'calendarMerged'
+  | 'chats'
+  | 'aiUrl'
+  | 'panelOpen'
+  | 'hiddenAccounts'
+  | 'railHidden'
+  | 'calendarColors'
+  | 'calendarMerged'
 >
 type DesktopName = Exclude<keyof DesktopSettings, 'proxy' | 'proxyLocked'>
 

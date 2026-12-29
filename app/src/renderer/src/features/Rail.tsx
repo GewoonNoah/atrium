@@ -13,6 +13,7 @@ import {
   Lock,
   Mail,
   Moon,
+  PanelLeftClose,
   Plus,
   Settings,
   SlidersHorizontal,
@@ -22,13 +23,12 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { usePhoto } from '@/components/Avatar'
 import { Logo } from '@/components/Logo'
 import { NetworkBadge } from '@/components/NetworkBadge'
 import { Popover } from '@/components/Popover'
 import { usePhone } from '@/hooks/useNarrow'
 import { PHONE_PAGES, useRailPages } from '@/hooks/usePhoneTabs'
-import type { RailNetwork } from '@/hooks/useRail'
+import type { RailNetwork, useRail } from '@/hooks/useRail'
 import { useStatusGroups } from '@/hooks/useStatusGroups'
 import { ALL_INBOXES } from '@/lib/mail'
 import { lockNow, useLock } from '@/lib/appLock'
@@ -49,6 +49,7 @@ import {
   openOther,
   useAiReady,
 } from './chatActions'
+import { AccountBadge, AccountIcon } from './AccountIcon'
 import { LabelIcon } from './labelIcon'
 import { BOTH_LABEL, toggleBoth, useBoth } from './sync/both'
 import { asideName } from './sync/elsewhere'
@@ -59,31 +60,6 @@ import { ContextMenu } from './RowMenu'
 interface Tip {
   text: string
   top: number
-}
-
-/** Which of several accounts a button is for: its photo, or its letter without one. */
-export function AccountBadge({
-  mark,
-  color,
-  photo,
-}: {
-  mark: string
-  color?: string
-  photo?: string
-}) {
-  const { src, onError } = usePhoto(photo, 14)
-  if (src)
-    return (
-      <span className="rail-account photo" aria-hidden="true">
-        <img src={src} alt="" draggable={false} decoding="async" onError={onError} />
-      </span>
-    )
-  if (!mark) return null
-  return (
-    <span className="rail-account" style={{ background: color }} aria-hidden="true">
-      {mark}
-    </span>
-  )
 }
 
 interface ButtonProps {
@@ -211,23 +187,35 @@ function CalendarButton(props: PageProps) {
   )
 }
 
+type Unread = ReturnType<typeof useRail>['unread']
+
+const unreadOf = ({ id, account }: RailNetwork, unread: Unread): number | undefined =>
+  account ? unread.byAccount.get(account) : unread.byNetwork.get(id)
+
 /** What you need now and then, so the side bar is about your chats. */
 function MoreButton(props: {
   /** The pages that are not in the side bar. */
   pages: readonly RailPage[]
   current: RailPage | null
   onPage: (page: RailPage) => void
+  /** The networks that are not in the side bar. */
+  networks: readonly RailNetwork[]
+  unread: Unread
+  isOpen: (network: RailNetwork) => boolean
+  onNetwork: (network: RailNetwork) => void
   onTip: (tip: Tip | null) => void
 }) {
-  const { pages, current, onPage, onTip } = props
+  const { pages, current, onPage, networks, unread, isOpen, onNetwork, onTip } = props
   const view = useStore((s) => s.view)
   const hotkeys = useStore((s) => s.prefs.hotkeys)
   const dark = useStore((s) => resolveTheme(s.prefs.theme) === 'dark')
   const talking = useHands((h) => h.on)
   const canLock = useLock((s) => s.on)
+  const hiddenAccounts = useStore((s) => s.prefs.hiddenAccounts)
   const { setView, toggleTheme } = useStore.getState()
   const ai = useAiReady()
   const both = useBoth()
+  const handsFree = !isWebVersion && (isPane || !isExtra)
   const asking = view === 'ask'
   const adding = view === 'add-account' || view === 'move-accounts'
   return (
@@ -239,7 +227,13 @@ function MoreButton(props: {
       trigger={({ onClick, ...menu }) => (
         <RailButton
           label="More"
-          pressed={asking || adding || (current !== null && pages.includes(current))}
+          pressed={
+            asking ||
+            adding ||
+            (current !== null && pages.includes(current)) ||
+            networks.some(isOpen)
+          }
+          warn={networks.some((n) => n.problem)}
           menu={menu}
           onClick={onClick}
           onTip={onTip}
@@ -294,8 +288,7 @@ function MoreButton(props: {
                 () => useStore.setState({ view: asking ? 'inbox' : 'ask', askIn: null }),
                 asking,
               )}
-            {!isWebVersion &&
-              (isPane || !isExtra) &&
+            {handsFree &&
               item(
                 'Hands-free',
                 AudioLines,
@@ -303,6 +296,40 @@ function MoreButton(props: {
                 talking,
                 showCombo(keysOf('handsfree', hotkeys)),
               )}
+            {networks.length > 0 && (
+              <>
+                {(pages.length > 0 || ai || handsFree) && (
+                  <div className="menu-sep" role="separator" />
+                )}
+                {networks.map((n) => {
+                  const on = isOpen(n)
+                  const hint = n.problem ? 'needs attention' : unreadOf(n, unread)
+                  return (
+                    <button
+                      key={n.accountId}
+                      type="button"
+                      className="menu-item"
+                      aria-current={on || undefined}
+                      onClick={() => {
+                        close()
+                        onNetwork(n)
+                      }}
+                    >
+                      <AccountIcon
+                        accountId={n.accountId}
+                        hidden={hiddenAccounts.includes(n.accountId)}
+                      />
+                      <span>{n.aside ? asideName(n.name) : n.name}</span>
+                      {on ? (
+                        <Check size={14} className="menu-check" aria-hidden="true" />
+                      ) : (
+                        !!hint && <span className="hint">{hint}</span>
+                      )}
+                    </button>
+                  )
+                })}
+              </>
+            )}
             <div className="menu-sep" role="separator" />
             {canSplit() &&
               item('Split screen', Columns2, openOther, false, showCombo(keysOf('split', hotkeys)))}
@@ -341,8 +368,8 @@ export function Rail() {
 }
 
 function SideRail() {
-  const { pages, empty, rail } = useRailPages()
-  const { networkList, labelList, unread, hasChannels } = rail
+  const { pages, networks, otherNetworks, empty, rail } = useRailPages()
+  const { labelList, unread, hasChannels } = rail
   const networkFilter = useStore((s) => s.networkFilter)
   const accountFilter = useStore((s) => s.accountFilter)
   const labelFilter = useStore((s) => s.labelFilter)
@@ -370,7 +397,7 @@ function SideRail() {
     setEdges((e) => (e.top === top && e.bottom === bottom ? e : { top, bottom }))
   }, [])
 
-  useEffect(measure, [measure, networkList.length, labelList.length, pages.length])
+  useEffect(measure, [measure, networks.length, labelList.length, pages.length])
   useEffect(() => {
     window.addEventListener('resize', measure)
     return () => window.removeEventListener('resize', measure)
@@ -408,6 +435,10 @@ function SideRail() {
     else if (id === 'mail') useStore.getState().openMail(ALL_INBOXES)
     else setView(view === id ? 'inbox' : id)
   }
+  const isOpen = (n: RailNetwork): boolean =>
+    inbox && networkFilter === n.id && accountFilter === n.account
+  const openNetwork = (n: RailNetwork): void =>
+    isOpen(n) ? setNetworkFilter(null) : setNetworkFilter(n.id, n.account)
   const pageButton = (id: RailPage): ReactNode => {
     const view = id === 'chats' ? 'inbox' : id
     const props = {
@@ -473,13 +504,12 @@ function SideRail() {
         onScroll={measure}
       >
         {shown.map(pageButton)}
-        {networkList.length > 0 && <div className="rail-sep" role="separator" />}
-        {networkList.map((item, i) => {
+        {networks.length > 0 && <div className="rail-sep" role="separator" />}
+        {networks.map((item, i) => {
           const { id, account, accountId, mark, color, photo, problem, aside } = item
           const name = aside ? asideName(item.name) : item.name
-          const first = aside && i > 0 && !networkList[i - 1]?.aside
+          const first = aside && i > 0 && !networks[i - 1]?.aside
           const hidden = hiddenAccounts.includes(accountId)
-          const pressed = inbox && networkFilter === id && accountFilter === account
           return (
             <Fragment key={`${id} ${account}`}>
               {first && <div className="rail-sep" role="separator" />}
@@ -488,10 +518,10 @@ function SideRail() {
                 tip={problem ?? (hidden ? `${name} (not in All chats)` : name)}
                 hidden={hidden}
                 onMenu={(x, y) => setMenu({ item, x, y })}
-                pressed={pressed}
-                unread={account ? unread.byAccount.get(account) : unread.byNetwork.get(id)}
+                pressed={isOpen(item)}
+                unread={unreadOf(item, unread)}
                 warn={!!problem}
-                onClick={() => (pressed ? setNetworkFilter(null) : setNetworkFilter(id, account))}
+                onClick={() => openNetwork(item)}
                 onTip={setTip}
               >
                 <NetworkBadge id={id} size={24} />
@@ -516,7 +546,16 @@ function SideRail() {
         ))}
       </div>
       <div className="rail-foot">
-        <MoreButton pages={others} current={current} onPage={openPage} onTip={setTip} />
+        <MoreButton
+          pages={others}
+          current={current}
+          onPage={openPage}
+          networks={otherNetworks}
+          unread={unread}
+          isOpen={isOpen}
+          onNetwork={openNetwork}
+          onTip={setTip}
+        />
         <RailButton
           label="Settings"
           tip={`Settings  ${showCombo(keysOf('settings', hotkeys))}`}
@@ -551,6 +590,16 @@ function SideRail() {
                 <EyeOff size={15} aria-hidden="true" /> <span>Hide from All chats</span>
               </>
             )}
+          </button>
+          <button
+            type="button"
+            className="menu-item"
+            onClick={() => {
+              setMenu(null)
+              useStore.getState().toggleRailHidden(menu.item.accountId)
+            }}
+          >
+            <PanelLeftClose size={15} aria-hidden="true" /> <span>Move to More</span>
           </button>
         </ContextMenu>
       )}

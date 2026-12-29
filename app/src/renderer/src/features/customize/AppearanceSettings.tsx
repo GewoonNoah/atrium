@@ -812,7 +812,7 @@ export function AppearanceSettings() {
         <Row
           id="side-bar"
           title="Side bar"
-          hint="Pick the pages and their order. The others are under More."
+          hint="Pick the pages, their order and the networks. The others are under More."
           stacked
         >
           <SideBarEditor />

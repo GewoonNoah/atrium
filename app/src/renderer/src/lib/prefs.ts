@@ -163,6 +163,8 @@ export interface Prefs {
   railPages: RailPage[]
   /** The button for a new chat at the top of the side bar. */
   railNewChat: boolean
+  /** Accounts without a button of their own in the side bar; they are under More. */
+  railHidden: string[]
 
   /** Seconds to take back a message before it goes out. */
   undoSend: number
@@ -284,6 +286,7 @@ export const defaultPrefs: Prefs = {
   phoneTabs: [],
   railPages: [],
   railNewChat: true,
+  railHidden: [],
   undoSend: 0,
   snippets: [],
   hotkeys: {},

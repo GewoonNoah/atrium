@@ -54,6 +54,7 @@ type UiActions = Pick<
   | 'toggleTheme'
   | 'setPref'
   | 'toggleAccountHidden'
+  | 'toggleRailHidden'
 >
 
 let toastId = 0
@@ -281,6 +282,14 @@ export function createUiActions(set: Set, get: Get): UiActions {
       const now = get().prefs.hiddenAccounts
       get().setPref(
         'hiddenAccounts',
+        now.includes(accountId) ? now.filter((id) => id !== accountId) : [...now, accountId],
+      )
+    },
+
+    toggleRailHidden(accountId) {
+      const now = get().prefs.railHidden
+      get().setPref(
+        'railHidden',
         now.includes(accountId) ? now.filter((id) => id !== accountId) : [...now, accountId],
       )
     },

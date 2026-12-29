@@ -17,7 +17,7 @@ import { useMemo } from 'react'
 import { phoneTabs, type PhoneTab } from '@/lib/phoneTabs'
 import { railPages, type RailPage } from '@/lib/railPages'
 import { useStore } from '@/store'
-import { useRail } from './useRail'
+import { useRail, type RailNetwork } from './useRail'
 
 export const PHONE_PAGES: Record<PhoneTab, { icon: LucideIcon; label: string }> = {
   chats: { icon: MessageCircle, label: 'Chats' },
@@ -63,10 +63,17 @@ export function usePhoneTabs(): Pages & { tabs: PhoneTab[] } {
   return { tabs, empty, rail }
 }
 
-/** The pages in the side bar. */
-export function useRailPages(): Pages & { pages: RailPage[] } {
+/** The pages and networks in the side bar, and the networks that are under More. */
+export function useRailPages(): Pages & {
+  pages: RailPage[]
+  networks: RailNetwork[]
+  otherNetworks: RailNetwork[]
+} {
   const { empty, rail } = usePages()
   const chosen = useStore((s) => s.prefs.railPages)
+  const hidden = useStore((s) => s.prefs.railHidden)
   const pages = useMemo(() => railPages(chosen, empty), [chosen, empty])
-  return { pages, empty, rail }
+  const networks = rail.networkList.filter((n) => !hidden.includes(n.accountId))
+  const otherNetworks = rail.networkList.filter((n) => hidden.includes(n.accountId))
+  return { pages, networks, otherNetworks, empty, rail }
 }

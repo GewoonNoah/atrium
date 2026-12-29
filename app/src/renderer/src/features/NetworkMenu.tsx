@@ -1,46 +1,17 @@
 import { Check, ChevronDown, Inbox as InboxIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
-import { NetworkBadge } from '@/components/NetworkBadge'
 import { Popover } from '@/components/Popover'
-import { initialOf, useRail } from '@/hooks/useRail'
-import { accountMark } from '@/lib/accounts'
+import { useRail } from '@/hooks/useRail'
 import { useStore } from '@/store'
 import { asideName } from './sync/elsewhere'
+import { AccountIcon } from './AccountIcon'
 import { LabelIcon } from './labelIcon'
-import { AccountBadge } from './Rail'
 
 interface Props {
   title: string
   /** Nothing is picked: the list shows all chats. */
   all: boolean
   onAll: () => void
-}
-
-/** The logo of a network, with your photo on it when you have more accounts there. */
-export function AccountIcon({
-  accountId,
-  hidden = false,
-}: {
-  accountId: string
-  hidden?: boolean
-}) {
-  const accounts = useStore((s) => s.accounts)
-  const photos = useStore((s) => s.prefs.accountPhotos)
-  const account = accounts[accountId]
-  if (!account) return null
-  const mark = accountMark(accounts, accountId)
-  return (
-    <span className={`inbox-pick-icon ${hidden ? 'hidden-inbox' : ''}`}>
-      <NetworkBadge id={account.network} size={20} />
-      {mark && (
-        <AccountBadge
-          mark={initialOf(mark.label)}
-          color={mark.color}
-          photo={photos ? account.avatar_url : undefined}
-        />
-      )}
-    </span>
-  )
 }
 
 /** On a phone: the title above the chats. A tap on it gives the networks and labels to choose from. */

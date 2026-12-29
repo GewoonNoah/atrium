@@ -37,6 +37,7 @@ describe('settings for an AI agent', () => {
       'panelOpen',
       'proxy',
       'proxyLocked',
+      'railHidden',
     ])
     expect(JSON.stringify(all)).not.toContain('socks5')
     expect(all.quietUntil?.value).toBe('off')

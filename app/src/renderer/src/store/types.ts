@@ -371,6 +371,8 @@ export interface Actions {
   toggleTheme(): void
   /** Keeps the chats of an account out of All chats, or puts them back. */
   toggleAccountHidden(accountId: string): void
+  /** Takes the button of an account out of the side bar, or puts it back. */
+  toggleRailHidden(accountId: string): void
   setPref<K extends keyof Prefs>(key: K, value: Prefs[K]): void
   setChatPref(key: string, patch: ChatPrefs): void
   toggleIncognito(key?: string): void
