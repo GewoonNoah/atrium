@@ -138,7 +138,7 @@ If anything fails, the run stops and the last release stays the latest one.
 
 ### Atrium in the cloud
 
-The browser version (atrium-sync) goes live with every push to `main`. The Cloud workflow brings every beta that changes the core to [atrium-cloud.infaris.app](docs/cloud.md) as soon as it is out. Between 22:00 and 07:00 in Amsterdam it waits, because after an update the accounts need one of their devices to open Atrium; the run of 09:07 UTC picks up what is left. It builds the program itself, starts it as a test, uploads it and checks that it is live. When something fails the run fails and GitHub mails about it; nothing is rolled back by itself, because older code may not be able to read the folders.
+The Cloud workflow brings every beta that changes the core to [atrium-cloud.infaris.app](docs/cloud.md) as soon as it is out. Between 22:00 and 07:00 in Amsterdam it waits, because after an update the accounts need one of their devices to open Atrium; the run of 09:07 UTC picks up what is left. It builds the program itself, starts it as a test, uploads it and checks that it is live. When something fails the run fails and GitHub mails about it; nothing is rolled back by itself, because older code may not be able to read the folders.
 
 It needs one thing, once: a deploy token of only that site. This makes one and puts it in the secret `INFARIS_HOSTING_TOKEN`, with the site in the variable `INFARIS_HOSTING_SITE`:
 
@@ -154,7 +154,7 @@ npx -y @infaris/guard-cli hosting deploy-tokens create --name github --site atri
 
 ### The page of Atrium in the browser
 
-The Page workflow can bring a new page to atrium-sync [without a restart](docs/web.md#a-new-page-without-a-restart), after every green CI on `main`. It is off until the variable `INFARIS_PAGE_SITE` is there. Until then the page only changes when atrium-sync itself is built again.
+The Page workflow brings a new page to atrium-sync [without a restart](docs/web.md#a-new-page-without-a-restart), after every green CI on `main`. It goes through [atrium-page.infaris.app](https://atrium-page.infaris.app/page.txt), where atrium-sync looks every minute. Hosting keeps `page.txt` for up to 5 minutes, so a page can take a few minutes more to go live. Without the variable `INFARIS_PAGE_SITE` the workflow is off, and the page only changes when atrium-sync itself is built again.
 
 | What                                             | Where                                                                       |
 | ------------------------------------------------ | --------------------------------------------------------------------------- |
@@ -164,7 +164,16 @@ The Page workflow can bring a new page to atrium-sync [without a restart](docs/w
 | `PAGE_SIGNING_KEY`                               | Secret of the environment `page`: from `node scripts/page.mjs key <file>`   |
 | `ATRIUM_SYNC_PAGE_KEYS`                          | Variable of atrium-sync: the public key that the same command prints        |
 
-Let only `main` use the environment `page`. Once a page arrives this way, atrium-sync only has to be built again for its own code: the `Dockerfile`, `.dockerignore` and the paths in [scripts/server-id.mjs](scripts/server-id.mjs). The workflow fails when atrium-sync does not show the new page within half an hour, for example because it does not run the newest code of the server.
+Only `main` can use the environment `page`. The deploy token expires on 29 March 2027. Make a new one before that, for the site `atrium-page`, and put it in the secret by hand: with `--github` the command would replace the token of Atrium in the cloud.
+
+Hosting builds atrium-sync itself only when its own code changes. The watch paths there are the `Dockerfile`, `.dockerignore`, `scripts/server-id.mjs` and the list in [scripts/server-id.mjs](scripts/server-id.mjs). When that list changes, change the watch paths too, before you merge. Changing them replaces the whole list:
+
+```sh
+npx -y @infaris/guard-cli hosting project watch-paths show --site atrium-sync
+npx -y @infaris/guard-cli hosting project watch-paths set --site atrium-sync --paths <all paths, with commas>
+```
+
+The workflow fails when atrium-sync does not show the new page within half an hour. Most likely it then does not run the newest code of the server: build it again with `hosting redeploy --site atrium-sync`, or from the site in Hosting.
 
 ### Versions
 
