@@ -1,3 +1,4 @@
+import { runInNewContext } from 'node:vm'
 import { describe, expect, it } from 'vitest'
 import {
   allowedHosts,
@@ -53,13 +54,22 @@ describe('login scope', () => {
 })
 
 describe('guardedScript', () => {
-  const run = (script: string, hostname: string, protocol = 'https:'): unknown => {
-    const fn = new Function('location', `return ${script}`)
-    return fn({ hostname, protocol })
-  }
+  // Without eval, as on the pages of a Slack workspace.
+  const run = (script: string, hostname: string, protocol = 'https:'): unknown =>
+    runInNewContext(
+      script,
+      { location: { hostname, protocol } },
+      { contextCodeGeneration: { strings: false } },
+    )
   it('runs on an allowed host and returns the value', () => {
     const script = guardedScript('1 + 2', ['example.com'])
     expect(run(script, 'login.example.com')).toBe(3)
+  })
+  it('gives the value of the last expression, also after statements and before a comment', () => {
+    const allowed = ['example.com']
+    const code = 'function two() { return 2 }\nconst one = 1\none + two(); // done'
+    expect(run(guardedScript(code, allowed), 'example.com')).toBe(3)
+    expect(run(guardedScript('\n(globalThis.x ??= 5)\n', allowed), 'example.com')).toBe(5)
   })
   it('returns nothing when the page is on another host by the time it runs', () => {
     const script = guardedScript('localStorage', ['example.com'])

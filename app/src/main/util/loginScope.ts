@@ -67,16 +67,19 @@ export function loginTitle(pageUrl: string): string {
 
 /**
  * Wraps a script so that it checks the page's own origin at the moment it runs, inside the page:
- * a page that navigated between our check and the delivery of the script gets nothing. `code` is
- * evaluated like a plain executeJavaScript string (the value of its last expression).
+ * a page that navigated between our check and the delivery of the script gets nothing. `code` runs
+ * like a plain executeJavaScript string (the answer is the value of its last expression). It is
+ * part of the script itself and not given to eval: the pages of a Slack workspace forbid eval, and
+ * the sign-in then never got past them.
  */
 export function guardedScript(code: string, allowed: string[]): string {
-  return `(() => {
-  const allowed = ${JSON.stringify(allowed.map(bare))}
-  const host = location.hostname.toLowerCase()
-  if (location.protocol !== 'https:' || !allowed.some((d) => host === d || host.endsWith('.' + d))) return null
-  return (0, eval)(${JSON.stringify(code)})
-})()`
+  return `if (((allowed, host) =>
+  location.protocol === 'https:' && allowed.some((d) => host === d || host.endsWith('.' + d))
+)(${JSON.stringify(allowed.map(bare))}, location.hostname.toLowerCase())) {
+${code}
+} else {
+  null
+}`
 }
 
 /** Whether a request may be inspected for sign-in data: only to the hosts the network named. */
