@@ -277,6 +277,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Changed
 
 - Mail uses the whole width of a phone. The strip with icons beside your mail is gone. The arrow at the top left, or a second tap on **Mail**, goes to a page with all your mailboxes, and below them the folders of all mailboxes together and of each one, in sections that you can close.
+- On a phone or in a small window you can pull every dialog down by its top to close it, as you already could with menus ([docs/web.md](docs/web.md#on-a-phone)).
 - The side bar shows how many chats and mails are unread, instead of only a dot.
 - A mail scrolls as a whole: the sender, dates and earlier mails above it scroll away and only its title stays, so there is much more room to read, above all on a phone.
 - On a Mac the icon in the Dock no longer bounces for every new message or mail. The number on the icon and the notifications stay.

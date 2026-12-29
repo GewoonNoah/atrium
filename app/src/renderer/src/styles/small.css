@@ -1146,6 +1146,16 @@
     animation: come-up var(--dur-slow) var(--ease);
   }
 
+  /* The grip and the heading pull it down (components/Dialog.tsx). */
+  .dialog > .dialog-grip,
+  .dialog .dlg-head {
+    touch-action: none;
+  }
+
+  .dialog > .dialog-grip + .dlg > .dlg-head {
+    padding-top: 0;
+  }
+
   /* Buttons with long words go below each other before they fall off. */
   .dlg-foot {
     flex-wrap: wrap;
@@ -1164,6 +1174,11 @@
     height: 100%;
     padding-top: calc(var(--titlebar) + var(--safe-top));
     border-radius: 0;
+  }
+
+  /* The search page has its field at the top, and no heading. */
+  .dialog:has(> .palette-input) > .dialog-grip {
+    display: none;
   }
 
   @keyframes come-up {
@@ -1207,7 +1222,8 @@
     animation: come-up var(--dur-slow) var(--ease);
   }
 
-  .bottom-sheet-grip {
+  .bottom-sheet-grip,
+  .dialog-grip {
     display: flex;
     flex-shrink: 0;
     align-items: center;
@@ -1217,7 +1233,8 @@
     touch-action: none;
   }
 
-  .bottom-sheet-grip::before {
+  .bottom-sheet-grip::before,
+  .dialog-grip::before {
     width: 36px;
     height: 4px;
     border-radius: var(--r-pill);

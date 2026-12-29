@@ -315,6 +315,8 @@ the name of a merged chat to see one of its accounts. Search and video calls are
 gesture of the phone goes back a step inside Atrium. Enter starts a new line; the button sends.
 
 - Hold a chat or message for its menu. It comes up from the bottom; pull it down to close it.
+- Dialogs, such as an event in the calendar, come from the bottom too. Pull one down by the bar or the
+  heading at its top to close it.
 - Swipe a chat a little to the right for **Read** and **Pin**, or to the left for **Archive** and
   **More**. Swipe it further and it is marked as read or archived at once, without a button.
   Settings, Quick actions has other choices. Mail works the same way.
