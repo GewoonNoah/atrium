@@ -1,5 +1,7 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { fullLinks, linkify } from './links'
+import { ENDINGS, linkify, linksIn, WORD_ENDINGS } from './links'
 
 const links = (text: string): string[] =>
   linkify(text).flatMap((part) => (part.type === 'link' ? [part.href] : []))
@@ -62,6 +64,32 @@ describe('linkify', () => {
   })
 })
 
-it('fullLinks has only the links that are written in full', () => {
-  expect(fullLinks('a.nl www.b.nl https://c.nl')).toEqual(['https://www.b.nl', 'https://c.nl'])
+it('linksIn has every link once', () => {
+  expect(linksIn('a.nl www.b.nl https://a.nl jan@c.nl')).toEqual([
+    'https://a.nl',
+    'https://www.b.nl',
+  ])
+})
+
+describe('the lists of links of the core', () => {
+  const read = (name: string): Record<string, string[]> =>
+    JSON.parse(
+      readFileSync(
+        resolve(import.meta.dirname, '../../../../../core/internal/weblink', name),
+        'utf8',
+      ),
+    )
+
+  it('know the same endings', () => {
+    expect(read('endings.json')).toEqual({
+      alone: ENDINGS.split('|'),
+      with_path: WORD_ENDINGS.split('|'),
+    })
+  })
+
+  it('find a link in the same texts', () => {
+    const { link = [], none = [] } = read('testdata.json')
+    expect(link.filter((text) => linksIn(text).length === 0)).toEqual([])
+    expect(none.filter((text) => linksIn(text).length > 0)).toEqual([])
+  })
 })

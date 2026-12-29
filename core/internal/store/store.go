@@ -39,7 +39,7 @@ type Store struct {
 	// tsIndex is set once messages_ts exists (see startBackground); searches
 	// that walk messages newest first need it.
 	tsIndex atomic.Bool
-	// sharedIndex is set once messages_files and messages_links both exist; see Shared.
+	// sharedIndex is set once messages_files and messages_addresses both exist; see Shared.
 	sharedIndex atomic.Bool
 	// senderIndex is set once messages_sender exists: searches for what somebody wrote need it.
 	senderIndex atomic.Bool
@@ -368,7 +368,7 @@ var slowIndexes = []struct{ name, ddl string }{
 	{"messages_failed", `CREATE INDEX IF NOT EXISTS messages_failed ON messages(ts) WHERE ` + isFailed},
 	{"messages_pending", `CREATE INDEX IF NOT EXISTS messages_pending ON messages(ts) WHERE ` + isPending},
 	{"messages_files", `CREATE INDEX IF NOT EXISTS messages_files ON messages(ts) WHERE ` + hasFiles},
-	{"messages_links", `CREATE INDEX IF NOT EXISTS messages_links ON messages(ts) WHERE ` + hasLink},
+	{"messages_addresses", `CREATE INDEX IF NOT EXISTS messages_addresses ON messages(ts) WHERE ` + mayLink},
 	// With the stored name and whether it is mine, so that the senders called something are found in
 	// the index alone.
 	{"messages_sender", `CREATE INDEX IF NOT EXISTS messages_sender ON messages(sender_id, ts, sender_name, is_me)`},
@@ -411,7 +411,7 @@ func (s *Store) startBackground() {
 		there.Store(have == 1)
 	}
 	var both int
-	_ = s.w.QueryRow(`SELECT count(*) FROM sqlite_master WHERE type = 'index' AND name IN ('messages_files', 'messages_links')`).Scan(&both)
+	_ = s.w.QueryRow(`SELECT count(*) FROM sqlite_master WHERE type = 'index' AND name IN ('messages_files', 'messages_addresses')`).Scan(&both)
 	s.sharedIndex.Store(both == 2)
 	ctx, cancel := context.WithCancel(context.Background())
 	s.cancel = cancel
@@ -431,6 +431,8 @@ func (s *Store) startBackground() {
 			}
 		}
 		s.sharedIndex.Store(true)
+		// Of earlier versions, which make it again: it only had the addresses with "://".
+		_, _ = s.w.ExecContext(ctx, `DROP INDEX IF EXISTS messages_links`)
 		_, _ = s.w.ExecContext(ctx, `PRAGMA optimize`)
 	}()
 }

@@ -13,7 +13,7 @@ import (
 
 	"github.com/IAMichan/atrium/core/internal/events"
 	"github.com/IAMichan/atrium/core/internal/model"
-	"modernc.org/sqlite"
+	"github.com/IAMichan/atrium/core/internal/sqlitedb"
 )
 
 var errDisk = errors.New("disk I/O error")
@@ -34,7 +34,7 @@ var (
 )
 
 func (halfDriver) Open(name string) (driver.Conn, error) {
-	c, err := (&sqlite.Driver{}).Open(name)
+	c, err := sqlitedb.Plain().Open(name)
 	return &halfConn{spyConn{c, &recorder{}}}, err
 }
 

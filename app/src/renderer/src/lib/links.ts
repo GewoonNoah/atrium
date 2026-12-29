@@ -1,13 +1,16 @@
 export type TextSegment =
   { type: 'text'; value: string } | { type: 'link'; value: string; href: string }
 
-/** Endings that make a link of an address without "https://" or "www.", such as infaris.app. */
-const ENDINGS =
+/**
+ * Endings that make a link of an address without "https://" or "www.", such as infaris.app.
+ * The core has the same ones in core/internal/weblink, for the lists of links.
+ */
+export const ENDINGS =
   'com|net|org|edu|gov|info|biz|app|dev|io|ai|co|tv|gg|fm|xyz|online|cloud|website|' +
   'nl|be|de|eu|fr|es|uk|ie|ch|lu|se|dk|fi|pt|pl|cz|gr|hu|ro|ru|ua|tr|ca|au|nz|jp|cn|kr|hk|sg|br|mx|za|il|ae|' +
   'amsterdam|frl|brussels|vlaanderen|gent|berlin|hamburg|koeln|swiss|paris|london|nyc'
 /** These are also words, files or code ("look.at", "run.sh", "user.email"), so they need a path. */
-const WORD_ENDINGS =
+export const WORD_ENDINGS =
   'at|it|in|is|me|so|to|no|am|nu|my|us|as|la|do|id|pm|sh|rs|cc|ly|gl|' +
   'site|shop|store|page|link|live|news|blog|team|life|world|space|today|email|events|group|media|tech|design|studio'
 
@@ -78,11 +81,7 @@ export function linkify(text: string): TextSegment[] {
   return segments
 }
 
-/**
- * The links in a text that are written in full, with "https://" or "www.". The lists of links have
- * only these, because the core finds their messages that way.
- */
-export const fullLinks = (text: string): string[] =>
-  linkify(text).flatMap((part) =>
-    part.type === 'link' && /^(?:https?:\/\/|www\.)/i.test(part.value) ? [part.href] : [],
-  )
+/** Where the links in a text go to, each once. */
+export const linksIn = (text: string): string[] => [
+  ...new Set(linkify(text).flatMap((part) => (part.type === 'link' ? [part.href] : []))),
+]

@@ -1,5 +1,5 @@
-// Package sqlitedb is the SQLite driver of Atrium's own databases: the ordinary one, with two
-// things added.
+// Package sqlitedb is the SQLite driver of Atrium's own databases: the ordinary one, with a
+// few things added.
 //
 //   - Statements are kept. The store sends the same few dozen statements all day, and parsing and
 //     planning one takes longer than running it for most small reads. Every connection keeps the
@@ -7,6 +7,8 @@
 //     itself plans a kept statement again when the schema or the statistics change.
 //   - A statement that fails because another connection just changed the schema is sent again.
 //     SQLite does that by itself for ordinary tables, but not for the full-text tables.
+//   - has_link(text) tells whether a text has a web address. Do not use it in an index, a trigger or a
+//     view: another program, or an earlier version, could then not open the database.
 package sqlitedb
 
 import (
@@ -20,6 +22,8 @@ import (
 
 	"modernc.org/sqlite"
 	sqlite3 "modernc.org/sqlite/lib"
+
+	"github.com/IAMichan/atrium/core/internal/weblink"
 )
 
 // Name is the name of the driver for sql.Open.
@@ -35,7 +39,17 @@ const (
 	schemaTries = 10
 )
 
-func init() { sql.Register(Name, Wrap(&sqlite.Driver{})) }
+func init() { sql.Register(Name, Wrap(Plain())) }
+
+// Plain is a SQLite driver with only the functions of this package.
+func Plain() *sqlite.Driver {
+	d := &sqlite.Driver{}
+	d.MustRegisterDeterministicScalarFunction("has_link", 1, func(_ *sqlite.FunctionContext, args []driver.Value) (driver.Value, error) {
+		text, _ := args[0].(string)
+		return weblink.Has(text), nil
+	})
+	return d
+}
 
 // Wrap adds the behaviour of this package to a SQLite driver.
 func Wrap(d driver.Driver) driver.Driver { return wrapped{d} }

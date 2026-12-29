@@ -2,7 +2,7 @@ import { Link2, MessageSquare, Search } from 'lucide-react'
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import type { Message, NetworkID, SharedKind } from '@/api/types'
 import { displayName } from '@/lib/files'
-import { fullLinks } from '@/lib/links'
+import { linksIn } from '@/lib/links'
 import { networkInfo } from '@/lib/networks'
 import { useStore } from '@/store'
 import type { MediaItem } from '@/store/types'
@@ -242,7 +242,7 @@ const Links = memo(function Links({ messages }: { messages: Message[] }) {
   const items = useMemo(
     () =>
       messages.flatMap((message) => {
-        return [...new Set(fullLinks(message.text))].map((url) => {
+        return linksIn(message.text).map((url) => {
           const preview = message.previews?.find((p) => p.url === url)
           return { url, title: preview?.title, message }
         })

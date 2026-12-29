@@ -17,11 +17,12 @@ const (
 	SharedLinks = "links"
 )
 
-// The conditions of the indexes messages_files and messages_links, word for word: that is what makes
+// The conditions of the indexes messages_files and messages_addresses, word for word: that is what makes
 // SQLite use them.
 const (
 	hasFiles = `attachments <> '[]'`
-	hasLink  = `instr(text, '://') > 0`
+	// Every text with a link, and some without: has_link then looks at those few.
+	mayLink = `(instr(text, '://') > 0 OR text GLOB '*[wW][wW][wW].*' OR text GLOB '*[^ .].[a-z][a-z]*')`
 )
 
 // SharedQuery asks for the photos, files or links of every chat.
@@ -68,10 +69,11 @@ func (s *Store) Shared(ctx context.Context, q SharedQuery) (msgs []*model.Messag
 		add(`(instr(m.attachments, '"kind":"file"') > 0 OR (instr(m.attachments, '"kind":"audio"') > 0 AND instr(m.attachments, '"voice":true') = 0))`)
 	case SharedLinks:
 		if oneChat {
-			// The panel of a chat also shows an address without "://" and the link of a preview.
-			add(`(instr(m.text, '://') > 0 OR m.text LIKE '%www.%' OR instr(m.extra, '"previews":') > 0)`)
+			// The panel of a chat also shows the link of a preview.
+			add(`(has_link(m.text) OR instr(m.extra, '"previews":') > 0)`)
 		} else {
-			add(`instr(m.text, '://') > 0`)
+			add(mayLink)
+			add(`has_link(m.text)`)
 			add(`m.kind NOT IN ('system', 'notice')`)
 		}
 	default:
@@ -87,7 +89,7 @@ func (s *Store) Shared(ctx context.Context, q SharedQuery) (msgs []*model.Messag
 	if !oneChat && s.sharedIndex.Load() {
 		page.index = "messages_files"
 		if q.Kind == SharedLinks {
-			page.index = "messages_links"
+			page.index = "messages_addresses"
 		}
 	}
 	return s.messagePage(ctx, page)

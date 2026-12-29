@@ -379,7 +379,7 @@ Everybody in a group is a contact too. When there are more contacts than `limit`
 
 Search reads filters from `q`: `from:sanne`, `in:whatsapp`, `has:photo` (also `video`, `audio`, `file`, `link`), `before:2026-01-31` and `after:2026-01-31`. Put values with spaces in double quotes. Anything else is plain text. With `chat_ids` (at most 20) only messages of those chats are searched and `chats` and `contacts` are empty. Closing the connection stops the search.
 
-`GET /v1/shared` lists what was shared in all chats, newest first: `kind` is `media`, `files` or `links`, with `q` (words in the name of the file, the text, the person or the chat), `network`, `account_id`, `chat_ids` (at most 20, comma separated), `limit` (default 60, at most 200) and `cursor`. The answer is `{messages, next_cursor}`; `next_cursor` is empty at the end. A file that is not here yet is in it, with its `state`. With `chat_ids` it lists those chats only, also a hidden one: `q` then does not look at the name of the chat, and `links` also has messages with a `www.` address or a link preview.
+`GET /v1/shared` lists what was shared in all chats, newest first: `kind` is `media`, `files` or `links`, with `q` (words in the name of the file, the text, the person or the chat), `network`, `account_id`, `chat_ids` (at most 20, comma separated), `limit` (default 60, at most 200) and `cursor`. The answer is `{messages, next_cursor}`; `next_cursor` is empty at the end. A file that is not here yet is in it, with its `state`. With `chat_ids` it lists those chats only, also a hidden one: `q` then does not look at the name of the chat, and `links` also has messages with a link preview. An address without `https://`, such as `example.com`, is a link too, as for `has:link`.
 
 ### Calls
 

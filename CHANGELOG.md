@@ -465,6 +465,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - A web address without `https://`, such as `atrium.infaris.app`, is now a link that you can click, in chats, mails in plain text and the notes of events. Addresses in messages with formatting are links too.
 - Links also work in the text under a photo, statuses, polls, translations, voice messages as text, the description of a group you are invited to, and the place of an event.
+- The lists of links, in a chat and in all files, and searching with `has:link` also find addresses without `https://`.
 - A link that ends with a bracket of its own, such as `https://en.wikipedia.org/wiki/Mercury_(planet)`, opens the right page, and `<https://example.com>` no longer takes the `>` along.
 - An address such as `www.example.com` or `example.com` in a mail you write is a link for who gets it.
 - The Cloud is back sooner after an update or a bad connection. After a restart your app or browser gives the key back within seconds, also when the first try fails, and a connection that died during a sleep or a change of network is noticed within about 25 seconds instead of more than a minute.

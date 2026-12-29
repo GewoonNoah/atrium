@@ -164,9 +164,9 @@ func (s *Store) SearchMessages(ctx context.Context, q SearchQuery) ([]*model.Mes
 			add(`m.attachments LIKE ?`, `%"kind":"`+q.Has+`"%`)
 		}
 	case "link":
-		mediaIndex = " INDEXED BY messages_links"
-		add(hasLink)
-		add(`(m.text LIKE '%http://%' OR m.text LIKE '%https://%')`)
+		mediaIndex = " INDEXED BY messages_addresses"
+		add(mayLink)
+		add(`has_link(m.text)`)
 	}
 	if q.Before > 0 {
 		add("m.ts < ?", q.Before)

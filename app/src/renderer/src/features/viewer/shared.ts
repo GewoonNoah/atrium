@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { getClient } from '@/api/session'
 import type { Message, NetworkID, SharedKind } from '@/api/types'
 import { onMessageChange } from '@/lib/arrivals'
-import { fullLinks } from '@/lib/links'
+import { linksIn } from '@/lib/links'
 import { errorMessage } from '../dialogs/kit'
 import { isVisual } from './kind'
 
@@ -37,7 +37,7 @@ export function carries(m: Message, kind: SharedKind): boolean {
   if (kind === 'media') return m.attachments.some(isVisual)
   if (kind === 'files')
     return m.attachments.some((a) => a.kind === 'file' || (a.kind === 'audio' && !a.voice))
-  return (m.previews?.length ?? 0) > 0 || fullLinks(m.text).length > 0
+  return (m.previews?.length ?? 0) > 0 || linksIn(m.text).length > 0
 }
 
 /**

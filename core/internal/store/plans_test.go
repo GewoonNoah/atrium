@@ -14,7 +14,7 @@ import (
 
 	"github.com/IAMichan/atrium/core/internal/events"
 	"github.com/IAMichan/atrium/core/internal/model"
-	"modernc.org/sqlite"
+	"github.com/IAMichan/atrium/core/internal/sqlitedb"
 )
 
 // spyDriver wraps the SQLite driver and records every query with its arguments, so the test
@@ -46,7 +46,7 @@ type spyConn struct {
 }
 
 func (d spyDriver) Open(name string) (driver.Conn, error) {
-	c, err := (&sqlite.Driver{}).Open(name)
+	c, err := sqlitedb.Plain().Open(name)
 	return &spyConn{c, d.rec}, err
 }
 
@@ -166,7 +166,7 @@ func TestQueryPlans(t *testing.T) {
 		}, ""},
 		{"search filters only", func() error { _, e := s.SearchMessages(ctx, ParseSearch("from:me before:2030-01-01")); return e }, ""},
 		{"search photos", func() error { _, e := s.SearchMessages(ctx, ParseSearch("has:photo")); return e }, "messages_files"},
-		{"search links", func() error { _, e := s.SearchMessages(ctx, ParseSearch("has:link")); return e }, "messages_links"},
+		{"search links", func() error { _, e := s.SearchMessages(ctx, ParseSearch("has:link")); return e }, "messages_addresses"},
 		{"search chats by title", func() error { _, e := s.SearchChats(ctx, "Person", 20); return e }, ""},
 		{"search in a chat", func() error { _, e := s.SearchMessages(ctx, ParseSearch(`in:"Person 3"`)); return e }, "SEARCH m USING INDEX messages_chat_ts"},
 		{"search a frequent sender", func() error { _, e := s.SearchMessages(ctx, ParseSearch(`from:"Person 3"`)); return e }, "SEARCH m USING INDEX messages_ts"},
@@ -212,7 +212,7 @@ func TestQueryPlans(t *testing.T) {
 	// Walking the newest rows along an index is how big searches stay fast; they stop at the limit.
 	// messages_failed only has the few messages with a file that failed, and messages_calls the calls.
 	allowedWalk := map[string]bool{"messages_failed": true, "messages_ts": true, "chats_order": true, "messages_chat_ts": true,
-		"messages_files": true, "messages_links": true, "messages_calls": true, "messages_empty_text": true}
+		"messages_files": true, "messages_addresses": true, "messages_calls": true, "messages_empty_text": true}
 
 	for _, o := range ops {
 		spy.mu.Lock()
@@ -228,7 +228,7 @@ func TestQueryPlans(t *testing.T) {
 		if len(list) == 0 {
 			t.Fatalf("%s: no query recorded", o.name)
 		}
-		plain, err := sql.Open("sqlite", "file:"+filepath.ToSlash(path)+"?mode=ro")
+		plain, err := sql.Open(sqlitedb.Name, "file:"+filepath.ToSlash(path)+"?mode=ro")
 		if err != nil {
 			t.Fatal(err)
 		}

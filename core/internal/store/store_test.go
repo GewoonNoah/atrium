@@ -315,7 +315,7 @@ func TestSearch(t *testing.T) {
 	s, ctx := open(t), context.Background()
 	bob, eve := dm(t, s, "whatsapp", "bob", "Bob"), dm(t, s, "signal", "eve", "Eve")
 	day := func(d int) int64 { return time.Date(2026, 3, d, 12, 0, 0, 0, time.Local).UnixMilli() }
-	add(t, s, NewMessage{ID: "1", ChatID: bob.ID, SenderID: "bob", SenderName: "Bob", Timestamp: day(1), Text: "Good café nearby"})
+	add(t, s, NewMessage{ID: "1", ChatID: bob.ID, SenderID: "bob", SenderName: "Bob", Timestamp: day(1), Text: "Good café nearby, cafe.nl"})
 	add(t, s, NewMessage{ID: "2", ChatID: bob.ID, IsMe: true, Timestamp: day(2), Text: "See https://example.com about the cafe"})
 	add(t, s, NewMessage{ID: "3", ChatID: eve.ID, SenderID: "eve", SenderName: "Eve", Timestamp: day(3), Text: "Cafe photo", Kind: "media",
 		Attachments: []model.Attachment{{ID: "x", Kind: "image"}}})
@@ -330,7 +330,7 @@ func TestSearch(t *testing.T) {
 		"cafe in:signal":        "3",
 		"cafe in:Bob":           "21",
 		"has:photo":             "3",
-		"has:link":              "2",
+		"has:link":              "21",
 		"cafe after:2026-03-02": "32",
 		"before:2026-03-02":     "1",
 		"bye":                   "",
