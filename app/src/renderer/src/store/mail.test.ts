@@ -340,7 +340,12 @@ describe('mail events', () => {
     }
     event('mail.new', { mailbox_id: 'b1', notify: true, messages: [mail(9)] })
     expect(notify).toHaveBeenCalledOnce()
-    expect(useNotices.getState().list).toMatchObject([{ title: 'Noor', chatId: 'mail:m9' }])
+    event('mail.new', { mailbox_id: 'b1', notify: true, messages: [mail(7), mail(8)] })
+    // With what the card needs to show the logo of the mailbox, or of who wrote.
+    expect(useNotices.getState().list).toMatchObject([
+      { chatId: 'mailbox:b1', box: { id: 'b1' } },
+      { title: 'Noor', chatId: 'mail:m9', mail: { id: 'm9' } },
+    ])
     delete window.atriumFront
   })
 

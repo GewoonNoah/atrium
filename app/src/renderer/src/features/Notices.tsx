@@ -7,6 +7,8 @@ import { openNotifiedChat } from '@/lib/openNotified'
 import { isWebVersion } from '@/lib/web'
 import { useStore } from '@/store'
 import { openChatWindow } from '@/web/ownWindow'
+import { BoxMark } from './mail/BoxMark'
+import { MailFace } from './mail/MailFace'
 
 const SHOWN_MS = 6000
 
@@ -39,8 +41,33 @@ function open(n: Notice): void {
   else openNotifiedChat(n.chatId)
 }
 
+/** Who or what it is from, as the lists of chats and mail show it. */
+function Picture({ face, mail, box, chatId }: Notice) {
+  if (face)
+    return (
+      <Avatar
+        name={face.name}
+        seed={face.seed}
+        url={face.url}
+        size={36}
+        networks={[face.network]}
+      />
+    )
+  if (mail) return <MailFace who={mail.from} size={36} mail={mail} />
+  if (box) return <BoxMark box={box} size={36} />
+  return (
+    <span className="notice-icon">
+      {isEventLink(chatId) ? (
+        <CalendarDays size={18} aria-hidden="true" />
+      ) : (
+        <Mail size={18} aria-hidden="true" />
+      )}
+    </span>
+  )
+}
+
 function Card({ notice }: { notice: Notice }) {
-  const { title, body, face, tag, join } = notice
+  const { title, body, tag, join } = notice
   // Somebody on their way to it must not lose it.
   const [held, setHeld] = useState(false)
   useEffect(() => {
@@ -57,23 +84,7 @@ function Card({ notice }: { notice: Notice }) {
       onBlur={() => setHeld(false)}
     >
       <button type="button" className="notice-open" onClick={() => open(notice)}>
-        {face ? (
-          <Avatar
-            name={face.name}
-            seed={face.seed}
-            url={face.url}
-            size={36}
-            networks={[face.network]}
-          />
-        ) : (
-          <span className="notice-icon">
-            {isEventLink(notice.chatId) ? (
-              <CalendarDays size={18} aria-hidden="true" />
-            ) : (
-              <Mail size={18} aria-hidden="true" />
-            )}
-          </span>
-        )}
+        <Picture {...notice} />
         <span className="notice-text">
           <b className="truncate">{title}</b>
           <span>{body}</span>
