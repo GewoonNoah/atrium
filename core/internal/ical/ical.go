@@ -297,6 +297,22 @@ func (cal *Part) At(like *Prop, clock time.Time) time.Time {
 	return time.Date(clock.Year(), clock.Month(), clock.Day(), clock.Hour(), clock.Minute(), clock.Second(), 0, cal.here())
 }
 
+// Clock is what the clock in the zone of a property shows at a moment, as the numbers of a time in UTC.
+// It undoes At.
+func (cal *Part) Clock(like *Prop, at time.Time) time.Time {
+	clock := at.UTC()
+	for range 2 { // the second time for a moment close to where the clock changes
+		clock = clock.Add(at.Sub(cal.At(like, clock)))
+	}
+	return clock
+}
+
+// Zone finds a time zone by its name, also when it is one of Windows.
+func Zone(name string) (*time.Location, bool) {
+	at, ok := (&Part{}).inZone(name, time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC))
+	return at.Location(), ok
+}
+
 var (
 	zonePath = regexp.MustCompile(`[A-Za-z_]+(?:/[A-Za-z0-9_+-]+){1,2}$`)
 	zoneWord = regexp.MustCompile(`^[A-Za-z0-9_+-]{2,40}$`)

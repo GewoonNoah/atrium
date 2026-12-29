@@ -11,19 +11,26 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/IAMichan/atrium/core/internal/ical"
 )
 
 // The calendars of the person. They are always those of this computer, also when the app shows the
 // chats of another one.
 
 var (
-	eventID    = need(text("event_id", "The id from list_events."))
-	eventDay   = text("day", "For whole days instead of start and end: the first day, as 2026-12-28.")
-	eventLast  = text("last_day", "The last day, which counts too. Without it the event is one day.")
-	eventPlace = text("place", "Where it is.")
-	eventNotes = text("notes", "A description.")
-	eventLink  = text("link", "The link to join, which starts with https://.")
-	eventZone  = text("zone", "Optional: the time zone of the user, such as Europe/Amsterdam. Without it the one of this computer.")
+	eventID       = need(text("event_id", "The id from list_events."))
+	eventDay      = text("day", "For whole days instead of start and end: the first day, as 2026-12-28.")
+	eventLast     = text("last_day", "The last day, which counts too. Without it the event is one day.")
+	eventPlace    = text("place", "Where it is.")
+	eventNotes    = text("notes", "A description.")
+	eventLink     = text("link", "The link to join, which starts with https://.")
+	eventRepeat   = oneOf(text("repeat", "Repeat it. A month is on the same day of the month."), "day", "week", "month", "year")
+	eventInterval = whole("repeat_interval", "2 is every other day, week, month or year. 1 by default.")
+	eventDays     = list("repeat_days", "For every week: the days, as MO, TU, WE, TH, FR, SA and SU. The day of the event has to be one of them.")
+	eventUntil    = text("repeat_until", "The last day on which it repeats, as 2027-06-30. Without it and repeat_times it goes on.")
+	eventTimes    = whole("repeat_times", "After how many times it stops, instead of repeat_until.")
+	eventZone     = text("zone", "Optional: the time zone of the user, such as Europe/Amsterdam. Without it the one of this computer.")
 )
 
 const (
@@ -80,16 +87,19 @@ var calendarTools = []tool{
 		params: []param{
 			need(text("title", "What it is.")), text("calendar_id", "From list_calendars. Without it the main calendar of the user that can be changed."),
 			moment("start", "When it starts."), moment("end", "When it ends, an hour after the start by default."), eventDay, eventLast,
-			eventPlace, eventNotes, eventLink, oneOf(text("repeat", "Repeat it."), "day", "week", "month", "year"), eventZone,
+			eventPlace, eventNotes, eventLink, eventRepeat, eventInterval, eventDays, eventUntil, eventTimes, eventZone,
 		},
 		run: createEvent,
 	},
 	{
 		group: "Calendar", name: "update_event", title: "Change an event", level: LevelAccounts, calendar: MailAsk, public: true,
-		help: "Changes an event; what you leave out stays the same. Of an event that repeats only this time. With a new start and no end it keeps its length. With calendar_id it moves to that calendar; one with guests can only move within Calendar by Infaris. An event with can_edit false belongs to somebody else. Its provider can tell the guests.",
+		help: "Changes an event; what you leave out stays the same. Of an event that repeats only this time, unless you say series. With a new start and no end it keeps its length. With calendar_id it moves to that calendar; one with guests or a whole series can only move within Calendar by Infaris. An event with can_edit false belongs to somebody else. Its provider can tell the guests.",
 		params: []param{
 			eventID, text("title", "What it is."), text("calendar_id", "The calendar it has to move to, from list_calendars."), moment("start", "When it starts."), moment("end", "When it ends."),
 			eventDay, eventLast, eventPlace, eventNotes, eventLink, eventZone,
+			yesNo("series", "Every time of an event that repeats. A new day moves every time by as many days. Also to let an event repeat from now on."),
+			oneOf(text("repeat", "Only with series: how it repeats now. never stops it, and only this time stays."), "day", "week", "month", "year", "never"),
+			eventInterval, eventDays, eventUntil, eventTimes,
 		},
 		run: updateEvent,
 	},
@@ -134,19 +144,69 @@ var calendarTools = []tool{
 
 // event is what the tools need of one.
 type event struct {
-	ID         string `json:"id"`
-	CalendarID string `json:"calendar_id"`
-	Title      string `json:"title"`
-	Start      int64  `json:"start"`
-	End        int64  `json:"end"`
-	Day        string `json:"day"`
-	LastDay    string `json:"last_day"`
-	Place      string `json:"place"`
-	Link       string `json:"link"`
-	Notes      string `json:"notes"`
+	ID         string        `json:"id"`
+	CalendarID string        `json:"calendar_id"`
+	Title      string        `json:"title"`
+	Start      int64         `json:"start"`
+	End        int64         `json:"end"`
+	Day        string        `json:"day"`
+	LastDay    string        `json:"last_day"`
+	Place      string        `json:"place"`
+	Link       string        `json:"link"`
+	Notes      string        `json:"notes"`
+	Rule       *ical.Repeats `json:"rule"`
+}
+
+// repeats puts how an event repeats in a body, when that is asked. was is how it does now.
+func repeats(ctx context.Context, c *client, a args, was *ical.Repeats, body map[string]any) error {
+	more := a.has("repeat_interval") || a.has("repeat_days") || a.has("repeat_until") || a.has("repeat_times")
+	if !more {
+		return nil
+	}
+	rule := ical.Repeats{Interval: 1}
+	switch every := a.str("repeat"); {
+	case every == "never":
+		return errors.New("say how it repeats, or never")
+	case every != "":
+		rule.Every = every
+	case was != nil:
+		rule = *was
+	default:
+		return errors.New("say in repeat whether it is every day, week, month or year")
+	}
+	if a.has("repeat_interval") {
+		rule.Interval = a.num("repeat_interval", 1)
+	}
+	if a.has("repeat_days") {
+		rule.Days = a.strs("repeat_days")
+		for i, d := range rule.Days {
+			rule.Days[i] = strings.ToUpper(strings.TrimSpace(d))
+		}
+	}
+	if a.has("repeat_until") {
+		rule.Until, rule.Count = a.str("repeat_until"), 0
+	}
+	if a.has("repeat_times") {
+		rule.Count = a.num("repeat_times", 0)
+		if !a.has("repeat_until") {
+			rule.Until = ""
+		}
+	}
+	body["rule"] = rule
+	return knowsSeries(ctx, c)
+}
+
+// knowsSeries stops what an older always-on Atrium would do in another way without a word.
+func knowsSeries(ctx context.Context, c *client) error {
+	all, err := into[calendarList](ctx, c, "/calendar")
+	if err == nil && !all.Series {
+		err = errors.New("the always-on Atrium of the user has to be updated first: it cannot do this with an event that repeats yet")
+	}
+	return err
 }
 
 type calendarList struct {
+	Series   bool `json:"series"`
 	Accounts []struct {
 		ID    string `json:"id"`
 		Name  string `json:"name"`
@@ -413,6 +473,9 @@ func createEvent(ctx context.Context, c *client, a args) (any, error) {
 	if body["zone"] == "" && a.has("repeat") {
 		return nil, errors.New("give the zone, such as Europe/Amsterdam: an event that repeats needs it for summer and winter time")
 	}
+	if err := repeats(ctx, c, a, nil, body); err != nil {
+		return nil, err
+	}
 	start, timed := a["start"].(int64)
 	switch {
 	case timed == a.has("day"):
@@ -450,7 +513,11 @@ func updateEvent(ctx context.Context, c *client, a args) (any, error) {
 		return nil, err
 	}
 	change := a.pick("title", "calendar_id", "start", "end", "day", "last_day", "place", "notes", "link")
-	if len(change) == 0 {
+	again := a.has("repeat") || a.has("repeat_interval") || a.has("repeat_days") || a.has("repeat_until") || a.has("repeat_times")
+	if again && !a.flag("series") {
+		return nil, errors.New("how an event repeats is about every time of it: say series too")
+	}
+	if len(change) == 0 && !again {
 		return nil, errors.New("say what to change, such as the title or the start")
 	}
 	body := map[string]any{"calendar_id": e.CalendarID, "title": e.Title, "place": e.Place, "notes": e.Notes, "link": e.Link,
@@ -476,7 +543,19 @@ func updateEvent(ctx context.Context, c *client, a args) (any, error) {
 	for name, v := range change {
 		body[name] = v
 	}
-	return c.call(ctx, "PUT", route, body)
+	if !a.flag("series") {
+		return c.call(ctx, "PUT", route, body)
+	}
+	if err = knowsSeries(ctx, c); err != nil {
+		return nil, err
+	}
+	if a.has("repeat") {
+		body["repeat"] = a.str("repeat")
+	}
+	if err = repeats(ctx, c, a, e.Rule, body); err != nil {
+		return nil, err
+	}
+	return c.call(ctx, "PUT", query(route, "series", "1"), body)
 }
 
 // lastDay keeps the length of an event of whole days that goes to another day.

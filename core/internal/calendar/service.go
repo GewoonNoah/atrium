@@ -61,6 +61,8 @@ type provider interface {
 	// create gives what the event is called there, so that it can be taken away again.
 	create(ctx context.Context, a *Account, c *Calendar, d *Draft) (remote string, err error)
 	update(ctx context.Context, a *Account, c *Calendar, e *Event, d *Draft) error
+	// updateAll changes the whole series that an event is a time of, or lets an event repeat.
+	updateAll(ctx context.Context, a *Account, c *Calendar, e *Event, d *Draft) error
 	// remove takes away an event, or one time of it unless series is set.
 	remove(ctx context.Context, a *Account, c *Calendar, e *Event, series bool) error
 }
@@ -376,6 +378,9 @@ type Overview struct {
 	// Server is set on an always-on Atrium, with the time zone that it counts days in.
 	Server bool   `json:"server,omitempty"`
 	Zone   string `json:"zone,omitempty"`
+	// Series says that Draft.Rule and changing a whole series work here. The always-on Atrium that has
+	// the calendars can be older than the app, and would change only one time without a word.
+	Series bool `json:"series"`
 }
 
 func (s *Service) Overview(ctx context.Context) (*Overview, error) {
@@ -391,7 +396,7 @@ func (s *Service) Overview(ctx context.Context) (*Overview, error) {
 		return nil, err
 	}
 	from, to := window(time.Now().In(s.here()))
-	out := &Overview{Accounts: accounts, Calendars: list, From: from.UnixMilli(), To: to.UnixMilli(), Server: s.server}
+	out := &Overview{Accounts: accounts, Calendars: list, From: from.UnixMilli(), To: to.UnixMilli(), Server: s.server, Series: true}
 	if s.server {
 		out.Zone = s.here().String()
 	}
@@ -691,12 +696,15 @@ func (s *Service) Create(ctx context.Context, d Draft, key string) error {
 	if err := d.check(); err != nil {
 		return err
 	}
+	if err := d.checkNew(); err != nil {
+		return err
+	}
 	a, c, err := s.place(ctx, d.CalendarID)
 	if err != nil {
 		return err
 	}
 	if s.demo {
-		return s.demoPut(ctx, c, newID("d"), &d)
+		return s.demoPut(ctx, c, &d)
 	}
 	if d.key = key; len(key) < 8 || len(key) > 100 {
 		d.key = newID("n")
@@ -723,9 +731,12 @@ func (s *Service) editable(ctx context.Context, id string) (*Account, *Calendar,
 	return a, c, &e, nil
 }
 
-// Update changes an event; of one that repeats only this time. With another calendar it goes there.
-func (s *Service) Update(ctx context.Context, id string, d Draft) error {
-	d.Repeat = ""
+// Update changes an event; of one that repeats only this time, unless series is set. With series and a
+// rule an event can start to repeat too. With another calendar it goes there.
+func (s *Service) Update(ctx context.Context, id string, d Draft, series bool) error {
+	if !series {
+		d.Repeat, d.Rule = "", nil
+	}
 	a, c, e, err := s.editable(ctx, id)
 	if err != nil {
 		return err
@@ -741,16 +752,23 @@ func (s *Service) Update(ctx context.Context, id string, d Draft) error {
 		}
 	}
 	if s.demo {
-		if err = s.demoDrop(ctx, e, false); err != nil {
-			return err
-		}
-		return s.demoPut(ctx, into, e.remote, &d)
-	}
-	if into.ID != c.ID && (to.ID != a.ID || a.Provider != ProviderInfaris) {
-		return s.move(ctx, a, c, e, to, into, &d)
+		return s.demoUpdate(ctx, c, into, e, &d, series)
 	}
 	// Calendar by Infaris takes an event to another of its calendars itself, with its guests.
-	err = s.providers[a.Provider].update(ctx, a, into, e, &d)
+	if into.ID != c.ID && (to.ID != a.ID || a.Provider != ProviderInfaris) {
+		if series && e.Repeats { // made again, it would lose the times that were changed or deleted
+			return invalid("A whole series stays in its calendar. You can move one time of it")
+		}
+		if err = d.checkNew(); err != nil {
+			return err
+		}
+		return s.move(ctx, a, c, e, to, into, &d)
+	}
+	update := s.providers[a.Provider].update
+	if series && (e.Repeats || d.Rule != nil) {
+		update = s.providers[a.Provider].updateAll
+	}
+	err = update(ctx, a, into, e, &d)
 	if err == nil || errors.Is(err, ErrChanged) {
 		s.written(ctx, a.ID)
 	}
@@ -766,10 +784,10 @@ func (s *Service) move(ctx context.Context, a *Account, c *Calendar, e *Event, t
 	if e.Repeats && e.one == "" {
 		return invalid("Atrium cannot move this event. Move it in the calendar itself")
 	}
+	d.key, d.from = newID("n"), e
 	// Once this starts it goes on, also when the app no longer waits.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*changeFor)
 	defer cancel()
-	d.key, d.from = newID("n"), e
 	if from, ok := s.providers[a.Provider].(*caldav); ok && !e.Repeats {
 		if _, ok = s.providers[to.Provider].(*caldav); ok {
 			raw, _, err := from.stored(ctx, c, e)
@@ -810,7 +828,7 @@ func (s *Service) Delete(ctx context.Context, id string, series bool) error {
 		return err
 	}
 	if s.demo {
-		return s.demoDrop(ctx, e, series)
+		return s.demoDrop(ctx, c, e, series || !e.Repeats)
 	}
 	err = s.providers[a.Provider].remove(ctx, a, c, e, series || !e.Repeats)
 	if err == nil || errors.Is(err, ErrChanged) {

@@ -254,8 +254,9 @@ type infarisEvent struct {
 		Email string `json:"email"`
 		Said  string `json:"status"`
 	} `json:"inviteResponses"`
-	Rule     string `json:"rrule"`
-	Reminder int    `json:"reminderMinutes"`
+	Rule     string   `json:"rrule"`
+	Out      []string `json:"exDates"` // the times that were taken out of the series
+	Reminder int      `json:"reminderMinutes"`
 	Task     *struct {
 		Key   any    `json:"taskKey"`
 		Title string `json:"title"`
@@ -469,8 +470,8 @@ func (p *infaris) body(d *Draft) map[string]any {
 func (p *infaris) create(ctx context.Context, a *Account, c *Calendar, d *Draft) (string, error) {
 	body := p.body(d)
 	body["calendarId"] = c.remote
-	if d.Repeat != "" {
-		body["rrule"], body["isRecurring"] = repeatRule[d.Repeat], true
+	if d.Rule != nil {
+		body["rrule"], body["isRecurring"] = d.firstRule(bareDay), true
 	}
 	if d.from != nil {
 		body["reminderMinutes"] = nil // without it Calendar adds one of its own
@@ -496,12 +497,7 @@ func (p *infaris) update(ctx context.Context, a *Account, c *Calendar, e *Event,
 		if c.ID != e.CalendarID {
 			body["calendarId"] = c.remote
 		}
-		// What stays the same stays as Calendar has it: it can have a layout that is not shown here.
-		for name, same := range map[string]bool{"description": d.Notes == e.Notes, "location": d.Place == e.Place, "url": d.Link == e.Link} {
-			if same {
-				delete(body, name)
-			}
-		}
+		withoutSame(body, e, d)
 		if d.Day == "" { // whole days are midnight on this clock; for others the time says enough
 			delete(body, "timezone")
 		}
@@ -528,6 +524,161 @@ func (p *infaris) update(ctx context.Context, a *Account, c *Calendar, e *Event,
 			return invalid("That went halfway: %s is gone from the series and was not put back. Make it again", d.Title)
 		}
 		return err
+	}
+	return nil
+}
+
+// withoutSame takes out what stays the same, which then stays as Calendar has it: it can have a layout
+// that is not shown here.
+func withoutSame(body map[string]any, e *Event, d *Draft) {
+	for name, same := range map[string]bool{"title": d.Title == e.Title, "description": d.Notes == e.Notes, "location": d.Place == e.Place, "url": d.Link == e.Link} {
+		if same {
+			delete(body, name)
+		}
+	}
+}
+
+// bareDay is how Calendar keeps the last day of a rule: until the end of it, on the clock of the event.
+func bareDay(last time.Time) string { return last.Format("20060102") }
+
+// master reads a series as Calendar has it.
+func (p *infaris) master(ctx context.Context, a *Account, e *Event, zone string) (*master, *infarisEvent, *time.Location, error) {
+	// Without "expand" a series comes as one, wherever it started.
+	path := "/api/events?" + url.Values{"start": {time.UnixMilli(e.Start).UTC().Format(time.RFC3339)}, "end": {time.UnixMilli(max(e.End, e.Start+1000)).UTC().Format(time.RFC3339)}}.Encode()
+	answer, err := p.do(ctx, a, http.MethodGet, path, nil, "", nil)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	var list []infarisEvent
+	if err = json.Unmarshal(answer.body, &list); err != nil {
+		return nil, nil, nil, fmt.Errorf("events: %w", err)
+	}
+	i := slices.IndexFunc(list, func(g infarisEvent) bool { return g.ID == e.remote })
+	if i < 0 {
+		return nil, nil, nil, ErrNotFound
+	}
+	g := &list[i]
+	if !e.Repeats {
+		g.Zone = cmp.Or(g.Zone, zone)
+	}
+	loc, err := time.LoadLocation(g.Zone)
+	if err != nil || g.Zone == "" {
+		loc, g.Zone = calendarZone()
+	}
+	m := &master{day: g.AllDay, rule: strings.TrimPrefix(strings.TrimSpace(g.Rule), "RRULE:")}
+	m.clock = func(ms int64) time.Time { return clockOf(time.UnixMilli(ms).In(loc)) }
+	if g.AllDay {
+		m.start, m.end = wholeDays(g.Start, g.End, g.Zone)
+	} else {
+		m.start, m.end = m.clock(g.Start.UnixMilli()), m.clock(g.End.UnixMilli())
+	}
+	if m.rule != "" {
+		m.repeats = ical.ReadRepeats(&ical.Part{Props: []ical.Prop{{Name: "RRULE", Value: m.rule}}}, &ical.Time{Time: time.Date(m.start.Year(), m.start.Month(), m.start.Day(), m.start.Hour(), m.start.Minute(), 0, 0, loc), AllDay: m.day})
+	}
+	m.special = isSpecial(m.rule, m.repeats)
+	if m.regular = m.clock(e.Start); e.Day != "" {
+		m.regular, _ = time.Parse(dayShape, e.Day)
+	}
+	return m, g, loc, nil
+}
+
+// calendarZone is where Calendar counts for an event without a zone.
+func calendarZone() (*time.Location, string) {
+	const name = "Europe/Amsterdam"
+	loc, err := time.LoadLocation(name)
+	if err != nil {
+		return time.UTC, "UTC"
+	}
+	return loc, name
+}
+
+// clockOf gives the numbers of a clock as a time in UTC.
+func clockOf(t time.Time) time.Time {
+	return time.Date(t.Year(), t.Month(), t.Day(), t.Hour(), t.Minute(), t.Second(), 0, time.UTC)
+}
+
+func (p *infaris) updateAll(ctx context.Context, a *Account, into *Calendar, e *Event, d *Draft) error {
+	m, g, loc, err := p.master(ctx, a, e, d.Zone)
+	if err != nil {
+		return err
+	}
+	c, err := m.changed(e, d, m.clock)
+	if err != nil {
+		return err
+	}
+	body := map[string]any{"title": d.Title, "description": d.Notes, "location": d.Place, "url": d.Link}
+	withoutSame(body, e, d)
+	if into.ID != e.CalendarID {
+		body["calendarId"] = into.remote
+	}
+	at := func(clock time.Time) time.Time {
+		return time.Date(clock.Year(), clock.Month(), clock.Day(), clock.Hour(), clock.Minute(), clock.Second(), 0, loc)
+	}
+	if c.timed || c.pattern {
+		end := at(c.end)
+		if c.day {
+			end = end.Add(-time.Second)
+		}
+		const shape = "2006-01-02T15:04:05.000Z"
+		body["startTime"], body["endTime"] = at(c.start).UTC().Format(shape), end.UTC().Format(shape)
+		body["isAllDay"], body["timezone"] = c.day, g.Zone
+	}
+	switch {
+	case c.repeats == nil:
+		body["rrule"], body["isRecurring"] = nil, false
+	case c.ruled || c.by != 0:
+		body["rrule"], body["isRecurring"] = c.text(bareDay), true
+	}
+	if len(body) == 0 {
+		return nil
+	}
+	body["id"] = e.remote
+	// The times that were taken out go along after it, also when the app no longer waits.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), changeFor)
+	defer cancel()
+	if _, err = p.do(ctx, a, http.MethodPut, "/api/events", body, "", nil); err != nil || c.repeats == nil || c.by == 0 {
+		return err
+	}
+	return p.moveOut(ctx, a, e.remote, g.Out, c, loc, at)
+}
+
+// moveOut takes the times out of a moved series that were out of it before. Calendar knows them by day.
+func (p *infaris) moveOut(ctx context.Context, a *Account, id string, dates []string, c *change, loc *time.Location, at func(time.Time) time.Time) error {
+	ask := func(method string, t time.Time) error {
+		in := map[string]string{"eventId": id, "exceptionDate": t.UTC().Format("2006-01-02T15:04:05.000Z")}
+		_, err := p.do(ctx, a, method, "/api/events/exception", in, "", nil)
+		return err
+	}
+	var out []time.Time
+	days := map[string]bool{}
+	for _, v := range dates {
+		t, err := time.Parse(time.RFC3339, v)
+		if err != nil {
+			continue
+		}
+		out = append(out, t)
+		days[t.In(loc).Format(dayShape)] = true
+	}
+	now := map[string]bool{}
+	var failed error
+	for _, t := range out {
+		clock, ok := c.move(clockOf(t.In(loc)))
+		day := clock.Format(dayShape)
+		if !ok || now[day] {
+			continue
+		}
+		if now[day] = true; !days[day] {
+			failed = cmp.Or(failed, ask(http.MethodPost, at(clock)))
+		}
+	}
+	for _, t := range out {
+		// One on a day without a time does nothing, so it can stay.
+		if day := dayOf(t.In(loc)); !now[day.Format(dayShape)] && !day.Before(dayOf(c.start)) && fits(c.repeats, dayOf(c.start), day) {
+			failed = cmp.Or(failed, ask(http.MethodDelete, t))
+		}
+	}
+	if failed != nil {
+		return invalid("The series was changed, but a time that you deleted before can be back. Look at it again")
 	}
 	return nil
 }

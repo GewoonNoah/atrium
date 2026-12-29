@@ -194,8 +194,27 @@ func TestAnAgentPlansInTheCalendar(t *testing.T) {
 		t.Errorf("the person saw %+v and %+v", act.EventWas, act.Event)
 	}
 
+	// It starts to repeat, and the person sees until when. Then every time gets another name.
+	if text, failed := c.tool("update_event", map[string]any{"event_id": find().Events[0].ID, "repeat": "week"}); !failed || !strings.Contains(text, "series") {
+		t.Error(text)
+	}
+	until := later.AddDate(0, 0, 15).Format("2006-01-02")
+	yes = answerNext(t, ts, "accepted")
+	c.must("update_event", map[string]any{"event_id": find().Events[0].ID, "series": true, "repeat": "week", "repeat_until": until}, nil)
+	if act = <-yes; act.Kind != "change_series" || act.Event.Rule == nil || act.Event.Rule.Every != "week" || act.Event.Rule.Until != until {
+		t.Errorf("the person saw %+v", act.Event)
+	}
+	yes = answerNext(t, ts, "accepted")
+	c.must("update_event", map[string]any{"event_id": find().Events[0].ID, "series": true, "title": "Eye test again"}, nil)
+	<-yes
+	var times agentEvents
+	c.must("list_events", map[string]any{"query": "eye test again", "to": later.AddDate(0, 0, 30).Format(time.RFC3339)}, &times)
+	if len(times.Events) != 3 {
+		t.Errorf("a series of three weeks: %+v", times)
+	}
+
 	allowCalendar(t, ts, "full")
-	c.must("delete_event", map[string]any{"event_id": find().Events[0].ID}, nil)
+	c.must("delete_event", map[string]any{"event_id": find().Events[0].ID, "series": true}, nil)
 	if got = find(); len(got.Events) != 0 {
 		t.Errorf("still there: %+v", got)
 	}

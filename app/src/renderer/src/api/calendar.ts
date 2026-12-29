@@ -39,6 +39,8 @@ export interface CalendarOverview {
   server?: boolean
   /** The time zone in which a server counts days. */
   zone?: string
+  /** It knows `rule` in a draft and can change a whole series. An older always-on Atrium does not. */
+  series?: boolean
 }
 
 /** Where the calendars of the app come from. */
@@ -113,7 +115,8 @@ export interface CalendarItem {
   merged?: CalendarItem[]
 }
 
-export type CalendarRepeat = '' | 'day' | 'week' | 'month' | 'year'
+/** `never` ends a series: only the time that was opened stays. */
+export type CalendarRepeat = '' | 'day' | 'week' | 'month' | 'year' | 'never'
 
 export interface CalendarDraft {
   calendar_id: string
@@ -126,6 +129,8 @@ export interface CalendarDraft {
   notes?: string
   link?: string
   repeat?: CalendarRepeat
+  /** Says more than `repeat`: on which days, and until when. */
+  rule?: MailRepeats
   /** Such as Europe/Amsterdam. */
   zone: string
 }
@@ -186,8 +191,9 @@ export function calendarClient({
     /** The same key makes the event once, also when it is sent again. */
     create: (draft: CalendarDraft, key: string) =>
       post<void>('/v1/calendar/events', { ...draft, key }),
-    /** Of an event that repeats only this time. With another calendar it goes there. */
-    change: (id: string, draft: CalendarDraft) => put<void>(event(id), draft),
+    /** Of an event that repeats only this time, or with `series` every time. With another calendar it goes there. */
+    change: (id: string, draft: CalendarDraft, series = false) =>
+      put<void>(`${event(id)}${series ? '?series=1' : ''}`, draft),
     remove: (id: string, series: boolean) => del(`${event(id)}${series ? '?series=1' : ''}`),
 
     add: (body: NewCalendarAccount) => post<CalendarAccount>('/v1/calendar/accounts', body),

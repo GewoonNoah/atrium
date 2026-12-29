@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"time"
@@ -321,7 +322,7 @@ func sameAct(shown, now agent.Act) bool {
 		sameEvent(shown.Event, now.Event) && sameEvent(shown.EventWas, now.EventWas)
 }
 
-func sameEvent(a, b *agent.ActEvent) bool { return a == b || a != nil && b != nil && *a == *b }
+func sameEvent(a, b *agent.ActEvent) bool { return reflect.DeepEqual(a, b) }
 
 // ownTxn gives what an agent sends a new client_txn_id. With that of an earlier message the network
 // would send that one again, and not what the person was asked about.

@@ -76,13 +76,17 @@ func (s *Server) describeEvent(r *http.Request, act *agent.Act, body []byte) err
 		}
 	}
 	act.Event = &agent.ActEvent{Calendar: c.Name, Title: d.Title, Start: d.Start, End: d.End, Day: d.Day, LastDay: d.LastDay,
-		Place: d.Place, Notes: d.Notes, Link: d.Link, Repeat: d.Repeat}
+		Place: d.Place, Notes: d.Notes, Link: d.Link, Repeat: d.Repeat, Rule: d.Rule}
 	if d.Day != "" {
 		act.Event.Start, act.Event.End = 0, 0
 	}
 	if was != nil {
-		act.Event.Repeat = "" // a change is about this time only
 		act.Event.Guests = was.Guests
+		if r.URL.Query().Get("series") == "1" && (was.Repeats || d.Rule != nil) {
+			act.Kind = "change_series"
+		} else {
+			act.Event.Repeat, act.Event.Rule = "", nil // a change is about this time only
+		}
 	}
 	return nil
 }

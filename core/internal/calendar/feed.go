@@ -154,5 +154,10 @@ var errReadOnly = invalid("You can only look at this calendar")
 func (*feed) create(context.Context, *Account, *Calendar, *Draft) (string, error) {
 	return "", errReadOnly
 }
+
+func (*feed) updateAll(context.Context, *Account, *Calendar, *Event, *Draft) error {
+	return errReadOnly
+}
+
 func (*feed) update(context.Context, *Account, *Calendar, *Event, *Draft) error { return errReadOnly }
 func (*feed) remove(context.Context, *Account, *Calendar, *Event, bool) error   { return errReadOnly }

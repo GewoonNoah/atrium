@@ -1,27 +1,23 @@
-import {
-  CalendarDays,
-  ChevronsUpDown,
-  MapPin,
-  Sparkles,
-  Text,
-  TriangleAlert,
-  Video,
-} from 'lucide-react'
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import type { Calendar, CalendarDraft, CalendarItem, CalendarRepeat } from '@/api/calendar'
+import { CalendarDays, MapPin, Sparkles, Text, TriangleAlert, Video } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import type { Calendar, CalendarDraft, CalendarItem } from '@/api/calendar'
 import { dayKey, shownItems } from '@/lib/agenda'
 import { colorOfCalendar, colorOfEvent } from '@/lib/eventColor'
 import { keepSource, sourceOf, type EventSource } from '@/lib/eventSource'
 import { clashes } from '@/lib/freeTime'
 import { dayOf } from '@/lib/invite'
 import { copiesOf, mergeEvents } from '@/lib/mergeEvents'
+import { formOf, moveForm, problemOf, ruleOf, type RepeatForm } from '@/lib/repeats'
 import { addDays, startOfDay } from '@/lib/time'
 import { readTyped } from '@/lib/typedEvent'
 import { useStore } from '@/store'
 import { useCalendar } from '@/store/calendar'
 import { placesFor } from '@/lib/calendarPlaces'
 import { Buttons, closeDialog, Modal } from '../dialogs/kit'
+import { Segmented } from '../settings-parts/kit'
 import { colorStyle } from './colors'
+import { EditRepeats } from './EditRepeats'
+import { Pick } from './Pick'
 import { eventWhen, titleOf } from './text'
 import { useCalendarLook } from './useLook'
 
@@ -36,14 +32,6 @@ const clock = (at: number): string => {
 /** NaN while a field is empty, and while a year is being typed: that goes by way of the year 2. */
 const moment = (day: string, time: string): number =>
   day >= '1900' ? new Date(`${day}T${time}`).getTime() : NaN
-
-const REPEATS: { value: CalendarRepeat; label: string }[] = [
-  { value: '', label: 'Does not repeat' },
-  { value: 'day', label: 'Every day' },
-  { value: 'week', label: 'Every week' },
-  { value: 'month', label: 'Every month' },
-  { value: 'year', label: 'Every year' },
-]
 
 /** The calendar that was used last, or else the main one. */
 function firstCalendar(calendars: Calendar[], wanted?: string): string {
@@ -62,10 +50,12 @@ export function EditEvent({
   event,
   start,
   source,
+  series: started = false,
 }: {
   event?: CalendarItem
   start?: Partial<CalendarDraft>
   source?: EventSource
+  series?: boolean
 }) {
   const overview = useCalendar((s) => s.overview)
   const calendars = useMemo(() => overview?.calendars.filter((c) => !c.read_only) ?? [], [overview])
@@ -81,18 +71,41 @@ export function EditEvent({
   const [time, setTime] = useState(clock(from.first))
   const [lastDay, setLastDay] = useState(dayKey(from.last))
   const [endTime, setEndTime] = useState(clock(from.last))
-  const [calendarId, setCalendarId] = useState(
+  const [wanted, setWanted] = useState(
     () =>
       (event && (start?.calendar_id ?? event.calendar_id)) ??
       firstCalendar(calendars, start?.calendar_id),
   )
-  const places = useMemo(
-    () => (event ? placesFor(event, calendars, overview?.accounts ?? []) : calendars),
-    [event, calendars, overview],
-  )
-  const calendar = overview?.calendars.find((c) => c.id === calendarId)
   const ownColors = useStore((s) => s.prefs.calendarColors)
-  const [repeat, setRepeat] = useState<CalendarRepeat>(start?.repeat ?? '')
+  /** An older always-on Atrium only knows the simple ways to repeat, for a new event. */
+  const canSeries = !!overview?.series
+  const [series, setSeries] = useState(started)
+  const places = useMemo(
+    () => (event ? placesFor(event, calendars, overview?.accounts ?? [], series) : calendars),
+    [event, calendars, overview, series],
+  )
+  /** One time can go to a calendar where the whole series cannot. */
+  const calendarId = event && !places.some((c) => c.id === wanted) ? event.calendar_id : wanted
+  const calendar = overview?.calendars.find((c) => c.id === calendarId)
+  const [form, setForm] = useState<RepeatForm>(() => {
+    const first = dayKey(from.first)
+    // What was filled in before a problem with saving comes back.
+    if (start?.repeat === 'never') return formOf(undefined, first)
+    if (start?.rule) return formOf(start.rule, first)
+    if (start?.repeat) return formOf({ every: start.repeat, interval: 1 }, first)
+    return event
+      ? moveForm(
+          formOf(event.rule, dayKey(event.start), event.repeats),
+          dayKey(event.start),
+          first,
+          true,
+        )
+      : formOf(undefined, first)
+  })
+  /** Whether somebody chose how it repeats. Otherwise a series goes on as it does. */
+  const [chosen, setChosen] = useState(!!start?.rule || !!start?.repeat)
+  /** This is about how the event repeats: a new one, the whole series, or one that could start to. */
+  const repeating = event?.repeats ? series : !event || canSeries
   const [place, setPlace] = useState(from.place ?? '')
   const [link, setLink] = useState(from.link ?? '')
   const [notes, setNotes] = useState(from.notes ?? '')
@@ -113,6 +126,7 @@ export function EditEvent({
     setTime(nextTime)
     const next = moment(nextDay, nextTime)
     if (Number.isNaN(next)) return
+    setForm(moveForm(form, dayKey(began), dayKey(next), !!event?.repeats))
     setBegan(next)
     const end = moment(lastDay, endTime) + next - began
     if (Number.isNaN(end)) return
@@ -134,6 +148,7 @@ export function EditEvent({
     )
       return
     setAllDay(!!when.day)
+    setForm(moveForm(form, dayKey(began), dayKey(when.at), false))
     const end = when.day
       ? addDays(when.until ?? addDays(when.at, 1), -1)
       : (when.until ?? when.at + look.length * 60_000)
@@ -155,6 +170,18 @@ export function EditEvent({
       return setError('The event ends before it starts')
     if (link.trim() && !/^https:\/\/[^\s/]+\.\S+$/i.test(link.trim()))
       return setError('The link has to start with https://')
+    const wrong = repeating && (chosen || !event) ? problemOf(form, day) : null
+    if (wrong) return setError(wrong)
+    const rule = ruleOf(form, day)
+    // Only what somebody chose: a series that only goes to another day takes its own rule along.
+    const again: Partial<CalendarDraft> =
+      !repeating || !chosen
+        ? {}
+        : rule
+          ? { ...(rule.every !== 'other' && { repeat: rule.every }), ...(canSeries && { rule }) }
+          : event?.repeats && !form.every
+            ? { repeat: 'never' }
+            : {}
     localStorage.setItem(LAST_KEY, calendarId)
     const name = (typed?.title ?? title).trim()
     keepSource(source ?? (event && sourceOf(event)), { title: name, start: begins })
@@ -168,10 +195,11 @@ export function EditEvent({
         place: place.trim() || (typed?.place ?? ''),
         notes,
         link: link.trim(),
-        ...(!event && { repeat }),
+        ...again,
         zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       },
       event,
+      !!event && (event.repeats ? series : !!again.rule),
     )
     closeDialog()
   }
@@ -191,7 +219,7 @@ export function EditEvent({
       label={event ? 'Change event' : 'New event'}
       title={event ? 'Change event' : 'New event'}
       sub={
-        event?.repeats
+        event?.repeats && !canSeries
           ? 'This event repeats. You change only this time.'
           : event?.guests
             ? 'Other people are invited, and your calendar may tell them about a change.'
@@ -203,6 +231,19 @@ export function EditEvent({
       error={error}
       foot={<Buttons onClose={closeDialog} label="Save" disabled={!title.trim() && !nameless} />}
     >
+      {event?.repeats && canSeries && (
+        <div className="cal-which">
+          <Segmented
+            label="What you change"
+            value={series ? 'all' : 'one'}
+            options={[
+              { value: 'one', label: 'Only this time' },
+              { value: 'all', label: 'The whole series' },
+            ]}
+            onChange={(value) => setSeries(value === 'all')}
+          />
+        </div>
+      )}
       <div
         className="cal-lead"
         style={colorStyle(
@@ -288,17 +329,20 @@ export function EditEvent({
           {!allDay && (
             <Clashes start={moment(day, time)} end={moment(lastDay, endTime)} event={event} />
           )}
-          {!event && (
-            <label className="cal-prop">
-              <span className="cal-prop-name">Repeats</span>
-              <Pick value={repeat} onChange={(value) => setRepeat(value as CalendarRepeat)}>
-                {REPEATS.map((r) => (
-                  <option key={r.value} value={r.value}>
-                    {r.label}
-                  </option>
-                ))}
-              </Pick>
-            </label>
+          {repeating && (
+            <EditRepeats
+              form={form}
+              day={day}
+              week={look.week.first}
+              series={!!event?.repeats}
+              simple={!canSeries}
+              provider={overview?.accounts.find((a) => a.id === calendar?.account_id)?.provider}
+              onChange={(change) => {
+                setForm({ ...form, ...change })
+                setChosen(true)
+                setError(null)
+              }}
+            />
           )}
         </div>
       </div>
@@ -343,7 +387,7 @@ export function EditEvent({
             <Pick
               value={calendarId}
               onChange={(id) => {
-                setCalendarId(id)
+                setWanted(id)
                 setError(null)
               }}
               disabled={places.length < 2}
@@ -359,8 +403,12 @@ export function EditEvent({
               ))}
             </Pick>
           </label>
-          {!!event?.guests && places.length < 2 && calendars.length > 1 && (
-            <p className="cal-more">An event with guests stays in its calendar.</p>
+          {event && places.length < 2 && calendars.length > 1 && (
+            <p className="cal-more">
+              {event.guests
+                ? 'An event with guests stays in its calendar.'
+                : 'A whole series stays in its calendar.'}
+            </p>
           )}
         </div>
       )}
@@ -415,27 +463,5 @@ function Clashes({ start, end, event }: { start: number; end: number; event?: Ca
         {more > 0 && <small>{`And ${more} more`}</small>}
       </div>
     </div>
-  )
-}
-
-/** A choice at the end of a row, without a box around it. */
-function Pick({
-  value,
-  onChange,
-  disabled,
-  children,
-}: {
-  value: string
-  onChange: (value: string) => void
-  disabled?: boolean
-  children: ReactNode
-}) {
-  return (
-    <span className="cal-choice">
-      <select value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)}>
-        {children}
-      </select>
-      {!disabled && <ChevronsUpDown size={14} aria-hidden="true" />}
-    </span>
   )
 }

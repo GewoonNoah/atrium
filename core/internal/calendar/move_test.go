@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/IAMichan/atrium/core/internal/ical"
 )
 
 func newDAV(t *testing.T) *fakeDAV {
@@ -55,7 +57,7 @@ func TestMoveToAnotherCalendar(t *testing.T) {
 		return out
 	}
 	move := func(e Event, to string) error {
-		return s.Update(t.Context(), e.ID, Draft{CalendarID: place[to], Title: e.Title, Start: e.Start, End: e.End, Notes: e.Notes, Zone: "Europe/Amsterdam"})
+		return s.Update(t.Context(), e.ID, Draft{CalendarID: place[to], Title: e.Title, Start: e.Start, End: e.End, Notes: e.Notes, Zone: "Europe/Amsterdam"}, false)
 	}
 	only := func(title, where string) Event {
 		t.Helper()
@@ -126,5 +128,40 @@ func TestMoveToAnotherCalendar(t *testing.T) {
 	}
 	if err := move(only("Coffee", "two"), "Team"); !errors.As(err, &no) {
 		t.Error("it went to a calendar to look at:", err)
+	}
+	// All of it stays, with the time that was taken out.
+	all := func(e Event, to string, rule *ical.Repeats) error {
+		return s.Update(t.Context(), e.ID, Draft{CalendarID: place[to], Title: e.Title, Start: e.Start, End: e.End, Rule: rule, Zone: "Europe/Amsterdam"}, true)
+	}
+	for _, e := range in2("Series") {
+		if e.CalendarID != place["one"] {
+			continue
+		}
+		if err := all(e, "two", nil); !errors.As(err, &no) || len(in2("Series")) != 3 {
+			t.Error(err, in2("Series"))
+		}
+	}
+	// One that starts to repeat goes along with its file, and to Calendar with its rule.
+	for _, to := range []string{"one", "Own"} {
+		if err := all(only("Coffee", "two"), to, &ical.Repeats{Every: "week", Interval: 1, Count: 3}); err != nil {
+			t.Fatal(to, err)
+		}
+		if to == "Own" {
+			if made := inf.list[len(inf.list)-1]; made["rrule"] != "FREQ=WEEKLY;COUNT=3" || made["calendarId"] != "own" || len(two.files) != 1 {
+				t.Error(made, two.files)
+			}
+			break
+		}
+		got := in2("Coffee")
+		if len(got) != 3 || got[0].CalendarID != place[to] || !got[0].Repeats || !slices.Equal(got[0].Alerts, []int{15}) || len(two.files) != 1 {
+			t.Fatalf("%+v %v", got, two.files)
+		}
+		// It stops, and goes back as one event.
+		if err := s.Update(t.Context(), got[0].ID, Draft{Title: "Coffee", Start: got[0].Start, End: got[0].End, Repeat: Never, Zone: "Europe/Amsterdam"}, true); err != nil {
+			t.Fatal(err)
+		}
+		if err := move(only("Coffee", to), "two"); err != nil {
+			t.Fatal(err)
+		}
 	}
 }

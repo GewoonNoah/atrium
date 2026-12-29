@@ -14,7 +14,10 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"time"
+
+	"github.com/IAMichan/atrium/core/internal/ical"
 )
 
 // Microsoft 365 and Outlook.com, with the same registration as mail. This sign-in is its own, for
@@ -33,6 +36,7 @@ type microsoft struct {
 	s            *Service
 	login, graph string
 	clientID     func(context.Context) (string, error)
+	rules        sync.Map // the last known ones, per calendar
 }
 
 func (p *microsoft) begin(ctx context.Context, in *SignIn) ([]net.Listener, error) {
@@ -197,6 +201,130 @@ type graphEvent struct {
 	Categories []string      `json:"categories"`
 	Created    time.Time     `json:"createdDateTime"`
 	Changed    time.Time     `json:"lastModifiedDateTime"`
+	// Only of a series.
+	Repeats *graphRepeats `json:"recurrence"`
+	Zone    string        `json:"originalStartTimeZone"`
+	// Only of one time of a series: where the rule has it.
+	Regular time.Time `json:"originalStart"`
+}
+
+type graphRepeats struct {
+	Pattern graphPattern `json:"pattern"`
+	Range   graphRange   `json:"range"`
+}
+
+type graphPattern struct {
+	Type     string   `json:"type"`
+	Interval int      `json:"interval"`
+	Days     []string `json:"daysOfWeek,omitempty"`
+	Day      int      `json:"dayOfMonth,omitempty"`
+	Month    int      `json:"month,omitempty"`
+	Index    string   `json:"index,omitempty"`
+	Week     string   `json:"firstDayOfWeek,omitempty"`
+}
+
+type graphRange struct {
+	Type  string `json:"type"`
+	Start string `json:"startDate"`
+	End   string `json:"endDate,omitempty"`
+	Count int    `json:"numberOfOccurrences,omitempty"`
+	Zone  string `json:"recurrenceTimeZone,omitempty"`
+}
+
+var graphIndex = map[int]string{1: "first", 2: "second", 3: "third", 4: "fourth", -1: "last"}
+
+func graphDay(day string) string {
+	return strings.ToLower(time.Weekday(slices.Index(ical.Weekdays, day)).String())
+}
+
+// repeats reads a rule of Microsoft. It has the same shape as one from a calendar file.
+func (g *graphRepeats) repeats() *ical.Repeats {
+	if g == nil {
+		return nil
+	}
+	out := &ical.Repeats{Interval: max(1, g.Pattern.Interval)}
+	for _, d := range ical.Weekdays {
+		if slices.ContainsFunc(g.Pattern.Days, func(v string) bool { return strings.EqualFold(v, graphDay(d)) }) {
+			out.Days = append(out.Days, d)
+		}
+	}
+	nth := 0
+	for n, word := range graphIndex {
+		if strings.EqualFold(word, g.Pattern.Index) {
+			nth = n
+		}
+	}
+	switch strings.ToLower(g.Pattern.Type) {
+	case "daily":
+		out.Every, out.Days = "day", nil
+	case "weekly":
+		out.Every = "week"
+	case "absolutemonthly":
+		out.Every, out.Days, out.MonthDay = "month", nil, g.Pattern.Day
+	case "relativemonthly":
+		switch {
+		case len(out.Days) == 1 && nth != 0:
+			out.Every, out.Nth = "month", nth
+		case len(out.Days) == 7 && nth == -1:
+			out.Every, out.Days, out.MonthDay = "month", nil, -1
+		}
+	case "absoluteyearly":
+		out.Every, out.Days = "year", nil
+	}
+	if out.Every == "" {
+		out.Every, out.Interval, out.Days = "other", 1, nil
+	}
+	switch strings.ToLower(g.Range.Type) {
+	case "enddate":
+		out.Until = g.Range.End
+	case "numbered":
+		out.Count = g.Range.Count
+	}
+	if checkRule(out) != nil { // it also puts the days in order
+		return &ical.Repeats{Every: "other", Interval: 1}
+	}
+	return out
+}
+
+// graphRule writes a full rule for Microsoft.
+func graphRule(r *ical.Repeats, first time.Time, zone string) (*graphRepeats, error) {
+	p := graphPattern{Interval: r.Interval}
+	switch {
+	case r.Every == "day":
+		p.Type = "daily"
+	case r.Every == "week":
+		p.Type, p.Week = "weekly", "monday"
+		for _, d := range r.Days {
+			p.Days = append(p.Days, graphDay(d))
+		}
+	case r.Every == "month" && r.Nth != 0:
+		if p.Type, p.Days, p.Index = "relativeMonthly", []string{graphDay(r.Days[0])}, graphIndex[r.Nth]; p.Index == "" {
+			return nil, invalid("Outlook does not know that way of repeating")
+		}
+	case r.Every == "month" && r.MonthDay == -1:
+		p.Type, p.Index = "relativeMonthly", "last"
+		for _, d := range ical.Weekdays {
+			p.Days = append(p.Days, graphDay(d))
+		}
+	case r.Every == "month":
+		p.Type, p.Day = "absoluteMonthly", r.MonthDay
+	case r.Every == "year":
+		p.Type, p.Day, p.Month = "absoluteYearly", first.Day(), int(first.Month())
+	default:
+		return nil, invalid("Outlook does not know that way of repeating")
+	}
+	return &graphRepeats{p, graphEnd(r, first, zone)}, nil
+}
+
+func graphEnd(r *ical.Repeats, first time.Time, zone string) graphRange {
+	out := graphRange{Type: "noEnd", Start: first.Format(dayShape), Zone: zone}
+	switch {
+	case r.Until != "":
+		out.Type, out.End = "endDate", r.Until
+	case r.Count > 0:
+		out.Type, out.Count = "numbered", r.Count
+	}
+	return out
 }
 
 type graphWho struct {
@@ -273,7 +401,44 @@ func (p *microsoft) syncOne(ctx context.Context, a *Account, c *Calendar, from, 
 			break
 		}
 	}
+	if slices.ContainsFunc(got, func(e Event) bool { return e.Repeats }) {
+		rules := p.readRules(ctx, a, c)
+		for i := range got {
+			if got[i].Repeats {
+				got[i].Rule = rules[got[i].remote]
+			}
+		}
+	}
 	return p.s.db.putEvents(ctx, c, got)
+}
+
+// readRules gives how each series in a calendar repeats, which the times of it do not say. Without an
+// answer what was known before will do: the events are what matters.
+func (p *microsoft) readRules(ctx context.Context, a *Account, c *Calendar) map[string]*ical.Repeats {
+	rules := map[string]*ical.Repeats{}
+	next := p.graph + "/me/calendars/" + url.PathEscape(c.remote) + "/events?" + url.Values{
+		"$filter": {"type eq 'seriesMaster'"}, "$select": {"id,recurrence"}, "$top": {"250"},
+	}.Encode()
+	for range microsoftPages {
+		var page struct {
+			Value []graphEvent `json:"value"`
+			Next  string       `json:"@odata.nextLink"`
+		}
+		if err := p.do(ctx, a, http.MethodGet, next, nil, &page); err != nil {
+			if known, ok := p.rules.Load(c.ID); ok {
+				return known.(map[string]*ical.Repeats)
+			}
+			return rules
+		}
+		for _, g := range page.Value {
+			rules[g.ID] = g.Repeats.repeats()
+		}
+		if next = page.Next; next == "" {
+			break
+		}
+	}
+	p.rules.Store(c.ID, rules)
+	return rules
 }
 
 func (g *graphEvent) event(c *Calendar, here *time.Location) Event {
@@ -310,14 +475,15 @@ func (g *graphEvent) event(c *Calendar, here *time.Location) Event {
 		return e
 	}
 	if g.AllDay {
-		// Midnight somewhere, in UTC: the nearest day is the day itself.
-		day := func(t time.Time) time.Time { return t.Add(12 * time.Hour).Truncate(24 * time.Hour) }
-		e.setDays(day(start), day(end), here)
+		e.setDays(nearestDay(start), nearestDay(end), here)
 	} else {
 		e.Start, e.End = start.UnixMilli(), end.UnixMilli()
 	}
 	return e
 }
+
+// nearestDay is the day of a midnight somewhere, in UTC.
+func nearestDay(t time.Time) time.Time { return t.Add(12 * time.Hour).Truncate(24 * time.Hour) }
 
 func (p *microsoft) body(d *Draft) map[string]any {
 	const shape = "2006-01-02T15:04:05"
@@ -336,20 +502,6 @@ func (p *microsoft) body(d *Draft) map[string]any {
 		"body":  map[string]string{"contentType": "text", "content": withLink(d.Notes, d.Link)},
 		"start": graphTime{first.Format(shape), d.Zone}, "end": graphTime{last.Format(shape), d.Zone},
 	}
-	if d.Repeat != "" {
-		pattern := map[string]any{"interval": 1}
-		switch d.Repeat {
-		case "day":
-			pattern["type"] = "daily"
-		case "week":
-			pattern["type"], pattern["daysOfWeek"] = "weekly", []string{strings.ToLower(first.Weekday().String())}
-		case "month":
-			pattern["type"], pattern["dayOfMonth"] = "absoluteMonthly", first.Day()
-		case "year":
-			pattern["type"], pattern["dayOfMonth"], pattern["month"] = "absoluteYearly", first.Day(), int(first.Month())
-		}
-		out["recurrence"] = map[string]any{"pattern": pattern, "range": map[string]string{"type": "noEnd", "startDate": first.Format(dayShape)}}
-	}
 	return out
 }
 
@@ -363,6 +515,13 @@ func withLink(notes, link string) string {
 
 func (p *microsoft) create(ctx context.Context, a *Account, c *Calendar, d *Draft) (string, error) {
 	body := p.body(d)
+	if d.Rule != nil {
+		rule, err := graphRule(d.Rule, d.first(), "")
+		if err != nil {
+			return "", err
+		}
+		body["recurrence"] = rule
+	}
 	body["transactionId"] = d.key // Microsoft makes an event with the same one only once
 	if e := d.from; e != nil {
 		body["isReminderOn"] = false
@@ -398,6 +557,69 @@ func (p *microsoft) update(ctx context.Context, a *Account, _ *Calendar, e *Even
 		delete(body, "location")
 	}
 	return p.do(ctx, a, http.MethodPatch, p.graph+"/me/events/"+url.PathEscape(cmp.Or(e.one, e.remote)), body, nil)
+}
+
+func (p *microsoft) updateAll(ctx context.Context, a *Account, _ *Calendar, e *Event, d *Draft) error {
+	body := p.body(d)
+	for name, same := range map[string]bool{"start": true, "end": true, "isAllDay": true,
+		"subject": d.Title == e.Title, "location": d.Place == e.Place, "body": d.Notes == e.Notes && d.Link == e.Link} {
+		if same {
+			delete(body, name)
+		}
+	}
+	address := p.graph + "/me/events/" + url.PathEscape(e.remote)
+	var g graphEvent
+	if err := p.do(ctx, a, http.MethodGet, address+"?$select=id,start,end,isAllDay,recurrence,originalStartTimeZone", nil, &g); err != nil {
+		return err
+	}
+	zone := g.Zone
+	if g.Repeats != nil {
+		zone = cmp.Or(g.Repeats.Range.Zone, zone)
+	}
+	loc, known := ical.Zone(zone)
+	if !known || g.Repeats == nil {
+		zone = d.Zone
+		if loc, known = ical.Zone(zone); !known {
+			loc, zone = time.UTC, "UTC"
+		}
+	}
+	m := &master{day: g.AllDay, repeats: g.Repeats.repeats(), clock: func(ms int64) time.Time { return clockOf(time.UnixMilli(ms).In(loc)) }}
+	m.special = m.repeats != nil && m.repeats.Every == "other"
+	regular := time.UnixMilli(e.Start)
+	if e.one != "" {
+		var one graphEvent
+		if err := p.do(ctx, a, http.MethodGet, p.graph+"/me/events/"+url.PathEscape(e.one)+"?$select=id,originalStart", nil, &one); err == nil && !one.Regular.IsZero() {
+			regular = one.Regular
+		}
+	}
+	if g.AllDay {
+		m.start, m.end, m.regular = nearestDay(g.Start.time()), nearestDay(g.End.time()), nearestDay(regular.UTC())
+	} else {
+		m.start, m.end, m.regular = m.clock(g.Start.time().UnixMilli()), m.clock(g.End.time().UnixMilli()), m.clock(regular.UnixMilli())
+	}
+	c, err := m.changed(e, d, m.clock)
+	if err != nil {
+		return err
+	}
+	if c.timed || c.pattern {
+		const shape = "2006-01-02T15:04:05"
+		body["isAllDay"] = c.day
+		body["start"], body["end"] = graphTime{c.start.Format(shape), zone}, graphTime{c.end.Format(shape), zone}
+	}
+	switch {
+	case c.repeats == nil:
+		body["recurrence"] = nil
+	case c.pattern || c.by != 0:
+		if body["recurrence"], err = graphRule(c.repeats, c.start, zone); err != nil {
+			return err
+		}
+	case c.ruled:
+		body["recurrence"] = graphRepeats{g.Repeats.Pattern, graphEnd(c.repeats, c.start, zone)}
+	}
+	if len(body) == 0 {
+		return nil
+	}
+	return p.do(ctx, a, http.MethodPatch, address, body, nil)
 }
 
 func (p *microsoft) remove(ctx context.Context, a *Account, _ *Calendar, e *Event, series bool) error {

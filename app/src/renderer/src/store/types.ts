@@ -171,6 +171,8 @@ export type DialogState =
       event?: CalendarItem
       start?: Partial<CalendarDraft>
       source?: EventSource
+      /** It is about every time of the event. */
+      series?: boolean
     }
   /** With an account a new sign-in or password for it. */
   | { type: 'calendar-add'; account?: CalendarAccount; ask?: AgentRequest }
