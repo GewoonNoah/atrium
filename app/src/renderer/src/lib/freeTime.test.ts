@@ -53,13 +53,23 @@ describe('freeTime', () => {
 })
 
 describe('clashes', () => {
-  it('has what overlaps, and not what only touches or the event itself', () => {
-    const events = [
-      event('before', at(29, 9), at(29, 10)),
-      event('own', at(29, 10), at(29, 11)),
-      event('over', at(29, 10, 30), at(29, 12)),
-    ]
-    const found = clashes(events, { start: at(29, 10), end: at(29, 11) }, new Set(['own']))
-    expect(found.map((e) => e.id)).toEqual(['over'])
+  const own = event('own', at(29, 10), at(29, 11))
+  const over = event('over', at(29, 10, 30), at(29, 12))
+  const moved = { start: at(29, 10, 15), end: at(29, 11, 15) }
+  const ids = (list: CalendarItem[]): string[] => list.map((e) => e.id)
+
+  it('has what overlaps with a new event, and not what only touches', () => {
+    const events = [event('before', at(29, 9), at(29, 10)), over]
+    expect(ids(clashes(events, { start: at(29, 10), end: at(29, 11) }, {}))).toEqual(['over'])
+  })
+
+  it('says nothing about an event that stays at its time, and does when it moves', () => {
+    expect(clashes([own, over], own, {}, own)).toEqual([])
+    expect(ids(clashes([own, over], moved, {}, own))).toEqual(['over'])
+  })
+
+  it('does not count the same event in another calendar', () => {
+    const twin = { ...own, id: 'twin', calendar_id: 'home' }
+    expect(clashes([own, twin], moved, {}, own)).toEqual([])
   })
 })

@@ -7,7 +7,6 @@ import { colorOfCalendar, colorOfEvent } from '@/lib/eventColor'
 import { keepSource, sourceOf, type EventSource } from '@/lib/eventSource'
 import { clashes } from '@/lib/freeTime'
 import { dayOf } from '@/lib/invite'
-import { copiesOf, mergeEvents } from '@/lib/mergeEvents'
 import { formOf, moveForm, problemOf, ruleOf, type RepeatForm } from '@/lib/repeats'
 import { addDays, startOfDay } from '@/lib/time'
 import { readTyped } from '@/lib/typedEvent'
@@ -443,12 +442,8 @@ function Clashes({ start, end, event }: { start: number; end: number; event?: Ca
   }, [day])
   const found = useMemo(() => {
     if (!(end > start)) return []
-    const own = new Set(event ? copiesOf(event).map((e) => e.id) : [])
-    return clashes(
-      mergeEvents(shownItems(months, waiting, calendars ?? [], start, end), choices),
-      { start, end },
-      own,
-    )
+    const events = shownItems(months, waiting, calendars ?? [], start, end)
+    return clashes(events, { start, end }, choices, event)
   }, [months, waiting, calendars, choices, start, end, event])
   if (found.length === 0) return null
   const more = found.length - 2

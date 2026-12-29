@@ -1,5 +1,6 @@
 import type { CalendarItem } from '@/api/calendar'
 import { isWeekend } from './agenda'
+import { copiesOf, mergeEvents, twinsOf, type MergeChoices } from './mergeEvents'
 import { addDays, startOfDay } from './time'
 
 export interface Free {
@@ -59,10 +60,29 @@ export function freeTime(
   return out
 }
 
-/** What goes on at this time besides these. */
-export const clashes = (
-  events: readonly CalendarItem[],
+const minuteOf = (at: number): number => Math.floor(at / MINUTE)
+
+/**
+ * What else goes on at this time. For an event that is there already only when it goes to another
+ * time: what it was beside before is no news. The same event in another calendar never counts.
+ */
+export function clashes(
+  events: CalendarItem[],
   { start, end }: Free,
-  own: ReadonlySet<string>,
-): CalendarItem[] =>
-  events.filter((e) => busy(e) && !own.has(e.id) && e.start < end && e.end > start)
+  choices: MergeChoices,
+  event?: CalendarItem,
+): CalendarItem[] {
+  if (!(end > start)) return []
+  // The form has no seconds.
+  if (
+    event &&
+    !event.day &&
+    minuteOf(event.start) === minuteOf(start) &&
+    minuteOf(event.end) === minuteOf(end)
+  )
+    return []
+  const own = new Set(event ? [...copiesOf(event), ...twinsOf(event, events)].map((e) => e.id) : [])
+  return mergeEvents(events, choices).filter(
+    (e) => busy(e) && !own.has(e.id) && e.start < end && e.end > start,
+  )
+}
