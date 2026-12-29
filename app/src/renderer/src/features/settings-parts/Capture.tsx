@@ -25,6 +25,7 @@ export function CaptureSetting() {
       <Switch
         id="hide-from-capture"
         title="Keep Atrium out of screenshots and shared screens"
+        brief
         hint="You see Atrium as always, but a screenshot, a recording or a screen you share in a meeting shows nothing of it. That goes for your own screenshots too."
         checked={on}
         onChange={(hideFromCapture) => {

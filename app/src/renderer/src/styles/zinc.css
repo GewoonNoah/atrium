@@ -421,8 +421,7 @@
   background: var(--rail-active);
 }
 
-:root[data-variant='zinc'] .srows {
-  border-radius: calc(var(--r-lg) + 4px);
+:root[data-variant='zinc'] .settings :is(section.sgroup > .srows, details.sgroup) {
   background: var(--raised);
 }
 

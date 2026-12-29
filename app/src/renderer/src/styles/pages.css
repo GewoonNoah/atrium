@@ -470,23 +470,31 @@
   text-wrap: pretty;
 }
 
+/* A closed part of a page. Those under each other are one list. */
 details.sgroup {
   display: block;
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
 }
 
-/* Closed ones under each other read as one list. */
-details.sgroup:not([open]) + details.sgroup {
-  margin-top: calc(-1 * var(--space-3));
+details.sgroup + details.sgroup {
+  margin-top: calc(-1 * var(--space-6) - 1px);
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+
+details.sgroup:has(+ details.sgroup) {
+  border-bottom-right-radius: 0;
+  border-bottom-left-radius: 0;
 }
 
 details.sgroup > summary {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
-  width: fit-content;
-  padding: 2px 6px 2px 0;
-  border-radius: var(--r-sm);
-  color: var(--soft);
+  gap: 10px;
+  min-height: 48px;
+  padding: 8px 16px;
+  border-radius: inherit;
   cursor: pointer;
   list-style: none;
 }
@@ -496,34 +504,65 @@ details.sgroup > summary::-webkit-details-marker {
 }
 
 details.sgroup > summary:hover {
-  color: var(--text);
+  background: var(--hover);
 }
 
 details.sgroup > summary > h3 {
-  font-size: var(--fs-md);
-  font-weight: var(--fw-semibold);
+  flex-shrink: 0;
+  max-width: 100%;
+  font-size: var(--fs-base);
+  font-weight: var(--fw-medium);
+}
+
+details.sgroup > summary > .truncate {
+  flex: 1;
+  min-width: 0;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  text-align: right;
 }
 
 details.sgroup > summary > svg {
+  flex-shrink: 0;
+  color: var(--muted);
   transition: rotate var(--dur) var(--ease);
+}
+
+details.sgroup[open] > summary {
+  border-bottom-right-radius: 0;
+  border-bottom-left-radius: 0;
+  background: var(--hover);
+}
+
+details.sgroup[open] > summary > h3 {
+  font-weight: var(--fw-semibold);
+}
+
+details.sgroup[open] > summary + .fine {
+  padding-top: 12px;
 }
 
 details.sgroup[open] > summary > svg {
   rotate: 90deg;
 }
 
-details.sgroup > .fine {
-  margin: 2px 0 0;
-  text-wrap: pretty;
+details.sgroup[open] > summary > .truncate {
+  visibility: hidden;
 }
 
-details.sgroup > .srows {
-  margin-top: var(--space-2);
+details.sgroup > .fine {
+  padding: 0 16px 12px;
+  text-wrap: pretty;
 }
 
 .srows {
   border: 1px solid var(--border);
   border-radius: var(--r-lg);
+}
+
+details.sgroup > .srows {
+  border-width: 1px 0 0;
+  border-radius: 0;
 }
 
 .srows:empty {
@@ -689,6 +728,17 @@ details.sgroup > .srows {
   text-wrap: pretty;
 }
 
+.hint-more {
+  color: var(--soft);
+  font-weight: var(--fw-medium);
+  white-space: nowrap;
+}
+
+.hint-more:hover {
+  color: var(--text);
+  text-decoration: underline;
+}
+
 .srow-text > span.warn {
   color: var(--warn);
 }
@@ -738,8 +788,8 @@ details.sgroup > .srows {
 }
 
 /* Chats with their own notifications: one line each, and a menu to change it. */
-.chat-notices > .srows {
-  margin-top: var(--space-1);
+.chat-notices > .settings-search {
+  margin: 0 16px 12px;
 }
 
 .chat-notices .popover {

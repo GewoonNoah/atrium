@@ -100,10 +100,11 @@ function TypedNothing() {
   const { value, change, note, fixed } = useKept(TYPED)
   const hidden = useStore((s) => s.prefs.hideReceipts || s.prefs.hideTyping)
   return (
-    <Group title="When others type">
+    <>
       <Switch
         id="typed"
         title="Show who typed, but sent nothing"
+        brief
         hint="A small line in the chat when somebody starts to write and gives up. No network tells what they wrote. Not in channels and chats under Low priority. Turning it off removes the lines."
         checked={value?.on ?? false}
         disabled={fixed}
@@ -127,7 +128,7 @@ function TypedNothing() {
         </div>
       )}
       {note}
-    </Group>
+    </>
   )
 }
 
@@ -141,10 +142,11 @@ export function PrivacySettings() {
 
   return (
     <>
-      <Group title="When you read">
+      <Group title="What others see">
         <Switch
           id="read-privately"
           title="Read privately by default"
+          brief
           hint="Others do not see that you read or type, in every chat, also new ones. Want them to see that you type? Turn off “Hide that I am typing” below. You can still choose differently for one chat. Sending a message still shows you are here."
           checked={privateByDefault(prefs)}
           onChange={setPrivateByDefault}
@@ -163,29 +165,6 @@ export function PrivacySettings() {
           onChange={(v) => setPref('hideReceipts', v)}
         />
         <Switch
-          id="read-on-answer"
-          title="Show that I read it when I answer"
-          hint="In a chat you read privately. When you send a message or react, the others see that you read what came before, and the chat is read on your phone too."
-          checked={prefs.readOnAnswer}
-          onChange={(v) => setPref('readOnAnswer', v)}
-        />
-        <Row
-          id="story-views"
-          title="Show that I looked at stories"
-          hint="A WhatsApp status or Instagram story you look at here is then seen in WhatsApp or Instagram too, and who posted it can see that you looked. “Like my chats” follows your choice about read receipts."
-        >
-          <select
-            className="input select"
-            aria-label="Show that I looked at stories"
-            value={prefs.storyViews}
-            onChange={(e) => setPref('storyViews', e.target.value as StoryViews)}
-          >
-            <option value="chats">Like my chats</option>
-            <option value="always">Always</option>
-            <option value="never">Never</option>
-          </select>
-        </Row>
-        <Switch
           id="hide-typing"
           title="Hide that I am typing"
           hint={
@@ -199,6 +178,44 @@ export function PrivacySettings() {
           onChange={(v) => setPref('hideTyping', v)}
         />
         <Switch
+          id="read-on-answer"
+          title="Show that I read it when I answer"
+          hint="In a chat you read privately. When you send a message or react, the others see that you read what came before, and the chat is read on your phone too."
+          checked={prefs.readOnAnswer}
+          onChange={(v) => setPref('readOnAnswer', v)}
+        />
+        <Row
+          id="story-views"
+          title="Show that I looked at stories"
+          brief
+          hint="A WhatsApp status or Instagram story you look at here is then seen in WhatsApp or Instagram too, and who posted it can see that you looked. “Like my chats” follows your choice about read receipts."
+        >
+          <select
+            className="input select"
+            aria-label="Show that I looked at stories"
+            value={prefs.storyViews}
+            onChange={(e) => setPref('storyViews', e.target.value as StoryViews)}
+          >
+            <option value="chats">Like my chats</option>
+            <option value="always">Always</option>
+            <option value="never">Never</option>
+          </select>
+        </Row>
+      </Group>
+      <Group title="Lock and screen">
+        <PasscodeSettings />
+        <Switch
+          id="privacy-screen"
+          title="Hide Atrium when it is not in front"
+          brief
+          hint="Your chats and mail are blurred while you work in another window, so nobody reads along and a shared screen shows nothing. They are back when you click Atrium."
+          checked={prefs.privacyScreen}
+          onChange={(v) => setPref('privacyScreen', v)}
+        />
+        <CaptureSetting />
+      </Group>
+      <Group title="What you still see" summary="Deleted, disappearing and unsent messages" fold>
+        <Switch
           id="hide-deleted"
           title="Hide deleted messages"
           hint="Messages that someone deletes disappear from your view instead of leaving a note."
@@ -206,18 +223,7 @@ export function PrivacySettings() {
           onChange={(v) => setPref('hideDeleted', v)}
         />
         <KeepVanishing />
-      </Group>
-      <TypedNothing />
-      <PasscodeSettings />
-      <Group title="On this screen">
-        <Switch
-          id="privacy-screen"
-          title="Hide Atrium when it is not in front"
-          hint="Your chats and mail are blurred while you work in another window, so nobody reads along and a shared screen shows nothing. They are back when you click Atrium."
-          checked={prefs.privacyScreen}
-          onChange={(v) => setPref('privacyScreen', v)}
-        />
-        <CaptureSetting />
+        <TypedNothing />
       </Group>
       {own.length > 0 && (
         <Group title="Different for some chats">

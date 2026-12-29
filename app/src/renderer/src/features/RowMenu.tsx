@@ -19,7 +19,6 @@ import {
   Mail,
   MailOpen,
   MoreHorizontal,
-  Pencil,
   PenLine,
   Pin,
   PinOff,
@@ -30,7 +29,6 @@ import {
   Tag,
   Trash2,
   UserCheck,
-  UserPlus,
   UserX,
   Users,
   ArrowDownToLine,
@@ -77,7 +75,7 @@ import {
   useAiReady,
 } from './chatActions'
 
-type View = 'main' | 'mute' | 'later' | 'labels' | 'more' | 'export'
+type View = 'main' | 'mute' | 'later' | 'labels' | 'more' | 'ai' | 'export'
 
 /** With more labels than this the menu gets too long; the others are in the dialog. */
 const LABELS_SHOWN = 10
@@ -266,59 +264,10 @@ export function ChatMenu({
     )
   }
 
-  const dm = c.kind === 'dm'
-  const blocked = c.chats.some((chat) => chat.blocked)
-  if (view === 'more') {
+  if (view === 'ai') {
     return (
       <div ref={root}>
-        {back('More')}
-        {inList && (
-          <Item
-            icon={ListChecks}
-            label="Select"
-            hotkey="select"
-            onClick={done(() => s.select(c.key))}
-          />
-        )}
-        {canSplit() && (
-          <Item
-            icon={Columns2}
-            label="Open beside"
-            onClick={done(() => openBeside({ view: 'inbox', key: c.key }))}
-          />
-        )}
-        {hasOwnWindow() && (
-          <Item
-            icon={AppWindow}
-            label="Open in own window"
-            onClick={done(() => openOwnWindow(c))}
-          />
-        )}
-        <Item
-          icon={ArrowDownToLine}
-          label={c.lowPriority ? 'Back to the inbox' : 'Low priority'}
-          hotkey="low"
-          onClick={done(() => s.toggleLowPriority(c.key))}
-        />
-        <Item
-          icon={Settings2}
-          label="Edit chat…"
-          hotkey="editChat"
-          onClick={done(() => s.openDialog({ type: 'edit-chat', key: c.key }))}
-        />
-        <Item
-          icon={Pencil}
-          label="Rename…"
-          onClick={done(() => s.openDialog({ type: 'rename', key: c.key }))}
-        />
-        {dm && c.contactId && (
-          <Item
-            icon={UserPlus}
-            label="Merge with another contact…"
-            hotkey="merge"
-            onClick={done(() => s.openDialog({ type: 'merge', key: c.key }))}
-          />
-        )}
+        {back('AI and agents', 'more')}
         {ai && (
           <Item
             icon={Sparkles}
@@ -346,7 +295,74 @@ export function ChatMenu({
           label="Your writing style…"
           onClick={done(() => s.openDialog({ type: 'style', key: c.key }))}
         />
+      </div>
+    )
+  }
+
+  const dm = c.kind === 'dm'
+  const blocked = c.chats.some((chat) => chat.blocked)
+  if (view === 'more') {
+    return (
+      <div ref={root}>
+        {back('More')}
+        <Item
+          icon={incognito ? EyeOff : Eye}
+          label="Read privately"
+          hotkey="incognito"
+          checked={incognito}
+          onClick={done(() => s.toggleIncognito(c.key))}
+        />
+        <Item
+          icon={ArrowDownToLine}
+          label={c.lowPriority ? 'Back to the inbox' : 'Low priority'}
+          hotkey="low"
+          onClick={done(() => s.toggleLowPriority(c.key))}
+        />
+        <Item
+          icon={Settings2}
+          label="Edit chat…"
+          hotkey="editChat"
+          onClick={done(() => s.openDialog({ type: 'edit-chat', key: c.key }))}
+        />
+        <Separator />
+        {inList && (
+          <Item
+            icon={ListChecks}
+            label="Select"
+            hotkey="select"
+            onClick={done(() => s.select(c.key))}
+          />
+        )}
+        {canSplit() && (
+          <Item
+            icon={Columns2}
+            label="Open beside"
+            onClick={done(() => openBeside({ view: 'inbox', key: c.key }))}
+          />
+        )}
+        {hasOwnWindow() && (
+          <Item
+            icon={AppWindow}
+            label="Open in own window"
+            onClick={done(() => openOwnWindow(c))}
+          />
+        )}
+        {c.inCommunity && (
+          <Item
+            icon={Users}
+            label="Open community"
+            onClick={done(() => c.inCommunity && s.openCommunity(c.inCommunity.id))}
+          />
+        )}
+        <Separator />
+        <Item icon={Sparkles} label="AI and agents" more onClick={() => setView('ai')} />
         <Item icon={Download} label="Export chat" more onClick={() => setView('export')} />
+        {dm && !blocked && can(c, 'block') && (
+          <>
+            <Separator />
+            <Item icon={UserX} label="Block" danger onClick={done(() => confirmBlock(c, false))} />
+          </>
+        )}
         {dm && !blocked && can(c, 'report') && (
           <Item
             icon={ShieldAlert}
@@ -375,18 +391,18 @@ export function ChatMenu({
         <Item icon={Check} label="Done" onClick={done(() => s.markDone(c.key))} />
       )}
       <Item
-        icon={incognito ? EyeOff : Eye}
-        label="Read privately"
-        hotkey="incognito"
-        checked={incognito}
-        onClick={done(() => s.toggleIncognito(c.key))}
-      />
-      <Item
         icon={c.pinned ? PinOff : Pin}
         label={c.pinned ? 'Unpin' : 'Pin to the top'}
         hotkey="pin"
         onClick={done(() => s.togglePin(c.key))}
       />
+      <Item
+        icon={c.archived ? ArchiveRestore : Archive}
+        label={c.archived ? 'Move to inbox' : 'Archive'}
+        hotkey="archive"
+        onClick={done(() => (c.archived ? s.unarchive(c.key) : s.archive(c.key)))}
+      />
+      <Separator />
       <Item icon={BellOff} label="Mute" more onClick={() => setView('mute')} />
       <Item
         icon={Clock}
@@ -396,29 +412,10 @@ export function ChatMenu({
         onClick={() => setView('later')}
       />
       <Item icon={Tag} label="Labels" hotkey="labels" more onClick={() => setView('labels')} />
-      <Item
-        icon={c.archived ? ArchiveRestore : Archive}
-        label={c.archived ? 'Move to inbox' : 'Archive'}
-        hotkey="archive"
-        onClick={done(() => (c.archived ? s.unarchive(c.key) : s.archive(c.key)))}
-      />
-      {c.inCommunity && (
-        <Item
-          icon={Users}
-          label="Open community"
-          onClick={done(() => c.inCommunity && s.openCommunity(c.inCommunity.id))}
-        />
-      )}
-      <Separator />
       <Item icon={MoreHorizontal} label="More" more onClick={() => setView('more')} />
-      {((!dm && can(c, 'leave')) || (dm && !blocked && can(c, 'block')) || canDelete(c)) && (
-        <Separator />
-      )}
+      {((!dm && can(c, 'leave')) || canDelete(c)) && <Separator />}
       {!dm && can(c, 'leave') && (
         <Item icon={LogOut} label="Leave group" danger onClick={done(() => confirmLeave(c))} />
-      )}
-      {dm && !blocked && can(c, 'block') && (
-        <Item icon={UserX} label="Block" danger onClick={done(() => confirmBlock(c, false))} />
       )}
       {canDelete(c) && (
         <Item icon={Trash2} label="Delete chat" danger onClick={done(() => confirmDelete(c))} />

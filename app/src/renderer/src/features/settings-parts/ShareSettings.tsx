@@ -10,7 +10,7 @@ export function ShareSettings() {
   const hint = hintHere()
   if (!hint) return null
   return (
-    <Group title="Share to Atrium">
+    <Group title="Share to Atrium" summary="From the share menu of your device" fold>
       <Row id="share" title="Send a screenshot or file to a chat" hint={hint} />
     </Group>
   )
@@ -32,6 +32,8 @@ function IPhone() {
   return (
     <Group
       title="Share to Atrium"
+      summary="From the share menu of your device"
+      fold
       hint="Apple keeps web apps out of the share menu, but a shortcut can be in it. You make it once, in the Shortcuts app."
     >
       <Row

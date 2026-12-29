@@ -52,14 +52,16 @@ const PAGES: Partial<Record<SettingsSection, () => ReactNode>> = {
   about: () => <AboutSettings />,
 }
 
-const MENU: { title: string; sections: SettingsSection[] }[] = [
-  { title: 'Connections', sections: ['accounts', 'sync', 'cloud'] },
+/** What most people look for comes first, and needs no name above it. */
+const MENU: { title: string; plain?: boolean; sections: SettingsSection[] }[] = [
   {
-    title: 'Chats',
-    sections: ['notifications', 'privacy', 'writing', 'rules', 'shortcuts'],
+    title: 'General',
+    plain: true,
+    sections: ['accounts', 'notifications', 'privacy', 'appearance'],
   },
+  { title: 'Chats', sections: ['writing', 'rules', 'shortcuts'] },
   { title: 'Help from AI', sections: ['extras', 'handsfree'] },
-  { title: 'App', sections: ['appearance', 'system', 'about'] },
+  { title: 'App', sections: ['sync', 'cloud', 'system', 'about'] },
 ]
 
 export function Settings() {
@@ -113,12 +115,11 @@ export function Settings() {
       // A key or an address can be typed or pasted at once.
       if (!isTouch()) el.querySelector<HTMLElement>('input.input')?.focus({ preventScroll: true })
     }
-    // Pages load some rows later, and rows under "More options" only exist once it is open.
+    // Pages load some rows later.
     let tries = 0
     const look = (): void => {
       const el = document.getElementById(`s-${target}`)
       if (el) return show(el)
-      document.querySelector<HTMLButtonElement>('.ap-more[aria-expanded="false"]')?.click()
       if (++tries < 15) setTimeout(look, 100)
     }
     look()
@@ -200,9 +201,11 @@ export function Settings() {
         </div>
         {MENU.map((group) => (
           <div className="settings-group" role="group" aria-label={group.title} key={group.title}>
-            <span className="settings-group-title" aria-hidden="true">
-              {group.title}
-            </span>
+            {!group.plain && (
+              <span className="settings-group-title" aria-hidden="true">
+                {group.title}
+              </span>
+            )}
             {group.sections.filter(isHere).map((id) => {
               const Icon = SECTION_ICONS[id]
               return (

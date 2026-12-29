@@ -14,7 +14,7 @@ import { errorMessage } from '../dialogs/kit'
 import { hasSpaces } from '../dialogs/SpacesDialog'
 import { hasWorkStatus } from '../dialogs/WorkStatusDialog'
 import { CalendarSettings } from '../calendar/CalendarSettings'
-import { MailSettings } from '../mail/MailSettings'
+import { MailOptions, MailSettings } from '../mail/MailSettings'
 import { asideText, showPlace, useElsewhere } from '../sync/elsewhere'
 import { OLD_MESSAGES_FLOW } from './connect/Steps'
 import { Group, Problem, Switch } from './kit'
@@ -67,7 +67,8 @@ export function AccountsSettings() {
       </Group>
       <MailSettings />
       <CalendarSettings />
-      <Group title="On the network itself">
+      <MailOptions />
+      <Group title="On the network itself" summary="Pin, mute and unread" fold>
         <Switch
           id="mirror"
           title="Repeat pin, mute and unread on the network"

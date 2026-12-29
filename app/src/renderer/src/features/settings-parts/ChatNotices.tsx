@@ -22,6 +22,7 @@ import { isMuted } from '@/lib/chats'
 import { SOUNDS, playSound } from '@/lib/sound'
 import { formatUntil } from '@/lib/time'
 import { useStore } from '@/store'
+import { Fold } from './kit'
 
 type Mode = 'all' | 'mentions' | 'muted' | 'low'
 
@@ -183,8 +184,18 @@ export function ChatNotices() {
   const found = wanted ? own.filter((o) => o.chat.title.toLowerCase().includes(wanted)) : own
 
   return (
-    <section className="sgroup chat-notices" id="s-chat-notices">
-      <h3>Chats with their own settings</h3>
+    <Fold
+      id="chat-notices"
+      title="Chats with their own settings"
+      summary={GROUPS.map(({ id, label }) => ({
+        label,
+        count: own.filter((o) => o.mode === id).length,
+      }))
+        .filter((g) => g.count > 0)
+        .map((g) => `${g.label} ${g.count}`)
+        .join(' · ')}
+      className="chat-notices"
+    >
       <p className="fine">
         {own.length === 0
           ? 'Every chat follows the settings above. Mute a chat from its menu to see it here.'
@@ -243,6 +254,6 @@ export function ChatNotices() {
           </div>
         )
       })}
-    </section>
+    </Fold>
   )
 }

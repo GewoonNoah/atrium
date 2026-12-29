@@ -5,6 +5,7 @@ import { getClient } from '@/api/session'
 import type { Chat, Storage } from '@/api/types'
 import { startAgain } from '@/lib/page'
 import type { UiLanguage } from '@/lib/i18n'
+import { isWebVersion } from '@/lib/web'
 import { formatFileSize } from '@/lib/time'
 import { useStore } from '@/store'
 import { matches } from '../commands'
@@ -31,12 +32,14 @@ export function SystemSettings() {
   const sample = useStore((s) => s.sample)
   return (
     <>
-      <Desktop />
-      <LanguageGroup />
-      <ShareSettings />
+      <Group title={isWebVersion ? 'This browser' : 'This computer'}>
+        <LanguageRow />
+        <Desktop />
+      </Group>
       <StorageGroup />
       {!sample && <BackupGroup />}
       <ExportGroup />
+      <ShareSettings />
     </>
   )
 }
@@ -64,7 +67,7 @@ function Desktop() {
     }
   }
   return (
-    <Group title="This computer">
+    <>
       <Switch
         id="tray"
         title="Keep running in the tray"
@@ -93,39 +96,37 @@ function Desktop() {
           <Problem text={error} />
         </div>
       )}
-    </Group>
+    </>
   )
 }
 
 /** Texts are read when the window opens, so a change opens it again. Drafts are kept. */
-function LanguageGroup() {
+function LanguageRow() {
   const value = useStore((s) => s.prefs.uiLanguage)
   return (
-    <Group title="Language">
-      <Row
-        id="ui-language"
-        title="Interface language"
-        hint="Atrium opens again in the language you choose."
+    <Row
+      id="ui-language"
+      title="Interface language"
+      hint="Atrium opens again in the language you choose."
+    >
+      <select
+        className="input field"
+        aria-label="Interface language"
+        value={value}
+        onChange={(e) => {
+          useStore.getState().setPref('uiLanguage', e.target.value as UiLanguage)
+          useStore.getState().flushHeld()
+          setTimeout(startAgain, 400)
+        }}
       >
-        <select
-          className="input field"
-          aria-label="Interface language"
-          value={value}
-          onChange={(e) => {
-            useStore.getState().setPref('uiLanguage', e.target.value as UiLanguage)
-            useStore.getState().flushHeld()
-            setTimeout(startAgain, 400)
-          }}
-        >
-          {languages.map((l) => (
-            <option key={l} value={l} lang={l}>
-              {LANGUAGES[l].name}
-            </option>
-          ))}
-          <option value="system">The same as my computer</option>
-        </select>
-      </Row>
-    </Group>
+        {languages.map((l) => (
+          <option key={l} value={l} lang={l}>
+            {LANGUAGES[l].name}
+          </option>
+        ))}
+        <option value="system">The same as my computer</option>
+      </select>
+    </Row>
   )
 }
 
@@ -228,7 +229,7 @@ function ExportGroup() {
   }
 
   return (
-    <Group title="Export" fold>
+    <Group title="Export" summary="Save a chat as a file" fold>
       <Row
         id="export"
         title="Export a chat"

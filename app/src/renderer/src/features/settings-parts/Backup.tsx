@@ -75,7 +75,7 @@ export function BackupGroup() {
   )
 
   return (
-    <Group title="Backup" fold>
+    <Group title="Backup" summary="Make or restore one" fold>
       <Row
         id="backup"
         title="Make a backup"

@@ -6,7 +6,6 @@ import { useStore } from '@/store'
 import { showCombo } from '@/lib/hotkeys'
 import { SecretRow, useCanSaveKeys } from './Extras'
 import { Group, Problem, Row, Segmented, Switch } from './kit'
-import { LabelSettings } from './LabelSettings'
 
 const UNDO = UNDO_SECONDS.map((v) => ({ value: v, label: v === 0 ? 'Off' : `${v} s` }))
 
@@ -64,12 +63,11 @@ export function WritingSettings() {
         <Switch
           id="clean-links"
           title="Clean links"
+          brief
           hint="A link you paste loses the parts that only tell a site who clicked it, such as utm_source and fbclid. The link still works."
           checked={cleanLinks}
           onChange={(v) => setPref('cleanLinks', v)}
         />
-      </Group>
-      <Group>
         <Row
           id="undo-send"
           title="Undo send"
@@ -83,10 +81,12 @@ export function WritingSettings() {
           />
         </Row>
       </Group>
-      <Group>
+      <Snippets />
+      <Group title="GIFs and style">
         <Row
           id="writing-style"
           title="Your writing style"
+          brief
           hint="How you write, so that an AI agent can write the way you do. In the menu of a chat, More, you see it for that chat."
         >
           <button
@@ -97,10 +97,6 @@ export function WritingSettings() {
             Show
           </button>
         </Row>
-      </Group>
-      <Snippets />
-      <LabelSettings />
-      <Group title="GIFs">
         {secrets ? (
           <SecretRow
             id="giphy-key"
@@ -128,15 +124,10 @@ function Snippets() {
   }
 
   return (
-    <Group title="Snippets">
-      <div className="srow stacked" id="s-snippets">
-        <div className="srow-text">
-          <b>Text you use often</b>
-          <span>
-            Type a slash and the name in the message field to insert it, for example /thanks.
-          </span>
-        </div>
-      </div>
+    <Group
+      title="Snippets"
+      hint="Type a slash and the name in the message field to insert it, for example /thanks."
+    >
       {snippets.map((s) =>
         editing === s.id ? (
           <SnippetForm
@@ -187,7 +178,7 @@ function Snippets() {
           }}
         />
       ) : (
-        <div className="srow">
+        <div className="srow srow-foot" id="s-snippets">
           <button type="button" className="btn" onClick={() => setEditing('new')}>
             <Plus size={15} /> Add snippet
           </button>

@@ -447,6 +447,7 @@ try {
       (error) => error.message.includes('does not allow'),
     )
     assert(refused, 'the mail was open to an agent that may use the chats')
+    await page.click('summary', 'Agents in your mail and calendar')
     await page.click('#s-agents-mail button', 'Ask me')
     await page.waitFor(
       `document.querySelector('#s-agents-mail [aria-pressed="true"]').innerText === 'Ask me'`,

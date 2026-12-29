@@ -1,4 +1,4 @@
-import { Check, ChevronRight, Copy, ImagePlus, RotateCcw, Trash2 } from 'lucide-react'
+import { Check, Copy, ImagePlus, RotateCcw, Trash2 } from 'lucide-react'
 import {
   useEffect,
   useId,
@@ -714,7 +714,6 @@ const TEXT_SIZES = [
 
 /** The content of Settings > Appearance. Every change is live; nothing here needs a save button. */
 export function AppearanceSettings() {
-  const [more, setMore] = useState(false)
   const textSize = usePref('textSize')
   const compact = usePref('compact')
   const messageStyle = usePref('messageStyle')
@@ -772,21 +771,9 @@ export function AppearanceSettings() {
         >
           <AccentPicker />
         </Row>
-        <Row
-          id="colours"
-          title="Your own colours"
-          hint={
-            dark
-              ? 'For the dark theme; the light theme has its own. What you do not choose follows the background, and text stays easy to read.'
-              : 'For the light theme; the dark theme has its own. What you do not choose follows the background, and text stays easy to read.'
-          }
-          stacked
-        >
-          <ColorPicker />
-        </Row>
       </Group>
 
-      <Group title="Size and spacing">
+      <Group title="Size and layout">
         <Row id="text-size" title="Text size">
           <Segmented
             label="Text size"
@@ -806,206 +793,198 @@ export function AppearanceSettings() {
             onChange={(v) => updatePrefs({ compact: v === 'compact' })}
           />
         </Row>
-      </Group>
-
-      <Group title="On a computer">
-        <Row
-          id="side-bar"
-          title="Side bar"
-          hint="Pick the pages, their order and the networks. The others are under More."
-          stacked
-        >
-          <SideBarEditor />
+        <Row id="inbox-width" title="Inbox width">
+          <InboxWidth />
+        </Row>
+        <Row id="panel-side" title="Details panel" hint="Which side the contact details open on.">
+          <Segmented
+            label="Details panel side"
+            value={side}
+            options={[
+              { value: 'right', label: 'Right' },
+              { value: 'left', label: 'Left' },
+            ]}
+            onChange={set('panelSide')}
+          />
         </Row>
       </Group>
 
-      <Group title="On a phone">
-        <Row
-          id="phone-bar"
-          title="Bar at the bottom"
-          hint="Pick up to four pages. The others are under More."
-          stacked
-        >
-          <PhoneBarEditor />
-        </Row>
-      </Group>
-
-      <button
-        type="button"
-        className="ap-more"
-        aria-expanded={more}
-        onClick={() => setMore((m) => !m)}
+      <Group
+        title="Your own colours"
+        summary="Background, side bar, messages and text"
+        hint={
+          dark
+            ? 'For the dark theme; the light theme has its own. What you do not choose follows the background, and text stays easy to read.'
+            : 'For the light theme; the dark theme has its own. What you do not choose follows the background, and text stays easy to read.'
+        }
+        fold
       >
-        <ChevronRight size={16} aria-hidden="true" /> More options
-      </button>
-
-      {more && (
-        <div className="ap-body">
-          <Group title="Messages">
-            <Row id="message-style" title="Message style" stacked>
-              <Radios
-                label="Message style"
-                className="ap-cards"
-                itemClass="ap-tile"
-                value={messageStyle}
-                onChange={set('messageStyle')}
-                options={[
-                  { value: 'bubbles', label: 'Bubbles', art: <CardArt kind="bubbles" /> },
-                  { value: 'flat', label: 'Plain lines', art: <CardArt kind="flat" /> },
-                ]}
-              />
-            </Row>
-            <Row id="bubble-width" title="Message width" hint="How wide a message may get.">
-              <Segmented
-                label="Message width"
-                value={bubbleWidth}
-                options={[
-                  { value: 'narrow', label: 'Narrow' },
-                  { value: 'normal', label: 'Normal' },
-                  { value: 'wide', label: 'Wide' },
-                ]}
-                onChange={set('bubbleWidth')}
-              />
-            </Row>
-            <Row
-              id="chat-bg"
-              title="Chat background"
-              hint="Add pictures of your own and switch between them. They stay on this device."
-              stacked
-            >
-              <BackgroundPicker />
-            </Row>
-            <Switch
-              id="avatars"
-              title="Show pictures in chats"
-              hint="Next to messages from other people. The inbox always shows them."
-              checked={avatars}
-              onChange={set('showAvatars')}
-            />
-            <Switch
-              id="big-emoji"
-              title="Large emoji"
-              hint="A message with only emoji shows them big."
-              checked={bigEmoji}
-              onChange={set('bigEmoji')}
-            />
-            <Switch
-              id="link-previews"
-              title="Previews of links"
-              hint="A card with the title and picture under a message with a link. For a link you send, Atrium gets them from its site."
-              checked={linkPreviews}
-              onChange={set('linkPreviews')}
-            />
-          </Group>
-
-          <Group title="Shape and type">
-            <Row id="corners" title="Corners" stacked>
-              <Radios
-                label="Corners"
-                className="ap-cards"
-                itemClass="ap-tile"
-                value={corners}
-                onChange={set('corners')}
-                options={[
-                  { value: 'soft', label: 'Soft', art: <Corner radius="14px" /> },
-                  { value: 'square', label: 'Square', art: <Corner radius="1px" /> },
-                ]}
-              />
-            </Row>
-            <Row id="font" title="Font" stacked>
-              <Radios
-                label="Font"
-                className="ap-cards"
-                itemClass="ap-tile"
-                value={font === 'readable' && !readable ? 'inter' : font}
-                onChange={set('font')}
-                options={fonts}
-              />
-            </Row>
-            <Row
-              id="emoji-style"
-              title="Emoji style"
-              hint="You can choose from the emoji fonts on this device. Install another one and it shows up here."
-              stacked
-            >
-              <EmojiPicker />
-            </Row>
-            <Row id="logos" title="Network logos" hint="The small logos next to names.">
-              <Segmented
-                label="Network logos"
-                value={logos}
-                options={[
-                  { value: 'small', label: 'Small' },
-                  { value: 'normal', label: 'Normal' },
-                  { value: 'large', label: 'Large' },
-                ]}
-                onChange={set('logoSize')}
-              />
-            </Row>
-            <Row
-              id="logo-tone"
-              title="Logo colours"
-              hint="Quiet shows them in one colour, so names and faces stand out."
-            >
-              <Segmented
-                label="Logo colours"
-                value={logoTone}
-                options={[
-                  { value: 'color', label: 'In colour' },
-                  { value: 'quiet', label: 'Quiet' },
-                ]}
-                onChange={set('logoTone')}
-              />
-            </Row>
-            <Switch
-              id="account-photos"
-              title="Photos of your accounts"
-              hint="With several accounts on a network, the side bar shows your profile photo on each instead of a letter."
-              checked={accountPhotos}
-              onChange={set('accountPhotos')}
-            />
-            <Row id="clock" title="Clock" hint="System uses the format of your computer.">
-              <Segmented
-                label="Clock"
-                value={clock}
-                options={[
-                  { value: 'system', label: 'System' },
-                  { value: '12', label: '12-hour' },
-                  { value: '24', label: '24-hour' },
-                ]}
-                onChange={set('clock')}
-              />
-            </Row>
-          </Group>
-
-          <Group title="Calendar">
-            <CalendarOptions />
-          </Group>
-
-          <Group title="Layout">
-            <Row id="inbox-width" title="Inbox width" stacked>
-              <InboxWidth />
-            </Row>
-            <Row
-              id="panel-side"
-              title="Details panel"
-              hint="Which side the contact details open on."
-            >
-              <Segmented
-                label="Details panel side"
-                value={side}
-                options={[
-                  { value: 'right', label: 'Right' },
-                  { value: 'left', label: 'Left' },
-                ]}
-                onChange={set('panelSide')}
-              />
-            </Row>
-          </Group>
+        <div className="srow stacked" id="s-colours">
+          <ColorPicker />
         </div>
-      )}
+      </Group>
+      <Group title="Messages" summary="Style, width and background" fold>
+        <Row id="message-style" title="Message style" stacked>
+          <Radios
+            label="Message style"
+            className="ap-cards"
+            itemClass="ap-tile"
+            value={messageStyle}
+            onChange={set('messageStyle')}
+            options={[
+              { value: 'bubbles', label: 'Bubbles', art: <CardArt kind="bubbles" /> },
+              { value: 'flat', label: 'Plain lines', art: <CardArt kind="flat" /> },
+            ]}
+          />
+        </Row>
+        <Row id="bubble-width" title="Message width" hint="How wide a message may get.">
+          <Segmented
+            label="Message width"
+            value={bubbleWidth}
+            options={[
+              { value: 'narrow', label: 'Narrow' },
+              { value: 'normal', label: 'Normal' },
+              { value: 'wide', label: 'Wide' },
+            ]}
+            onChange={set('bubbleWidth')}
+          />
+        </Row>
+        <Row
+          id="chat-bg"
+          title="Chat background"
+          hint="Add pictures of your own and switch between them. They stay on this device."
+          stacked
+        >
+          <BackgroundPicker />
+        </Row>
+        <Switch
+          id="avatars"
+          title="Show pictures in chats"
+          hint="Next to messages from other people. The inbox always shows them."
+          checked={avatars}
+          onChange={set('showAvatars')}
+        />
+        <Switch
+          id="big-emoji"
+          title="Large emoji"
+          hint="A message with only emoji shows them big."
+          checked={bigEmoji}
+          onChange={set('bigEmoji')}
+        />
+        <Switch
+          id="link-previews"
+          title="Previews of links"
+          hint="A card with the title and picture under a message with a link. For a link you send, Atrium gets them from its site."
+          checked={linkPreviews}
+          onChange={set('linkPreviews')}
+        />
+      </Group>
 
-      <Group title="Share">
+      <Group title="Shape and type" summary="Corners, font, emoji and logos" fold>
+        <Row id="corners" title="Corners" stacked>
+          <Radios
+            label="Corners"
+            className="ap-cards"
+            itemClass="ap-tile"
+            value={corners}
+            onChange={set('corners')}
+            options={[
+              { value: 'soft', label: 'Soft', art: <Corner radius="14px" /> },
+              { value: 'square', label: 'Square', art: <Corner radius="1px" /> },
+            ]}
+          />
+        </Row>
+        <Row id="font" title="Font" stacked>
+          <Radios
+            label="Font"
+            className="ap-cards"
+            itemClass="ap-tile"
+            value={font === 'readable' && !readable ? 'inter' : font}
+            onChange={set('font')}
+            options={fonts}
+          />
+        </Row>
+        <Row
+          id="emoji-style"
+          title="Emoji style"
+          hint="You can choose from the emoji fonts on this device. Install another one and it shows up here."
+          stacked
+        >
+          <EmojiPicker />
+        </Row>
+        <Row id="logos" title="Network logos" hint="The small logos next to names.">
+          <Segmented
+            label="Network logos"
+            value={logos}
+            options={[
+              { value: 'small', label: 'Small' },
+              { value: 'normal', label: 'Normal' },
+              { value: 'large', label: 'Large' },
+            ]}
+            onChange={set('logoSize')}
+          />
+        </Row>
+        <Row
+          id="logo-tone"
+          title="Logo colours"
+          hint="Quiet shows them in one colour, so names and faces stand out."
+        >
+          <Segmented
+            label="Logo colours"
+            value={logoTone}
+            options={[
+              { value: 'color', label: 'In colour' },
+              { value: 'quiet', label: 'Quiet' },
+            ]}
+            onChange={set('logoTone')}
+          />
+        </Row>
+        <Switch
+          id="account-photos"
+          title="Photos of your accounts"
+          hint="With several accounts on a network, the side bar shows your profile photo on each instead of a letter."
+          checked={accountPhotos}
+          onChange={set('accountPhotos')}
+        />
+        <Row id="clock" title="Clock" hint="System uses the format of your computer.">
+          <Segmented
+            label="Clock"
+            value={clock}
+            options={[
+              { value: 'system', label: 'System' },
+              { value: '12', label: '12-hour' },
+              { value: '24', label: '24-hour' },
+            ]}
+            onChange={set('clock')}
+          />
+        </Row>
+      </Group>
+
+      <Group
+        title="Side bar"
+        summary="Pages, order and networks"
+        hint="Pick the pages, their order and the networks. The others are under More."
+        fold
+      >
+        <div className="srow stacked" id="s-side-bar">
+          <SideBarEditor />
+        </div>
+      </Group>
+      <Group
+        title="Bar at the bottom of a phone"
+        summary="Up to four pages"
+        hint="Pick up to four pages. The others are under More."
+        fold
+      >
+        <div className="srow stacked" id="s-phone-bar">
+          <PhoneBarEditor />
+        </div>
+      </Group>
+      <Group title="Calendar" summary="Events, days and week" fold>
+        <CalendarOptions />
+      </Group>
+
+      <Group title="Share" summary="Copy your look or use one from someone else" fold>
         <ShareLook />
       </Group>
 

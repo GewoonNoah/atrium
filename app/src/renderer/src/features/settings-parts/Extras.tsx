@@ -191,15 +191,13 @@ function AnswersAhead() {
   const { ahead, setAhead } = useAnswers()
   if (!mail) return null
   return (
-    <Group title="Answers to mail">
-      <Switch
-        id="answers-ahead"
-        title="Prepare answers to new mail"
-        hint="When a person writes you, that mail, its conversation and up to three mails you sent them before go to your AI service by themselves. The answer waits under Answers ready in Mail until you read and send it. Newsletters and automatic mail stay out, and it stops at 40 mails a day."
-        checked={ahead}
-        onChange={setAhead}
-      />
-    </Group>
+    <Switch
+      id="answers-ahead"
+      title="Prepare answers to new mail"
+      hint="When a person writes you, that mail, its conversation and up to three mails you sent them before go to your AI service by themselves. The answer waits under Answers ready in Mail until you read and send it. Newsletters and automatic mail stay out, and it stops at 40 mails a day."
+      checked={ahead}
+      onChange={setAhead}
+    />
   )
 }
 
@@ -297,9 +295,9 @@ export function ExtrasSettings() {
             }
           />
         )}
+        {secrets && !isWebVersion && <AnswersAhead />}
       </Group>
-      {secrets && !isWebVersion && <AnswersAhead />}
-      <Group title="Service and models" fold>
+      <Group title="Service and models" summary={prefs.aiModel} fold>
         <TextSetting
           id="ai-url"
           title="Service address"

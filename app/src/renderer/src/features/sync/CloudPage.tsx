@@ -181,6 +181,7 @@ function InTheBrowser({ status }: { status: SyncStatus }) {
       <Switch
         id="web-access"
         title="Open this computer elsewhere"
+        brief
         hint="Read and answer the chats of this computer in any browser and in Atrium on your other computers, after signing in to this account. This computer has to be on, with Atrium running. The sync server passes everything on encrypted."
         checked={status.web_access ?? false}
         onChange={(v) => {

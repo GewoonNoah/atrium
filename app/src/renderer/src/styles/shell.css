@@ -1052,6 +1052,12 @@
   color: var(--muted);
 }
 
+.menu-next {
+  flex-shrink: 0;
+  margin-left: -4px;
+  color: var(--muted);
+}
+
 .menu-item .truncate {
   flex: 0 1 auto;
 }

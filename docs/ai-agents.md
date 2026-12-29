@@ -149,7 +149,7 @@ People write differently to a friend than to a client, so it is per chat. All pr
 - You can add a description of your own, for example "informal, never kind regards". It goes before what was counted.
 - An agent can write that description for you with `save_writing_style`. With **Ask me first** you see the text before it is kept.
 
-See it yourself in the menu of a chat, More, **Your writing style…**, or for all chats in Settings, Writing and labels.
+See it yourself in the menu of a chat, More, AI and agents, **Your writing style…**, or for all chats in Settings, Writing.
 
 Try: "Look at how I write to Sanne and tell her I will be late."
 

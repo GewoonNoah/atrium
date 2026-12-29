@@ -491,6 +491,7 @@ function Toolbar({
                 }}
               />
             )}
+            <div className="menu-sep" role="separator" />
             {canPlan() && role !== 'drafts' && (
               <MenuButton
                 icon={CalendarPlus}
@@ -509,16 +510,7 @@ function Toolbar({
                 void shareMail(m.id)
               }}
             />
-            {(!web || more) && role !== 'junk' && (
-              <MenuButton
-                icon={ShieldAlert}
-                label="Move to junk"
-                onClick={() => {
-                  close()
-                  void moveMail(ids, { role: 'junk' })
-                }}
-              />
-            )}
+            {(!web || (more && role !== 'junk')) && <div className="menu-sep" role="separator" />}
             {!web && !mine && role !== 'drafts' && (
               <MenuButton
                 icon={Filter}
@@ -536,6 +528,16 @@ function Toolbar({
                 onClick={() => {
                   close()
                   void askLeave(m.id)
+                }}
+              />
+            )}
+            {(!web || more) && role !== 'junk' && (
+              <MenuButton
+                icon={ShieldAlert}
+                label="Move to junk"
+                onClick={() => {
+                  close()
+                  void moveMail(ids, { role: 'junk' })
                 }}
               />
             )}

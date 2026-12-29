@@ -47,6 +47,7 @@ export function NotificationSettings() {
         <Switch
           id="notify"
           title="Notify me about new messages"
+          brief
           hint="In Atrium itself while you are busy in it, and otherwise as a notification outside it. Muted chats stay quiet."
           checked={prefs.notifications}
           onChange={(v) => setPref('notifications', v)}
@@ -67,17 +68,6 @@ export function NotificationSettings() {
           disabled={!prefs.notifications}
           onChange={(v) => setPref('notifyReactions', v)}
         />
-        <Switch
-          id="channels"
-          title="Channels among your chats"
-          hint="Shows channels you follow in All chats and notifies you about them. Off: they are only in their own list."
-          checked={prefs.channelsInInbox}
-          onChange={(v) => setPref('channelsInInbox', v)}
-        />
-      </Group>
-      {isWebVersion && <PushSettings />}
-      <AlertWords />
-      <Group title="Sound">
         <Row id="sound" title="Sound for new messages" hint="Click a sound to hear it.">
           <div className="sounds" role="radiogroup" aria-label="Sound">
             {SOUNDS.map((s) => (
@@ -96,11 +86,10 @@ export function NotificationSettings() {
             ))}
           </div>
         </Row>
-      </Group>
-      <Group title="Sign-in codes">
         <Switch
           id="copy-codes"
           title="Copy sign-in codes by themselves"
+          brief
           hint={
             isWebVersion
               ? 'A code in a new direct message is ready to paste right away. It replaces what you had copied. In a browser this only works while you are looking at Atrium.'
@@ -110,6 +99,7 @@ export function NotificationSettings() {
           onChange={(v) => setPref('copyCodes', v)}
         />
       </Group>
+      {isWebVersion && <PushSettings />}
       <Group title="Do not disturb">
         <Row
           id="quiet"
@@ -177,6 +167,17 @@ export function NotificationSettings() {
             </div>
           </Row>
         )}
+      </Group>
+      <Group title="Exceptions">
+        <AlertWords />
+        <Switch
+          id="channels"
+          title="Channels among your chats"
+          brief
+          hint="Shows channels you follow in All chats and notifies you about them. Off: they are only in their own list."
+          checked={prefs.channelsInInbox}
+          onChange={(v) => setPref('channelsInInbox', v)}
+        />
       </Group>
       <ChatNotices />
     </>

@@ -114,7 +114,7 @@ remembers that on the device where you made it, and not in the calendar.
 
 ## Make it yours
 
-The button with the sliders above the calendar, or Settings, Appearance, More options, **Calendar**:
+The button with the sliders above the calendar, or Settings, Appearance, **Calendar**:
 
 - events in a light tint, a solid colour or with an outline
 - the height of an hour, your working hours, and how long a new event takes

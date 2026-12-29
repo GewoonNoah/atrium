@@ -24,9 +24,7 @@ const CHECK = CHECK_MINUTES.map((v) => ({ value: v, label: v === 0 ? 'Never' : `
 
 export function MailSettings() {
   const boxes = useStore((s) => s.mail.boxes)
-  const settings = useStore((s) => s.mail.webSettings)
-  const web = boxes.some((b) => b.kind === 'web')
-  const { openDialog, setMailWeb } = useStore.getState()
+  const { openDialog } = useStore.getState()
   const at = useHome((s) => s.mail)
   const ask = useHome((s) => s.ask)
   // Adding and removing mailboxes, and how their pages work, belong to the computer.
@@ -34,16 +32,6 @@ export function MailSettings() {
     return (
       <Group title="Mailboxes">
         {at === 'here' && boxes.map((b) => <MailboxRow key={b.id} box={b} />)}
-        {at === 'here' && boxes.length > 0 && (
-          <>
-            <AmongChats />
-            <Pictures />
-            <Logos />
-          </>
-        )}
-        {at === 'here' && boxes.some((b) => b.kind === 'imap') && canTakeMailLinks() && (
-          <WebMailLinks />
-        )}
         <Row
           id="add-mailbox"
           title={at === 'off' ? 'Mail in the browser is off' : 'Mailboxes are on your computer'}
@@ -82,24 +70,37 @@ export function MailSettings() {
           <Plus size={15} aria-hidden="true" /> Add mailbox
         </button>
       </div>
-      {boxes.length > 0 && (
-        <>
-          <AmongChats />
-          <Pictures />
-          <Logos />
-        </>
-      )}
-      {boxes.some((b) => b.kind === 'imap') && (
+    </Group>
+  )
+}
+
+/** How mail shows and is found, for all mailboxes together. */
+export function MailOptions() {
+  const boxes = useStore((s) => s.mail.boxes)
+  const settings = useStore((s) => s.mail.webSettings)
+  const here = useHome((s) => s.mail) === 'here' || !isWebVersion
+  const web = !isWebVersion && boxes.some((b) => b.kind === 'web')
+  const imap = boxes.some((b) => b.kind === 'imap')
+  const { setMailWeb } = useStore.getState()
+  if (!here || boxes.length === 0) return null
+  return (
+    <Group title="Mail options" summary="Pictures, logos and search" fold>
+      <AmongChats />
+      <Pictures />
+      <Logos />
+      {imap && !isWebVersion && (
         <>
           <SearchAll />
           <MailLinks />
         </>
       )}
+      {imap && isWebVersion && canTakeMailLinks() && <WebMailLinks />}
       {web && (
         <>
           <Row
             id="mail-awake"
             title="Web mailboxes that stay awake"
+            brief
             hint="These open at once. Every page takes a few hundred MB of memory; the others load again when you open them. Automatic looks at how much memory this computer has, and how much of it is free."
           >
             <Segmented
@@ -137,6 +138,7 @@ function AmongChats() {
     <Switch
       id="mail-in-inbox"
       title="Mail among your chats"
+      brief
       hint="Shows the mail of all inboxes in All chats and Unread, in one list by date. The mail screen stays as it is."
       checked={on}
       onChange={(v) => useStore.getState().setPref('mailInInbox', v)}
@@ -202,6 +204,7 @@ function SearchAll() {
       <Switch
         id="mail-index"
         title="Search all mail on this computer"
+        brief
         hint="Atrium keeps the text of all your mail here, also of the archive and other folders, so that a search is instant and works offline. Files stay on the server. Of Outlook on the web it keeps the sender, subject and first words."
         checked={index.enabled}
         onChange={(enabled) => {

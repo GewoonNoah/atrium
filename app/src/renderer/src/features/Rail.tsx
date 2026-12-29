@@ -361,6 +361,9 @@ function MoreButton(props: {
                 showCombo(keysOf('newWindow', hotkeys)),
               )}
             {both.can && item(BOTH_LABEL, Laptop, () => toggleBoth(both), both.on)}
+            {(canSplit() || hasPageWindow() || both.can) && (
+              <div className="menu-sep" role="separator" />
+            )}
             {item('Add account', Plus, () => setView('add-account'), adding)}
             {item(
               dark ? 'Switch to light mode' : 'Switch to dark mode',

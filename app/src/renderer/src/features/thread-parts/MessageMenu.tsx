@@ -1,6 +1,8 @@
 import { useT3 } from '@/lib/t3'
 import {
   AlarmClock,
+  ChevronLeft,
+  ChevronRight,
   ListChecks,
   Bookmark,
   BookmarkMinus,
@@ -14,6 +16,7 @@ import {
   Mail,
   MessageCircleReply,
   MessagesSquare,
+  MoreHorizontal,
   Pencil,
   Plus,
   Reply,
@@ -39,7 +42,7 @@ import { mailMessage } from '../mail/share'
 import { copyPicture, isPicture, saveAttachments } from './save'
 import { isViewOnce } from './ViewOnce'
 
-export type MenuMode = 'menu' | 'react'
+export type MenuMode = 'menu' | 'more' | 'react'
 
 export interface MenuState {
   anchor: Anchor
@@ -126,16 +129,15 @@ export function MessageMenu({
     action()
   }
 
-  const items: ReactNode[] = []
-  const add = (
+  const button = (
     id: string,
     icon: ReactNode,
     label: string,
     action: () => void,
     options: { danger?: boolean; hotkey?: HotkeyId } = {},
-  ): void => {
+  ): ReactNode => {
     const keys = options.hotkey ? showCombo(keysOf(options.hotkey, hotkeys)) : ''
-    items.push(
+    return (
       <button
         key={id}
         type="button"
@@ -145,9 +147,14 @@ export function MessageMenu({
       >
         {icon} <span className="truncate">{label}</span>
         {keys && <span className="hint keys">{keys}</span>}
-      </button>,
+      </button>
     )
   }
+  const items: ReactNode[] = []
+  /** What few people need each day, one click further. */
+  const rest: ReactNode[] = []
+  const add = (...args: Parameters<typeof button>): void => void items.push(button(...args))
+  const addMore = (...args: Parameters<typeof button>): void => void rest.push(button(...args))
   const sep = (id: string): void => {
     items.push(<hr key={id} className="menu-sep" />)
   }
@@ -175,29 +182,15 @@ export function MessageMenu({
       { hotkey: 'msgThread' },
     )
   }
-  if (privately && settled) {
-    add(
-      'privately',
-      <MessageCircleReply size={15} />,
-      'Reply privately',
-      () => void replyPrivately(message),
-    )
-  }
   if (can('forward')) {
     add('forward', <Forward size={15} />, 'Forward', () => runAction(message, 'forward'), {
       hotkey: 'msgForward',
     })
   }
-  if (canMail && can('forward')) {
-    add('mail', <Mail size={15} />, 'Send as mail…', () => void mailMessage(message))
-  }
-  if (can('t3') && chatKey) {
-    add('t3', <T3Icon size={15} />, 'Send to T3 Code…', () =>
-      openDialog({ type: 't3', key: chatKey, message }),
-    )
-  }
-  if (can('select')) {
-    add('select', <ListChecks size={15} />, 'Select', () => onSelect(), { hotkey: 'msgSelect' })
+  if (can('edit')) {
+    add('edit', <Pencil size={15} />, 'Edit', () => runAction(message, 'edit'), {
+      hotkey: 'msgEdit',
+    })
   }
   sep('s1')
   if (live && hasText) {
@@ -207,9 +200,6 @@ export function MessageMenu({
   }
   if (live && state.selection) {
     add('copysel', <TextSelect size={15} />, 'Copy selection', () => copyText(state.selection))
-  }
-  if (live && hasText && aiReady) {
-    add('translate', <Languages size={15} />, 'Translate', onTranslate, { hotkey: 'msgTranslate' })
   }
   if (live && picture) {
     add('copyimage', <ImageIcon size={15} />, 'Copy image', () => void copyPicture(picture), {
@@ -242,20 +232,71 @@ export function MessageMenu({
       hotkey: 'msgRemind',
     })
   }
-  if (can('edit')) {
-    add('edit', <Pencil size={15} />, 'Edit', () => runAction(message, 'edit'), {
-      hotkey: 'msgEdit',
+
+  if (privately && settled) {
+    addMore(
+      'privately',
+      <MessageCircleReply size={15} />,
+      'Reply privately',
+      () => void replyPrivately(message),
+    )
+  }
+  if (canMail && can('forward')) {
+    addMore('mail', <Mail size={15} />, 'Send as mail…', () => void mailMessage(message))
+  }
+  if (can('t3') && chatKey) {
+    addMore('t3', <T3Icon size={15} />, 'Send to T3 Code…', () =>
+      openDialog({ type: 't3', key: chatKey, message }),
+    )
+  }
+  if (can('select')) {
+    addMore('select', <ListChecks size={15} />, 'Select', () => onSelect(), {
+      hotkey: 'msgSelect',
     })
   }
+  if (live && hasText && aiReady) {
+    addMore('translate', <Languages size={15} />, 'Translate', onTranslate, {
+      hotkey: 'msgTranslate',
+    })
+  }
+  if (live && message.edited_at) {
+    addMore('versions', <History size={15} />, 'Earlier versions', () =>
+      openDialog({ type: 'edits', message }),
+    )
+  }
+  if (live && settled) {
+    addMore(
+      'info',
+      <Info size={15} />,
+      'Info',
+      () => openDialog({ type: 'message-info', message }),
+      { hotkey: 'msgInfo' },
+    )
+  }
+  // A page of its own for one or two would only be in the way.
+  if (rest.length > 2) {
+    items.push(
+      <button
+        key="more"
+        type="button"
+        role="menuitem"
+        className="menu-item"
+        onClick={() => onMode('more')}
+      >
+        <MoreHorizontal size={15} /> <span className="truncate">More</span>
+        <ChevronRight size={14} className="menu-more" aria-hidden="true" />
+      </button>,
+    )
+  } else items.push(...rest)
+
+  sep('s3')
   if (can('delete')) {
-    sep('s3')
     add('delete', <Trash2 size={15} />, 'Delete', () => runAction(message, 'delete'), {
       danger: true,
       hotkey: 'msgDelete',
     })
   }
   if (failed && live) {
-    sep('s4')
     add(
       'discard',
       <Trash2 size={15} />,
@@ -269,15 +310,29 @@ export function MessageMenu({
     )
   }
 
-  if (live && message.edited_at) {
-    add('versions', <History size={15} />, 'Earlier versions', () =>
-      openDialog({ type: 'edits', message }),
+  if (state.mode === 'more') {
+    return (
+      <Floating
+        key="more"
+        anchor={state.anchor}
+        label="Message actions"
+        className="float-menu"
+        side="bottom"
+        onClose={onClose}
+      >
+        <div role="menu" aria-label="Message actions">
+          <button
+            type="button"
+            role="menuitem"
+            className="menu-item menu-back"
+            onClick={() => onMode('menu')}
+          >
+            <ChevronLeft size={15} aria-hidden="true" /> <span>More</span>
+          </button>
+          {rest}
+        </div>
+      </Floating>
     )
-  }
-  if (live && settled) {
-    add('info', <Info size={15} />, 'Info', () => openDialog({ type: 'message-info', message }), {
-      hotkey: 'msgInfo',
-    })
   }
 
   const canReact = live && settled && caps?.react

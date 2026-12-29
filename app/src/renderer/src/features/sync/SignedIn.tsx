@@ -168,28 +168,6 @@ export function SignedIn({ status, onRecoveryKey }: Props) {
         </Group>
       )}
 
-      <Group title="What syncs">
-        <Row
-          title="Synced"
-          hint="Settings, labels, merged contacts, your own chat names, pins, mutes, snoozes, archive, low priority, reminders, scheduled messages, snippets, bookmarks, drafts (text only), your mailboxes with their names, colours, logos and order, and the list of networks you use."
-        />
-        <Row
-          title="Not synced"
-          hint="Network sign-ins and their keys, message history, mail and attachments. Each computer connects its networks itself, and history comes from the networks, so it can differ per computer. You can move accounts to the Cloud, but only when you ask for it."
-        />
-        <Row
-          title="Mailboxes in their own web page"
-          hint="Outlook and other web mailboxes show up on every computer, but you sign in on each one yourself: the organisation behind the mailbox decides that per computer."
-        />
-        <MailPasswords status={status} />
-        <Switch
-          title="Sync computer-specific settings"
-          hint="Text size, compact view, panel layout, hotkeys and quiet hours. Off by default, because screens and keyboards differ."
-          checked={status.device_settings}
-          onChange={(v) => void attempt(getClient().syncOptions({ device_settings: v }))}
-        />
-      </Group>
-
       {!status.follow && <Networks status={status} />}
       <Devices passwordless={passwordless} onRecoveryKey={onRecoveryKey} />
       <Passkeys
@@ -233,7 +211,32 @@ export function SignedIn({ status, onRecoveryKey }: Props) {
         />
       </Group>
 
-      <Group title="Leave">
+      <Group title="What syncs" summary="Settings, labels and more" fold>
+        <Row
+          title="Synced"
+          brief
+          hint="Settings, labels, merged contacts, your own chat names, pins, mutes, snoozes, archive, low priority, reminders, scheduled messages, snippets, bookmarks, drafts (text only), your mailboxes with their names, colours, logos and order, and the list of networks you use."
+        />
+        <Row
+          title="Not synced"
+          brief
+          hint="Network sign-ins and their keys, message history, mail and attachments. Each computer connects its networks itself, and history comes from the networks, so it can differ per computer. You can move accounts to the Cloud, but only when you ask for it."
+        />
+        <Row
+          title="Mailboxes in their own web page"
+          brief
+          hint="Outlook and other web mailboxes show up on every computer, but you sign in on each one yourself: the organisation behind the mailbox decides that per computer."
+        />
+        <MailPasswords status={status} />
+        <Switch
+          title="Sync computer-specific settings"
+          hint="Text size, compact view, panel layout, hotkeys and quiet hours. Off by default, because screens and keyboards differ."
+          checked={status.device_settings}
+          onChange={(v) => void attempt(getClient().syncOptions({ device_settings: v }))}
+        />
+      </Group>
+
+      <Group title="Leave" summary="Sign out or delete your account" fold>
         <Row
           title="Sign out"
           hint="Stops syncing on this computer. You choose what happens to your networks."

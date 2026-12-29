@@ -112,7 +112,36 @@ export function ActionSettings() {
         </Row>
       </Group>
 
-      <Group title="When you point at a message">
+      <Group title="By itself">
+        <Switch
+          id="play-next-voice"
+          title="Play voice messages one after another"
+          hint="When one ends, the voice message right after it starts."
+          checked={prefs.playNextVoice}
+          onChange={(v) => setPref('playNextVoice', v)}
+        />
+        <Switch
+          id="read-on-archive"
+          title="Mark as read when you archive"
+          checked={prefs.readOnArchive}
+          onChange={(v) => setPref('readOnArchive', v)}
+        />
+        {hapticsBy() && (
+          <Switch
+            id="haptics"
+            title="Haptic feedback"
+            hint={
+              hapticsBy() === 'switch'
+                ? 'A small tick when you tap a button such as Send. Newer versions of iOS do not allow it for swipes.'
+                : 'A small tick when you swipe, hold a chat or message, or tap a button such as Send.'
+            }
+            checked={prefs.haptics}
+            onChange={(v) => setPref('haptics', v)}
+          />
+        )}
+      </Group>
+
+      <Group title="When you point at a message" summary="Reactions and buttons" fold>
         <Preview prefs={prefs} t3={t3} />
         <Row id="hover-emoji" title="Reactions to show">
           <Segmented
@@ -142,7 +171,11 @@ export function ActionSettings() {
         </Row>
       </Group>
 
-      <Group title="Mouse and trackpad on a message" fold>
+      <Group
+        title="Mouse and trackpad on a message"
+        summary="Double click, middle button and swipe"
+        fold
+      >
         <Choice
           id="double-click"
           title="Double click beside a message"
@@ -177,7 +210,7 @@ export function ActionSettings() {
         />
       </Group>
 
-      <Group title="On a chat in the inbox" fold>
+      <Group title="On a chat in the inbox" summary="Buttons, clicks and swipes" fold>
         <Row
           id="row-actions"
           title="Buttons to show"
@@ -221,6 +254,7 @@ export function ActionSettings() {
         <Choice
           id="row-swipe-left"
           title="Swipe left"
+          brief
           hint="Two fingers on a trackpad, one on a touch screen. A short swipe with a finger shows buttons, a long one does this right away. With nothing chosen for left and right, a finger archives to the left and marks as read to the right."
           value={chat(prefs.rowSwipeLeft)}
           options={chatGestures}
@@ -234,38 +268,6 @@ export function ActionSettings() {
           options={chatGestures}
           names={CHAT_NAMES}
           onChange={(v) => setPref('rowSwipeRight', v)}
-        />
-      </Group>
-
-      {hapticsBy() && (
-        <Group title="On this phone">
-          <Switch
-            id="haptics"
-            title="Haptic feedback"
-            hint={
-              hapticsBy() === 'switch'
-                ? 'A small tick when you tap a button such as Send. Newer versions of iOS do not allow it for swipes.'
-                : 'A small tick when you swipe, hold a chat or message, or tap a button such as Send.'
-            }
-            checked={prefs.haptics}
-            onChange={(v) => setPref('haptics', v)}
-          />
-        </Group>
-      )}
-
-      <Group title="By itself">
-        <Switch
-          id="play-next-voice"
-          title="Play voice messages one after another"
-          hint="When one ends, the voice message right after it starts."
-          checked={prefs.playNextVoice}
-          onChange={(v) => setPref('playNextVoice', v)}
-        />
-        <Switch
-          id="read-on-archive"
-          title="Mark as read when you archive"
-          checked={prefs.readOnArchive}
-          onChange={(v) => setPref('readOnArchive', v)}
         />
       </Group>
 
@@ -286,15 +288,16 @@ function Choice<T extends string>(props: {
   id: string
   title: string
   hint?: string
+  brief?: boolean
   value: T
   options: readonly T[]
   names: Record<T, string>
   onChange: (value: T) => void
 }) {
-  const { id, title, hint, value, options, names, onChange } = props
+  const { id, title, hint, brief, value, options, names, onChange } = props
 
   return (
-    <Row id={id} title={title} hint={hint}>
+    <Row id={id} title={title} hint={hint} brief={brief}>
       <select
         className="input select"
         aria-label={title}

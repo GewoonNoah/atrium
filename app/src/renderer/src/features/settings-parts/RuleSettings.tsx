@@ -9,10 +9,21 @@ import { formatRelative } from '@/lib/time'
 import { useStore } from '@/store'
 import { errorMessage } from '../dialogs/kit'
 import { Group, Problem } from './kit'
+import { LabelSettings } from './LabelSettings'
 
 const LOG_SHOWN = 15
 
+/** Settings page "Labels and rules": what you sort yourself, and what sorts itself. */
 export function RuleSettings() {
+  return (
+    <>
+      <LabelSettings />
+      <Rules />
+    </>
+  )
+}
+
+function Rules() {
   const version = useStore((s) => s.rulesVersion)
   const [rules, setRules] = useState<ChatRule[] | null>(null)
   const [log, setLog] = useState<ChatRuleLog[]>([])
@@ -56,7 +67,10 @@ export function RuleSettings() {
   }
   return (
     <>
-      <Group>
+      <Group
+        title="Rules"
+        hint="What Atrium does with new messages by itself, from top to bottom. Only here: nobody else notices, and nothing is sent or deleted."
+      >
         {rules.length === 0 && (
           <div className="srow stacked">
             <div className="srow-text">
@@ -97,6 +111,7 @@ export function RuleSettings() {
       {error && <Problem text={error} />}
       {log.length > 0 && (
         <Group
+          fold
           title="What they did"
           hint="When you undo something, that rule leaves the chat alone until you change the rule."
         >

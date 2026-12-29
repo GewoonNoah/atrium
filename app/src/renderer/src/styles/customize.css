@@ -785,35 +785,6 @@
   font-size: calc(26px * var(--text-scale));
 }
 
-.ap-more {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  align-self: flex-start;
-  padding: 6px 4px 6px 0;
-  color: var(--soft);
-  font-size: var(--fs-base);
-  font-weight: var(--fw-medium);
-}
-
-.ap-more:hover {
-  color: var(--text);
-}
-
-.ap-more svg {
-  transition: rotate var(--dur) var(--ease);
-}
-
-.ap-more[aria-expanded='true'] svg {
-  rotate: 90deg;
-}
-
-.ap-body {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-6);
-}
-
 .ap-code {
   display: flex;
   gap: var(--space-2);
@@ -832,6 +803,11 @@
   align-items: center;
   gap: var(--space-3);
   width: 100%;
+}
+
+.srow-control > .ap-range {
+  width: 260px;
+  max-width: 100%;
 }
 
 .ap-range input {

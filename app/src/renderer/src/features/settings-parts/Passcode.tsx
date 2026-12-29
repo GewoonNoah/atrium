@@ -6,7 +6,7 @@ import { isWebVersion } from '@/lib/web'
 import { useStore } from '@/store'
 import { useAction } from '../dialogs/kit'
 import { PasscodeFlow, type PasscodeTask } from '../lock/PasscodeFlow'
-import { Group, Problem, Row, Switch } from './kit'
+import { Problem, Row, Switch } from './kit'
 
 const AFTER: Record<(typeof LOCK_AFTER)[number], string> = {
   1: '1 minute',
@@ -22,7 +22,7 @@ export function PasscodeSettings() {
   const keys = useStore((s) => showCombo(keysOf('lock', s.prefs.hotkeys)))
   const [task, setTask] = useState<PasscodeTask | null>(null)
   return (
-    <Group title="Passcode">
+    <>
       <Row
         id="app-lock"
         title="Lock Atrium with a passcode"
@@ -76,7 +76,7 @@ export function PasscodeSettings() {
         </>
       )}
       {task && <PasscodeFlow task={task} onClose={() => setTask(null)} />}
-    </Group>
+    </>
   )
 }
 

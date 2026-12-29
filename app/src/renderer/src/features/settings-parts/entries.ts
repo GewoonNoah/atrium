@@ -519,7 +519,7 @@ const ENTRIES: SettingEntry[] = [
     title: 'Snippets',
     words: 'canned replies templates text shortcuts slash',
   },
-  { id: 'new-label', section: 'writing', title: 'Labels', words: 'tags order edit create' },
+  { id: 'new-label', section: 'rules', title: 'Labels', words: 'tags order edit create' },
   {
     id: 'new-rule',
     section: 'rules',

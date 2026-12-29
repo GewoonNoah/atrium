@@ -1,4 +1,5 @@
 import { Tick } from '@/components/Tick'
+import { splitHint } from '@/lib/hint'
 import { td } from '@/lib/i18n'
 import {
   AudioLines,
@@ -19,7 +20,7 @@ import {
   Users,
   type LucideIcon,
 } from 'lucide-react'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useId, useState, type ReactNode } from 'react'
 import type { SettingsSection } from '@/store/types'
 
 /** What the search finds. Every `id` is also the id of a row on its page. */
@@ -37,8 +38,8 @@ export const SECTION_TITLES: Record<SettingsSection, string> = {
   appearance: 'Appearance',
   privacy: 'Privacy',
   notifications: 'Notifications',
-  writing: 'Writing and labels',
-  rules: 'Rules',
+  writing: 'Writing',
+  rules: 'Labels and rules',
   shortcuts: 'Actions and shortcuts',
   handsfree: 'Hands-free',
   extras: 'AI and speech',
@@ -70,9 +71,8 @@ export const SECTION_HINTS: Partial<Record<SettingsSection, string>> = {
   appearance: 'Colours, sizes and layout. You see every change at once.',
   privacy: 'What others can see about you.',
   notifications: 'When Atrium asks for your attention, and how.',
-  writing: 'The message field, text you use often, GIFs, and labels for your chats.',
-  rules:
-    'What Atrium does with new messages by itself, from top to bottom. Only here: nobody else notices, and nothing is sent or deleted.',
+  writing: 'The message field, text you use often and GIFs.',
+  rules: 'Sort your chats, by hand or automatically.',
   shortcuts: 'What a click, a swipe or a key does to a message or a chat.',
   handsfree:
     'Do everything by voice: at your computer, on your phone, and with Siri on AirPods and Apple Watch.',
@@ -80,28 +80,76 @@ export const SECTION_HINTS: Partial<Record<SettingsSection, string>> = {
   system: 'Startup, language, backups and storage.',
 }
 
+/** An explanation. A brief one shows its first sentence, and the rest after a click on More.
+ * Not for what people must know before they choose, such as who gets to see something. */
+export function Hint({ text, brief }: { text: ReactNode; brief?: boolean }) {
+  const [open, setOpen] = useState(false)
+  const [first, rest] = brief && typeof text === 'string' ? splitHint(text) : [text, '']
+  if (!rest) return <span>{first}</span>
+  return (
+    <span>
+      {open ? text : first}{' '}
+      <button
+        type="button"
+        className="hint-more"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+      >
+        {open ? 'Show less' : 'More'}
+      </button>
+    </span>
+  )
+}
+
+/** A part of a page that is closed until you click it. Several under each other are one list.
+ * The search opens it. */
+export function Fold({
+  id,
+  title,
+  summary,
+  className = '',
+  children,
+}: {
+  id?: string
+  title?: string
+  /** What is in it or how it is set now, to know without opening it. */
+  summary?: string
+  className?: string
+  children: ReactNode
+}) {
+  return (
+    <details className={`sgroup ${className}`} id={id ? `s-${id}` : undefined}>
+      <summary>
+        <ChevronRight size={16} aria-hidden="true" />
+        <h3>{title}</h3>
+        {summary && <span className="truncate">{summary}</span>}
+      </summary>
+      {children}
+    </details>
+  )
+}
+
 export function Group({
   title,
   hint,
   fold,
+  summary,
   children,
 }: {
   title?: string
   hint?: string
-  /** Closed until you click the title: for what few people change. The search opens it. */
+  /** Closed until you click the title: for what few people change. */
   fold?: boolean
+  /** Beside the title of a closed group. */
+  summary?: string
   children: ReactNode
 }) {
   if (fold)
     return (
-      <details className="sgroup">
-        <summary>
-          <ChevronRight size={16} aria-hidden="true" />
-          <h3>{title}</h3>
-        </summary>
+      <Fold title={title} summary={summary}>
         {hint && <p className="fine">{hint}</p>}
         <div className="srows">{children}</div>
-      </details>
+      </Fold>
     )
   return (
     <section className="sgroup">
@@ -116,17 +164,19 @@ interface RowProps {
   id?: string
   title: string
   hint?: ReactNode
+  /** Only the first sentence of the hint shows, until you ask for more. */
+  brief?: boolean
   children?: ReactNode
   /** Puts the control under the text, for wide controls. */
   stacked?: boolean
 }
 
-export function Row({ id, title, hint, children, stacked }: RowProps) {
+export function Row({ id, title, hint, brief, children, stacked }: RowProps) {
   return (
     <div className={`srow${stacked ? ' stacked' : ''}`} id={id ? `s-${id}` : undefined}>
       <div className="srow-text">
         <b>{title}</b>
-        {hint && <span>{hint}</span>}
+        {hint && <Hint text={hint} brief={brief} />}
       </div>
       {children && <div className="srow-control">{children}</div>}
     </div>
@@ -163,6 +213,7 @@ export function Switch({
   id,
   title,
   hint,
+  brief,
   checked,
   disabled,
   onChange,
@@ -170,17 +221,21 @@ export function Switch({
   id?: string
   title: string
   hint?: ReactNode
+  brief?: boolean
   checked: boolean
   disabled?: boolean
   onChange: (value: boolean) => void
 }) {
+  // A label belongs to the first control in it, which can be the More of the hint.
+  const input = useId()
   return (
-    <label className="srow toggle" id={id ? `s-${id}` : undefined}>
+    <label className="srow toggle" id={id ? `s-${id}` : undefined} htmlFor={input}>
       <span className="srow-text">
         <b>{title}</b>
-        {hint && <span>{hint}</span>}
+        {hint && <Hint text={hint} brief={brief} />}
       </span>
       <input
+        id={input}
         type="checkbox"
         role="switch"
         checked={checked}

@@ -58,18 +58,6 @@ export function AboutSettings() {
         </p>
       </div>
       <Group>
-        <Row
-          id="star"
-          title="Do you like Atrium?"
-          hint="Give it a star on GitHub. It is free and helps others find Atrium."
-        >
-          <a className="btn" href={REPO_URL} target="_blank" rel="noreferrer">
-            <Star size={16} aria-hidden="true" />
-            Give a star
-          </a>
-        </Row>
-      </Group>
-      <Group>
         {isWebVersion ? <WebUpdates /> : <Updates />}
         <Row
           id="licence"
@@ -84,6 +72,16 @@ export function AboutSettings() {
         <Row title="Something wrong?" hint="Tell us what happened and we will look at it.">
           <a className="btn" href={`${REPO_URL}/issues`} target="_blank" rel="noreferrer">
             Report a problem
+          </a>
+        </Row>
+        <Row
+          id="star"
+          title="Do you like Atrium?"
+          hint="Give it a star on GitHub. It is free and helps others find Atrium."
+        >
+          <a className="btn" href={REPO_URL} target="_blank" rel="noreferrer">
+            <Star size={16} aria-hidden="true" />
+            Give a star
           </a>
         </Row>
       </Group>
@@ -201,6 +199,7 @@ function Updates() {
       <Switch
         id="auto-update"
         title="Update automatically"
+        brief
         hint="Looks for a new version now and then and downloads it. It installs by itself when you are away for a few minutes, or when you restart or quit."
         checked={state.auto}
         onChange={(v) => void window.atrium!.setDesktopSettings({ autoUpdate: v })}
@@ -209,6 +208,7 @@ function Updates() {
         <Switch
           id="beta-updates"
           title="Get betas"
+          brief
           hint="Try new things first, with more rough edges. When off, you stay on this version until a newer stable one is out."
           checked={betas}
           onChange={(v) =>

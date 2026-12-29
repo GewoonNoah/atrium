@@ -132,7 +132,7 @@ export function NoGifKey() {
       {isWebVersion && !cloud ? (
         <p>
           Your computer searches the GIFs. That needs Atrium open on it, and a free key from GIPHY
-          in its settings, under Writing and labels.
+          in its settings, under Writing.
         </p>
       ) : (
         <>
