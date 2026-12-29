@@ -125,6 +125,8 @@ mac:
   category: public.app-category.social-networking
   # "Open with" in the Finder, and dropping files on the Dock. Alternate: never the default.
   extendInfo:
+    NSLocationUsageDescription: Atrium looks up where you are when you share your location in a chat.
+    NSLocationWhenInUseUsageDescription: Atrium looks up where you are when you share your location in a chat.
     CFBundleDocumentTypes:
       - CFBundleTypeName: Files to send
         CFBundleTypeRole: Viewer

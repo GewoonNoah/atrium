@@ -485,7 +485,8 @@ span.dlg-item-main {
   gap: 6px;
 }
 
-.when-field > span {
+.when-field > span,
+.when-field > label {
   font-size: var(--fs-base);
   font-weight: 500;
 }
@@ -736,6 +737,41 @@ li.chip button {
 
 .dlg-map svg:last-child {
   position: relative;
+}
+
+/* Places that a search found */
+.dlg-places {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.dlg-places .menu-item {
+  text-align: left;
+}
+
+.dlg-places .menu-item > svg {
+  flex: none;
+  color: var(--muted);
+}
+
+.dlg-places .menu-item > span {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.dlg-places .menu-item b {
+  font-weight: 500;
+}
+
+.dlg-places small,
+.dlg-places p,
+.dlg-places > a {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-sm);
 }
 
 /* Summary */

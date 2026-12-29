@@ -1,13 +1,26 @@
-import { LocateFixed, MapPin, Plus, Settings, X } from 'lucide-react'
+import { LocateFixed, MapPin, Plus, Search, Settings, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { GeoLocation, Outgoing } from '@/api/types'
+import { ApiError } from '@/api/client'
+import { getClient } from '@/api/session'
+import type { FoundAddress, GeoLocation, Outgoing } from '@/api/types'
 import { summarize } from '@/lib/ai'
+import { uiLanguage } from '@/lib/i18n'
 import { isComposing } from '@/lib/keys'
 import { mapUrl, parseLocation } from '@/lib/location'
+import { whereAmI } from '@/lib/whereAmI'
 import { mergeTimeline } from '@/store/selectors'
 import { useStore } from '@/store'
 import type { ConfirmChoice } from '@/store/types'
-import { useConversationByKey, Buttons, Empty, Loading, Modal, closeDialog, useAction } from './kit'
+import {
+  useConversationByKey,
+  Buttons,
+  Empty,
+  Loading,
+  Modal,
+  closeDialog,
+  focusSubmit,
+  useAction,
+} from './kit'
 import { useAiUrl, useHasAi } from '@/lib/helper'
 
 // ---- poll ----------------------------------------------------------------------------------
@@ -159,6 +172,8 @@ export function PollDialog({ chatId, out }: { chatId: string; out: Partial<Outgo
 
 // ---- location ------------------------------------------------------------------------------
 
+const NAME_MAX = 100
+
 function degrees(value: number, plus: string, minus: string): string {
   return `${Math.abs(value).toFixed(5)}° ${value >= 0 ? plus : minus}`
 }
@@ -182,45 +197,93 @@ function PlacePreview({ place }: { place: GeoLocation }) {
   )
 }
 
+/** A found place in one line, for in the field. */
+const labelOf = (found: FoundAddress): string =>
+  found.detail ? `${found.name}, ${found.detail}` : found.name
+
 export function LocationDialog({ chatId }: { chatId: string }) {
   // A network without locations gets a map link instead.
   const native = useStore((s) => !!s.chats[chatId]?.capabilities.location)
   const [input, setInput] = useState('')
   const [name, setName] = useState('')
-  const [fromDevice, setFromDevice] = useState<GeoLocation | null>(null)
+  /** The name came along with a choice, so the next choice may replace it. */
+  const [ownName, setOwnName] = useState(false)
+  const [chosen, setChosen] = useState<(GeoLocation & { accuracy?: number }) | null>(null)
+  const [results, setResults] = useState<FoundAddress[] | null>(null)
+  const [searching, setSearching] = useState(false)
   const [locating, setLocating] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
-  const { busy, error, run } = useAction()
+  const { busy, error, setError, run } = useAction()
+  /** Changes with everything the person does, so that a late answer does not undo that. */
+  const turn = useRef(0)
+  useEffect(() => () => void turn.current++, [])
 
-  const parsed = useMemo(() => (input.trim() ? parseLocation(input) : null), [input])
-  const place = parsed ?? fromDevice
-  const unclear = input.trim() !== '' && !parsed
+  const text = input.trim()
+  const parsed = useMemo(() => (text ? parseLocation(text) : null), [text])
+  const place = chosen ?? parsed
+  const isLink = /^\S+:\/\//.test(text)
+  const canSearch = !place && !isLink && text.length > 1
 
-  const locate = (): void => {
-    if (!navigator.geolocation) {
-      setProblem('This computer cannot find its location. Paste a map link or coordinates instead.')
-      return
-    }
-    setLocating(true)
+  const startOver = (): number => {
+    setChosen(null)
+    setResults(null)
+    setSearching(false)
+    setLocating(false)
     setProblem(null)
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setLocating(false)
-        setInput('')
-        setFromDevice({ lat: pos.coords.latitude, lng: pos.coords.longitude })
-      },
-      () => {
-        setLocating(false)
-        setProblem('Could not find your location. Paste a map link or coordinates instead.')
-      },
-      { timeout: 10_000 },
-    )
+    setError(null)
+    // The name of the last choice does not belong to the next place.
+    if (!ownName) setName('')
+    return ++turn.current
+  }
+
+  const search = async (): Promise<void> => {
+    if (!canSearch || searching) return
+    const mine = startOver()
+    setSearching(true)
+    try {
+      const found = await getClient().findPlaces(text, uiLanguage)
+      if (mine === turn.current) setResults(found)
+    } catch (e) {
+      if (mine === turn.current)
+        // An Atrium elsewhere that is older does not know the search yet.
+        setProblem(
+          e instanceof ApiError && e.status !== 404
+            ? e.message
+            : 'Could not search for places. Try again, or paste a map link.',
+        )
+    } finally {
+      if (mine === turn.current) setSearching(false)
+    }
+  }
+
+  const choose = (found: FoundAddress): void => {
+    startOver()
+    setInput(labelOf(found))
+    setChosen({ lat: found.lat, lng: found.lng })
+    if (!ownName) setName(found.name.slice(0, NAME_MAX))
+    focusSubmit()
+  }
+
+  const locate = async (): Promise<void> => {
+    const mine = startOver()
+    setLocating(true)
+    try {
+      const here = await whereAmI()
+      if (mine !== turn.current || !here) return
+      setInput('')
+      setChosen(here)
+    } catch (e) {
+      if (mine === turn.current) setProblem((e as Error).message)
+    } finally {
+      if (mine === turn.current) setLocating(false)
+    }
   }
 
   const send = (): void => {
-    if (!place) return
+    if (!place) return void search()
+    const { lat, lng } = place
     void run(async () => {
-      await useStore.getState().sendLocation(chatId, { ...place, name: name.trim() || undefined })
+      await useStore.getState().sendLocation(chatId, { lat, lng, name: name.trim() || undefined })
       closeDialog()
     }, 'Could not send the location. Try again.')
   }
@@ -231,8 +294,8 @@ export function LocationDialog({ chatId }: { chatId: string }) {
       title="Share a location"
       sub={
         native
-          ? 'Paste a link from a map app, or type coordinates such as 52.3702, 4.8952.'
-          : 'Paste a link from a map app, or type coordinates such as 52.3702, 4.8952. This network has no locations, so it goes as a map link.'
+          ? 'Search for an address or place, or paste a link from a map app.'
+          : 'Search for an address or place, or paste a link from a map app. This network has no locations, so it goes as a map link.'
       }
       width={440}
       onClose={closeDialog}
@@ -240,7 +303,9 @@ export function LocationDialog({ chatId }: { chatId: string }) {
       busy={busy}
       error={
         error ??
-        (unclear ? 'No coordinates found in that. Try a map link or two numbers.' : problem)
+        (isLink && !place
+          ? 'No coordinates found in that. Try another map link, or search for the address.'
+          : problem)
       }
       foot={
         <Buttons
@@ -252,22 +317,73 @@ export function LocationDialog({ chatId }: { chatId: string }) {
         />
       }
     >
-      <label className="when-field">
-        <span>Map link or coordinates</span>
-        <input
-          className="input"
-          data-autofocus
-          value={input}
-          spellCheck={false}
-          aria-invalid={unclear}
-          placeholder="https://… or 52.3702, 4.8952"
-          onChange={(e) => {
-            setInput(e.target.value)
-            setFromDevice(null)
-          }}
-        />
-      </label>
-      <button type="button" className="btn dlg-add" disabled={locating} onClick={locate}>
+      <div className="when-field">
+        <label htmlFor="place-search">Address, place or map link</label>
+        <div className="dlg-row">
+          <input
+            id="place-search"
+            className="input"
+            data-autofocus
+            value={input}
+            maxLength={2000}
+            spellCheck={false}
+            autoComplete="off"
+            aria-invalid={isLink && !place}
+            placeholder="Dam 1, Amsterdam"
+            onChange={(e) => {
+              startOver()
+              setInput(e.target.value)
+            }}
+            onKeyDown={(e) => {
+              // The button to send is off until there is a place, and Enter does nothing then.
+              if (e.key !== 'Enter' || place || isComposing(e.nativeEvent)) return
+              e.preventDefault()
+              void search()
+            }}
+          />
+          <button
+            type="button"
+            className="btn"
+            disabled={!canSearch || searching}
+            onClick={() => void search()}
+          >
+            <Search size={15} /> {searching ? 'Searching…' : 'Search'}
+          </button>
+        </div>
+      </div>
+      {results && (
+        <div className="dlg-places">
+          {results.length ? (
+            <div role="group" aria-label="Places found">
+              {results.map((found) => (
+                <button
+                  key={`${found.lat},${found.lng}`}
+                  type="button"
+                  className="menu-item"
+                  onClick={() => choose(found)}
+                >
+                  <MapPin size={16} aria-hidden="true" />
+                  <span>
+                    <b>{found.name}</b>
+                    {found.detail && <small>{found.detail}</small>}
+                  </span>
+                </button>
+              ))}
+            </div>
+          ) : (
+            <p role="status">Nothing found. Add the town, or write it another way.</p>
+          )}
+          <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">
+            Search by Photon, © OpenStreetMap contributors
+          </a>
+        </div>
+      )}
+      <button
+        type="button"
+        className="btn dlg-add"
+        disabled={locating}
+        onClick={() => void locate()}
+      >
         <LocateFixed size={15} /> {locating ? 'Looking…' : 'Use my location'}
       </button>
       {place && (
@@ -276,6 +392,9 @@ export function LocationDialog({ chatId }: { chatId: string }) {
           <b>
             {degrees(place.lat, 'N', 'S')}, {degrees(place.lng, 'E', 'W')}
           </b>
+          {chosen?.accuracy !== undefined && (
+            <span>{`Accurate to about ${Math.max(1, Math.round(chosen.accuracy))} m`}</span>
+          )}
           <a href={mapUrl(place)} target="_blank" rel="noreferrer">
             Check it on a map
           </a>
@@ -286,9 +405,12 @@ export function LocationDialog({ chatId }: { chatId: string }) {
         <input
           className="input"
           value={name}
-          maxLength={100}
+          maxLength={NAME_MAX}
           placeholder="Where is this?"
-          onChange={(e) => setName(e.target.value)}
+          onChange={(e) => {
+            setName(e.target.value)
+            setOwnName(e.target.value !== '')
+          }}
         />
       </label>
     </Modal>

@@ -37,18 +37,25 @@ export function lockDownNavigation(contents: WebContents, ownOrigins: string[]):
 /**
  * Default session: everything is denied except, for the app's own pages, the microphone (voice
  * messages, calls), the camera (video calls), a screen that the person picks to share in a call
- * (shareScreen.ts) and putting text or an image on the clipboard. Reading the clipboard stays denied.
+ * (shareScreen.ts) and putting text or an image on the clipboard. Where the computer is only counts
+ * right after the person allowed that (whereAmI.ts). Reading the clipboard stays denied.
  * In dev, Vite serves the page, so add the CSP here.
  */
-export function hardenDefaultSession(dev: boolean, ownOrigins: string[]): void {
+export function hardenDefaultSession(
+  dev: boolean,
+  ownOrigins: string[],
+  mayLocate: () => boolean,
+): void {
   const ses = session.defaultSession
   const own = (url: string): boolean => isTrustedPage(url, ownOrigins)
+  const allowed = (permission: string): boolean =>
+    ALLOWED.has(permission) || (permission === 'geolocation' && mayLocate())
   ses.setPermissionRequestHandler((_wc, permission, callback, details) => {
-    callback(own(details.requestingUrl) && ALLOWED.has(permission))
+    callback(own(details.requestingUrl) && allowed(permission))
   })
   ses.setPermissionCheckHandler(
     (_wc, permission, origin, details) =>
-      own(details.requestingUrl || origin) && ALLOWED.has(permission),
+      own(details.requestingUrl || origin) && allowed(permission),
   )
   if (!dev) return
   ses.webRequest.onHeadersReceived((details, callback) => {

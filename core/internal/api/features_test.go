@@ -15,6 +15,7 @@ import (
 
 	"github.com/IAMichan/atrium/core/internal/api"
 	"github.com/IAMichan/atrium/core/internal/model"
+	"github.com/IAMichan/atrium/core/internal/places"
 	"github.com/IAMichan/atrium/core/internal/store"
 )
 
@@ -243,6 +244,18 @@ func TestLocationAsLinkWithoutLocations(t *testing.T) {
 		map[string]any{"lat": 52.37, "lng": 4.89, "name": "Dam"}, &msg)
 	if code != 200 || msg.Location != nil || !strings.HasPrefix(msg.Text, "Dam\nhttps://www.openstreetmap.org/") {
 		t.Errorf("a location on a network without locations: %d %q", code, msg.Text)
+	}
+}
+
+func TestFindPlaces(t *testing.T) {
+	t.Parallel()
+	ts := serve(t)
+	var found []places.Place
+	if code := call(t, ts, "GET", "/v1/places?q=domtoren", nil, &found); code != 200 || len(found) != 1 || found[0].Name != "Domtoren" {
+		t.Errorf("the places: %d %+v", code, found)
+	}
+	if code := call(t, ts, "GET", "/v1/places?q=+a+", nil, nil); code != 400 {
+		t.Errorf("one letter returned %d", code)
 	}
 }
 

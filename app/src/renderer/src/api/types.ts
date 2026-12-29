@@ -376,6 +376,12 @@ export interface LinkPreview {
   height?: number
 }
 
+/** What a search for an address or place found. `detail` says which one it is. */
+export interface FoundAddress extends GeoLocation {
+  name: string
+  detail?: string
+}
+
 export interface GeoLocation {
   lat: number
   lng: number

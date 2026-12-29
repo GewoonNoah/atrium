@@ -32,6 +32,7 @@ import type {
   Deliveries,
   Edit,
   FileOptions,
+  FoundAddress,
   GroupSpec,
   Health,
   HandsfreePatch,
@@ -477,6 +478,8 @@ export function createHttpClient(
     ) => post<Message>(chat(chatId, '/polls'), body),
     sendLocation: (chatId: string, body: Outgoing & { lat: number; lng: number; name?: string }) =>
       post<Message>(chat(chatId, '/location'), body),
+    /** Looks up an address or the name of a place. Only for a person who presses Search. */
+    findPlaces: (q: string, lang: string) => get<FoundAddress[]>('/v1/places', { q, lang }),
     sendContacts: (chatId: string, contacts: ContactCard[], txnId: string) =>
       post<Message>(chat(chatId, '/contacts'), { contacts, client_txn_id: txnId }),
     vote: (id: string, answers: string[]) => post<Message>(message(id, '/vote'), { answers }),

@@ -178,6 +178,13 @@ reader of the browser, in the same place. An iPhone, iPad or Android phone has n
 page, so the button is not there; save the file for that. In the app the button opens the file in a window
 of its own.
 
+## Sharing a location
+
+**Search** in **Share a location** works as in the app: the Atrium that has your chats looks the address up.
+For **Use my location** the browser asks you whether Atrium may see it, and finds the place itself. The app
+has no browser to do that, so it asks you with a question of its own and then uses Windows, macOS or, on Linux,
+the Wi-Fi networks around you ([privacy](privacy.md#what-leaves-your-computer)).
+
 ## Split screen and more windows
 
 As in the app you can have several pages at once, such as your mail and your chats:

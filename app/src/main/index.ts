@@ -26,6 +26,7 @@ import { Updates, comesBack, installerBusyNow } from './update'
 import { watchAway } from './util/away'
 import { passwordStore } from './util/linux'
 import { clearStaleLock } from './util/staleLock'
+import { Whereabouts } from './whereAmI'
 import { Windows } from './windows'
 
 const devUrl = (!app.isPackaged && process.env.ELECTRON_RENDERER_URL) || null
@@ -39,6 +40,13 @@ const startedHidden = process.argv.includes('--hidden')
 // painting.
 if (process.platform === 'win32')
   app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion')
+
+// Only macOS itself may say where the computer is. Chromium would else also ask Google.
+if (isMac)
+  app.commandLine.appendSwitch(
+    'enable-features',
+    'LocationProviderManager:LocationProviderManagerMode/PlatformOnly',
+  )
 
 // Chromium has six requests at once to one address. Photos and videos that come from another Atrium
 // (docs/web.md) can keep those busy for seconds, and a message that is sent then waits for one of
@@ -166,7 +174,8 @@ if (installerBusyNow()) {
       app.quit()
     })
     const origins = [APP_ORIGIN, ...(devOrigin ? [devOrigin] : [])]
-    hardenDefaultSession(!!devOrigin, origins)
+    const whereabouts = new Whereabouts()
+    hardenDefaultSession(!!devOrigin, origins, whereabouts.allowed)
     const shareScreen = new ShareScreen(origins)
     shareScreen.start()
     serveApp(join(__dirname, '../renderer'), serveReader)
@@ -182,6 +191,7 @@ if (installerBusyNow()) {
       mailto,
       shared,
       shareScreen,
+      whereabouts,
       origins,
     })
     const menu = (): void => installMenu(() => windows.mainWindow, !!devOrigin)

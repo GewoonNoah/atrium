@@ -297,6 +297,7 @@ func (s *Server) routes() *http.ServeMux {
 	route("POST /v1/chats/{id}/disappearing", s.disappearing)
 	route("POST /v1/chats/{id}/polls", s.sendPoll)
 	route("POST /v1/chats/{id}/location", s.sendLocation)
+	route("GET /v1/places", s.findPlaces)
 	route("POST /v1/chats/{id}/contacts", s.sendContacts)
 	route("GET /v1/chats/{id}/receipts", s.receipts)
 	route("GET /v1/t3code", s.getT3)

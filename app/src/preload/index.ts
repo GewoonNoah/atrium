@@ -34,6 +34,7 @@ const bridge: AtriumBridge = {
   setBadgeCount: (count: number) => ipcRenderer.send(IPC.setBadgeCount, count),
   shareSources: () => ipcRenderer.invoke(IPC.shareSources),
   chooseShare: (id) => ipcRenderer.invoke(IPC.chooseShare, id),
+  whereAmI: () => ipcRenderer.invoke(IPC.whereAmI),
   atComputer: () => ipcRenderer.invoke(IPC.atComputer),
   onComputerLock: (listener) => subscribe<void>(IPC.computerLock, listener),
   setLocked: (on) => ipcRenderer.send(IPC.setLocked, on),

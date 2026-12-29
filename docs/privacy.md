@@ -27,6 +27,13 @@ Atrium is local-first. This page says exactly what is stored where and what leav
 
     See [hands-free.md](hands-free.md).
 
+**Sharing a location.** Two things in that window reach a service, and only when you press the button:
+
+- **Search** sends the address or place you typed, and the language of Atrium, to Photon (`photon.komoot.io`, of komoot), which searches the map of OpenStreetMap. It sees your IP address, or the one of your proxy or of the server when your chats are in an always-on Atrium or in the cloud. A link or coordinates that you paste go nowhere.
+- **Use my location** asks you first, every time. On Windows and macOS your computer then says where it is, under the terms of that system. On Linux Atrium sends the addresses and strength of at most 30 Wi-Fi networks around you to beaconDB (`api.beacondb.net`), without their names, and without networks that end in `_nomap`. It sees your IP address too, and says it does not keep what was asked. In the browser version your browser asks, and finds the place in its own way.
+
+You see the place before you send it, and Atrium keeps it nowhere else.
+
 **Calls.** The microphone, and the camera in a video call, are only on during a call. Atrium records nothing; it keeps who called, when and how long in the chat. A WhatsApp call goes through the servers of WhatsApp. A Telegram call goes straight to the other person when the privacy settings on both sides allow it, and that person can then see your IP address, as in Telegram's own app. If you do not want that, turn off peer-to-peer calls in the privacy settings of Telegram: the call then goes through its servers.
 
 Reading your accounts from Beeper stays on this computer: Atrium asks the Beeper app itself, after you approve it there, takes only the list of accounts and gives the access back. See [switching.md](switching.md).

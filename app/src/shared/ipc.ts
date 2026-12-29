@@ -433,6 +433,19 @@ export interface ShareSource {
   picture: string
 }
 
+/** Where this computer is, with how far off that can be in meters. */
+export interface FoundPlace {
+  lat: number
+  lng: number
+  accuracy: number
+}
+
+/**
+ * A place, or why there is none: the person said no, there are too few Wi-Fi networks to go by, or
+ * nobody knows. With `ask-system` the page may ask the system for it now.
+ */
+export type WhereAmI = FoundPlace | 'no' | 'ask-system' | 'no-wifi' | 'unknown'
+
 /** Given to the page when the system manages the windows, so it draws no title bar. */
 export const NO_TITLE_BAR = '--atrium-no-title-bar'
 
@@ -455,6 +468,8 @@ export interface AtriumBridge {
   shareSources?(): Promise<ShareSource[] | null>
   /** The next request for a screen gets this one. Only once, and not for long. */
   chooseShare?(id: string): Promise<void>
+  /** Asks the person whether Atrium may look up where they are, and does. Not in an older desktop shell. */
+  whereAmI?(): Promise<WhereAmI>
   /** Whether somebody uses this computer now, also when they work in another app. */
   atComputer(): Promise<boolean>
   /** The computer was locked or went to sleep. Not in an older desktop shell. */
@@ -630,6 +645,7 @@ export const IPC = {
   setBadgeCount: 'atrium:set-badge-count',
   shareSources: 'atrium:share-sources',
   chooseShare: 'atrium:choose-share',
+  whereAmI: 'atrium:where-am-i',
   atComputer: 'atrium:at-computer',
   inFront: 'atrium:in-front',
   mouseHere: 'atrium:mouse-here',
