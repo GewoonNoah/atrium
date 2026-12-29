@@ -388,6 +388,8 @@ gesture of the phone goes back a step inside Atrium. Enter starts a new line; th
   **More**. Swipe it further and it is marked as read or archived at once, without a button.
   Settings, Quick actions has other choices. Mail works the same way.
 - **Mark all as read** is in the filter menu above the chats.
+- Above an open mail are Reply, Archive and Trash. The rest, such as Forward, the star, Snooze and moving to a
+  folder, is in the **…** menu there.
 - Swipe a message to the right to answer it.
 - The phone gives a small tick when something changes under your finger: a swipe that goes far enough, a chat
   or message that you hold, a message that you send, a reaction, a vote, a switch, another tab or filter,

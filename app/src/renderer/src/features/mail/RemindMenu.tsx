@@ -46,45 +46,57 @@ export function RemindMenu({
         </button>
       )}
     >
-      {(close) => {
-        const pick = (n: number): void => {
-          close()
-          onPick(n)
-        }
-        return (
-          <>
-            <span className="menu-note">When nobody answers</span>
-            {REMIND_DAYS.map((n) => (
-              <button
-                key={n}
-                type="button"
-                className="menu-item"
-                aria-pressed={days === n}
-                onClick={() => pick(n)}
-              >
-                <BellRing size={15} aria-hidden="true" /> {afterDays(n)}
-                <Tick />
-              </button>
-            ))}
-            <button
-              type="button"
-              className="menu-item"
-              onClick={() => {
-                close()
-                askRemind(onPick)
-              }}
-            >
-              <CalendarClock size={15} aria-hidden="true" /> Choose a day…
-            </button>
-            {!!days && (
-              <button type="button" className="menu-item" onClick={() => pick(0)}>
-                <BellOff size={15} aria-hidden="true" /> Do not remind me
-                <Tick />
-              </button>
-            )}
-          </>
-        )
-      }}
+      {(close) => <RemindChoices days={days} close={close} onPick={onPick} />}
     </Popover>
+  )
+}
+
+/** The days to choose from. */
+export function RemindChoices({
+  days,
+  close,
+  onPick,
+}: {
+  days?: number
+  close: () => void
+  /** 0 is not at all. */
+  onPick: (days: number) => void
+}) {
+  const pick = (n: number): void => {
+    close()
+    onPick(n)
+  }
+  return (
+    <>
+      <span className="menu-note">When nobody answers</span>
+      {REMIND_DAYS.map((n) => (
+        <button
+          key={n}
+          type="button"
+          className="menu-item"
+          aria-pressed={days === n}
+          onClick={() => pick(n)}
+        >
+          <BellRing size={15} aria-hidden="true" /> {afterDays(n)}
+          <Tick />
+        </button>
+      ))}
+      <button
+        type="button"
+        className="menu-item"
+        onClick={() => {
+          close()
+          askRemind(onPick)
+        }}
+      >
+        <CalendarClock size={15} aria-hidden="true" /> Choose a day…
+      </button>
+      {!!days && (
+        <button type="button" className="menu-item" onClick={() => pick(0)}>
+          <BellOff size={15} aria-hidden="true" /> Do not remind me
+          <Tick />
+        </button>
+      )}
+    </>
   )
 }

@@ -326,6 +326,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- On a phone the bar above an open mail only has Back, Reply, Archive, Trash and **More actions**. Everything else, such as Forward, the star, Snooze and moving to a folder, is in that menu ([docs/web.md](docs/web.md#on-a-phone)).
 - A video call asks for your microphone and camera in one question instead of two. When your browser asks again for every call, Atrium tells you once how to allow it for good ([docs/web.md](docs/web.md#what-a-browser-cannot-do)).
 - If you run your own sync server: it can take a new version of Atrium in the browser without a restart, so that connections stay open. It only takes a page that you signed and that belongs to exactly that server. This is off until you set it up ([docs/web.md](docs/web.md#a-new-page-without-a-restart)).
 - In the browser you choose another computer in a menu in Settings, Cloud and browser, which comes up from the bottom on a phone, instead of on a page without a way back. When that computer cannot be reached, a back button brings you to the one you came from.

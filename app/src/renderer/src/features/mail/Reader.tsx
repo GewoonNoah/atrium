@@ -1,12 +1,16 @@
 import {
   Archive,
   ArrowLeft,
+  BellRing,
   CalendarPlus,
+  ChevronLeft,
+  ChevronRight,
   Clock,
   Download,
   ExternalLink,
   File as FileIcon,
   Filter,
+  FolderInput,
   Forward,
   Inbox,
   Mail,
@@ -32,6 +36,7 @@ import { Popover } from '@/components/Popover'
 import { Tick } from '@/components/Tick'
 import { formatAddress, pageDoesMore, pageLabel, personName, webMailOf } from '@/lib/mail'
 import { useDarkPage } from '@/hooks/useDarkPage'
+import { usePhone } from '@/hooks/useNarrow'
 import { isReadyAnswer } from '@/lib/mailAnswers'
 import { showMailKey, type MailKey } from '@/lib/mailKeys'
 import { plainText } from '@/lib/richtext'
@@ -46,7 +51,7 @@ import { InviteCard, useInvite } from './InviteCard'
 import { toggleStar, toggleUnread } from './keys'
 import { askSnooze } from './later'
 import { askLeave } from './leave'
-import { MoveMenu } from './MoveMenu'
+import { FolderChoices, MoveMenu } from './MoveMenu'
 import {
   canShow,
   MAX_PREVIEW,
@@ -56,7 +61,7 @@ import {
   saveMailFiles,
 } from './openFile'
 import { prepareAnswer, useAnswers } from './ready'
-import { RemindMenu } from './RemindMenu'
+import { RemindChoices, RemindMenu } from './RemindMenu'
 import { useMailRole } from './role'
 import { PersonButton } from './PersonCard'
 import { Sender } from './Sender'
@@ -357,6 +362,8 @@ function Toolbar({
     useStore.getState()
   const web = page !== null
   const dark = useDarkPage() !== ''
+  // Only what is used most stays in the bar of a phone; the rest is in the menu.
+  const phone = usePhone()
   const more = useStore((s) => pageDoesMore(s.mail.boxes.find((b) => b.id === m.mailbox_id)))
   // Opening a conversation from all inboxes should not wake the page to list its folders.
   useEffect(() => {
@@ -364,6 +371,15 @@ function Toolbar({
   }, [web, m.mailbox_id, loadMailFolders])
   const ids = [m.id]
   const several = (m.to?.length ?? 0) + (m.cc?.length ?? 0) > 1
+  const canPrepare = help.ready && !web && !mine && role !== 'drafts' && role !== 'sent'
+  const canStarAndMove = !web || more
+  const canSnooze = role === 'inbox' || (web && (!m.folder || !!m.snoozed_until))
+  const canRemind = !web && (role === 'sent' || (mine && role !== 'drafts' && !!role))
+  const from = folder?.id ?? m.folder ?? m.folder_id
+  const snooze = (): void => (m.snoozed_until ? void snoozeMail(ids, 0) : askSnooze(ids))
+  const remind = (days: number): void =>
+    void attempt(getClient().mail.follow(m.id, days), 'Atrium reminds you when nobody answers')
+  const gap = <span className="mail-tools-gap" />
   return (
     <div className="mail-tools" role="toolbar" aria-label="Actions for this mail">
       <button
@@ -374,6 +390,7 @@ function Toolbar({
       >
         <ArrowLeft size={17} />
       </button>
+      {phone && role !== 'drafts' && gap}
       {role === 'drafts' ? (
         <button
           className="btn primary"
@@ -390,7 +407,7 @@ function Toolbar({
             action="reply"
             onClick={() => void answerMail(m.id, 'reply')}
           />
-          {several && (
+          {!phone && several && (
             <Tool
               icon={ReplyAll}
               label="Reply to all"
@@ -398,20 +415,22 @@ function Toolbar({
               onClick={() => void answerMail(m.id, 'replyAll')}
             />
           )}
-          <Tool
-            icon={Forward}
-            label="Forward"
-            action="forward"
-            onClick={() => void answerMail(m.id, 'forward')}
-          />
-          {help.ready && !web && !mine && role !== 'sent' && <PrepareTool id={m.id} />}
+          {!phone && (
+            <Tool
+              icon={Forward}
+              label="Forward"
+              action="forward"
+              onClick={() => void answerMail(m.id, 'forward')}
+            />
+          )}
+          {!phone && canPrepare && <PrepareTool id={m.id} />}
         </>
       )}
-      <span className="mail-tools-gap" />
-      {web && role !== 'drafts' && (
+      {(!phone || role === 'drafts') && gap}
+      {!phone && web && role !== 'drafts' && (
         <Tool icon={ExternalLink} label={page} onClick={() => openInPage(m.id)} />
       )}
-      {(!web || more) && (
+      {!phone && canStarAndMove && (
         <Tool
           icon={Star}
           label={m.starred ? 'Remove the star' : 'Add a star'}
@@ -421,23 +440,16 @@ function Toolbar({
           onClick={() => toggleStar(ids)}
         />
       )}
-      {(role === 'inbox' || (web && (!m.folder || !!m.snoozed_until))) && (
+      {!phone && canSnooze && (
         <Tool
           icon={m.snoozed_until ? Undo2 : Clock}
           label={m.snoozed_until ? 'Back to the inbox now' : 'Snooze'}
           action="snooze"
           does={!!m.snoozed_until}
-          onClick={() => (m.snoozed_until ? void snoozeMail(ids, 0) : askSnooze(ids))}
+          onClick={snooze}
         />
       )}
-      {!web && (role === 'sent' || (mine && role !== 'drafts' && !!role)) && (
-        <RemindMenu
-          label="Remind me when nobody answers"
-          onPick={(days) =>
-            attempt(getClient().mail.follow(m.id, days), 'Atrium reminds you when nobody answers')
-          }
-        />
-      )}
+      {!phone && canRemind && <RemindMenu label="Remind me when nobody answers" onPick={remind} />}
       {role === 'archive' || role === 'trash' || role === 'junk' ? (
         <Tool
           icon={Inbox}
@@ -463,16 +475,16 @@ function Toolbar({
           onClick={() => void moveMail(ids, { role: 'trash' })}
         />
       )}
-      {(!web || more) && (
-        <MoveMenu ids={ids} mailbox={m.mailbox_id} from={folder?.id ?? m.folder ?? m.folder_id} />
+      {!phone && canStarAndMove && <MoveMenu ids={ids} mailbox={m.mailbox_id} from={from} />}
+      {!phone && (
+        <Tool
+          icon={PanelRight}
+          label="About this person"
+          action="about"
+          on={about}
+          onClick={onAbout}
+        />
       )}
-      <Tool
-        icon={PanelRight}
-        label="About this person"
-        action="about"
-        on={about}
-        onClick={onAbout}
-      />
       <Popover
         label="More actions"
         trigger={(p) => (
@@ -482,7 +494,87 @@ function Toolbar({
         )}
       >
         {(close) => (
-          <>
+          <PhoneActions
+            on={phone}
+            move={
+              canStarAndMove ? (
+                <FolderChoices ids={ids} mailbox={m.mailbox_id} from={from} close={close} />
+              ) : null
+            }
+            remind={canRemind ? <RemindChoices close={close} onPick={remind} /> : null}
+            answers={
+              role !== 'drafts' && (
+                <>
+                  {several && (
+                    <MenuButton
+                      icon={ReplyAll}
+                      label="Reply to all"
+                      onClick={() => {
+                        close()
+                        void answerMail(m.id, 'replyAll')
+                      }}
+                    />
+                  )}
+                  <MenuButton
+                    icon={Forward}
+                    label="Forward"
+                    onClick={() => {
+                      close()
+                      void answerMail(m.id, 'forward')
+                    }}
+                  />
+                  {canPrepare && <PrepareTool id={m.id} close={close} />}
+                  {web && (
+                    <MenuButton
+                      icon={ExternalLink}
+                      label={page}
+                      onClick={() => {
+                        close()
+                        openInPage(m.id)
+                      }}
+                    />
+                  )}
+                  <div className="menu-sep" role="separator" />
+                </>
+              )
+            }
+            marks={
+              <>
+                {canStarAndMove && (
+                  <MenuButton
+                    icon={Star}
+                    label={m.starred ? 'Remove the star' : 'Add a star'}
+                    does
+                    onClick={() => {
+                      close()
+                      toggleStar(ids)
+                    }}
+                  />
+                )}
+                {canSnooze && (
+                  <MenuButton
+                    icon={m.snoozed_until ? Undo2 : Clock}
+                    label={m.snoozed_until ? 'Back to the inbox now' : 'Snooze'}
+                    does={!!m.snoozed_until}
+                    onClick={() => {
+                      close()
+                      snooze()
+                    }}
+                  />
+                )}
+              </>
+            }
+            person={
+              <MenuButton
+                icon={PanelRight}
+                label="About this person"
+                onClick={() => {
+                  close()
+                  onAbout()
+                }}
+              />
+            }
+          >
             <MenuButton
               icon={Mail}
               label={m.unread ? 'Mark as read' : 'Mark as unread'}
@@ -552,18 +644,84 @@ function Toolbar({
               />
             )}
             {body && <AiItems help={help} talk={talk} close={close} />}
-          </>
+          </PhoneActions>
         )}
       </Popover>
     </div>
   )
 }
 
-/** Lets the AI service write a first answer. */
-function PrepareTool({ id }: { id: string }) {
+/** The menu of a mail. On a phone it starts with what has no button in the bar there. */
+function PhoneActions({
+  on,
+  answers,
+  marks,
+  person,
+  move,
+  remind,
+  children,
+}: {
+  on: boolean
+  answers: ReactNode
+  marks: ReactNode
+  person: ReactNode
+  /** The folders and the days, which take the place of the menu. */
+  move: ReactNode
+  remind: ReactNode
+  children: ReactNode
+}) {
+  const [view, setView] = useState<'move' | 'remind' | null>(null)
+  if (!on) return <>{children}</>
+  if (view)
+    return (
+      <div className={view === 'move' ? 'mail-move' : undefined}>
+        <button
+          type="button"
+          className="menu-item menu-back"
+          autoFocus
+          onClick={() => setView(null)}
+        >
+          <ChevronLeft size={15} aria-hidden="true" />
+          <span>{view === 'move' ? 'Move to a folder' : 'Remind me when nobody answers'}</span>
+        </button>
+        {view === 'move' ? move : remind}
+      </div>
+    )
+  const opens = (to: 'move' | 'remind', Icon: LucideIcon, label: string) => (
+    <button type="button" className="menu-item" onClick={() => setView(to)}>
+      <Icon size={15} aria-hidden="true" />
+      <span className="truncate">{label}</span>
+      <ChevronRight size={14} className="menu-more" aria-hidden="true" />
+    </button>
+  )
+  return (
+    <>
+      {answers}
+      {marks}
+      {remind && opens('remind', BellRing, 'Remind me when nobody answers')}
+      {move && opens('move', FolderInput, 'Move to a folder')}
+      {person}
+      {children}
+    </>
+  )
+}
+
+/** Lets the AI service write a first answer. `close`: as a line of the menu that this closes. */
+function PrepareTool({ id, close }: { id: string; close?: () => void }) {
   const busy = useAnswers((s) => s.busy.includes(id))
   const started = useStore((s) => s.mail.drafts.some((d) => d.replyTo === id))
   if (started || busy) return null
+  if (close)
+    return (
+      <MenuButton
+        icon={Sparkles}
+        label="Prepare an answer"
+        onClick={() => {
+          close()
+          void prepareAnswer(id)
+        }}
+      />
+    )
   return (
     <button
       className="icon-btn"
@@ -602,15 +760,19 @@ function ReadyNote({ id }: { id: string }) {
 function MenuButton({
   icon: Icon,
   label,
+  does,
   onClick,
 }: {
   icon: LucideIcon
   label: ReactNode
+  /** Changes the mail right away, which a phone lets you feel. */
+  does?: boolean
   onClick: () => void
 }) {
   return (
     <button type="button" className="menu-item" onClick={onClick}>
       <Icon size={15} aria-hidden="true" /> <span className="truncate">{label}</span>
+      {does && <Tick />}
     </button>
   )
 }
