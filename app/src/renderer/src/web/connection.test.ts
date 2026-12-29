@@ -228,9 +228,23 @@ describe('the connection to the computer', () => {
     expect((await list).status).toBe(200)
   })
 
+  it('replaces a connection that died while the page stays open', async () => {
+    const tunnel = await connected()
+    await vi.advanceTimersByTimeAsync(15_000)
+    at(0).answer('/v1/health')
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(at(0).closed).toBe(false)
+    await vi.advanceTimersByTimeAsync(15_000)
+    expect(at(0).closed).toBe(true)
+    tunnel.close()
+    const made = Socket.all.length
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(Socket.all).toHaveLength(made)
+  })
+
   it('keeps a connection that is only slow', async () => {
     await connected()
-    await vi.advanceTimersByTimeAsync(20_000)
+    await vi.advanceTimersByTimeAsync(10_000)
     page.dispatchEvent(new Event('visibilitychange'))
     await vi.advanceTimersByTimeAsync(400)
     at(0).answer('/v1/health')

@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strings"
 	gosync "sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/coder/websocket"
@@ -57,6 +58,10 @@ type Client struct {
 	Log    zerolog.Logger
 	Engine *sync.Engine
 
+	// Quiet is how long the connection for chats may say nothing before this asks whether it is still
+	// there; 0 is quietFor. Tests make it shorter.
+	Quiet time.Duration
+
 	target func() *sync.Follow // where to, when that is not what the app follows (Line)
 
 	mu     gosync.Mutex
@@ -67,6 +72,14 @@ type Client struct {
 
 // photosAtOnce stays well below maxAtOnce of the other side, which refuses what is over it.
 const photosAtOnce = 8
+
+const (
+	quietFor = 15 * time.Second
+	// answerWithin is how long the other side has to answer that question.
+	answerWithin = 10 * time.Second
+	// sleptFor is a jump of the clock from which this computer must have been asleep.
+	sleptFor = 5 * time.Second
+)
 
 const mediaPath = "/v1/media/"
 
@@ -208,7 +221,7 @@ func (c *Client) dial(files bool) (*link, error) {
 	l := &link{c: c, login: login, host: to.ID, files: files, open: map[uint32]chan frame{}}
 	l.ctx, l.cancel = context.WithCancel(context.Background())
 	dead := time.AfterFunc(silence, l.cancel)
-	conn, _, err := dial(l.ctx, login, "/v1/relay/client?ticket="+url.QueryEscape(ticket.Ticket), nil, func() { dead.Reset(silence) })
+	conn, _, err := dial(l.ctx, login, "/v1/relay/client?ticket="+url.QueryEscape(ticket.Ticket), nil, func() { dead.Reset(silence); l.hear() })
 	if err != nil {
 		l.cancel()
 		return nil, ErrOffline
@@ -219,10 +232,12 @@ func (c *Client) dial(files bool) (*link, error) {
 		_ = conn.CloseNow()
 		return nil, err
 	}
+	l.hear()
 	go l.watch()
+	go l.keepAlive()
 	go func() {
 		defer dead.Stop()
-		l.read(func() { dead.Reset(silence) })
+		l.read(func() { dead.Reset(silence); l.hear() })
 	}()
 	return l, nil
 }
@@ -244,6 +259,8 @@ type link struct {
 	conn   *websocket.Conn
 	ctx    context.Context
 	cancel context.CancelFunc
+
+	heard atomic.Pointer[time.Time] // when the other side last said something
 
 	wmu gosync.Mutex // Seal and the write of what it made stay in one order
 	ch  *crypt.Channel
@@ -287,6 +304,37 @@ func (l *link) watch() {
 			return
 		}
 		pause(l.ctx, lookEvery)
+	}
+}
+
+func (l *link) hear() {
+	now := time.Now()
+	l.heard.Store(&now)
+}
+
+// keepAlive ends a connection that died without a word, such as after a sleep or on another network.
+// Waiting for silence would leave the app without an answer for more than a minute. While a file goes
+// out over a slow line an answer can take long, so the connection for files is only asked after a sleep.
+func (l *link) keepAlive() {
+	quiet := l.c.Quiet
+	if quiet <= 0 {
+		quiet = quietFor
+	}
+	for l.ctx.Err() == nil {
+		before := time.Now().Round(0) // the time on the clock, which goes on during a sleep
+		pause(l.ctx, min(lookEvery, quiet))
+		slept := time.Now().Round(0).Sub(before) > lookEvery+sleptFor
+		if !slept && (l.files || time.Since(*l.heard.Load()) < quiet) {
+			continue
+		}
+		ctx, stop := context.WithTimeout(l.ctx, min(answerWithin, quiet))
+		err := l.conn.Ping(ctx)
+		stop()
+		if err != nil {
+			l.cancel()
+			return
+		}
+		l.hear()
 	}
 }
 
@@ -374,17 +422,26 @@ func (l *link) end(id uint32, complete bool) {
 // the body go there: never the token of the local API or another header. ErrOffline means that
 // nothing was written yet.
 func (c *Client) Forward(w http.ResponseWriter, r *http.Request) error {
+	lost, err := c.forward(w, r)
+	if lost && r.Method == http.MethodGet && errors.Is(err, ErrOffline) {
+		_, err = c.forward(w, r) // it only reads, so asking again over a new connection does no harm
+	}
+	return err
+}
+
+// forward does it once. lost says that there was a connection, which broke before there was an answer.
+func (c *Client) forward(w http.ResponseWriter, r *http.Request) (lost bool, err error) {
 	ctx := r.Context()
 	if strings.HasPrefix(r.URL.Path, mediaPath) {
 		done, err := c.place(ctx)
 		if err != nil {
-			return err
+			return false, err
 		}
 		defer done()
 	}
 	l, err := c.link(ctx, isFile(r))
 	if err != nil {
-		return err
+		return false, err
 	}
 	q := r.URL.Query()
 	q.Del("token")
@@ -396,13 +453,13 @@ func (c *Client) Forward(w http.ResponseWriter, r *http.Request) error {
 		Body: r.ContentLength != 0 && r.Body != nil && r.Body != http.NoBody}
 	raw, err := json.Marshal(in)
 	if err != nil {
-		return err
+		return l.ctx.Err() != nil, err
 	}
 	id, frames := l.begin()
 	complete := false
 	defer func() { l.end(id, complete) }()
 	if err = l.send(kindRequest, id, raw); err != nil {
-		return err
+		return l.ctx.Err() != nil, err
 	}
 	if in.Body {
 		read := make(chan struct{})
@@ -431,7 +488,7 @@ func (c *Client) Forward(w http.ResponseWriter, r *http.Request) error {
 			if started {
 				panic(http.ErrAbortHandler)
 			}
-			return ctx.Err()
+			return false, ctx.Err()
 		}
 		switch {
 		case !ok || f.kind == kindCancel:
@@ -439,18 +496,18 @@ func (c *Client) Forward(w http.ResponseWriter, r *http.Request) error {
 			if started {
 				panic(http.ErrAbortHandler) // half an answer must not look like a whole one
 			}
-			return ErrOffline
+			return l.ctx.Err() != nil, ErrOffline
 		case (f.kind == kindResponse || f.kind == kindSingle) && !started:
 			head, body := f.content, []byte(nil)
 			if f.kind == kindSingle {
 				head, body, ok = bytes.Cut(f.content, []byte{'\n'})
 				if !ok {
-					return ErrOffline
+					return l.ctx.Err() != nil, ErrOffline
 				}
 			}
 			var out response
 			if json.Unmarshal(head, &out) != nil || out.Status < 200 || out.Status > 599 {
-				return ErrOffline
+				return l.ctx.Err() != nil, ErrOffline
 			}
 			for _, k := range passed {
 				if v := out.Headers[k]; v != "" {
@@ -462,18 +519,18 @@ func (c *Client) Forward(w http.ResponseWriter, r *http.Request) error {
 			if f.kind == kindSingle {
 				complete = true
 				_, _ = w.Write(body)
-				return nil
+				return false, nil
 			}
 		case f.kind == kindData && started:
 			if _, err = w.Write(f.content); err != nil {
-				return nil // whoever asked is gone
+				return false, nil // whoever asked is gone
 			}
 			if flow {
 				_ = l.send(kindMore, id, binary.BigEndian.AppendUint32(nil, uint32(len(f.content)))) // #nosec G115 -- at most one message
 			}
 		case f.kind == kindEnd && started:
 			complete = true
-			return nil
+			return false, nil
 		}
 	}
 }

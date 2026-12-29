@@ -24,8 +24,9 @@ import (
 
 const (
 	firstRetry = time.Second
-	maxRetry   = time.Minute
-	helloTime  = 15 * time.Second
+	// maxRetry is short: until it is back, nobody can reach the chats here.
+	maxRetry  = 15 * time.Second
+	helloTime = 15 * time.Second
 	// lookEvery is how often a changed sign-in or switch is noticed.
 	lookEvery = time.Second
 	// silence is longer than the server's pings are apart: without them the line is dead.

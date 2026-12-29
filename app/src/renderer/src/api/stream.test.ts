@@ -145,9 +145,9 @@ describe('openReconnectingStream', () => {
     expect(urls.at(-1)).toBe(7)
   })
 
-  it('waits longer after each failure, up to eight seconds, and starts over after a success', () => {
+  it('waits longer after each failure, up to four seconds, and starts over after a success', () => {
     start()
-    const delays = [500, 1000, 2000, 4000, 8000, 8000]
+    const delays = [500, 1000, 2000, 4000, 4000, 4000]
     for (const delay of delays) {
       const count = FakeSocket.all.length
       last().drop()

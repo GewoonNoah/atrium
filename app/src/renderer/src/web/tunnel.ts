@@ -42,8 +42,15 @@ const HIGH_WATER = 256 << 10
 const QUIET = 5000
 /** Without an answer within this time a new connection is made next to the old one. */
 const ANSWER_WITHIN = 400
-/** How often to say that the other side cannot be reached. */
-const SAY_AGAIN = 60_000
+/** How often to look at a connection that says nothing while the page is open. */
+const LOOK_EVERY = 15_000
+/** Nobody waits for that look, so a slow connection gets the time to answer. */
+const LOOK_WITHIN = 3000
+/**
+ * How often to say that the other side cannot be reached. The cloud then gets its key back, and right
+ * after a restart it can still refuse that.
+ */
+const SAY_AGAIN = 5000
 
 function uint32(n: number): Bytes {
   const out = new Uint8Array(4)
@@ -267,6 +274,8 @@ export class Tunnel {
     const { signal } = this.gone
     window.addEventListener('offline', () => this.live?.close(), { signal })
     document.addEventListener('visibilitychange', () => void this.check(), { signal })
+    const look = setInterval(() => void this.check(LOOK_WITHIN), LOOK_EVERY)
+    signal.addEventListener('abort', () => clearInterval(look))
   }
 
   /** For a computer that is not needed any more. */
@@ -304,10 +313,10 @@ export class Tunnel {
   }
 
   /**
-   * After a sleep the connection can be dead without the browser knowing. Whichever comes first
+   * After a sleep, or on another network, the connection can be dead without the browser knowing. Whichever comes first
    * wins: an answer over the old one, or a new one.
    */
-  private async check(): Promise<void> {
+  private async check(within = ANSWER_WITHIN): Promise<void> {
     const old = this.live
     if (document.visibilityState !== 'visible' || !old || this.checking) return
     if (Date.now() - old.heardAt < QUIET) return
@@ -317,7 +326,7 @@ export class Tunnel {
         () => true,
         () => false,
       )
-      const late = new Promise<null>((r) => setTimeout(() => r(null), ANSWER_WITHIN))
+      const late = new Promise<null>((r) => setTimeout(() => r(null), within))
       if ((await Promise.race([answer, late])) !== null) return
       const fresh = this.dial()
       const lives = await Promise.race([answer, fresh.then(() => false)])

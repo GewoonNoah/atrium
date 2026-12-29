@@ -19,7 +19,7 @@ set it up.
   cloud, nobody but you can read anything.
 - **After the server starts again, one of your devices has to open Atrium.** Until then no messages
   come in and nothing you planned is sent. An open app or browser page gives the key back by itself,
-  within a few minutes.
+  within seconds while it shows the chats of the cloud, and otherwise within a few minutes.
 - The networks see a new device that connects from a data centre. Some trust that less and may ask
   you to confirm it, or sign you out. The [risks per network](faq.md) are the same as in the app.
 - [T3 Code](t3code.md) works there through T3 Connect, while the computer with your projects is on. The

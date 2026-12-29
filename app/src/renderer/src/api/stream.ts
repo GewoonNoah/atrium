@@ -1,7 +1,7 @@
 import type { StreamEvent } from './types'
 import type { StreamHandle, StreamHandlers } from './client'
 
-const BACKOFF = [500, 1000, 2000, 4000, 8000]
+const BACKOFF = [500, 1000, 2000, 4000]
 
 /** The part of a WebSocket that is used here, so that something else can take its place. */
 export interface StreamSocket {
@@ -27,7 +27,7 @@ export function openReconnectingStream(
   const retry = (): void => {
     if (closed) return
     handlers.onStatus('closed')
-    const delay = BACKOFF[Math.min(attempt, BACKOFF.length - 1)] ?? 8000
+    const delay = BACKOFF[Math.min(attempt, BACKOFF.length - 1)] ?? 4000
     attempt += 1
     timer = setTimeout(connect, delay)
   }
