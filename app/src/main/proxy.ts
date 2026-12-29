@@ -34,6 +34,14 @@ export async function setActiveProxy(url: string): Promise<void> {
   )
 }
 
+/** The proxy for a program that Atrium starts, or null without one. */
+export function proxyForPrograms(): string | null {
+  if (!active) return null
+  if (!/^https?:/i.test(active.url))
+    throw new Error('Claude Code cannot use the SOCKS proxy that is set in Atrium.')
+  return active.url
+}
+
 /** Answers a proxy's sign-in prompt with the stored credentials (never for other servers). */
 export function proxyLogin(authInfo: AuthInfo): { user: string; password: string } | null {
   if (!authInfo.isProxy || !active?.username || authInfo.host !== active.host) return null

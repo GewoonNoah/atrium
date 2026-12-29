@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import type { SecretName } from '@shared/ipc'
 import { askAi, bridgeError } from '@/lib/ai'
 import { isOwnService, lookInCloud, moveToCloud, saveInCloud, useCloudKeys } from '@/lib/cloudKeys'
+import { ownHelper } from '@/lib/aiProvider'
 import { useHasAi } from '@/lib/helper'
 import { td } from '@/lib/i18n'
 import { useVoiceText } from '@/lib/voiceText'
@@ -10,7 +11,8 @@ import { useStore } from '@/store'
 import { isWebVersion } from '@/lib/web'
 import { useAnswers } from '../mail/ready'
 import { AgentSettings } from './Agents'
-import { Group, Problem, Row, Switch, TextSetting, hasBridge } from './kit'
+import { ClaudeCode, LocalModel, checkUrl } from './AiProviders'
+import { Group, Problem, Row, Segmented, Switch, TextSetting, hasBridge } from './kit'
 import { SpeechModelRow } from './SpeechModel'
 
 /** Keys are saved on the computer, or in the cloud with the chats. A browser only has the last. */
@@ -143,17 +145,6 @@ export function SecretRow({
   )
 }
 
-const checkUrl = (v: string): string | null => {
-  try {
-    const u = new URL(v)
-    return u.protocol === 'https:' || u.protocol === 'http:'
-      ? null
-      : 'Use an address that starts with https://'
-  } catch {
-    return 'That is not a web address. Example: https://api.openai.com/v1'
-  }
-}
-
 /** Speech as text, made on this computer. */
 function VoiceTextGroup() {
   const model = useVoiceText((s) => s.model)
@@ -201,6 +192,56 @@ function AnswersAhead() {
   )
 }
 
+/** One small question, to see that it works. */
+function CheckConnection() {
+  const [test, setTest] = useState<{ busy: boolean; ok: boolean; text: string | null }>({
+    busy: false,
+    ok: false,
+    text: null,
+  })
+  const check = async (): Promise<void> => {
+    setTest({ busy: true, ok: false, text: null })
+    try {
+      await askAi('Reply with the single word OK.', 'Ping')
+      setTest({ busy: false, ok: true, text: 'The service answered.' })
+    } catch (e) {
+      setTest({
+        busy: false,
+        ok: false,
+        text: e instanceof Error ? e.message : 'The service did not answer.',
+      })
+    }
+  }
+  return (
+    <div className="secret">
+      <button type="button" className="btn" disabled={test.busy} onClick={() => void check()}>
+        {test.busy ? 'Checking…' : 'Check the connection'}
+      </button>
+      {test.text &&
+        (test.ok ? (
+          <span className="secret-state">{test.text}</span>
+        ) : (
+          <Problem text={test.text} />
+        ))}
+    </div>
+  )
+}
+
+/** Off until chosen: it asks while you write, without a click. */
+function CompleteMessages({ ready }: { ready: boolean }) {
+  const on = useStore((s) => s.prefs.completeMessages)
+  return (
+    <Switch
+      id="complete-messages"
+      title="Suggest the rest of your message"
+      hint="In a chat you see in grey how your message could go on, or an answer when you have not typed yet. Tab puts it in the field, Esc hides it, and only you send. For this, the last 30 messages of the chat and what you typed go to the AI you use, without a click."
+      checked={on}
+      disabled={!ready && !on}
+      onChange={(v) => useStore.getState().setPref('completeMessages', v)}
+    />
+  )
+}
+
 export function ExtrasSettings() {
   const prefs = useStore((s) => s.prefs)
   // An agent would be connected to a folder that is gone afterwards.
@@ -228,110 +269,141 @@ export function ExtrasSettings() {
       setMoved(e instanceof Error ? td(e.message) : 'Could not save this.'),
     )
   }
-  const [test, setTest] = useState<{ busy: boolean; ok: boolean; text: string | null }>({
-    busy: false,
-    ok: false,
-    text: null,
-  })
+  const choice = hasBridge('aiClaude')
+  const helper = choice ? ownHelper() : null
 
-  const check = async (): Promise<void> => {
-    setTest({ busy: true, ok: false, text: null })
-    try {
-      await askAi('Reply with the single word OK.', 'Ping')
-      setTest({ busy: false, ok: true, text: 'The service answered.' })
-    } catch (e) {
-      setTest({
-        busy: false,
-        ok: false,
-        text: e instanceof Error ? e.message : 'The service did not answer.',
-      })
-    }
-  }
+  const key = (
+    <SecretRow
+      id="ai-key"
+      name="ai"
+      title="AI key"
+      hint={
+        cloud && !own
+          ? 'Kept in the cloud with your chats, for the service address you chose. Your questions go to the service from there. If you change the address, save the key again. It is never shown again.'
+          : 'Stored encrypted by your operating system and kept for the service address you chose. If you change the address, save the key again. It is never shown again.'
+      }
+      address={address}
+    >
+      {!helper && <CheckConnection />}
+    </SecretRow>
+  )
+  const service = (
+    <>
+      <TextSetting
+        id="ai-url"
+        title="Service address"
+        hint="Any service that works like the OpenAI API."
+        value={address}
+        validate={checkUrl}
+        onCommit={setAddress}
+      />
+      {moved && <Problem text={moved} />}
+    </>
+  )
+  const speech = (
+    <TextSetting
+      id="ai-transcribe"
+      title="Voice message model"
+      hint="Turns speech into text when the speech model above is not on this computer."
+      value={prefs.transcribeModel}
+      validate={(v) => (v ? null : 'Enter a model name.')}
+      onCommit={(v) => setPref('transcribeModel', v)}
+    />
+  )
+  const language = (
+    <TextSetting
+      id="ai-language"
+      title="Language"
+      hint="Summaries and translations are written in this language."
+      value={prefs.language}
+      validate={(v) => (v ? null : 'Enter a language.')}
+      onCommit={(v) => setPref('language', v)}
+    />
+  )
 
   return (
     <>
       <VoiceTextGroup />
       <Group
         title="AI help"
-        hint="Summarise a chat, translate a message and turn voice messages into text. It uses a service you choose, with your own key."
+        hint="Summarise a chat, translate a message and get help with writing. You choose what does it, and until then it stays off."
       >
-        {secrets ? (
-          <SecretRow
-            id="ai-key"
-            name="ai"
-            title="AI key"
-            hint={
-              cloud && !own
-                ? 'Kept in the cloud with your chats, for the service address you chose. Your questions go to the service from there. If you change the address, save the key again. It is never shown again.'
-                : 'Stored encrypted by your operating system and kept for the service address you chose. If you change the address, save the key again. It is never shown again.'
-            }
-            address={address}
-          >
-            <div className="secret">
-              <button
-                type="button"
-                className="btn"
-                disabled={test.busy}
-                onClick={() => void check()}
-              >
-                {test.busy ? 'Checking…' : 'Check the connection'}
-              </button>
-              {test.text &&
-                (test.ok ? (
-                  <span className="secret-state">{test.text}</span>
-                ) : (
-                  <Problem text={test.text} />
-                ))}
-            </div>
-          </SecretRow>
-        ) : (
+        {choice && (
           <Row
-            id="ai-key"
-            title="AI key"
-            hint={
-              ai
-                ? 'Your computer has a key and does this for the browser. The key stays there.'
-                : 'Your computer does this for the browser, with Atrium open on it. Add the key there.'
-            }
-          />
+            id="ai-provider"
+            title="What to use"
+            hint="An online service with your own key, a model that runs on this computer, or the Claude plan you have in Claude Code."
+            stacked
+          >
+            <Segmented
+              label="What to use"
+              value={helper ?? 'service'}
+              options={[
+                { value: 'service', label: 'Online service' },
+                { value: 'local', label: 'On this computer' },
+                { value: 'claude', label: 'Claude Code' },
+              ]}
+              onChange={(v) => setPref('aiProvider', v)}
+            />
+          </Row>
         )}
+        {helper === 'local' && (
+          <LocalModel>
+            <CheckConnection key="local" />
+          </LocalModel>
+        )}
+        {helper === 'claude' && (
+          <ClaudeCode>
+            <CheckConnection key="claude" />
+          </ClaudeCode>
+        )}
+        {!helper &&
+          (secrets ? (
+            key
+          ) : (
+            <Row
+              id="ai-key"
+              title="AI key"
+              hint={
+                ai
+                  ? 'Your computer does this for the browser, with the AI that you chose there. A key stays there.'
+                  : 'Your computer does this for the browser, with Atrium open on it. Set up AI help there.'
+              }
+            />
+          ))}
+        <CompleteMessages ready={ai === true} />
         {secrets && !isWebVersion && <AnswersAhead />}
       </Group>
-      <Group title="Service and models" summary={prefs.aiModel} fold>
-        <TextSetting
-          id="ai-url"
-          title="Service address"
-          hint="Any service that works like the OpenAI API."
-          value={address}
-          validate={checkUrl}
-          onCommit={setAddress}
-        />
-        {moved && <Problem text={moved} />}
-        <TextSetting
-          id="ai-model"
-          title="Model"
-          hint="The model used for summaries and translations."
-          value={prefs.aiModel}
-          validate={(v) => (v ? null : 'Enter a model name.')}
-          onCommit={(v) => setPref('aiModel', v)}
-        />
-        <TextSetting
-          id="ai-transcribe"
-          title="Voice message model"
-          hint="Turns speech into text when the speech model above is not on this computer."
-          value={prefs.transcribeModel}
-          validate={(v) => (v ? null : 'Enter a model name.')}
-          onCommit={(v) => setPref('transcribeModel', v)}
-        />
-        <TextSetting
-          id="ai-language"
-          title="Language"
-          hint="Summaries and translations are written in this language."
-          value={prefs.language}
-          validate={(v) => (v ? null : 'Enter a language.')}
-          onCommit={(v) => setPref('language', v)}
-        />
-      </Group>
+      {helper ? (
+        <>
+          <Group title="Language of the answers" summary={prefs.language} fold>
+            {language}
+          </Group>
+          <Group
+            title="Online service for voice messages"
+            hint="Only for when the speech model above is not on this computer. A voice message then goes to this service."
+            fold
+          >
+            {secrets && key}
+            {service}
+            {speech}
+          </Group>
+        </>
+      ) : (
+        <Group title="Service and models" summary={prefs.aiModel} fold>
+          {service}
+          <TextSetting
+            id="ai-model"
+            title="Model"
+            hint="The model used for summaries and translations."
+            value={prefs.aiModel}
+            validate={(v) => (v ? null : 'Enter a model name.')}
+            onCommit={(v) => setPref('aiModel', v)}
+          />
+          {speech}
+          {language}
+        </Group>
+      )}
       {!isWebVersion && !sample && <AgentSettings />}
     </>
   )

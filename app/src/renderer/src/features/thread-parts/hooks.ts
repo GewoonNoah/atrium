@@ -24,11 +24,7 @@ export function hasSecret(name: SecretName): Promise<boolean> {
   return value
 }
 
-/** True once a key is stored for the AI service ("ai") or the GIF service ("giphy"). */
-export const useSecret = (name: SecretName, enabled = true): boolean =>
-  useSecretAnswer(name, enabled) ?? false
-
-/** The same, and null until it is known. */
+/** Whether a key is stored for the AI service ("ai") or the GIF service ("giphy"); null until known. */
 export function useSecretAnswer(name: SecretName, enabled = true): boolean | null {
   const [set, setSet] = useState<boolean | null>(null)
   const home = useHome((s) => s.window)

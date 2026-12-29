@@ -1,9 +1,9 @@
 import type { Gif } from '@shared/ipc'
 import { getClient } from '@/api/session'
 import { useStore } from '@/store'
-import { isLocalService } from './ask'
+import { ownAddress } from './aiProvider'
 import { previewOf } from './gifs'
-import { downloadGif, gifPreview, hasSecret, searchGifs, type Can } from './helper'
+import { downloadGif, gifPreview, hasAi, hasSecret, searchGifs, type Can } from './helper'
 import { hereReady } from './voiceText'
 
 /** A page from before the previews came one by one wants them all at once. */
@@ -20,17 +20,22 @@ export async function doForBrowser(call: string, data: Record<string, unknown>):
   switch (call) {
     case 'can': {
       const { aiUrl } = useStore.getState().prefs
-      const [key, giphy] = await Promise.all([hasSecret('ai'), hasSecret('giphy')])
+      const [ai, key, giphy] = await Promise.all([
+        hasAi().catch(() => false),
+        hasSecret('ai'),
+        hasSecret('giphy'),
+      ])
       return {
-        ai: key || isLocalService(aiUrl),
+        ai,
         giphy,
         speech: key || hereReady(),
-        ai_url: aiUrl,
+        ai_url: ownAddress() ?? aiUrl,
       } satisfies Can
     }
     case 'ai': {
       const { askAi } = await import('./ai')
-      return { text: await askAi(String(data.instruction ?? ''), String(data.text ?? '')) }
+      const { instruction, text, soon } = data
+      return { text: await askAi(String(instruction ?? ''), String(text ?? ''), soon === true) }
     }
     case 'transcribe': {
       const { textOf } = await import('./voiceText')

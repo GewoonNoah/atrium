@@ -2,6 +2,7 @@ import type { Gif, SecretName } from '@shared/ipc'
 import { useEffect, useState } from 'react'
 import { getClient } from '@/api/session'
 import { useStore } from '@/store'
+import { ownAddress, ownHelper, ownReady, useClaude } from './aiProvider'
 import { isLocalService } from './ask'
 import { inCloud, useCloudKeys } from './cloudKeys'
 import { useHome } from './home'
@@ -47,7 +48,7 @@ async function hasKey(name: SecretName): Promise<boolean> {
 }
 
 /** Null until it is known. */
-function useAnswer<T>(ask: () => Promise<T>, none: T, enabled = true): T | null {
+function useAnswer<T>(ask: () => Promise<T>, none: T, enabled = true, about = ''): T | null {
   const home = useHome((s) => s.window)
   const cloud = useCloudKeys((s) => s.keys)
   const [answer, setAnswer] = useState<T | null>(null)
@@ -61,23 +62,34 @@ function useAnswer<T>(ask: () => Promise<T>, none: T, enabled = true): T | null 
     return () => {
       live = false
     }
-    // `ask` is the same question on every render.
+    // `ask` is the same question on every render, about the same settings.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [home, cloud, enabled])
+  }, [home, cloud, enabled, about])
   return answer
 }
 
-const askHasAi = (): Promise<boolean> => hasKey('ai')
-
 /**
- * Whether the AI service can be used: there is a key, or it is a model on the computer itself, which
- * needs none. Null until it is known.
+ * Whether there is AI help: a model on this computer or Claude Code was chosen and is ready, or the
+ * service has a key, or needs none because it runs on the computer itself.
  */
-export function useHasAi(): boolean | null {
-  const local = useStore((s) => isLocalService(s.prefs.aiUrl))
-  const key = useAnswer(askHasAi, false)
-  return (local && !!window.atrium) || key
+export async function hasAi(): Promise<boolean> {
+  const own = ownHelper()
+  if (own) return ownReady(own)
+  if (window.atrium && isLocalService(useStore.getState().prefs.aiUrl)) return true
+  return hasKey('ai')
 }
+
+/** What the answers above and below depend on. */
+function useAiChoice(): string {
+  const chosen = useStore(({ prefs: p }) =>
+    [p.aiProvider, p.aiUrl, p.aiLocalUrl, p.aiLocalModel, p.claudeFolder].join('\n'),
+  )
+  const signedIn = useClaude((s) => s.state?.signedIn)
+  return `${chosen}\n${signedIn}`
+}
+
+/** Null until it is known. */
+export const useHasAi = (): boolean | null => useAnswer(hasAi, false, true, useAiChoice())
 
 /** True once speech can be turned into text for a click. */
 export const useSpeech = (enabled: boolean): boolean =>
@@ -87,14 +99,21 @@ export const useSpeech = (enabled: boolean): boolean =>
     enabled,
   ) ?? false
 
-/** The address of the AI service that is used: that of the cloud, or in a browser of the computer. */
+/** Where the text goes: to the service, that of the cloud, or in a browser what the computer uses. */
 export function useAiUrl(): string {
-  const own = useStore((s) => s.prefs.aiUrl)
-  const used = useAnswer(async () => {
-    if (await inCloud('ai')) return useCloudKeys.getState().keys?.ai_url ?? null
-    return (await can())?.ai_url ?? null
-  }, null)
-  return used ?? own
+  const saved = useStore((s) => s.prefs.aiUrl)
+  const about = useAiChoice()
+  const used = useAnswer(
+    async () => {
+      if (ownHelper()) return null
+      if (await inCloud('ai')) return useCloudKeys.getState().keys?.ai_url ?? null
+      return (await can())?.ai_url ?? null
+    },
+    null,
+    true,
+    about,
+  )
+  return ownAddress() ?? used ?? saved
 }
 
 export const hasSecret = hasKey

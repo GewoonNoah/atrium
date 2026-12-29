@@ -3,11 +3,15 @@ import { HttpError, httpRequest, type HttpResult } from './http'
 import type { Secrets } from './secrets'
 import { decideKey } from './util/keyOrigin'
 import { bareCoreMediaUrl, isCoreMediaUrl, parseAiBase } from './util/urls'
+import { modelNames } from './util/modelNames'
 import { scrub, truncate } from './util/text'
 
 const CHAT_TIMEOUT_MS = 90_000
 const TRANSCRIBE_TIMEOUT_MS = 180_000
 const HEAR_TIMEOUT_MS = 20_000
+const MODELS_TIMEOUT_MS = 4000
+/** Enough for a suggestion, also when the model thinks a little first. */
+const SOON_TOKENS = 600
 const HEAR_LIMIT = 8 * 1024 * 1024
 const REPLY_LIMIT = 4 * 1024 * 1024
 const AUDIO_LIMIT = 25 * 1024 * 1024
@@ -92,8 +96,39 @@ function authHeaders(key: string | null): Record<string, string> {
   return key ? { Authorization: `Bearer ${key}` } : {}
 }
 
+/** A program on this computer or in its network. It never gets a key. */
+function ownBase(baseUrl: unknown): string {
+  const parsed = parseAiBase(baseUrl)
+  if ('error' in parsed) throw new Error(parsed.error)
+  if (!parsed.local) throw new Error('That address is not on this computer or in your own network.')
+  return parsed.base
+}
+
+/** Some models think out loud first; that is not part of the answer. */
+const withoutThinking = (text: string): string => text.replace(/^\s*<think>[^]*?(<\/think>|$)/i, '')
+
+/** The names of the models that a program such as Ollama or LM Studio has. */
+export async function aiModels(baseUrl: unknown): Promise<string[]> {
+  const base = ownBase(baseUrl)
+  let result: HttpResult
+  try {
+    result = await httpRequest({
+      url: `${base}/models`,
+      headers: { Accept: 'application/json' },
+      timeoutMs: MODELS_TIMEOUT_MS,
+      maxBytes: REPLY_LIMIT,
+    })
+  } catch (error) {
+    throw networkFailure(error)
+  }
+  if (result.status < 200 || result.status >= 300) throw failure(result, null)
+  return modelNames(result.body.toString('utf8'))
+}
+
 export async function aiChat(secrets: Secrets, params: AiChatParams): Promise<string> {
-  const { base, key } = await target(secrets, params?.baseUrl)
+  const { base, key } = params?.own
+    ? { base: ownBase(params.baseUrl), key: null }
+    : await target(secrets, params?.baseUrl)
   checkChat(params)
   let result: HttpResult
   try {
@@ -106,7 +141,13 @@ export async function aiChat(secrets: Secrets, params: AiChatParams): Promise<st
         ...authHeaders(key),
       },
       body: Buffer.from(
-        JSON.stringify({ model: params.model, messages: params.messages, stream: false }),
+        JSON.stringify({
+          model: params.model,
+          messages: params.messages,
+          stream: false,
+          // Services on the internet differ in how they call this; programs on a computer do not.
+          ...(params.own && params.soon && { max_tokens: SOON_TOKENS }),
+        }),
       ),
       timeoutMs: CHAT_TIMEOUT_MS,
       maxBytes: REPLY_LIMIT,
@@ -125,7 +166,8 @@ export async function aiChat(secrets: Secrets, params: AiChatParams): Promise<st
           .map((part: { text?: unknown }) => (typeof part?.text === 'string' ? part.text : ''))
           .join('')
       : content
-    if (typeof text === 'string' && text.trim()) return text.trim()
+    const answer = typeof text === 'string' ? withoutThinking(text).trim() : ''
+    if (answer) return answer
   } catch {
     // Falls through to the error below.
   }

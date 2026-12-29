@@ -1070,7 +1070,7 @@ var appTools = []tool{
 	},
 	{
 		group: "App", name: "change_settings", title: "Change settings", level: LevelAsk, exact: true,
-		help:   "Changes settings of Atrium, such as the theme, notifications, privacy, snippets and shortcuts. Look at get_settings first. The proxy, the address of an AI service, keys, what agents may do and whether they may send agent messages can only be changed by the user.",
+		help:   "Changes settings of Atrium, such as the theme, notifications, privacy, snippets and shortcuts. Look at get_settings first. The proxy, what gives the AI help and its address, whether messages are completed while writing, keys, what agents may do and whether they may send agent messages can only be changed by the user.",
 		params: []param{need(param{name: "settings", kind: kindObject, help: "The settings to change, such as {\"theme\": \"dark\"}."})}, run: app("settings.set", "settings"),
 	},
 	{

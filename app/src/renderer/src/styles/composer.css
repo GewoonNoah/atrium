@@ -36,18 +36,64 @@
   border-color: var(--border-strong);
 }
 
-.composer textarea {
+/*
+ * The suggested rest of a message lies behind the field, letter on letter with what is typed. They
+ * scroll as one, because a scrollbar in only one of them would break its lines in other places.
+ */
+.composer-text {
+  display: grid;
   flex: 1;
   min-width: 0;
+  max-height: 200px;
+  overflow-y: auto;
+}
+
+.composer-text > * {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+
+.composer textarea,
+.composer .ghost {
   padding: 6px 8px;
+  line-height: 20px;
+}
+
+.composer .ghost {
+  color: var(--muted);
+  /* A field does not take this from the page. */
+  letter-spacing: normal;
+  overflow-wrap: break-word;
+  white-space: pre-wrap;
+  pointer-events: none;
+}
+
+.composer .ghost .typed {
+  visibility: hidden;
+}
+
+.composer .ghost button {
+  margin-inline-start: 6px;
+  padding: 0 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-sm);
+  font-size: var(--fs-xs);
+  line-height: 16px;
+  pointer-events: auto;
+}
+
+.composer .ghost button:hover {
+  color: var(--text);
+}
+
+.composer textarea {
+  width: 100%;
   border: 0;
   outline: none;
   background: none;
-  line-height: 20px;
   resize: none;
   /* Grows with the text without a script that measures it on every key. */
   field-sizing: content;
-  max-height: 200px;
 }
 
 /* A long name must not make an empty field higher. */

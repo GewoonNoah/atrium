@@ -22,7 +22,7 @@ export function withoutTags(text: string): string {
   let before: string
   do {
     before = text
-    text = text.replace(/<\/?(style|mail|chat|message)>/gi, '')
+    text = text.replace(/<\/?(style|mail|chat|message|draft)>/gi, '')
   } while (text !== before)
   return text
 }

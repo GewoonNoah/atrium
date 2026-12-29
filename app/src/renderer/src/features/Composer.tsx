@@ -29,6 +29,7 @@ import {
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -87,6 +88,7 @@ import { keepMentions, mentionsIn, mentionsOfDraft } from './thread-parts/mentio
 import { PickerPanel } from './thread-parts/PickerPanel'
 import { STICKER_SIZE, stickerFile, type PackSticker } from './thread-parts/stickerPack'
 import { SuggestList, suggestId, type Suggestion } from './thread-parts/SuggestList'
+import { useCompletion } from './thread-parts/useCompletion'
 import { useWriteHelp } from './thread-parts/WriteHelp'
 import {
   completeShortcode,
@@ -308,6 +310,7 @@ function Writer({ conversation, chat, messages, canSwitch, onSwitch, stage }: Pr
   const smileys = useStore((s) => s.prefs.smileys)
   /** Text in the field is selected, so there is something to format. */
   const [marked, setMarked] = useState(false)
+  const [focused, setFocused] = useState(false)
   const typingAllowed = useStore((s) => s.settled && privacyOf(s.prefs, key).typing)
   const root = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLTextAreaElement>(null)
@@ -315,6 +318,7 @@ function Writer({ conversation, chat, messages, canSwitch, onSwitch, stage }: Pr
   const mediaPicker = useRef<HTMLInputElement>(null)
   const cameraPicker = useRef<HTMLInputElement>(null)
   const emojiButton = useRef<HTMLButtonElement>(null)
+  const ghost = useRef<HTMLDivElement>(null)
   const network = useNetwork(chat.network)
   // "WhatsApp · Work" when there are several WhatsApp accounts: which one this goes out from.
   const via = useStore((s) => viaName(s.accounts, chat.account_id, network.name))
@@ -482,6 +486,32 @@ function Writer({ conversation, chat, messages, canSwitch, onSwitch, stage }: Pr
 
   const showSuggest = suggestions.length > 0
   const picked = Math.min(pick, Math.max(0, suggestions.length - 1))
+
+  const completion = useCompletion({
+    chatId: chat.id,
+    text,
+    messages,
+    writing:
+      focused &&
+      !marked &&
+      caret === text.length &&
+      !trigger &&
+      !editing &&
+      files.length === 0 &&
+      over <= 0 &&
+      chat.network !== T3CODE,
+    replyTo: replyTo?.id,
+    input,
+  })
+  const { rest } = completion
+  // In a field that is full, shows as much of it as fits under the line that is being typed.
+  useLayoutEffect(() => {
+    const typed = ghost.current?.firstElementChild
+    const box = ghost.current?.parentElement
+    if (!typed || !box || box.scrollHeight <= box.clientHeight) return
+    const line = [...typed.getClientRects()].at(-1)
+    if (line) box.scrollTop += line.top - box.getBoundingClientRect().top - 6
+  }, [rest])
 
   const change = (value: string, at: number): void => {
     let next = value
@@ -692,6 +722,19 @@ function Writer({ conversation, chat, messages, canSwitch, onSwitch, stage }: Pr
         event.preventDefault()
         event.stopPropagation()
         setDismissed(triggerId)
+        return
+      }
+    }
+    if (rest && !mod && !event.altKey && !event.shiftKey) {
+      if (event.key === 'Tab') {
+        event.preventDefault()
+        completion.accept()
+        return
+      }
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        event.stopPropagation()
+        completion.dismiss()
         return
       }
     }
@@ -1127,38 +1170,66 @@ function Writer({ conversation, chat, messages, canSwitch, onSwitch, stage }: Pr
                   <ImagePlus size={20} />
                 </button>
               )}
-              <textarea
-                ref={input}
-                rows={1}
-                value={text}
-                placeholder={placeholder}
-                aria-label="Message"
-                aria-autocomplete={showSuggest ? 'list' : undefined}
-                aria-controls={showSuggest ? 'composer-suggest' : undefined}
-                aria-activedescendant={showSuggest ? suggestId(picked) : undefined}
-                data-composer
-                onChange={(e) => change(e.target.value, e.target.selectionStart)}
-                spellCheck={spellcheck}
-                onSelect={(e) => {
-                  const el = e.currentTarget
-                  setCaret(el.selectionStart)
-                  setMarked(el.selectionStart !== el.selectionEnd)
-                }}
-                onKeyDown={onKeyDown}
-                onFocus={panel.leave}
-                onBlur={() => {
-                  typing.stop()
-                  setMarked(false)
-                }}
-                onPaste={(e) => {
-                  if (e.clipboardData.files.length === 0) {
-                    pasteClean(e)
-                    return
-                  }
-                  e.preventDefault()
-                  addFiles(e.clipboardData.files)
-                }}
-              />
+              <div className="composer-text">
+                <textarea
+                  ref={input}
+                  rows={1}
+                  value={text}
+                  placeholder={rest && !text ? ' ' : placeholder}
+                  aria-label="Message"
+                  aria-autocomplete={showSuggest ? 'list' : undefined}
+                  aria-controls={showSuggest ? 'composer-suggest' : undefined}
+                  aria-activedescendant={showSuggest ? suggestId(picked) : undefined}
+                  data-composer
+                  onChange={(e) => change(e.target.value, e.target.selectionStart)}
+                  spellCheck={spellcheck}
+                  onSelect={(e) => {
+                    const el = e.currentTarget
+                    setCaret(el.selectionStart)
+                    setMarked(el.selectionStart !== el.selectionEnd)
+                  }}
+                  onKeyDown={onKeyDown}
+                  onFocus={() => {
+                    setFocused(true)
+                    panel.leave()
+                  }}
+                  onBlur={() => {
+                    setFocused(false)
+                    typing.stop()
+                    setMarked(false)
+                  }}
+                  onPaste={(e) => {
+                    if (e.clipboardData.files.length === 0) {
+                      pasteClean(e)
+                      return
+                    }
+                    e.preventDefault()
+                    addFiles(e.clipboardData.files)
+                  }}
+                />
+                {rest && (
+                  <div ref={ghost} className="ghost" dir="auto">
+                    <span className="typed" aria-hidden="true">
+                      {text}
+                    </span>
+                    <span aria-hidden="true">{rest}</span>
+                    <button
+                      type="button"
+                      tabIndex={-1}
+                      title="Use the suggestion (Tab)"
+                      aria-label="Use the suggestion"
+                      // The field keeps the focus, and with it the suggestion.
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={completion.accept}
+                    >
+                      {touch ? 'Use' : 'Tab'}
+                    </button>
+                  </div>
+                )}
+              </div>
+              <span className="sr-only" role="status">
+                {rest && `Suggestion: ${rest}. Press Tab to use it.`}
+              </span>
               {over > 0 && <span className="composer-over">{over} too long</span>}
               {help.button}
               {active && !editing && takesOnce(chat, active.file) && (

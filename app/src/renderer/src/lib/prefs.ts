@@ -1,6 +1,7 @@
 import { ORIGINAL_ICON, type IconStyle } from './appIcon'
 import type { EmojiChoice } from './emojiStyle'
 import type { ThemeMode } from '@shared/ipc'
+import type { AiProvider, ClaudeChoice } from './aiProvider'
 import { DEFAULT_ACCENT } from './palette'
 import type { OwnColors } from './ownColors'
 import type { PhoneTab } from './phoneTabs'
@@ -229,8 +230,18 @@ export interface Prefs {
   playNextVoice: boolean
   readOnArchive: boolean
 
+  /** Who gives the AI help on this computer (lib/aiProvider.ts). */
+  aiProvider: AiProvider
   aiUrl: string
   aiModel: string
+  /** The program with models on this computer or in its network, and the model in it. */
+  aiLocalUrl: string
+  aiLocalModel: string
+  claudeModel: ClaudeChoice
+  /** The folder with the sign-in of Claude Code to use; empty for the one it uses by itself. */
+  claudeFolder: string
+  /** The rest of a message shows while you write it. It asks without a click, so it starts off. */
+  completeMessages: boolean
   transcribeModel: string
   /** Voice messages get their text by themselves, once the speech model is on this computer. */
   voiceText: boolean
@@ -340,8 +351,14 @@ export const defaultPrefs: Prefs = {
   viewerDetailsMore: false,
   playNextVoice: true,
   readOnArchive: false,
+  aiProvider: 'service',
   aiUrl: 'https://api.openai.com/v1',
   aiModel: 'gpt-4o-mini',
+  aiLocalUrl: 'http://localhost:11434/v1',
+  aiLocalModel: '',
+  claudeModel: 'sonnet',
+  claudeFolder: '',
+  completeMessages: false,
   transcribeModel: 'whisper-1',
   voiceText: true,
   language: 'English',

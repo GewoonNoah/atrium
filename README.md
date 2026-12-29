@@ -64,7 +64,7 @@ You also get snooze, reminders, labels, rules, words that always notify, one pag
 <summary><strong>Optional extras, all off until you set them up</strong></summary>
 <br>
 
-- **AI assistance** through an OpenAI-compatible URL that you choose.
+- **AI assistance** through an OpenAI-compatible URL that you choose, a model on your own computer (Ollama, LM Studio) or your own Claude Code. It can suggest the rest of a message while you type: Tab takes it.
 - **GIF search** with your own GIPHY key.
 - **Sync between your computers**, end-to-end encrypted, through a server run by Infaris or one you host yourself. It does not sync network sessions or message history. See [docs/sync.md](docs/sync.md).
 

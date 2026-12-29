@@ -45,9 +45,19 @@ const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.str
 /**
  * Settings that never travel: an address says where requests go, so a hostile
  * document must not be able to set it, and it may carry a login or a key. In the
- * cloud it is kept with the key (lib/cloudKeys.ts).
+ * cloud it is kept with the key (lib/cloudKeys.ts). The same goes for who gives
+ * the AI help, which differs for each computer anyway, and for sending chats
+ * there without a click.
  */
-export const NEVER_SYNCED: ReadonlySet<string> = new Set(['aiUrl'])
+export const NEVER_SYNCED: ReadonlySet<string> = new Set([
+  'aiUrl',
+  'aiProvider',
+  'aiLocalUrl',
+  'aiLocalModel',
+  'claudeModel',
+  'claudeFolder',
+  'completeMessages',
+])
 
 /** What a value may look like after it came from another computer. */
 function plausible(name: string, value: unknown): boolean {

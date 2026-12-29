@@ -2,6 +2,7 @@ import { join } from 'node:path'
 import { Notification, app, globalShortcut, powerMonitor } from 'electron'
 import { IPC } from '../shared/ipc'
 import { AppIcon } from './appIcon'
+import { stopClaude } from './claude'
 import { CoreSupervisor } from './core'
 import { coreKey } from './coreKey'
 import { DesktopSettingsStore } from './desktop'
@@ -230,6 +231,7 @@ if (installerBusyNow()) {
     }
     snapchat.stop()
     speech.stop()
+    stopClaude()
     void core.stop()
   })
   app.on('will-quit', () => globalShortcut.unregisterAll())

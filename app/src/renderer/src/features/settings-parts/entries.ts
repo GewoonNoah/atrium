@@ -571,6 +571,19 @@ const ENTRIES: SettingEntry[] = [
     words: 'transcribe automatic',
   },
   {
+    id: 'ai-provider',
+    section: 'extras',
+    title: 'What to use for AI help',
+    words:
+      'local model ollama lm studio offline claude code subscription plan pro max sign-in login folder abonnement lokaal',
+  },
+  {
+    id: 'complete-messages',
+    section: 'extras',
+    title: 'Suggest the rest of your message',
+    words: 'autocomplete auto completion tab ghost text reply answer ai aanvullen',
+  },
+  {
     id: 'ai-url',
     section: 'extras',
     title: 'AI service address',

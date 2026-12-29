@@ -65,7 +65,7 @@ import { HoverCard, useHoverCard, type CardPerson } from './thread-parts/HoverCa
 import { DeletedMessage } from './thread-parts/Deleted'
 import { CodeButton, factsOf } from './thread-parts/Facts'
 import { MessageMenu, type MenuMode, type MenuState } from './thread-parts/MessageMenu'
-import { hasSecret } from './thread-parts/hooks'
+import { hasAi } from '@/lib/helper'
 import { openInViewer } from './thread-parts/open'
 import { QuotePicture } from './thread-parts/QuotePicture'
 import { BotButtons, InviteCard } from './thread-parts/BotButtons'
@@ -265,10 +265,10 @@ export const MessageRow = memo(function MessageRow(props: MessageRowProps) {
       setMenu(null)
       if (action === 'info') useStore.getState().openDialog({ type: 'message-info', message: m })
       else
-        void hasSecret('ai').then((ready) =>
+        void hasAi().then((ready) =>
           ready
             ? startTranslation()
-            : useStore.getState().showToast('Add your AI key in Settings first.'),
+            : useStore.getState().showToast('Set up AI help in Settings first.'),
         )
       return true
     }

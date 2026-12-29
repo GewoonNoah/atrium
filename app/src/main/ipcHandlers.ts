@@ -16,7 +16,8 @@ import {
 import { isLanguage } from '../shared/languages'
 import { IPC, type CoreConnection, type LoginWindowParams } from '../shared/ipc'
 import type { AppIcon } from './appIcon'
-import { aiChat, aiHear, aiTranscribe } from './ai'
+import { aiChat, aiHear, aiModels, aiTranscribe } from './ai'
+import { askClaude, claudeState } from './claude'
 import { pageLocked } from './beside'
 import { makeBackup, restoreBackup } from './backup'
 import type { CoreSupervisor } from './core'
@@ -262,6 +263,13 @@ export function registerIpc(deps: IpcDeps): void {
 
   handle(IPC.aiChat, (_event, params: unknown) =>
     aiChat(secrets, params as Parameters<typeof aiChat>[1]),
+  )
+  handle(IPC.aiModels, (_event, baseUrl: unknown) => aiModels(baseUrl))
+  handle(IPC.aiClaude, (_event, params: unknown) =>
+    askClaude(params as Parameters<typeof askClaude>[0]),
+  )
+  handle(IPC.claudeState, (_event, fresh: unknown, folder: unknown) =>
+    claudeState(fresh === true, folder),
   )
   handle(IPC.aiTranscribe, (_event, params: unknown) =>
     aiTranscribe(secrets, params as Parameters<typeof aiTranscribe>[1], readyConnection(core)),

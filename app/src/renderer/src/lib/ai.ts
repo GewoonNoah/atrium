@@ -1,5 +1,6 @@
 import type { AiChatParams } from '@shared/ipc'
 import { getClient } from '@/api/session'
+import { ownHelper } from '@/lib/aiProvider'
 import { td } from '@/lib/i18n'
 import { inCloud } from '@/lib/cloudKeys'
 import { isWebVersion } from '@/lib/web'
@@ -16,18 +17,38 @@ export function bridgeError(error: unknown, fallback: string): string {
   return td(clean) || fallback
 }
 
-/** Asks the user's own AI service. The key stays in the main process, or in the cloud. */
-export async function askAi(instruction: string, text: string): Promise<string> {
-  const { aiUrl, aiModel } = useStore.getState().prefs
+/**
+ * Asks what the user chose for AI help. The key of a service stays in the main process, or in the
+ * cloud. `soon` is for a suggestion while somebody writes: better fast than thorough.
+ */
+export async function askAi(instruction: string, text: string, soon = false): Promise<string> {
+  const { aiUrl, aiModel, aiLocalUrl, aiLocalModel, claudeModel, claudeFolder } =
+    useStore.getState().prefs
   const messages: AiChatParams['messages'] = [
     { role: 'system', content: instruction },
     { role: 'user', content: text },
   ]
-  if (await inCloud('ai')) return (await getClient().aiChat(aiModel, messages)).text
-  if (isWebVersion) return (await getClient().webWindow<Said>('ai', { instruction, text })).text
+  const own = ownHelper()
+  if (!own) {
+    if (await inCloud('ai')) return (await getClient().aiChat(aiModel, messages)).text
+    if (isWebVersion)
+      return (await getClient().webWindow<Said>('ai', { instruction, text, soon })).text
+  }
   const bridge = window.atrium
   if (!bridge) throw new Error('This only works in the desktop app')
-  return bridge.aiChat({ baseUrl: aiUrl, model: aiModel, messages }).catch((e: unknown) => {
+  const answer =
+    own === 'claude'
+      ? bridge.aiClaude({
+          model: soon ? 'haiku' : claudeModel,
+          instruction,
+          text,
+          soon,
+          folder: claudeFolder,
+        })
+      : own === 'local'
+        ? bridge.aiChat({ baseUrl: aiLocalUrl, model: aiLocalModel, messages, own: true, soon })
+        : bridge.aiChat({ baseUrl: aiUrl, model: aiModel, messages })
+  return answer.catch((e: unknown) => {
     throw new Error(bridgeError(e, 'The AI service did not answer.'))
   })
 }

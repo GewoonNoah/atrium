@@ -1004,6 +1004,11 @@ details.sgroup > .srows {
   min-width: 180px;
 }
 
+.secret .select {
+  width: auto;
+  max-width: min(100%, 340px);
+}
+
 .secret-state {
   display: flex;
   align-items: center;

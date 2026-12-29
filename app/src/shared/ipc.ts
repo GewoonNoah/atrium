@@ -99,6 +99,32 @@ export interface AiChatParams {
   baseUrl: string
   model: string
   messages: { role: 'system' | 'user' | 'assistant'; content: string }[]
+  /** A model on this computer or in its network: it never gets the key of the AI service. */
+  own?: boolean
+  /** A suggestion while somebody writes: a short answer is enough. */
+  soon?: boolean
+}
+
+/** A question for the Claude Code that the person installed on this computer. */
+export interface AiClaudeParams {
+  model: string
+  instruction: string
+  text: string
+  /** A suggestion while somebody writes: the next question gets a program that already runs. */
+  soon?: boolean
+  /** Which sign-in to use, by the name of its folder; empty for the one it uses by itself. */
+  folder?: string
+}
+
+export interface ClaudeState {
+  installed: boolean
+  signedIn: boolean
+  /** Such as "pro" or "max"; empty when it is not known or not a plan. */
+  plan: string
+  /** The name of the folder with the sign-in that this is about; empty for one somewhere else. */
+  folder: string
+  /** All of those in the home folder, for a person with more than one sign-in. */
+  folders: string[]
 }
 
 export interface AiTranscribeParams {
@@ -524,6 +550,11 @@ export interface AtriumBridge {
   /** Moves a key to the always-on Atrium that the chats come from, and forgets it here. */
   shareSecret(name: SecretName, address?: string): Promise<void>
   aiChat(params: AiChatParams): Promise<string>
+  /** The names of the models that a program on this computer or in its network has. */
+  aiModels(baseUrl: string): Promise<string[]>
+  aiClaude(params: AiClaudeParams): Promise<string>
+  /** Whether Claude Code is here and signed in. `fresh` looks again. */
+  claudeState(fresh?: boolean, folder?: string): Promise<ClaudeState>
   aiTranscribe(params: AiTranscribeParams): Promise<string>
   getSpeechState(): Promise<SpeechState>
   onSpeechState(listener: (state: SpeechState) => void): () => void
@@ -671,6 +702,9 @@ export const IPC = {
   setSecret: 'atrium:set-secret',
   shareSecret: 'atrium:share-secret',
   aiChat: 'atrium:ai-chat',
+  aiModels: 'atrium:ai-models',
+  aiClaude: 'atrium:ai-claude',
+  claudeState: 'atrium:claude-state',
   aiTranscribe: 'atrium:ai-transcribe',
   getSpeechState: 'atrium:get-speech-state',
   speechState: 'atrium:speech-state',

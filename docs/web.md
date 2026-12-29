@@ -231,6 +231,10 @@ These only work in the app on the computer, and the computer refuses them when a
   Infaris. The passwords and keys of those accounts stay on the computer. For calendars in the cloud only
   signing in to Calendar by Infaris and Microsoft needs the app
 - the keys of the AI service and GIF search, unless your chats are in the cloud, and the speech model
+- choosing a model on the computer or Claude Code for AI help. Those programs run on that computer, so you
+  choose them there. The browser then uses them through the app, also for **Suggest the rest of your
+  message**, which you turn on in each browser by itself. In a browser with chats from the cloud, the cloud
+  does the AI help with the key that is kept there
 - AI agents, backups and cleaning up files. Whether agents may send agent messages is one of
   those settings, because it is about the agents on that computer. Hiding agent messages in a chat works here
 - keeping view-once and disappearing messages, and showing who typed but sent nothing, unless your chats
