@@ -53,12 +53,12 @@ export interface WindowsOptions {
   onSessionEnd: () => void
 }
 
-/** What the page says its colours are; null for anything else than three colours. */
+/** What the page says its colours are; null for anything else than two colours. */
 export function windowColors(value: unknown): WindowColors | null {
   if (typeof value !== 'object' || value === null) return null
-  const { page, bar, symbols } = value as Record<string, unknown>
+  const { page, symbols } = value as Record<string, unknown>
   const ok = (v: unknown): v is string => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v)
-  return ok(page) && ok(bar) && ok(symbols) ? { page, bar, symbols } : null
+  return ok(page) && ok(symbols) ? { page, symbols } : null
 }
 
 const inSight = (win: BrowserWindow): boolean =>
@@ -68,16 +68,12 @@ const inSight = (win: BrowserWindow): boolean =>
 let colors: WindowColors | null = null
 
 function chrome(): { background: string; color: string; symbolColor: string; height: number } {
-  if (colors)
-    return {
-      background: colors.page,
-      color: colors.bar,
-      symbolColor: colors.symbols,
-      height: TITLEBAR_HEIGHT,
-    }
-  return nativeTheme.shouldUseDarkColors
-    ? { background: '#0F1115', color: '#14171C', symbolColor: '#B3B9C4', height: TITLEBAR_HEIGHT }
-    : { background: '#FFFFFF', color: '#F7F7F8', symbolColor: '#4B5160', height: TITLEBAR_HEIGHT }
+  const standard = nativeTheme.shouldUseDarkColors
+    ? { page: '#0F1115', symbols: '#B3B9C4' }
+    : { page: '#FFFFFF', symbols: '#4B5160' }
+  const { page, symbols } = colors ?? standard
+  // Nothing behind the window buttons: the page is there (styles/titlebar.css).
+  return { background: page, color: '#00000000', symbolColor: symbols, height: TITLEBAR_HEIGHT }
 }
 
 function installZoomKeys(win: BrowserWindow): void {

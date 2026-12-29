@@ -226,9 +226,9 @@ export function applyAppearance(prefs: Prefs): Look {
       if (value) root.style.setProperty(`--${name}`, value)
       else root.style.removeProperty(`--${name}`)
     }
-    const { bg, rail, soft } = palette.tokens
+    const { bg, soft } = palette.tokens
     // Not in an older desktop shell or in the browser.
-    if (bg && rail && soft) window.atrium?.setWindowColors?.({ page: bg, bar: rail, symbols: soft })
+    if (bg && soft) window.atrium?.setWindowColors?.({ page: bg, symbols: soft })
     const tokens = deriveAccent(accentHex(look.accent) ?? DEFAULT_ACCENT_HEX, palette)
     // The colour that belongs to a look is used as it is there.
     const own = OWN_FILLS[look.variant]

@@ -40,7 +40,11 @@ followFront(leads(useStore.getState()), () => {
 if (!isPane && !useStore.getState().soloKey)
   startSplit({ handsfree: () => useHands.getState().toggle(), reload: () => void reloadPage() })
 // The title bar is part of the page around a pane, and some systems have their own.
-if (window.atrium?.titleBar && !isPane) document.documentElement.dataset.chrome = 'desktop'
+if (window.atrium?.titleBar && !isPane) {
+  document.documentElement.dataset.chrome = 'desktop'
+  // macOS has its buttons at the left, above the rail (styles/titlebar.css).
+  if (window.atrium.platform !== 'darwin') document.documentElement.dataset.controls = 'right'
+}
 
 const root = document.getElementById('root')
 if (!root) throw new Error('Missing #root')

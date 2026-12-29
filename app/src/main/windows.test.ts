@@ -42,8 +42,8 @@ it('keeps every window out of screenshots, also a document', () => {
 })
 
 it('takes only real colours for the window', () => {
-  const colors = { page: '#10203a', bar: '#0c1830', symbols: '#C4C4C4' }
+  const colors = { page: '#10203a', symbols: '#C4C4C4' }
   expect(windowColors(colors)).toEqual(colors)
-  for (const bad of [null, 'x', {}, { ...colors, bar: 'red' }, { ...colors, page: 5 }])
+  for (const bad of [null, 'x', {}, { ...colors, symbols: 'red' }, { ...colors, page: 5 }])
     expect(windowColors(bad)).toBeNull()
 })
