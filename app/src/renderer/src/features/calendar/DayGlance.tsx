@@ -6,6 +6,7 @@ import { addDays, formatClock, startOfDay } from '@/lib/time'
 import { useStore } from '@/store'
 import { useCalendar } from '@/store/calendar'
 import { useEventColor } from './colors'
+import { acrossStyle } from './EventBox'
 import { titleOf } from './text'
 
 /** The hours around an event, so that you see what comes before and after it. */
@@ -50,8 +51,7 @@ export function DayGlance({ event }: { event: CalendarItem }) {
             ...colorOf(p.event),
             top: at(top),
             height: at(height),
-            left: `${(p.column / p.columns) * 100}%`,
-            width: `${100 / p.columns}%`,
+            ...acrossStyle(p),
           }
           const text = (
             <>

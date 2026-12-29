@@ -1,7 +1,8 @@
-import { Mail, X } from 'lucide-react'
+import { CalendarDays, Mail, Video, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Avatar } from '@/components/Avatar'
 import { dropNotice, useNotices, type Notice } from '@/lib/notices'
+import { isEventLink, openEventLink } from '@/lib/openEventLink'
 import { openNotifiedChat } from '@/lib/openNotified'
 import { isWebVersion } from '@/lib/web'
 import { useStore } from '@/store'
@@ -26,7 +27,10 @@ const isMail = (n: Notice): boolean => /^mail(box)?:/.test(n.chatId)
 function open(n: Notice): void {
   dropNotice(n.tag)
   const s = useStore.getState()
-  if (s.soloKey) {
+  if (isEventLink(n.chatId)) {
+    // A window for one chat has no calendar.
+    if (!s.soloKey) void openEventLink(n.chatId)
+  } else if (s.soloKey) {
     // A window for one chat has no room for another one.
     if (!n.key || n.key === s.soloKey) return
     if (isWebVersion) openChatWindow(n.key)
@@ -36,7 +40,7 @@ function open(n: Notice): void {
 }
 
 function Card({ notice }: { notice: Notice }) {
-  const { title, body, face, tag } = notice
+  const { title, body, face, tag, join } = notice
   // Somebody on their way to it must not lose it.
   const [held, setHeld] = useState(false)
   useEffect(() => {
@@ -63,7 +67,11 @@ function Card({ notice }: { notice: Notice }) {
           />
         ) : (
           <span className="notice-icon">
-            <Mail size={18} aria-hidden="true" />
+            {isEventLink(notice.chatId) ? (
+              <CalendarDays size={18} aria-hidden="true" />
+            ) : (
+              <Mail size={18} aria-hidden="true" />
+            )}
           </span>
         )}
         <span className="notice-text">
@@ -71,6 +79,17 @@ function Card({ notice }: { notice: Notice }) {
           <span>{body}</span>
         </span>
       </button>
+      {join && (
+        <a
+          className="btn primary"
+          href={join}
+          target="_blank"
+          rel="noreferrer noopener"
+          onClick={() => dropNotice(tag)}
+        >
+          <Video size={15} aria-hidden="true" /> Join
+        </a>
+      )}
       <button
         type="button"
         className="icon-btn"

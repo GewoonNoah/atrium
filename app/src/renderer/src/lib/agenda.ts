@@ -3,7 +3,7 @@ import type { MailInvite } from '@/api/mail'
 import { dayOf } from './invite'
 import { addDays, startOfDay } from './time'
 
-export const CALENDAR_VIEWS = ['day', 'week', 'month', 'list'] as const
+export const CALENDAR_VIEWS = ['day', 'two', 'week', 'month', 'list'] as const
 export type CalendarView = (typeof CALENDAR_VIEWS)[number]
 
 const pad = (n: number): string => String(n).padStart(2, '0')
@@ -67,6 +67,7 @@ export function daysOf(view: CalendarView, at: number, week = PLAIN_WEEK): numbe
   const weeks = (from: number, n: number): number[] =>
     count(from, n * 7).filter((d) => week.weekends || !isWeekend(d))
   if (view === 'day') return [startOfDay(at)]
+  if (view === 'two') return count(startOfDay(at), 2)
   if (view === 'week') return weeks(startOfWeek(at, week.first), 1)
   if (view === 'list') return count(startOfDay(at), LIST_DAYS)
   const first = startOfWeek(firstOfMonth(at), week.first)
@@ -79,6 +80,7 @@ export function daysOf(view: CalendarView, at: number, week = PLAIN_WEEK): numbe
 /** The same place in the period before or after this one. */
 export function movedBy(view: CalendarView, at: number, by: -1 | 1): number {
   if (view === 'day') return addDays(at, by)
+  if (view === 'two') return addDays(at, by * 2)
   if (view === 'week') return addDays(at, by * 7)
   if (view === 'list') return addDays(at, by * LIST_DAYS)
   const d = new Date(at)
@@ -119,13 +121,19 @@ export function byTime(a: CalendarItem, b: CalendarItem): number {
   )
 }
 
+/** A part of the width of a day: `share` of all of it, and then `steps` to the right or left. */
+export interface Across {
+  share: number
+  steps: number
+}
+
 export interface Placed {
   event: CalendarItem
   /** In minutes on the clock of that day. */
   top: number
   height: number
-  column: number
-  columns: number
+  left: Across
+  width: Across
 }
 
 /** The least that an event takes, so that its title can be read. */
@@ -139,29 +147,58 @@ const minutes = (at: number, day: number): number => {
   return d.getHours() * 60 + d.getMinutes()
 }
 
-/** Puts the events of one day beside each other where they overlap. */
+/** What begins within this many minutes of another one would lie over its title. */
+const TITLE = 40
+
+/** Events that share a width, each in a column. They lie on `on`, or on the day itself. */
+interface Row {
+  on: { row: Row; column: number } | null
+  /** When each column is free again. */
+  ends: number[]
+}
+
+/**
+ * Lays out the events of one day as Apple does. What begins later lies on what goes on already, a
+ * step to the right, so that the title below it can still be read. What begins at about the same
+ * time shares the width.
+ */
 export function placeDay(events: readonly CalendarItem[], day: number): Placed[] {
   const list = events.filter((e) => !isLong(e) && isOn(e, day)).sort(byTime)
-  const out: Placed[] = []
-  let group: Placed[] = []
-  let ends: number[] = []
-  const close = (): void => {
-    for (const p of group) p.columns = ends.length
-    out.push(...group)
-    group = []
-    ends = []
-  }
+  const out: { event: CalendarItem; top: number; height: number; row: Row; column: number }[] = []
   for (const event of list) {
     const top = Math.min(minutes(event.start, day), 24 * 60 - SHORTEST)
     const height = Math.max(minutes(event.end, day) - top, SHORTEST)
-    if (ends.length > 0 && Math.max(...ends) <= top) close()
-    let column = ends.findIndex((end) => end <= top)
-    if (column < 0) column = ends.length
-    ends[column] = top + height
-    group.push({ event, top, height, column, columns: 1 })
+    // The last one that still goes on is the one on top.
+    const below = out.findLast((p) => p.top + p.height > top)
+    let row = below?.row
+    let column = row?.ends.findIndex((end) => end <= top) ?? 0
+    if (below && row && column < 0 && top - below.top < TITLE) column = row.ends.length
+    if (!row || column < 0) {
+      row = { on: below ? { row: below.row, column: below.column } : null, ends: [] }
+      column = 0
+    }
+    row.ends[column] = top + height
+    out.push({ event, top, height, row, column })
   }
-  close()
-  return out
+  const across = (row: Row, column: number): Pick<Placed, 'left' | 'width'> => {
+    const box = row.on && across(row.on.row, row.on.column)
+    const n = row.ends.length
+    const share = (box?.width.share ?? 1) / n
+    const steps = ((box?.width.steps ?? 0) - (box ? 1 : 0)) / n
+    return {
+      left: {
+        share: (box?.left.share ?? 0) + share * column,
+        steps: (box ? box.left.steps + 1 : 0) + steps * column,
+      },
+      width: { share, steps },
+    }
+  }
+  return out.map(({ event, top, height, row, column }) => ({
+    event,
+    top,
+    height,
+    ...across(row, column),
+  }))
 }
 
 /** The most hours that the part of a day around an event shows. */

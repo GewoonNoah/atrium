@@ -5,10 +5,13 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronUp,
+  CalendarSearch,
   Plus,
+  Search,
   SlidersHorizontal,
 } from 'lucide-react'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from 'react'
+import type { CalendarOverview } from '@/api/calendar'
 import { getClient } from '@/api/session'
 import { Popover } from '@/components/Popover'
 import { useCompactMail, usePhone } from '@/hooks/useNarrow'
@@ -45,9 +48,11 @@ import { openNextEvent } from './nextEvent'
 import { NextUp } from './NextUp'
 import { RequestsButton } from './Requests'
 import { useCalendarLook } from './useLook'
+import { WeekStrip } from './WeekStrip'
 
 const VIEWS: { value: CalendarView; label: string; key: string }[] = [
   { value: 'day', label: 'Day', key: 'd' },
+  { value: 'two', label: '2 days', key: '2' },
   { value: 'week', label: 'Week', key: 'w' },
   { value: 'month', label: 'Month', key: 'm' },
   { value: 'list', label: 'List', key: 'l' },
@@ -68,13 +73,21 @@ const AHEAD = 70
 const KEYS = Object.fromEntries(VIEWS.map((v) => [v.key, v.value]))
 
 const month = new Intl.DateTimeFormat('en-GB', { month: 'long' })
+const weekday = new Intl.DateTimeFormat('en-GB', { weekday: 'short' })
 const oneDay = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })
 const short = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' })
 const long = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long' })
 
 /** What the page is about, and the year or the week beside it. */
-function titleFor(view: CalendarView, at: number, days: number[]): [main: string, side: string] {
+function titleFor(
+  view: CalendarView,
+  at: number,
+  days: number[],
+  phone: boolean,
+): [main: string, side: string] {
   const [first, last] = [days[0]!, days.at(-1)!]
+  // On a phone the days have their dates above them, so the month is enough.
+  if (phone) return [month.format(at), String(new Date(at).getFullYear())]
   const year = String(new Date(view === 'month' ? at : last).getFullYear())
   if (view === 'day') return [oneDay.format(at), year]
   if (view === 'month') return [month.format(at), year]
@@ -98,7 +111,7 @@ export function CalendarPage() {
   const months = useCalendar((s) => s.months)
   const waiting = useCalendar((s) => s.waiting)
   const today = startOfDay(useNow())
-  const view = chosen ?? (phone ? 'list' : 'week')
+  const view = chosen ?? (phone ? 'two' : 'week')
   const { go } = useCalendar.getState()
   const step = useCallback(
     (by: -1 | 1) =>
@@ -110,14 +123,26 @@ export function CalendarPage() {
 
   const look = useCalendarLook()
   const days = useMemo(() => daysOf(view, at, look.week), [view, at, look.week])
-  const body = useSlide(at, view)
+  /** Where a finger took the page itself, so that it does not come from the side once more. */
+  const panned = useRef<number | null>(null)
+  const body = useSlide(at, view, panned)
+  const pan = useCallback(
+    (by: number) => {
+      panned.current = addDays(at, by)
+      useCalendar.getState().go(panned.current)
+    },
+    [at],
+  )
+  const hours = view === 'day' || view === 'two' || view === 'week'
+  // A finger can pull the days beside these into view.
+  const beside = phone && hours ? (view === 'week' ? 7 : days.length) : 0
   const from = days[0]!
   const to = addDays(days.at(-1)!, 1)
   // The month goes on below, and what is above it is there from the start: a week is as high as
   // what is in it, so what came in later would push the page away.
   const start = view === 'month' ? overview?.from : undefined
-  const since = start ? Math.min(from, start) : from
-  const until = view === 'month' ? addDays(to, AHEAD) : to
+  const since = start ? Math.min(from, start) : addDays(from, -beside)
+  const until = addDays(to, view === 'month' ? AHEAD : beside)
   const choices = useStore((s) => s.prefs.calendarMerged)
   const calendars = overview?.calendars
   const events = useMemo(
@@ -164,6 +189,7 @@ export function CalendarPage() {
         else if (e.key === 'n') newEvent(day)
         else if (e.key === 'o') void openNextEvent()
         else if (e.key === 'b' && !compact) usePanels.getState().setSide(!side)
+        else if (e.key === 'f') s.openDialog({ type: 'calendar-free' })
         else if (KEYS[e.key]) go(at, KEYS[e.key])
         else return
         e.preventDefault()
@@ -183,7 +209,7 @@ export function CalendarPage() {
 
   const outside = to <= overview.from || from >= overview.to
   const writable = overview.calendars.some((c) => !c.read_only)
-  const [main, beside] = titleFor(view, at, days)
+  const [main, extra] = titleFor(view, at, days, phone)
   const down = view === 'month'
   const [Earlier, Later] = down ? [ChevronUp, ChevronDown] : [ChevronLeft, ChevronRight]
   return (
@@ -203,69 +229,61 @@ export function CalendarPage() {
       )}
       <section className="cal-main" aria-label="Calendar">
         <header className="cal-head">
+          {phone && !down && (
+            <button
+              type="button"
+              className="icon-btn cal-round cal-back"
+              aria-label="Month"
+              onClick={() => go(at, 'month')}
+            >
+              <ChevronLeft size={22} aria-hidden="true" />
+            </button>
+          )}
           <h1 aria-live="polite">
-            {main} {(!phone || down) && <span>{beside}</span>}
+            {main} <span>{extra}</span>
           </h1>
           {phone ? (
-            <>
-              {/* The month scrolls with a finger, so it needs no arrows. */}
-              {!down && (
-                <div className="cal-nav">
-                  <button
-                    type="button"
-                    className="icon-btn"
-                    aria-label="Earlier"
-                    onClick={() => step(-1)}
-                  >
-                    <ChevronLeft size={20} aria-hidden="true" />
-                  </button>
-                  <button
-                    type="button"
-                    className="icon-btn"
-                    aria-label="Later"
-                    onClick={() => step(1)}
-                  >
-                    <ChevronRight size={20} aria-hidden="true" />
-                  </button>
-                </div>
+            <Popover
+              label="What to show"
+              className="cal-options cal-pick"
+              trigger={(t) => (
+                <button
+                  type="button"
+                  className="icon-btn cal-round"
+                  aria-label="What to show"
+                  {...t}
+                >
+                  <SlidersHorizontal size={19} aria-hidden="true" />
+                </button>
               )}
-              <button
-                type="button"
-                className="icon-btn"
-                aria-label="Today"
-                onClick={() => go(Date.now())}
-              >
-                <span className="cal-today">{new Date(today).getDate()}</span>
-              </button>
-              <RequestsButton />
-              <Popover
-                label="Calendar"
-                className="cal-options cal-pick"
-                trigger={(t) => (
-                  <button type="button" className="icon-btn" aria-label="View and calendars" {...t}>
-                    <SlidersHorizontal size={19} aria-hidden="true" />
+            >
+              {(close) => (
+                <>
+                  <div className="cal-views">
+                    <Segmented
+                      label="What to show"
+                      value={view}
+                      options={VIEWS}
+                      onChange={(v) => {
+                        go(at, v)
+                        close()
+                      }}
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    className="menu-item"
+                    onClick={() => {
+                      close()
+                      useStore.getState().openDialog({ type: 'calendar-free' })
+                    }}
+                  >
+                    <CalendarSearch size={18} aria-hidden="true" /> <span>Find free time</span>
                   </button>
-                )}
-              >
-                {(close) => (
-                  <>
-                    <div className="cal-views">
-                      <Segmented
-                        label="What to show"
-                        value={view}
-                        options={VIEWS}
-                        onChange={(v) => {
-                          go(at, v)
-                          close()
-                        }}
-                      />
-                    </div>
-                    <Calendars overview={overview} close={close} />
-                    <CalendarOptions stacked />
-                  </>
-                )}
-              </Popover>
-            </>
+                  <CalendarOptions stacked />
+                </>
+              )}
+            </Popover>
           ) : (
             <>
               <div className="cal-tools" role="group" aria-label="Calendars and requests">
@@ -300,6 +318,15 @@ export function CalendarPage() {
                   </button>
                 )}
                 <RequestsButton />
+                <button
+                  type="button"
+                  className="icon-btn"
+                  aria-label="Find free time"
+                  title="Find free time  F"
+                  onClick={() => useStore.getState().openDialog({ type: 'calendar-free' })}
+                >
+                  <CalendarSearch size={18} aria-hidden="true" />
+                </button>
               </div>
               <div className="cal-nav">
                 <button
@@ -379,7 +406,7 @@ export function CalendarPage() {
               </Popover>
             </>
           )}
-          {writable && (
+          {writable && !phone && (
             <button
               type="button"
               className="btn primary cal-new"
@@ -404,6 +431,9 @@ export function CalendarPage() {
             Atrium keeps your events from 3 months back to a year ahead. This is outside that time.
           </p>
         )}
+        {phone && (view === 'day' || view === 'two') && (
+          <WeekStrip at={at} days={days} today={today} first={look.week.first} onGo={go} />
+        )}
         <MergeQuestion groups={same} />
         <div ref={body} className="cal-body">
           {view === 'month' ? (
@@ -411,22 +441,89 @@ export function CalendarPage() {
           ) : view === 'list' ? (
             <DayList days={days} today={today} events={events} dimPast={look.dimPast} />
           ) : (
-            <HourGrid days={days} today={today} events={events} writable={writable} look={look} />
+            <HourGrid
+              days={days}
+              today={today}
+              events={events}
+              writable={writable}
+              look={look}
+              onPan={phone ? pan : undefined}
+            />
           )}
         </div>
+        {phone && (
+          <Dock
+            today={today}
+            overview={overview}
+            onToday={() => go(Date.now())}
+            onNew={writable ? () => newEvent(day) : undefined}
+          />
+        )}
       </section>
     </main>
   )
 }
 
+/** The buttons of a phone, under the thumb: today, what is shown, requests, search and a new event. */
+function Dock({
+  today,
+  overview,
+  onToday,
+  onNew,
+}: {
+  today: number
+  overview: CalendarOverview
+  onToday: () => void
+  onNew?: () => void
+}) {
+  return (
+    <div className="cal-dock" role="group" aria-label="Calendar">
+      <button type="button" className="cal-dock-today" aria-label="Today" onClick={onToday}>
+        <small>{weekday.format(today)}</small>
+        <b>{new Date(today).getDate()}</b>
+      </button>
+      <div className="cal-dock-bar">
+        <Popover
+          label="Calendars"
+          className="cal-pick"
+          trigger={(t) => (
+            <button type="button" className="icon-btn" aria-label="Calendars" {...t}>
+              <CalendarDays size={21} aria-hidden="true" />
+            </button>
+          )}
+        >
+          {(close) => <Calendars overview={overview} close={close} />}
+        </Popover>
+        <RequestsButton />
+        <button
+          type="button"
+          className="icon-btn"
+          aria-label="Search"
+          onClick={() => useStore.getState().setPaletteOpen(true)}
+        >
+          <Search size={21} aria-hidden="true" />
+        </button>
+      </div>
+      {onNew && (
+        <button type="button" className="cal-dock-new" aria-label="New event" onClick={onNew}>
+          <Plus size={24} aria-hidden="true" />
+        </button>
+      )}
+    </div>
+  )
+}
+
 /** Going on lets the page come from that side. What it shows is there at once, so nothing waits. */
-function useSlide(at: number, view: CalendarView) {
+function useSlide(at: number, view: CalendarView, panned: RefObject<number | null>) {
   const ref = useRef<HTMLDivElement>(null)
   const before = useRef({ at, view })
   useLayoutEffect(() => {
     const old = before.current
     before.current = { at, view }
     if (old.at === at && old.view === view) return
+    const pulled = panned.current === at
+    panned.current = null
+    if (pulled && old.view === view) return
     // The month scrolls there itself.
     if (old.view === view && view === 'month') return
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
@@ -438,7 +535,7 @@ function useSlide(at: number, view: CalendarView) {
       ],
       { duration: 200, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' },
     )
-  }, [at, view])
+  }, [at, view, panned])
   return ref
 }
 

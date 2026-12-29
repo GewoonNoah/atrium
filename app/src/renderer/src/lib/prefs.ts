@@ -159,6 +159,8 @@ export interface Prefs {
   /** Minutes of a new event. */
   calendarLength: number
   calendarDimPast: boolean
+  /** Minutes before an event that Atrium tells about it; -1 is never. */
+  calendarAlert: number
   /** Your own colour for a calendar, "#rrggbb" by its id. Only in Atrium. */
   calendarColors: Record<string, string>
   /** Which events that are the same show as one, see lib/mergeEvents.ts. */
@@ -294,6 +296,7 @@ export const defaultPrefs: Prefs = {
   calendarTo: '17:00',
   calendarLength: 60,
   calendarDimPast: true,
+  calendarAlert: 10,
   calendarColors: {},
   calendarMerged: {},
   phoneTabs: [],

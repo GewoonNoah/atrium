@@ -58,6 +58,11 @@ describe('the days on the screen', () => {
     expect(dayKey(movedBy('week', at(28), 1))).toBe('2027-01-04')
   })
 
+  it('shows two days and goes on after them', () => {
+    expect(daysOf('two', at(29, 15)).map(dayKey)).toEqual(['2026-12-29', '2026-12-30'])
+    expect(dayKey(movedBy('two', at(29), 1))).toBe('2026-12-31')
+  })
+
   it('goes back to the begin of this month first', () => {
     expect(dayKey(monthStart(at(28), -1))).toBe('2026-12-01')
     expect(dayKey(monthStart(at(1), -1))).toBe('2026-11-01')
@@ -72,21 +77,46 @@ describe('the days on the screen', () => {
 })
 
 describe('placeDay', () => {
-  it('puts what overlaps beside each other, and the next one over the whole width', () => {
-    const placed = placeDay(
-      [
-        event('a', at(28, 9), at(28, 11)),
-        event('b', at(28, 10), at(28, 12)),
-        event('c', at(28, 11), at(28, 11, 30)),
+  /** The place of each event: its left side and its width, as a share of the day and in steps. */
+  const across = (events: CalendarItem[]): unknown[] =>
+    placeDay(events, at(28)).map(({ event: e, left, width }) => [
+      e.id,
+      [left.share, left.steps],
+      [width.share, width.steps],
+    ])
+
+  it('lays what begins later a step to the right on what goes on', () => {
+    expect(
+      across([
+        event('work', at(28, 8), at(28, 15, 30)),
+        event('trip', at(28, 9), at(28, 16)),
+        event('call', at(28, 10), at(28, 10, 25)),
+        event('film', at(28, 13), at(28, 14)),
+        event('chores', at(28, 16), at(28, 16, 30)),
+      ]),
+    ).toEqual([
+      ['work', [0, 0], [1, 0]],
+      ['trip', [0, 1], [1, -1]],
+      ['call', [0, 2], [1, -2]],
+      ['film', [0, 2], [1, -2]],
+      ['chores', [0, 0], [1, 0]],
+    ])
+  })
+
+  it('shares the width between what begins at about the same time', () => {
+    expect(
+      across([
+        event('a', at(28, 9), at(28, 12)),
+        event('b', at(28, 9, 30), at(28, 10)),
+        event('c', at(28, 10), at(28, 11)),
         event('d', at(28, 13), at(28, 14)),
-      ],
-      at(28),
-    )
-    expect(placed.map((p) => [p.event.id, p.top, p.column, p.columns])).toEqual([
-      ['a', 540, 0, 2],
-      ['b', 600, 1, 2],
-      ['c', 660, 0, 2],
-      ['d', 780, 0, 1],
+      ]),
+      // The place of b is free again when c begins.
+    ).toEqual([
+      ['a', [0, 0], [0.5, 0]],
+      ['b', [0.5, 0], [0.5, 0]],
+      ['c', [0.5, 0], [0.5, 0]],
+      ['d', [0, 0], [1, 0]],
     ])
   })
 

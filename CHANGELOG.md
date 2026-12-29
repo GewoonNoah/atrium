@@ -42,6 +42,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- The calendar looks and works like the one of Apple: 2 days beside each other, events that lie on each other with a bar in their colour, a red line for now, and on a phone a week to swipe, round buttons at the bottom and days that move along with your finger ([docs/calendar.md](docs/calendar.md#use-it)).
+- A notification before an event starts, 10 minutes ahead unless you choose something else, with a button to join the meeting ([docs/calendar.md](docs/calendar.md#use-it)).
+- Handy in the calendar: type the day, time and place in the name of an event, find free time and send it to a chat (<kbd>F</kbd>), make a copy of an event, and see what you already have at that time ([docs/calendar.md](docs/calendar.md#use-it)).
 - Many more keyboard shortcuts. <kbd>G</kbd> and then a letter goes to a page: <kbd>A</kbd> for the calendar, <kbd>M</kbd> for mail, <kbd>D</kbd> for Today and <kbd>C</kbd> for the chats. On the message you point at, <kbd>Ctrl</kbd> <kbd>C</kbd> copies the photo, <kbd>O</kbd> opens it and <kbd>D</kbd> saves it. There are keys for a new mail, a new event and the next event as well. Press <kbd>?</kbd> for all of them, now with those of mail, the calendar and photos; most can be changed in Settings, Actions and shortcuts.
 - **Edit chat**: <kbd>Ctrl</kbd> <kbd>T</kbd> (<kbd>Alt</kbd> <kbd>T</kbd> in a browser tab) puts everything you can change about a chat on one screen, such as its name, labels, notifications, sound and whether you read privately.
 - From an invitation in a mail, or the answer of somebody to yours, you go to the event in your calendar with **Open in calendar**. Is it not in there, then **Show this day** shows what else you have.

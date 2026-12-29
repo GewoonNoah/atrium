@@ -13,6 +13,8 @@ export interface Notice {
   /** A newer one with the same tag takes its place. */
   tag: string
   face?: Face
+  /** The address of a meeting that begins. */
+  join?: string
 }
 
 /** More would cover too much of the page. */

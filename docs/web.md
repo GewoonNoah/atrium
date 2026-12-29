@@ -140,6 +140,10 @@ delete events, and choose what to show.
 The browser shows the calendars of the cloud when there are any, or when no computer with calendars can be
 reached.
 
+The [notification before an event](calendar.md#use-it) comes from the page itself, so only while Atrium is open in
+the browser: in Atrium while you are busy in it, and otherwise as a notification of the browser when you allowed
+those. The app on a computer gives them as long as it runs, also in the tray.
+
 The requests come from your mail, so the browser has them once you allow mail there.
 
 ## The chats of your computer beside those of the cloud

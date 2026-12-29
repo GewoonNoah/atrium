@@ -170,6 +170,7 @@ export function calendarClient({
     overview: () => get<CalendarOverview>('/v1/calendar'),
     /** From what Atrium keeps, so at once. */
     events: (from: number, to: number) => get<CalendarItem[]>('/v1/calendar/events', { from, to }),
+    event: (id: string) => get<CalendarItem>(event(id)),
     /** Every event with these words, what comes next first. Also from this computer. */
     search: (
       query: { q?: string; from?: number; to?: number; limit?: number },

@@ -1,18 +1,31 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
-import { Plus, Repeat } from 'lucide-react'
+import { Plus } from 'lucide-react'
 import type { CalendarItem } from '@/api/calendar'
 import { useNow } from '@/hooks/useNow'
-import { dayKey, isWeekend, placeBars, placeDay, type Placed } from '@/lib/agenda'
+import { usePan } from '@/hooks/usePan'
+import {
+  dayKey,
+  daysOf,
+  isWeekend,
+  placeBars,
+  placeDay,
+  weekNumber,
+  type Placed,
+} from '@/lib/agenda'
 import type { CalendarLook } from '@/lib/calendarLook'
 import { addDays, formatClock } from '@/lib/time'
 import { useStore } from '@/store'
 import { useCalendar } from '@/store/calendar'
 import { useEventColor } from './colors'
+import { acrossStyle, BarBody, EventBody } from './EventBox'
 import { moveEvent } from './move'
-import { hintOf, MergedMark } from './merge'
+import { hintOf } from './merge'
+import { Pages } from './Pages'
 import { titleOf } from './text'
 
 const weekday = new Intl.DateTimeFormat('en-GB', { weekday: 'short' })
+const letter = new Intl.DateTimeFormat('en-GB', { weekday: 'narrow' })
+const date = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' })
 const full = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })
 const HOURS = Array.from({ length: 24 }, (_, h) => h)
 const DAY_MINUTES = 24 * 60
@@ -37,6 +50,8 @@ interface Props {
   events: CalendarItem[]
   writable: boolean
   look: CalendarLook
+  /** For a finger, which pulls the days to the side: says how many days it went. */
+  onPan?: (days: number) => void
 }
 
 /** An event that the mouse has hold of, in minutes on the clock of a day. */
@@ -49,11 +64,23 @@ interface Held {
 type Grab = (e: PointerEvent, p: Placed, day: number, end: boolean) => void
 
 /** One day or a week, with the hours from top to bottom. */
-export function HourGrid({ days, today, events, writable, look }: Props) {
+export function HourGrid({ days, today, events, writable, look, onPan }: Props) {
+  const root = useRef<HTMLDivElement>(null)
   const scroller = useRef<HTMLDivElement>(null)
-  const bars = useMemo(() => placeBars(events, days), [events, days])
-  const colorOf = useEventColor()
-  const rows = bars.reduce((n, b) => Math.max(n, b.row + 1), 0)
+  const rows = useMemo(
+    () => placeBars(events, days).reduce((n, b) => Math.max(n, b.row + 1), 0),
+    [events, days],
+  )
+  // One or two days have their date above them; a week has a letter and a number on a phone.
+  const few = days.length <= 2
+  const narrow = !!onPan && !few
+  // A week goes on by whole weeks, and one or two days go on day by day.
+  const by = onPan ? (few ? days.length : 7) : 0
+  usePan(root, {
+    on: !!onPan,
+    stops: few ? days.length : 1,
+    onGo: (n) => onPan?.(few ? n : n * 7),
+  })
 
   // The morning is what most people come for; the night is above it.
   useEffect(() => {
@@ -73,7 +100,7 @@ export function HourGrid({ days, today, events, writable, look }: Props) {
     const { event } = p
     if (e.button !== 0 || e.pointerType !== 'mouse' || !event.can_edit || event.start < day) return
     e.stopPropagation()
-    const columns = [...scroller.current!.querySelectorAll('.cal-column')]
+    const columns = [...scroller.current!.querySelectorAll('.here > .cal-column')]
     const minuteAt = (y: number): number => {
       const box = columns[0]!.getBoundingClientRect()
       return ((y - box.top) / box.height) * DAY_MINUTES
@@ -131,55 +158,51 @@ export function HourGrid({ days, today, events, writable, look }: Props) {
     events,
     writable,
     look,
+    narrow,
     held,
     onGrab: grab,
   })
 
   return (
     <div
-      className={`cal-hours${held ? ' holding' : ''}`}
+      ref={root}
+      className={`cal-hours${held ? ' holding' : ''}${few ? ' few' : ''}${narrow ? ' narrow' : ''}`}
       style={{ '--days': days.length, '--cal-hour': `${look.hour}px` } as React.CSSProperties}
     >
       <div className="cal-days-head">
-        <span />
-        {days.map((d) => (
-          <button
-            key={d}
-            type="button"
-            className={d === today ? 'today' : isWeekend(d) ? 'weekend' : ''}
-            aria-label={full.format(d)}
-            aria-current={d === today ? 'date' : undefined}
-            onClick={() => useCalendar.getState().go(d, 'day')}
-          >
-            <span>{weekday.format(d)}</span> <b>{new Date(d).getDate()}</b>
-          </button>
-        ))}
+        <span className="cal-week-number">
+          {(few || narrow) && `Wk ${weekNumber(daysOf('week', days[0]!, look.week))}`}
+        </span>
+        <Pages days={days} by={by}>
+          {(shown) =>
+            shown.map((d) => (
+              <button
+                key={d}
+                type="button"
+                className={d === today ? 'today' : isWeekend(d) ? 'weekend' : ''}
+                aria-label={full.format(d)}
+                aria-current={d === today ? 'date' : undefined}
+                onClick={() => useCalendar.getState().go(d, 'day')}
+              >
+                {few ? (
+                  `${weekday.format(d)} – ${date.format(d)}`
+                ) : (
+                  <>
+                    <span>{(narrow ? letter : weekday).format(d)}</span>{' '}
+                    <b>{new Date(d).getDate()}</b>
+                  </>
+                )}
+              </button>
+            ))
+          }
+        </Pages>
       </div>
       {rows > 0 && (
-        <div
-          className="cal-bars scroll"
-          style={{ gridTemplateRows: `repeat(${rows}, var(--cal-bar))` }}
-        >
-          <span className="cal-bars-name" title="All day">
-            All day
-          </span>
-          {bars.map((b) => (
-            <button
-              key={b.event.id}
-              type="button"
-              className={`cal-bar${b.before ? ' before' : ''}${b.after ? ' after' : ''}`}
-              style={{
-                ...colorOf(b.event),
-                gridRow: b.row + 1,
-                gridColumn: `${b.from + 2} / span ${b.days}`,
-              }}
-              title={hintOf(b.event)}
-              onClick={() => show(b.event)}
-            >
-              <bdi className="truncate">{titleOf(b.event)}</bdi>
-              <MergedMark event={b.event} />
-            </button>
-          ))}
+        <div className="cal-bars scroll">
+          <span className="cal-bars-name">All day</span>
+          <Pages days={days} by={by}>
+            {(shown) => <Bars days={shown} events={events} />}
+          </Pages>
         </div>
       )}
       <div ref={scroller} className="cal-scroll scroll">
@@ -192,17 +215,44 @@ export function HourGrid({ days, today, events, writable, look }: Props) {
             ))}
             {days.includes(today) && <NowTime />}
           </div>
-          {days.map((d) =>
-            d === today ? (
-              <TodayColumn key={d} {...column(d)} />
-            ) : (
-              <DayColumn key={d} {...column(d)} now={null} />
-            ),
-          )}
+          {few && days.includes(today) && <NowRest />}
+          <Pages days={days} by={by}>
+            {(shown) =>
+              shown.map((d) =>
+                d === today ? (
+                  <TodayColumn key={d} {...column(d)} />
+                ) : (
+                  <DayColumn key={d} {...column(d)} now={null} />
+                ),
+              )
+            }
+          </Pages>
         </div>
       </div>
     </div>
   )
+}
+
+/** What lasts whole days, above the hours. */
+function Bars({ days, events }: { days: number[]; events: CalendarItem[] }) {
+  const bars = useMemo(() => placeBars(events, days), [events, days])
+  const colorOf = useEventColor()
+  return bars.map((b) => (
+    <button
+      key={b.event.id}
+      type="button"
+      className={`cal-bar${b.before ? ' before' : ''}${b.after ? ' after' : ''}`}
+      style={{
+        ...colorOf(b.event),
+        gridRow: b.row + 1,
+        gridColumn: `${b.from + 1} / span ${b.days}`,
+      }}
+      title={hintOf(b.event)}
+      onClick={() => show(b.event)}
+    >
+      <BarBody bar={b} />
+    </button>
+  ))
 }
 
 interface ColumnProps {
@@ -212,6 +262,7 @@ interface ColumnProps {
   events: CalendarItem[]
   writable: boolean
   look: CalendarLook
+  narrow: boolean
   held: Held | null
   onGrab: Grab
 }
@@ -221,7 +272,7 @@ function TodayColumn(props: Omit<ColumnProps, 'now'>) {
   return <DayColumn {...props} now={useNow()} />
 }
 
-function DayColumn({ day, now, events, writable, look, held, onGrab }: ColumnProps) {
+function DayColumn({ day, now, events, writable, look, narrow, held, onGrab }: ColumnProps) {
   const placed = useMemo(() => placeDay(events, day), [events, day])
   const colorOf = useEventColor()
   const column = useRef<HTMLDivElement>(null)
@@ -312,29 +363,17 @@ function DayColumn({ day, now, events, writable, look, held, onGrab }: ColumnPro
           key={p.event.id}
           type="button"
           className={classOf(p, day, look, now, held?.event.id === p.event.id)}
-          style={
-            {
-              ...colorOf(p.event),
-              top: percent(p.top),
-              height: percent(p.height),
-              left: `${(p.column / p.columns) * 100}%`,
-              width: `${100 / p.columns}%`,
-              '--lines': Math.max(1, Math.floor(((p.height / 60) * look.hour - 28) / 16)),
-            } as React.CSSProperties
-          }
+          style={{
+            ...colorOf(p.event),
+            ...acrossStyle(p),
+            top: percent(p.top),
+            height: percent(p.height),
+          }}
           onPointerDown={(e) => onGrab(e, p, day, false)}
           title={hintOf(p.event)}
           onClick={() => show(p.event)}
         >
-          <b>
-            <bdi>{titleOf(p.event)}</bdi>
-            {p.event.repeats && <Repeat size={10} aria-label="Repeats" />}
-            <MergedMark event={p.event} size={10} />
-          </b>
-          <span>
-            {formatClock(p.event.start)}
-            {p.event.place && ` · ${p.event.place}`}
-          </span>
+          <EventBody event={p.event} height={(p.height / 60) * look.hour} narrow={narrow} />
           {p.event.can_edit && p.event.end <= addDays(day, 1) && (
             <i className="cal-grip" onPointerDown={(e) => onGrab(e, p, day, true)} />
           )}
@@ -399,4 +438,9 @@ function NowTime() {
       {formatClock(now)}
     </b>
   )
+}
+
+/** The same time on the days beside today. */
+function NowRest() {
+  return <i className="cal-now-rest" style={{ top: percent(minutesOf(useNow())) }} />
 }

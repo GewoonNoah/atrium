@@ -313,7 +313,7 @@ const mainWindows = async () =>
     (c) => !['chat', 'beside'].some((name) => new URL(c.url).searchParams.has(name)),
   )
 
-async function openNote({ chat, mail }) {
+async function openNote({ chat, mail, event }) {
   const [client] = await mainWindows()
   if (!client) {
     const place = mail
@@ -321,7 +321,8 @@ async function openNote({ chat, mail }) {
       : chat && `/#chat=${encodeURIComponent(chat)}`
     return self.clients.openWindow(place || '/')
   }
-  client.postMessage(mail ? { type: 'open-mail', mail } : { type: 'open-chat', chat })
+  if (event) client.postMessage({ type: 'open-event', event })
+  else client.postMessage(mail ? { type: 'open-mail', mail } : { type: 'open-chat', chat })
   return client.focus()
 }
 

@@ -2,6 +2,7 @@ import { getClient } from '@/api/session'
 import { uiLanguage } from '@/lib/i18n'
 import { atriumInUse } from '@/lib/front'
 import { keepLogos } from '@/lib/noticeIcon'
+import { openEventLink } from '@/lib/openEventLink'
 import { openNotifiedChat, whenThere } from '@/lib/openNotified'
 import { onShown } from '@/lib/shown'
 import { useStore } from '@/store'
@@ -154,11 +155,15 @@ export function followNotifications(): () => void {
       )
   }
   const workers = navigator.serviceWorker as ServiceWorkerContainer | undefined
-  const onMessage = (e: MessageEvent<{ type?: string; chat?: unknown; mail?: unknown }>): void => {
+  const onMessage = (
+    e: MessageEvent<{ type?: string; chat?: unknown; mail?: unknown; event?: unknown }>,
+  ): void => {
     if (e.data?.type === 'in-use')
       e.ports[0]?.postMessage(atriumInUse() && useStore.getState().streamOpen)
     if (e.data?.type === 'open-chat') open(e.data.chat)
     if (e.data?.type === 'open-mail') openMail(e.data.mail)
+    if (e.data?.type === 'open-event' && typeof e.data.event === 'string')
+      void openEventLink(e.data.event)
   }
   workers?.addEventListener('message', onMessage)
   return () => {

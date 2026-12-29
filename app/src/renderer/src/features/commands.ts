@@ -955,6 +955,12 @@ export function appCommands(s: AppState, now = Date.now()): Command[] {
       run: () => void openNextEvent(),
     },
     {
+      id: 'free-time',
+      label: 'Find free time',
+      keywords: 'calendar agenda available availability slots plan appointment',
+      run: () => s.openDialog({ type: 'calendar-free' }),
+    },
+    {
       id: 'calls',
       label: 'Calls',
       shortcut: hk('calls'),

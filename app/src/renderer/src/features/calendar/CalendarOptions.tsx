@@ -1,5 +1,6 @@
 import type { Prefs } from '@/lib/prefs'
 import { LENGTHS } from '@/lib/calendarLook'
+import { ALERTS } from '@/lib/eventAlerts'
 import { useStore } from '@/store'
 import { updatePrefs } from '../customize/actions'
 import { Row, Segmented, Switch } from '../settings-parts/kit'
@@ -12,6 +13,16 @@ const LENGTH_NAMES: Record<(typeof LENGTHS)[number], string> = {
   60: '1 hour',
   90: '1.5 hours',
   120: '2 hours',
+}
+
+const ALERT_NAMES: Record<(typeof ALERTS)[number], string> = {
+  [-1]: 'Never',
+  0: 'When it starts',
+  5: '5 minutes before',
+  10: '10 minutes before',
+  15: '15 minutes before',
+  30: '30 minutes before',
+  60: '1 hour before',
 }
 
 /** How the calendar looks. The same in the calendar itself and in Settings; it shows at once. */
@@ -88,6 +99,20 @@ export function CalendarOptions({ stacked }: { stacked?: boolean }) {
           {LENGTHS.map((n) => (
             <option key={n} value={n}>
               {LENGTH_NAMES[n]}
+            </option>
+          ))}
+        </select>
+      </Row>
+      <Row id="calendar-alert" title="Tell me about an event">
+        <select
+          className="input select"
+          aria-label="Tell me about an event"
+          value={prefs.calendarAlert}
+          onChange={(e) => set('calendarAlert')(Number(e.target.value))}
+        >
+          {ALERTS.map((n) => (
+            <option key={n} value={n}>
+              {ALERT_NAMES[n]}
             </option>
           ))}
         </select>

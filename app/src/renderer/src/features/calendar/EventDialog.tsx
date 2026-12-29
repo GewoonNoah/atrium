@@ -2,6 +2,7 @@ import {
   Bell,
   CalendarDays,
   CircleDashed,
+  CopyPlus,
   ExternalLink,
   Lock,
   Mail,
@@ -17,7 +18,7 @@ import {
   Video,
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import type { CalendarItem } from '@/api/calendar'
+import type { CalendarDraft, CalendarItem } from '@/api/calendar'
 import { copiesOf, twinsOf } from '@/lib/mergeEvents'
 import { alertText, answersText, isOwn, ownAddresses, ownAnswer } from '@/lib/eventPeople'
 import { sourceOf, type EventSource } from '@/lib/eventSource'
@@ -52,6 +53,7 @@ export function EventDialog({ event: e }: { event: CalendarItem }) {
   )
   const [source] = useState(() => sourceOf(e))
   const names = useCalendarNames()
+  const writable = calendars?.filter((c) => !c.read_only).map((c) => c.id)
   const copies = copiesOf(e)
   const twins = useTwins(e)
   const colorOf = useEventColor()
@@ -299,6 +301,18 @@ export function EventDialog({ event: e }: { event: CalendarItem }) {
           <MessageCircle size={17} aria-hidden="true" />
           <span className="cal-prop-name">Send to a chat…</span>
         </button>
+        {writable && writable.length > 0 && !e.saving && (
+          <button
+            type="button"
+            className="cal-prop"
+            onClick={() =>
+              useStore.getState().openDialog({ type: 'calendar-edit', start: copyOf(e, writable) })
+            }
+          >
+            <CopyPlus size={17} aria-hidden="true" />
+            <span className="cal-prop-name">Make a copy…</span>
+          </button>
+        )}
         {boxes.length > 0 && others.length > 0 && (
           <button
             type="button"
@@ -353,6 +367,19 @@ function useTwins(e: CalendarItem): CalendarItem[] {
 }
 
 const made = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })
+
+/** The same event once more, to put at another time or in another calendar. Nobody is invited to it. */
+const copyOf = (e: CalendarItem, writable: string[]): Partial<CalendarDraft> => ({
+  title: e.title,
+  start: e.start,
+  end: e.end,
+  day: e.day,
+  last_day: e.last_day,
+  place: e.place,
+  notes: e.notes,
+  link: e.link,
+  ...(writable.includes(e.calendar_id) && { calendar_id: e.calendar_id }),
+})
 
 /** What a chat gets: the event in a few lines, to change before it is sent. */
 const shareText = (e: CalendarItem): string =>

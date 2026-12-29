@@ -1,5 +1,6 @@
 import { clockMinutes, type Prefs } from './prefs'
 import type { WeekShape } from './agenda'
+import { ALERTS } from './eventAlerts'
 
 export const EVENT_STYLES = ['soft', 'solid', 'outline'] as const
 export type EventStyle = (typeof EVENT_STYLES)[number]
@@ -25,6 +26,8 @@ export interface CalendarLook {
   /** Minutes of a new event. */
   length: number
   dimPast: boolean
+  /** Minutes before an event to tell about it, or -1. */
+  alert: number
 }
 
 const known = <K extends string, V>(map: Record<K, V>, key: string, fallback: K): V =>
@@ -44,5 +47,6 @@ export function calendarLookOf(prefs: Prefs): CalendarLook {
     work: from >= 0 && to > from ? [from, to] : null,
     length: LENGTHS.find((n) => n === prefs.calendarLength) ?? 60,
     dimPast: prefs.calendarDimPast,
+    alert: ALERTS.find((n) => n === prefs.calendarAlert) ?? 10,
   }
 }

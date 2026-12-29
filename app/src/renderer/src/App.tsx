@@ -13,6 +13,7 @@ import { busyHere, whenBusy } from '@/lib/front'
 import { tellBusy } from '@/lib/busy'
 import { unreadBadgeTotal } from '@/lib/chats'
 import { flushDrafts, watchPrefs, type TextSize } from '@/lib/prefs'
+import { isEventLink, openEventLink } from '@/lib/openEventLink'
 import { openNotifiedChat } from '@/lib/openNotified'
 import { applyTheme, watchSystemTheme } from '@/lib/theme'
 import { useStore } from '@/store'
@@ -21,6 +22,7 @@ import { later } from '@/lib/later'
 import { isExtra, isPane, leads } from '@/lib/page'
 import { isOver, isSplit, useSplit } from '@/lib/split'
 import { AgentRequests } from './features/AgentRequests'
+import { EventAlerts } from './features/calendar/EventAlerts'
 import { Handsfree } from './features/Handsfree'
 import { MailBridge } from './features/mail/MailBridge'
 import { SharedIn } from './features/SharedIn'
@@ -81,6 +83,9 @@ export function App() {
       {isExtra && <ExtraPage />}
       {main && (
         <>
+          <ErrorBoundary>
+            <EventAlerts />
+          </ErrorBoundary>
           <ErrorBoundary>
             <UpdateNotice />
           </ErrorBoundary>
@@ -213,6 +218,7 @@ function SystemHooks(): null {
       window.atrium?.onNotificationClick((id) => {
         const s = useStore.getState()
         if (/^mail(box)?:/.test(id)) s.openMailLink(id)
+        else if (isEventLink(id)) void openEventLink(id)
         // Work of an agent does not always belong to a chat.
         else if (id) openNotifiedChat(id)
       }),

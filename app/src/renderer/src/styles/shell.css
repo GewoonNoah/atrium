@@ -494,6 +494,11 @@
   text-align: left;
 }
 
+.notice-card > .btn {
+  align-self: center;
+  text-decoration: none;
+}
+
 .notice-icon {
   display: grid;
   flex: none;

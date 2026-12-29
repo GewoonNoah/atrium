@@ -1,4 +1,5 @@
 import { EVENT_STYLES, LENGTHS } from './calendarLook'
+import { ALERTS } from './eventAlerts'
 import type { DesktopSettings } from '@shared/ipc'
 import { languages } from '@shared/languages'
 import { INBOX_WIDTH } from './appearance'
@@ -300,6 +301,10 @@ const APP: Record<AppName, Setting<any>> = {
   calendarTo: clock('When the working day ends in the calendar.'),
   calendarLength: oneOf('Minutes that a new event takes.', ...LENGTHS),
   calendarDimPast: onOff('Fade events that are over.'),
+  calendarAlert: oneOf(
+    'Minutes before an event that Atrium tells about it. -1 is never.',
+    ...ALERTS,
+  ),
   phoneTabs: someOf(
     'Pages in the bar at the bottom of a phone, in their order; the others are under More. Empty: Atrium chooses.',
     MAX_PHONE_TABS,

@@ -1,5 +1,6 @@
 import { memo, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { CalendarItem } from '@/api/calendar'
+import { usePhone } from '@/hooks/useNarrow'
 import { daysOf, isWeekend, weekNumber } from '@/lib/agenda'
 import type { CalendarLook } from '@/lib/calendarLook'
 import {
@@ -259,6 +260,7 @@ const Week = memo(function Week(props: {
   const { part, layout, today, look } = props
   const colorOf = useEventColor()
   const now = Date.now()
+  const phone = usePhone()
   /** The column of the first day. */
   const first = part.column + (look.weekNumbers ? 2 : 1)
   const past = (e: CalendarItem): string => (look.dimPast && !e.day && e.end <= now ? ' past' : '')
@@ -301,7 +303,7 @@ const Week = memo(function Week(props: {
               className="cal-date"
               aria-label={`${full.format(d)}, ${count} events`}
               aria-current={d === today ? 'date' : undefined}
-              onClick={() => useCalendar.getState().go(d, 'day')}
+              onClick={() => useCalendar.getState().go(d, phone ? 'two' : 'day')}
             >
               <b>{new Date(d).getDate()}</b>
             </button>
