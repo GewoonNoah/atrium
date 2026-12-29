@@ -10,6 +10,7 @@ import {
 } from 'react'
 import type { Attachment, Message } from '@/api/types'
 import { td } from '@/lib/i18n'
+import { plainText } from '@/lib/richtext'
 import { autoText, jobKey, makeText, useVoiceText } from '@/lib/voiceText'
 import { useStore } from '@/store'
 import { Foldable } from './Foldable'
@@ -342,7 +343,7 @@ function useText(
     shown = (
       <div className="voice-text">
         <Foldable id={jobKey(message, a)} text={said} open={open}>
-          {said}
+          {plainText(said)}
         </Foldable>
       </div>
     )

@@ -426,3 +426,8 @@
   text-align: center;
   user-select: text;
 }
+
+:is(.status-text, .status-caption) a {
+  color: inherit;
+  text-decoration: underline;
+}

@@ -1,4 +1,5 @@
 import type { MailPicture, MailSignature } from '@/api/mail'
+import { linkify } from './links'
 import { hasSignature, ownWords, quoteStart } from './mailText'
 
 /**
@@ -19,18 +20,13 @@ const QUOTE_STYLE = 'margin:0 0 0 4px;padding-left:12px;border-left:2px solid #c
 export const escapeHtml = (text: string): string =>
   text.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c] ?? '&quot;')
 
-const LINK = /https?:\/\/[^\s<>"]+[^\s<>".,;:!?)\]]/g
-
 function lineHtml(line: string): string {
-  let out = ''
-  let at = 0
-  for (const m of line.matchAll(LINK)) {
-    out += escapeHtml(line.slice(at, m.index))
-    out += `<a href="${escapeHtml(m[0])}">${escapeHtml(m[0])}</a>`
-    at = m.index + m[0].length
-  }
+  const out = linkify(line).map((part) => {
+    const text = escapeHtml(part.value)
+    return part.type === 'link' ? `<a href="${escapeHtml(part.href)}">${text}</a>` : text
+  })
   // More than one space in a row would become one.
-  return (out + escapeHtml(line.slice(at))).replace(/ {2}/g, ' \u00a0')
+  return out.join('').replace(/ {2}/g, ' \u00a0')
 }
 
 /** Plain text as simple HTML: every line stays, and lines with > in front become a quote. */

@@ -4,6 +4,7 @@ import type { Account, Invite, Person } from '@/api/types'
 import { Avatar } from '@/components/Avatar'
 import { useNetwork } from '@/components/NetworkBadge'
 import { isComposing } from '@/lib/keys'
+import { plainText } from '@/lib/richtext'
 import { useStore } from '@/store'
 import { Buttons, Empty, ErrorLine, Loading, Modal, clip, closeDialog, useAction } from './kit'
 
@@ -130,7 +131,7 @@ export function JoinForm({ account }: { account: Account }) {
                 ? ` · ${invite.members} ${invite.members === 1 ? 'member' : 'members'}`
                 : ''}
             </span>
-            {invite.topic && <p dir="auto">{clip(invite.topic, 300)}</p>}
+            {invite.topic && <p dir="auto">{plainText(clip(invite.topic, 300))}</p>}
             {invite.joined && <span>You are already in it.</span>}
             {invite.approval && !invite.joined && <span>An admin has to let you in.</span>}
           </div>

@@ -1,5 +1,6 @@
 import { Star } from 'lucide-react'
 import type { Message } from '@/api/types'
+import { plainText } from '@/lib/richtext'
 import { formatMoment } from '@/lib/time'
 import { useStore } from '@/store'
 import { PeopleList } from '../thread-parts/PeopleList'
@@ -19,7 +20,7 @@ export function PollVotesDialog({ message }: { message: Message }) {
     <Modal
       label="Poll votes"
       title="Poll votes"
-      sub={<span className="info-quote">{poll.question}</span>}
+      sub={<span className="info-quote">{plainText(poll.question)}</span>}
       width={420}
       onClose={closeDialog}
       onSubmit={closeDialog}
@@ -32,7 +33,7 @@ export function PollVotesDialog({ message }: { message: Message }) {
       {poll.options.map((o) => (
         <section key={o.id} className="poll-votes">
           <h3>
-            <bdi>{o.text}</bdi>
+            <bdi>{plainText(o.text)}</bdi>
             <span>
               {o.votes === 1 ? '1 vote' : `${o.votes} votes`}
               {o.votes === most && <Star size={13} fill="currentColor" aria-label="Most votes" />}

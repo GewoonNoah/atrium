@@ -14,6 +14,10 @@ describe('linkify', () => {
     ['https://example.zip/a, ja', 'https://example.zip/a'],
     ['HTTP://example.com', 'HTTP://example.com'],
     ['www.example.museum', 'https://www.example.museum'],
+    ['(https://example.com/a_(b)).', 'https://example.com/a_(b)'],
+    ['Zie <https://example.com/a> daar', 'https://example.com/a'],
+    ['“https://example.com”', 'https://example.com'],
+    ['[https://example.com/?a[]=1]', 'https://example.com/?a[]=1'],
     ['wa.me/123', 'https://wa.me/123'],
     ['medium.com/@someone', 'https://medium.com/@someone'],
     ['m\u00fcller.de', 'https://m\u00fcller.de'],
@@ -53,6 +57,7 @@ describe('linkify', () => {
   it('is quick with a long text', () => {
     const start = performance.now()
     for (const part of ['a', 'a-', 'a.', 'a.com.', 'a.nl@']) linkify(part.repeat(20_000))
+    linkify(`https://a.nl/${')'.repeat(100_000)}`)
     expect(performance.now() - start).toBeLessThan(1000)
   })
 })

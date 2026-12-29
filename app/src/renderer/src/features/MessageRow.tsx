@@ -674,7 +674,7 @@ function TranslationView({ value, onHide }: { value: Translation; onHide: () => 
       {value.state === 'busy' ? (
         <span className="spinner" role="status" aria-label="Translating" />
       ) : (
-        <span>{value.text}</span>
+        <span>{plainText(value.text)}</span>
       )}
     </div>
   )

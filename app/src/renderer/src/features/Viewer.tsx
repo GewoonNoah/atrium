@@ -26,6 +26,7 @@ import { Avatar } from '@/components/Avatar'
 import { bridgeError } from '@/lib/ai'
 import { displayName, readerName } from '@/lib/files'
 import { comboOf, findHotkey } from '@/lib/hotkeys'
+import { plainText } from '@/lib/richtext'
 import { formatClock, formatDayLabel, formatFileSize } from '@/lib/time'
 import { useStore } from '@/store'
 import type { MediaItem, MediaLightbox } from '@/store/types'
@@ -406,7 +407,9 @@ function MediaViewer({ lightbox }: { lightbox: MediaLightbox }) {
             </button>
           )}
 
-          {message.text && <p className="lightbox-caption">{message.text}</p>}
+          {message.text && (
+            <p className="lightbox-caption">{plainText(displayName(message.text))}</p>
+          )}
 
           {count > 1 && (
             <div

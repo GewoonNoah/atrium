@@ -18,6 +18,7 @@ import { useStatusGroups } from '@/hooks/useStatusGroups'
 import { avatarColor } from '@/lib/colors'
 import { displayName } from '@/lib/files'
 import { storiesShown } from '@/lib/prefs'
+import { plainText } from '@/lib/richtext'
 import { statusNetworks, type StatusGroup } from '@/lib/status'
 import { formatRelative } from '@/lib/time'
 import { useStore } from '@/store'
@@ -644,7 +645,9 @@ function StatusViewer({
             onError={() => setFailed(true)}
           />
         ) : (
-          <p className="status-text">{displayName(item.text) || 'This update cannot be shown.'}</p>
+          <p className="status-text">
+            {plainText(displayName(item.text) || 'This update cannot be shown.')}
+          </p>
         )}
         {/* The same video element becomes the player on the next step. A new person gets a new viewer. */}
         {group.items[index + 1] && localNext?.kind === 'video' && (
@@ -657,7 +660,9 @@ function StatusViewer({
             hidden
           />
         )}
-        {media && item.text && <p className="status-caption">{displayName(item.text)}</p>}
+        {media && item.text && (
+          <p className="status-caption">{plainText(displayName(item.text))}</p>
+        )}
       </div>
       <button type="button" className="lightbox-nav next" aria-label="Next" onClick={() => go(1)}>
         <ChevronRight size={24} />

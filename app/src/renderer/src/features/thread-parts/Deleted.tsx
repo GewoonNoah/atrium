@@ -118,10 +118,10 @@ export function KeptContent({ message: m }: { message: Message }) {
       {m.location && <LocationCard location={m.location} />}
       {m.poll && (
         <>
-          <p>{m.poll.question}</p>
+          <p>{plainText(m.poll.question)}</p>
           <ul>
             {m.poll.options.map((o) => (
-              <li key={o.id}>{o.text}</li>
+              <li key={o.id}>{plainText(o.text)}</li>
             ))}
           </ul>
         </>

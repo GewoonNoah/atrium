@@ -46,4 +46,10 @@ describe('a mail with formatting', () => {
       '<b>Alex</b>',
     )
   })
+
+  it('makes a link of an address without https://', () => {
+    expect(textToHtml('see infaris.app/a_(b).')).toBe(
+      '<div>see <a href="https://infaris.app/a_(b)">infaris.app/a_(b)</a>.</div>',
+    )
+  })
 })

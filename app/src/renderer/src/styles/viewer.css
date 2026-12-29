@@ -492,6 +492,11 @@
   white-space: pre-wrap;
 }
 
+.lightbox-caption a {
+  color: inherit;
+  text-decoration: underline;
+}
+
 .lightbox-thumbs {
   display: flex;
   flex-shrink: 0;

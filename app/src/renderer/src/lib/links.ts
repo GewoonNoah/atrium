@@ -13,14 +13,34 @@ const WORD_ENDINGS =
 
 // No "i" flag: an ending in capitals is mostly a name, such as ASP.NET.
 const URL_PATTERN = new RegExp(
-  String.raw`\b(?:[hH][tT][tT][pP][sS]?:\/\/|[wW]{3}\.)[^\s<]+` +
+  String.raw`\b(?:[hH][tT][tT][pP][sS]?:\/\/|[wW]{3}\.)[^\s<>"]+` +
     // Not a part of a mail address, a path or a longer name.
     String.raw`|(?<![\p{L}\p{N}@._/\\+-])(?:[\p{L}\p{N}][\p{L}\p{N}-]{0,62}\.)+` +
     String.raw`(?:(?:${ENDINGS})(?![\p{L}\p{N}@_+-]|\.[\p{L}\p{N}])|(?:${WORD_ENDINGS})(?=(?::\d+)?\/))` +
-    String.raw`(?::\d+)?(?:[/?#][^\s<]*)?`,
+    String.raw`(?::\d+)?(?:[/?#][^\s<>"]*)?`,
   'gu',
 )
-const TRAILING = /[.,;:!?)\]'"]+$/
+
+/**
+ * The address without what the sentence put behind it. A bracket at the end belongs to the address
+ * when it was opened there: https://en.wikipedia.org/wiki/Mercury_(planet).
+ */
+function withoutEnd(url: string): string {
+  const count = (sign: string): number => url.split(sign).length - 1
+  const extra: Record<string, number> = {
+    ')': count(')') - count('('),
+    ']': count(']') - count('['),
+  }
+  let end = url.length
+  for (; end > 0; end--) {
+    const sign = url[end - 1]!
+    if (sign in extra) {
+      if (extra[sign]! <= 0) break
+      extra[sign]!--
+    } else if (!/[.,;:!?'’”»…`]/.test(sign)) break
+  }
+  return url.slice(0, end)
+}
 
 /** The address when it is one of a web page. A preview comes from whoever sent it. */
 export const webUrl = (url: string): string | null => {
@@ -39,7 +59,7 @@ export function linkify(text: string): TextSegment[] {
   for (const match of text.matchAll(URL_PATTERN)) {
     const start = match.index ?? 0
     let url = match[0]
-    const trimmed = url.replace(TRAILING, '')
+    const trimmed = withoutEnd(url)
     const trailing = url.slice(trimmed.length)
     url = trimmed
     if (start > last) segments.push({ type: 'text', value: text.slice(last, start) })

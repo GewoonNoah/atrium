@@ -2,6 +2,7 @@ import { Tick } from '@/components/Tick'
 import { Avatar } from '@/components/Avatar'
 import { Check } from 'lucide-react'
 import type { Message } from '@/api/types'
+import { plainText } from '@/lib/richtext'
 import { useStore } from '@/store'
 
 /** So many faces next to an option; the rest is in the list of votes. */
@@ -42,7 +43,7 @@ export function PollView({ message }: { message: Message }) {
   const known = poll.options.some((o) => o.people?.length)
   return (
     <div className="poll" role="group" aria-label={`Poll: ${poll.question}`}>
-      <b className="poll-question">{poll.question}</b>
+      <b className="poll-question">{plainText(poll.question)}</b>
       <span className="poll-hint">
         {poll.closed ? 'Poll closed' : multiple ? 'Pick one or more' : 'Pick one'}
       </span>
