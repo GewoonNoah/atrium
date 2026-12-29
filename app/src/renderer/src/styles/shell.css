@@ -312,6 +312,12 @@
   white-space: nowrap;
 }
 
+/* The logo of a mailbox, before its name. */
+.account-tag > .box-mark {
+  margin: 0 4px 0 -2px;
+  border-radius: var(--r-xs);
+}
+
 /* The user's own photos on the accounts of a chat, one over the other. */
 .account-photos {
   display: inline-flex;

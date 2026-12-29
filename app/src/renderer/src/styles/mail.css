@@ -1887,7 +1887,9 @@ button.mail-file:hover:not(:disabled) {
   left: 62px;
 }
 
-.mail-line:not(:has(.avatar, .mail-mark, .mail-thumb, .box-mark, .rule-switch))::before {
+.mail-line:not(
+    :has(.avatar, .mail-mark, .mail-thumb, .box-mark:not(.account-tag > *), .rule-switch)
+  )::before {
   left: 10px;
 }
 

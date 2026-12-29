@@ -42,6 +42,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- The label with the name of a mailbox beside a mail also shows the logo of that mailbox, so you see faster where a mail came in.
 - Choose the microphone for voice messages, calls and hands-free in Settings, System. When a voice message records nothing at all, Atrium says so and lets you choose another microphone right there.
 - Choose which photo you see for a person you merged from several networks, such as the one of WhatsApp. Choose one network for everybody in Settings, Appearance, **Photo of merged people**, or choose for one person under **Photo** in the details of the chat and in **Edit chat**. It is the same on all your devices.
 - Atrium fills in the mail servers for KPN addresses, such as kpnmail.nl, planet.nl and xs4all.nl, and tells where to make the password. Is your mail not moved to KPN Mail en Cloud yet, then one click fills in the old servers. Not yet tested with a real account ([docs/mail.md](docs/mail.md#kpn)).

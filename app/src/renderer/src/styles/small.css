@@ -1426,7 +1426,8 @@
     flex: 1 1 236px;
   }
 
-  .mail-line:has(.avatar, .mail-mark, .mail-thumb, .box-mark) > .mail-line-tools {
+  .mail-line:has(.avatar, .mail-mark, .mail-thumb, .box-mark:not(.account-tag > *))
+    > .mail-line-tools {
     flex: 0 1 auto;
     flex-wrap: wrap;
     min-width: 0;
@@ -1434,7 +1435,8 @@
   }
 
   /* A real button starts where the text starts, and does not touch it. */
-  .mail-line:has(.avatar, .mail-mark, .mail-thumb, .box-mark) > .mail-line-tools:has(> .btn) {
+  .mail-line:has(.avatar, .mail-mark, .mail-thumb, .box-mark:not(.account-tag > *))
+    > .mail-line-tools:has(> .btn) {
     margin: 0 0 8px 50px;
   }
 

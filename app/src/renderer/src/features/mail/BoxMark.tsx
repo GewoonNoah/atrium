@@ -47,7 +47,10 @@ export function BoxMark({ box, size = 24 }: { box: Mailbox; size?: number }) {
   )
 }
 
-/** The name of a mailbox beside a mail, where mail of several mailboxes is together. */
+/**
+ * The name of a mailbox beside a mail, where mail of several mailboxes is together, with its logo
+ * when it has one. Its letters would be too small to read here; the colour is there already.
+ */
 export function BoxTag({ box }: { box: Mailbox }) {
   return (
     <span
@@ -55,6 +58,7 @@ export function BoxTag({ box }: { box: Mailbox }) {
       style={{ '--account': boxColor(box) } as CSSProperties}
       title={box.email}
     >
+      {box.logo && <LogoPicture logo={box.logo} dark={box.logo_dark} size={12} />}
       <bdi className="truncate">{box.name}</bdi>
     </span>
   )
