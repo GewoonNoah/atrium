@@ -312,7 +312,7 @@
   cursor: pointer;
 }
 
-.cal-row input {
+.cal-row > label > input {
   display: grid;
   flex-shrink: 0;
   place-content: center;
@@ -326,7 +326,7 @@
   transition: background var(--dur-fast) var(--ease);
 }
 
-.cal-row input::before {
+.cal-row > label > input::before {
   width: 9px;
   height: 5px;
   margin-top: -2px;
@@ -337,11 +337,11 @@
   rotate: -45deg;
 }
 
-.cal-row input:checked {
+.cal-row > label > input:checked {
   background: var(--event, var(--accent));
 }
 
-.cal-row input:checked::before {
+.cal-row > label > input:checked::before {
   opacity: 1;
 }
 
@@ -378,6 +378,64 @@
 }
 
 .cal-colors > button[aria-pressed='true'] {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
+
+.cal-colors .cal-colors-own {
+  display: inline-flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  gap: 8px;
+  justify-self: start;
+  padding: 0;
+  font-size: var(--fs-sm);
+  cursor: pointer;
+}
+
+.cal-colors .cal-colors-own input {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: conic-gradient(
+    #dc2626,
+    #d97706,
+    #16a34a,
+    #0d9488,
+    #2563eb,
+    #9333ea,
+    #db2777,
+    #dc2626
+  );
+  cursor: pointer;
+  appearance: none;
+}
+
+.cal-colors-own input::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+
+.cal-colors-own input::-webkit-color-swatch {
+  border: 0;
+  border-radius: 50%;
+}
+
+.cal-colors-own input::-moz-color-swatch {
+  border: 0;
+  border-radius: 50%;
+}
+
+.cal-colors-own input[data-chosen='false']::-webkit-color-swatch {
+  opacity: 0;
+}
+
+.cal-colors-own input[data-chosen='false']::-moz-color-swatch {
+  opacity: 0;
+}
+
+.cal-colors-own input[data-chosen='true'] {
   outline: 2px solid var(--text);
   outline-offset: 2px;
 }
