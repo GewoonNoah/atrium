@@ -184,7 +184,11 @@ function SystemHooks(): null {
 
   const zoom = useStore((s) => ZOOM[s.prefs.textSize])
   useEffect(() => {
-    if (window.atrium) window.atrium.setZoom(zoom)
+    if (window.atrium) {
+      window.atrium.setZoom(zoom)
+      // The window buttons of macOS do not grow along (styles/titlebar.css).
+      document.documentElement.style.setProperty('--page-zoom', String(zoom))
+    }
     // A page cannot zoom its own tab, so in the browser the text itself grows.
     else document.documentElement.style.setProperty('--text-scale', String(zoom))
   }, [zoom])

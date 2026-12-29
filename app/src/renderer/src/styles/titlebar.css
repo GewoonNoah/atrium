@@ -66,6 +66,20 @@
         -webkit-app-region: drag;
       }
 
+      /* Hangs below the heading, also while you do not see it. */
+      & .tip::after {
+        -webkit-app-region: no-drag;
+      }
+
+      /* As wide as the name: the rest of the heading is there to move the window. */
+      & .chat-who {
+        flex: 0 1 auto;
+
+        & + * {
+          margin-left: auto;
+        }
+      }
+
       &
         :is(
           .rail,
@@ -79,7 +93,88 @@
           .cal-head,
           .settings > nav
         )
-        :is(button, a, input, select, textarea, label, [role='button']) {
+        :is(button, a, input, select, textarea, label, summary, [role='button']) {
+        -webkit-app-region: no-drag;
+      }
+    }
+
+    & :is(.float, .dialog, .dlg, .toast, .call) {
+      -webkit-app-region: no-drag;
+    }
+  }
+}
+
+/*
+ * On macOS the window buttons are at the left, above the rail. The rail leaves room for them and is
+ * as wide as they are, so everything beside it goes on to the top edge. The bar lies over that
+ * without being seen: the window moves by it, and what you can click under it still works.
+ */
+@media (min-width: 721px) {
+  :root[data-controls='left'] {
+    --rail-width: max(64px, calc(76px / var(--page-zoom, 1)));
+
+    & .titlebar:empty:has(+ .shell:not(.solo)) {
+      position: absolute;
+      inset: 0 0 auto;
+      background: none;
+      pointer-events: none;
+    }
+
+    /* These start below the bar, so it has to look like one again. */
+    &:has(.lightbox, .call[data-size='large']) .titlebar {
+      z-index: 60;
+      background: var(--rail) !important;
+    }
+
+    & .titlebar:empty + .shell:not(.solo) {
+      & .rail {
+        width: var(--rail-width);
+        padding-top: calc(var(--titlebar) + 6px);
+      }
+
+      & .rail-tip {
+        left: calc(var(--rail-width) + 4px);
+      }
+
+      & :is(.chat-head, .mail-tools, .mail-compose-head, .cal-head) {
+        -webkit-app-region: drag;
+      }
+
+      /* Hangs below the heading, also while you do not see it. */
+      & .tip::after {
+        -webkit-app-region: no-drag;
+      }
+
+      /* As wide as the name: the rest of the heading is there to move the window. */
+      & .chat-who {
+        flex: 0 1 auto;
+
+        & + * {
+          margin-left: auto;
+        }
+      }
+
+      /* Not all of the page: a message that scrolled away under a heading would count too. */
+      &
+        :is(
+          .rail,
+          .inbox-head,
+          .chat-head,
+          .mail-tools,
+          .mail-compose-head,
+          .mail-web > header,
+          .mail-boxes,
+          .mail-sender,
+          .mail-page,
+          .cal-side,
+          .cal-head,
+          .settings > nav,
+          .settings-body,
+          .panel,
+          .side-panel,
+          main:not(.thread, .mail, .settings, .cal-page)
+        )
+        :is(button, a, input, select, textarea, label, summary, [role='button']) {
         -webkit-app-region: no-drag;
       }
     }

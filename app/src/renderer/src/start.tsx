@@ -43,7 +43,7 @@ if (!isPane && !useStore.getState().soloKey)
 if (window.atrium?.titleBar && !isPane) {
   document.documentElement.dataset.chrome = 'desktop'
   // macOS has its buttons at the left, above the rail (styles/titlebar.css).
-  if (window.atrium.platform !== 'darwin') document.documentElement.dataset.controls = 'right'
+  document.documentElement.dataset.controls = window.atrium.platform === 'darwin' ? 'left' : 'right'
 }
 
 const root = document.getElementById('root')

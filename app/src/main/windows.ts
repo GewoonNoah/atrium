@@ -292,7 +292,8 @@ export class Windows {
       backgroundColor: background,
       titleBarStyle: isMac ? 'hiddenInset' : 'hidden',
       titleBarOverlay: isMac || !hasTitleBar ? undefined : overlay,
-      trafficLightPosition: { x: 14, y: 11 },
+      // In the middle above the rail, which is wide enough for them (styles/titlebar.css).
+      trafficLightPosition: { x: 8, y: 11 },
       webPreferences: {
         preload: join(__dirname, '../preload/index.js'),
         additionalArguments: hasTitleBar ? [] : [NO_TITLE_BAR],
