@@ -1,6 +1,7 @@
 import type { Chat, ChatKind, Message, NewReaction, ReactionPreview } from '@/api/types'
 import { displayName } from './files'
 import { tcore, td } from './i18n'
+import { oneLineText } from './oneLine'
 import { isOneEmoji } from './quick'
 
 function attachment(message: Message): string {
@@ -76,7 +77,7 @@ export function reactionText(reaction: NewReaction, chat: Chat, preview: boolean
 
 /** The line of a chat in the list when a reaction is the last thing that happened. */
 export function reactionLine(reaction: ReactionPreview, kind: ChatKind): string {
-  const text = tcore(reaction.text.replace(/\s+/g, ' ').trim())
+  const text = oneLineText(reaction.text)
   const emoji = isOneEmoji(reaction.key) ? `${reaction.key} ` : ''
   if (reaction.is_me)
     return `${emoji}${text ? `You reacted to “${text}”` : 'You reacted to a message'}`

@@ -30,7 +30,7 @@ SELECT c.id, c.room_id, c.account_id, c.network, c.kind, c.title, c.avatar, c.ot
 	c.caps, c.custom_title, c.mentions_only, c.request, c.blocked, c.disappearing, c.read_only, c.agents, c.community,
 	c.community_id, COALESCE(co.avatar, ''), c.topic,
 	(SELECT COALESCE(group_concat(label_id), '') FROM chat_labels WHERE chat_id = c.id),
-	lm.sender_name, lm.is_me, lm.text, lm.ts, lm.kind, lm.attachments, lm.deleted, lm.status,
+	COALESCE(NULLIF(li.name, ''), lm.sender_name), lm.is_me, lm.text, lm.ts, lm.kind, lm.attachments, lm.deleted, lm.status,
 	COALESCE(NULLIF(ri.name, ''), lr.sender_name), lr.is_me, lr.key, lr.ts, rm.text, rm.attachments`
 
 const chatJoins = `
@@ -39,6 +39,7 @@ LEFT JOIN chats co ON co.id = c.community_id AND c.community_id <> ''
 LEFT JOIN messages lm ON lm.rowid = (
 	SELECT rowid FROM messages WHERE chat_id = c.id AND kind <> 'system' ORDER BY ts DESC, rowid DESC LIMIT 1
 )
+LEFT JOIN identities li ON li.network = c.network AND li.remote_id = lm.sender_id
 LEFT JOIN reactions lr ON lr.rowid = (
 	SELECT rowid FROM reactions WHERE chat_id = c.id ORDER BY ts DESC, rowid DESC LIMIT 1
 ) AND lr.ts >= lm.ts

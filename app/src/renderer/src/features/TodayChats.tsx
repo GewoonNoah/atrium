@@ -15,10 +15,11 @@ import type { Message } from '@/api/types'
 import { useCalls } from '@/calls'
 import { canCallBack, recordTitle } from '@/calls/text'
 import { Avatar } from '@/components/Avatar'
+import { OneLine } from '@/components/OneLine'
 import { useNow } from '@/hooks/useNow'
 import { displayName } from '@/lib/files'
 import { healthLines } from '@/lib/health'
-import { tcore } from '@/lib/i18n'
+import { oneLine } from '@/lib/oneLine'
 import type { Conversation } from '@/lib/merge'
 import { formatClock, formatMoment, formatRelative } from '@/lib/time'
 import { useStore } from '@/store'
@@ -340,9 +341,12 @@ function ChatLines({
             }
             title={<bdi>{displayName(c.title)}</bdi>}
             sub={
-              c.kind === 'dm' || !c.lastMessage
-                ? tcore(c.lastMessage?.text ?? '')
-                : `${displayName(c.lastMessage.sender_name)}: ${tcore(c.lastMessage.text)}`
+              c.lastMessage && (
+                <>
+                  {c.kind !== 'dm' && `${displayName(c.lastMessage.sender_name)}: `}
+                  <OneLine parts={oneLine(c.lastMessage.text)} />
+                </>
+              )
             }
             time={time(c)}
             onOpen={() => useStore.getState().openConversation(c.key)}
