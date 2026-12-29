@@ -10,7 +10,7 @@ vi.stubGlobal('window', globalThis)
 vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {}, removeItem: () => {} })
 vi.stubGlobal('document', { hasFocus: () => true })
 const { useCalendar } = await import('./calendar')
-const { withColor } = await import('@/features/calendar/colors')
+const { withColor } = await import('@/lib/eventColor')
 
 const at = (day: number, hour: number): number => new Date(2026, 11, day, hour).getTime()
 const event = (more: Partial<CalendarItem> = {}): CalendarItem => ({

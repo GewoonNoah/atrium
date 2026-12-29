@@ -2258,6 +2258,7 @@
   "Your AI agent asks to connect {0} {1}. You can change the list first.": "Je AI-agent vraagt om {0} {1} te verbinden. Je kunt de lijst eerst aanpassen.",
   "Your AI agent asks to remove {0}. Atrium signs out and deletes its chats from this computer. Your messages stay on {1} itself.": "Je AI-agent vraagt om {0} te verwijderen. Atrium logt uit en verwijdert de chats ervan van deze computer. Op {1} zelf blijven je berichten staan.",
   "Your AI agent changed your settings": "Je AI-agent heeft je instellingen aangepast",
+  "Your AI agent changed the colours of your calendar": "Je AI-agent heeft de kleuren van je agenda aangepast",
   "Your AI agent added a chat background": "Je AI-agent heeft een chatachtergrond toegevoegd",
   "Your AI agent has a question": "Je AI-agent heeft een vraag",
   "Your reactions": "Je reacties",

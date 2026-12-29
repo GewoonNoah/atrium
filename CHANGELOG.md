@@ -42,6 +42,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- AI agents can give your calendars another colour, with `set_calendar_color`, by name or as `#0d9488`, and see the colours with `get_calendar_colors`. It is the same choice as the palette next to a calendar and changes nothing at Google, iCloud or Outlook ([docs/ai-agents.md](docs/ai-agents.md#calendar)).
 - AI agents can add a picture as the background of your chats, with `add_chat_background`, and switch between your pictures ([docs/ai-agents.md](docs/ai-agents.md#chat-backgrounds)).
 - Add a passkey for Atrium in the browser from the settings there, shortly after you signed in, and not only when the page asks for it. The app has a button that opens the browser for it.
 - Change a whole group of calendars at once: the palette next to the name of an account gives all its calendars one colour, puts the original colours back, or shows or hides them all ([docs/calendar.md](docs/calendar.md#make-it-yours)).

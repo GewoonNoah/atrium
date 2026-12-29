@@ -23,3 +23,40 @@ export const colorOfEvent = (
   c: Calendar | undefined,
   own: Record<string, string>,
 ): string | undefined => chosenColor(c, own) ?? e?.color ?? c?.color
+
+/** The colors to choose from for a calendar. */
+export const CALENDAR_COLORS = [
+  { color: '#dc2626', name: 'Red' },
+  { color: '#ea580c', name: 'Orange' },
+  { color: '#d97706', name: 'Amber' },
+  { color: '#65a30d', name: 'Lime' },
+  { color: '#16a34a', name: 'Green' },
+  { color: '#0d9488', name: 'Teal' },
+  { color: '#0284c7', name: 'Sky' },
+  { color: '#2563eb', name: 'Blue' },
+  { color: '#4f46e5', name: 'Indigo' },
+  { color: '#9333ea', name: 'Purple' },
+  { color: '#db2777', name: 'Pink' },
+  { color: '#64748b', name: 'Grey' },
+] as const
+
+/** Your own colors with these calendars in one color, or back in the ones they came with. */
+export function withColor(
+  own: Record<string, string>,
+  ids: readonly string[],
+  color: string | null,
+): Record<string, string> {
+  const rest = Object.entries(own).filter(([id]) => !ids.includes(id))
+  return Object.fromEntries(color ? [...rest, ...ids.map((id) => [id, color])] : rest)
+}
+
+/** Reads a color from an AI agent: a name, a hex color, or null for the one a calendar came with. */
+export function parseCalendarColor(value: unknown): string | null {
+  const text = typeof value === 'string' ? value.trim().toLowerCase() : ''
+  if (text === 'original') return null
+  const named = CALENDAR_COLORS.find((c) => c.name.toLowerCase() === text)?.color
+  if (named) return named
+  if (HEX.test(text)) return text
+  const names = CALENDAR_COLORS.map((c) => c.name.toLowerCase()).join(', ')
+  throw new Error(`color must be one of: ${names}, original, or a color such as #0d9488`)
+}

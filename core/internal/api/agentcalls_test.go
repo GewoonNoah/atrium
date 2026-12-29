@@ -473,7 +473,7 @@ func listen(t *testing.T, ts *httptest.Server) <-chan streamEvent {
 	t.Helper()
 	var ticket struct{ Ticket string }
 	call(t, ts, "POST", "/v1/stream/ticket", nil, &ticket)
-	conn, code := dialStream(t, ts.URL, "?ticket="+ticket.Ticket)
+	conn, code := dialStream(t, ts.URL, "?here=1&ticket="+ticket.Ticket) // a followed Atrium in a test has no stream
 	if conn == nil {
 		t.Fatalf("stream: %d", code)
 	}

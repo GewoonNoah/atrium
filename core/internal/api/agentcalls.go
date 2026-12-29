@@ -194,15 +194,20 @@ func (s *Server) levelFor(call agentCall) (agent.Level, error) {
 		level := s.Agent.Level()
 		return level, levelError(level, call.level)
 	}
+	return s.calendarLevel(call.level)
+}
+
+// calendarLevel is what the person allows with the calendars, with an error when need is more.
+func (s *Server) calendarLevel(need agent.Level) (agent.Level, error) {
 	level := agent.LevelAccounts // nothing of a calendar
 	if chosen := s.Agent.CalendarLevel(); chosen != agent.MailOff {
 		level = agent.Level(chosen)
 	}
-	if level.Includes(call.level) {
+	if level.Includes(need) {
 		return level, nil
 	}
 	want := `"Read only" or higher`
-	if call.level != agent.LevelRead {
+	if need != agent.LevelRead {
 		want = `"Ask me" or "Everything"`
 	}
 	return level, &apiError{http.StatusForbidden, "not_allowed", "The user has not allowed AI agents to do this with the calendars. " +

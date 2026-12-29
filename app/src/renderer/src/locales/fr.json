@@ -2255,6 +2255,7 @@
   "Your AI agent asks to connect {0} {1}. You can change the list first.": "Votre agent IA demande à connecter {0} {1}. Vous pouvez d’abord modifier la liste.",
   "Your AI agent asks to remove {0}. Atrium signs out and deletes its chats from this computer. Your messages stay on {1} itself.": "Votre agent IA demande à supprimer {0}. Atrium se déconnecte et supprime ses discussions de cet ordinateur. Vos messages restent sur {1}.",
   "Your AI agent changed your settings": "Votre agent IA a modifié vos réglages",
+  "Your AI agent changed the colours of your calendar": "Votre agent IA a modifié les couleurs de votre calendrier",
   "Your AI agent added a chat background": "Votre agent IA a ajouté un arrière-plan de discussion",
   "Your AI agent has a question": "Votre agent IA a une question",
   "Your reactions": "Vos réactions",

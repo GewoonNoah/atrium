@@ -2,12 +2,12 @@ import { ChevronLeft, ChevronRight, Eye, EyeOff, Palette, Plus, RotateCcw } from
 import { useEffect, useId, useMemo, useState, type ReactNode } from 'react'
 import type { Calendar, CalendarAccount, CalendarOverview } from '@/api/calendar'
 import { dayKey, daysOf, isOn, monthKey, movedBy } from '@/lib/agenda'
-import { colorOfCalendar } from '@/lib/eventColor'
+import { CALENDAR_COLORS, colorOfCalendar, withColor } from '@/lib/eventColor'
 import { useStore } from '@/store'
 import { canSignInHere, useCalendar, useCanConnect } from '@/store/calendar'
 import { usePanels } from '@/store/calendarPanels'
 import { updatePrefs } from '../customize/actions'
-import { CALENDAR_COLORS, colorStyle, useCalendarColor, withColor } from './colors'
+import { colorStyle, useCalendarColor } from './colors'
 
 const month = new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric' })
 const letter = new Intl.DateTimeFormat('en-GB', { weekday: 'narrow' })

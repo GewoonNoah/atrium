@@ -293,6 +293,7 @@ func onlySharedCalendars(t *testing.T, ts *httptest.Server, dir string) {
 	refused("full")
 	refused("ask")
 	c := startMCP(t, dir)
+	calendarColors(t, ts, c, shared, hidden.CalendarID)
 	var free struct {
 		NotShared int `json:"not_shared"`
 	}
@@ -321,6 +322,66 @@ func onlySharedCalendars(t *testing.T, ts *httptest.Server, dir string) {
 	if code := call(t, ts, "GET", "/v1/calendar/events/"+hidden.ID, nil, nil); code != 200 {
 		t.Errorf("the event is gone: %d", code)
 	}
+}
+
+// calendarColors plays the window, which keeps the chosen colors of every calendar.
+func calendarColors(t *testing.T, ts *httptest.Server, c *mcpClient, shared []string, hidden string) {
+	t.Helper()
+	stream := listen(t, ts)
+	go func() {
+		own := map[string]string{hidden: "#111111"}
+		for e := range stream {
+			if e.Type != "agent.app" {
+				continue
+			}
+			var ask struct {
+				ID, Type string
+				Data     struct {
+					IDs   []string `json:"calendar_ids"`
+					Color string
+				}
+			}
+			_ = json.Unmarshal(e.Data, &ask)
+			for _, id := range ask.Data.IDs {
+				own[id] = ask.Data.Color
+			}
+			call(t, ts, "POST", "/v1/agent-app/"+ask.ID, map[string]any{"result": own}, nil)
+		}
+	}()
+	type colors struct {
+		Calendars []struct {
+			ID, Color string
+			Own       bool
+		}
+		NotShared int `json:"not_shared"`
+	}
+	var set, all colors
+	args := map[string]any{"calendar_ids": shared[:1], "color": "#0d9488"}
+	c.must("set_calendar_color", args, &set)
+	if len(set.Calendars) != 1 || set.Calendars[0].ID != shared[0] || set.Calendars[0].Color != "#0d9488" || !set.Calendars[0].Own {
+		t.Errorf("set_calendar_color: %+v", set)
+	}
+	c.must("get_calendar_colors", nil, &all)
+	if len(all.Calendars) != len(shared) || all.NotShared != 1 {
+		t.Errorf("get_calendar_colors: %+v", all)
+	}
+	for _, one := range all.Calendars {
+		if one.ID == hidden || one.Color == "" || one.Own != (one.ID == shared[0]) {
+			t.Errorf("the color of a calendar: %+v", one)
+		}
+	}
+	if text, failed := c.tool("set_calendar_color", map[string]any{"calendar_ids": []string{shared[0], hidden}, "color": "red"}); !failed {
+		t.Errorf("a calendar that is not shared got a color: %s", text)
+	}
+	allowCalendar(t, ts, "read")
+	if text, failed := c.tool("set_calendar_color", args); !failed || !strings.Contains(text, "not allowed") {
+		t.Errorf("a color while only reading is allowed: %s", text)
+	}
+	allowCalendar(t, ts, "off")
+	if text, failed := c.tool("get_calendar_colors", nil); !failed || !strings.Contains(text, "not allowed") {
+		t.Errorf("the colors without the calendars: %s", text)
+	}
+	allowCalendar(t, ts, "ask")
 }
 
 func TestWhatIsSharedIsReadOnce(t *testing.T) {

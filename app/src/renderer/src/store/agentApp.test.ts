@@ -57,6 +57,27 @@ describe('what an AI agent asks of the window', () => {
     expect(state.showToast).toHaveBeenCalledOnce()
   })
 
+  it('gives calendars a color, and takes only that back', async () => {
+    set({ prefs: { ...defaultPrefs, calendarColors: { a: '#111111', z: '#222222' } } })
+    const teal = { z: '#222222', a: '#0d9488', b: '#0d9488' }
+    expect(await ask('calendar.color', { calendar_ids: ['a', 'b'], color: 'Teal' })).toEqual({
+      result: teal,
+    })
+    expect(await ask('calendar.colors')).toEqual({ result: teal })
+    const toast = vi.mocked(state.showToast).mock.lastCall?.[1] as { undo: () => void }
+    toast.undo()
+    expect(state.prefs.calendarColors).toEqual({ a: '#111111', z: '#222222' })
+    await ask('calendar.color', { calendar_ids: ['a'], color: 'original' })
+    expect(state.prefs.calendarColors).toEqual({ z: '#222222' })
+    await ask('calendar.color', { calendar_ids: ['a'], color: '#0C1830' })
+    expect(state.prefs.calendarColors.a).toBe('#0c1830')
+  })
+
+  it.each(['url(x)', '#fff', '', 3])('refuses %j as the color of a calendar', async (color) => {
+    expect((await ask('calendar.color', { calendar_ids: ['a'], color }))?.error).toContain('color')
+    expect(state.prefs).toBe(defaultPrefs)
+  })
+
   it('adds a picture and turns it on', async () => {
     expect(await ask('background.add')).toEqual({ result: { chatBackground: 'photo-new123' } })
     expect(state.prefs.chatBackground).toBe('photo-new123')

@@ -2,6 +2,7 @@ import { getClient } from '@/api/session'
 import type { AgentAppCall } from '@/api/types'
 import { describeSettings, parseSettings } from '@/lib/agentSettings'
 import { addChatPicture, loadChatPictures } from '@/lib/chatPictures'
+import { parseCalendarColor, withColor } from '@/lib/eventColor'
 import { savePrefs, withChatPref, withIncognito, type ChatPrefs } from '@/lib/prefs'
 import { SOUNDS } from '@/lib/sound'
 import { applyTheme } from '@/lib/theme'
@@ -93,6 +94,27 @@ export async function doForAgent(call: AgentAppCall, get: Get, set: Set): Promis
       const now = describeSettings(prefs, (await bridge?.getDesktopSettings?.()) ?? null)
       const names = [...Object.keys(change.app), ...Object.keys(change.desktop)]
       return Object.fromEntries(names.map((name) => [name, now[name]?.value]))
+    }
+
+    // The core has checked these calendars, and leaves out what the person does not share.
+    case 'calendar.colors':
+      return get().prefs.calendarColors
+
+    case 'calendar.color': {
+      const ids = Array.isArray(data.calendar_ids) ? data.calendar_ids.map(String) : []
+      if (ids.length === 0) throw new Error('calendar_ids is missing')
+      const color = parseCalendarColor(data.color)
+      const before = get().prefs.calendarColors
+      const chosen = Object.entries(before).filter(([id]) => ids.includes(id))
+      get().setPref('calendarColors', withColor(before, ids, color))
+      get().showToast('Your AI agent changed the colours of your calendar', {
+        undo: () =>
+          get().setPref('calendarColors', {
+            ...withColor(get().prefs.calendarColors, ids, null),
+            ...Object.fromEntries(chosen),
+          }),
+      })
+      return get().prefs.calendarColors
     }
 
     case 'chat.set': {

@@ -112,6 +112,20 @@ var calendarTools = []tool{
 		run:    simple("PATCH", "/calendar/calendars/%s", []string{"calendar_id"}, "visible"), exact: true,
 	},
 	{
+		group: "Calendar", name: "get_calendar_colors", title: "Get the colors of the calendars", level: LevelAccounts, calendar: MailRead, reads: true, exact: true,
+		help: "The color of each calendar in Atrium. own is true for one that was chosen in Atrium, false for the one the calendar came with. The Atrium window has to be open.",
+		run:  app("calendar.colors"),
+	},
+	{
+		group: "Calendar", name: "set_calendar_color", title: "Set the color of calendars", level: LevelAccounts, calendar: MailAsk, exact: true,
+		help: "Gives one or more calendars a color in Atrium, for all their events. Nothing changes at the provider. This is not the accent or theme of the app: that is change_settings. The Atrium window has to be open.",
+		params: []param{
+			need(list("calendar_ids", "The ids from list_calendars.")),
+			need(text("color", "red, orange, amber, lime, green, teal, sky, blue, indigo, purple, pink, grey, or a color such as #0d9488. original goes back to the one the calendar came with.")),
+		},
+		run: app("calendar.color", "calendar_ids", "color"),
+	},
+	{
 		group: "Calendar", name: "refresh_calendars", title: "Refresh the calendars", level: LevelAccounts, calendar: MailRead,
 		help: "Looks for changes at the providers. It goes on in the background: list the events again after some seconds.",
 		run:  simple("POST", "/calendar/refresh", nil),

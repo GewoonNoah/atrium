@@ -8,10 +8,12 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"slices"
 	gosync "sync"
 	"time"
 
 	"github.com/IAMichan/atrium/core/internal/agent"
+	"github.com/IAMichan/atrium/core/internal/calendar"
 )
 
 // Settings, drafts and what is on screen live in the window of the app, not in the core. An agent
@@ -44,6 +46,13 @@ var appCalls = map[string]struct {
 	// The window only does this with the speech model on this computer: a voice never goes to a service
 	// without a click of the person.
 	"transcribe": {agent.LevelRead, ""},
+}
+
+// calendarCalls are the ones about the calendars. The level of the calendars counts for them, and the
+// person can keep some calendars from agents: see calendarColors.
+var calendarCalls = map[string]agent.Level{
+	"calendar.colors": agent.LevelRead,
+	"calendar.color":  agent.LevelAsk,
 }
 
 type appAnswer struct {
@@ -140,6 +149,16 @@ func (s *Server) agentApp(w http.ResponseWriter, r *http.Request) {
 		fail(err)
 		return
 	}
+	if need, ok := calendarCalls[in.Type]; ok {
+		if _, err := s.calendarLevel(need); err != nil {
+			fail(err)
+			return
+		}
+		s.respond(w, r, func(_ http.ResponseWriter, r *http.Request) (any, error) {
+			return s.calendarColors(s.withinCalendars(r.Context()), in.Type, in.Data)
+		})
+		return
+	}
 	call, ok := appCalls[in.Type]
 	if !ok {
 		fail(badRequest("Unknown type"))
@@ -173,6 +192,63 @@ func (s *Server) agentApp(w http.ResponseWriter, r *http.Request) {
 		}
 		return out, nil
 	})
+}
+
+// calendarColor is the color of a calendar in Atrium. Own says that the person, or an agent, chose it.
+type calendarColor struct {
+	ID    string `json:"id"`
+	Name  string `json:"name"`
+	Color string `json:"color"`
+	Own   bool   `json:"own"`
+}
+
+// calendarColors reads or changes the colors of calendars. The window keeps the chosen ones, but does
+// not know which calendars the person shares with agents, so this side checks what goes there and what
+// comes back.
+func (s *Server) calendarColors(ctx context.Context, call string, data json.RawMessage) (any, error) {
+	if s.Calendar == nil {
+		return nil, badRequest("This Atrium has no calendar")
+	}
+	all, err := s.shownOverview(ctx)
+	if err != nil {
+		return nil, calendarError(err)
+	}
+	list, ask := all.Calendars, json.RawMessage(nil)
+	if call == "calendar.color" {
+		var in struct {
+			CalendarIDs []string `json:"calendar_ids"`
+			Color       string   `json:"color"`
+		}
+		if json.Unmarshal(data, &in) != nil || len(in.CalendarIDs) == 0 || in.Color == "" {
+			return nil, badRequest("Give calendar_ids and a color")
+		}
+		for _, id := range in.CalendarIDs {
+			if !slices.ContainsFunc(list, func(c calendar.Calendar) bool { return c.ID == id }) {
+				return nil, calendarError(calendar.ErrNotFound)
+			}
+		}
+		list = slices.DeleteFunc(list, func(c calendar.Calendar) bool { return !slices.Contains(in.CalendarIDs, c.ID) })
+		if ask, err = json.Marshal(in); err != nil {
+			return nil, err
+		}
+	}
+	raw, err := s.askApp(ctx, call, ask)
+	if err != nil {
+		return nil, err
+	}
+	var own map[string]string
+	if err = json.Unmarshal(raw, &own); err != nil {
+		return nil, err
+	}
+	out := []calendarColor{}
+	for _, c := range list {
+		one := calendarColor{ID: c.ID, Name: c.Name, Color: c.Color}
+		if chosen := own[c.ID]; chosen != "" {
+			one.Color, one.Own = chosen, true
+		}
+		out = append(out, one)
+	}
+	return map[string]any{"calendars": out, "not_shared": all.NotShared}, nil
 }
 
 // agentBackground gives the window a picture to put behind the chats. It is only in memory, until the
