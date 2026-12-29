@@ -24,9 +24,9 @@ import {
   weekNumber,
   type CalendarView,
 } from '@/lib/agenda'
-import { calendarLookOf } from '@/lib/calendarLook'
 import { mergeEvents, toAsk } from '@/lib/mergeEvents'
 import { useHome } from '@/lib/home'
+import { isLed } from '@/lib/hotkeys'
 import { hasMod, isTypingTarget } from '@/lib/keys'
 import { isWebVersion } from '@/lib/web'
 import { useStore } from '@/store'
@@ -40,6 +40,8 @@ import { DayList } from './DayList'
 import { HourGrid } from './HourGrid'
 import { MergeQuestion } from './merge'
 import { MonthGrid } from './MonthGrid'
+import { newEvent } from './newEvent'
+import { openNextEvent } from './nextEvent'
 import { NextUp } from './NextUp'
 import { RequestsButton } from './Requests'
 import { useCalendarLook } from './useLook'
@@ -81,21 +83,6 @@ function titleFor(view: CalendarView, at: number, days: number[]): [main: string
       ? long.formatRange(first, last)
       : `${short.format(first)} – ${short.format(last)}`
   return [main, view === 'week' ? `Week ${weekNumber(days)}` : year]
-}
-
-/** A new event on the day of the page: at the next whole hour today, at nine on another day. */
-export function newEvent(day: number): void {
-  const now = new Date()
-  const start = new Date(day)
-  start.setHours(startOfDay(day) === startOfDay(now.getTime()) ? now.getHours() + 1 : 9, 0, 0, 0)
-  const { openDialog, prefs } = useStore.getState()
-  openDialog({
-    type: 'calendar-edit',
-    start: {
-      start: start.getTime(),
-      end: start.getTime() + calendarLookOf(prefs).length * 60_000,
-    },
-  })
 }
 
 /** All calendars together. Atrium keeps a copy of everything, so going on shows at once. */
@@ -165,6 +152,8 @@ export function CalendarPage() {
     const onKey = (e: KeyboardEvent): void => {
       const s = useStore.getState()
       if (e.defaultPrevented || hasMod(e) || e.altKey || isTypingTarget(e.target)) return
+      // After G a letter is about another page.
+      if (isLed()) return
       if (s.dialog || s.paletteOpen || s.lightbox) return
       const act = (): void => {
         if (e.key === 'ArrowLeft' || e.key === 'k') step(-1)
@@ -173,6 +162,8 @@ export function CalendarPage() {
         else if (view === 'month' && e.key === 'ArrowDown') step(1)
         else if (e.key === 't') go(Date.now())
         else if (e.key === 'n') newEvent(day)
+        else if (e.key === 'o') void openNextEvent()
+        else if (e.key === 'b' && !compact) usePanels.getState().setSide(!side)
         else if (KEYS[e.key]) go(at, KEYS[e.key])
         else return
         e.preventDefault()
@@ -181,7 +172,7 @@ export function CalendarPage() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [view, at, go, step, day])
+  }, [view, at, go, step, day, compact, side])
 
   if (!overview || overview.accounts.length === 0)
     return (
@@ -302,7 +293,7 @@ export function CalendarPage() {
                     className="icon-btn"
                     aria-label="Calendars"
                     aria-pressed={side}
-                    title={side ? 'Hide the calendars' : 'Show the calendars'}
+                    title={side ? 'Hide the calendars  B' : 'Show the calendars  B'}
                     onClick={() => usePanels.getState().setSide(!side)}
                   >
                     <CalendarDays size={18} aria-hidden="true" />

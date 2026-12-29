@@ -134,6 +134,7 @@ export type DialogState =
   | { type: 'labels'; key: string }
   | { type: 'label'; label?: Label; chat?: { key: string; labels: string[] } }
   | { type: 'rename'; key: string }
+  | { type: 'edit-chat'; key: string }
   | { type: 'topic'; chatId: string }
   | { type: 'join-requests'; chatId: string }
   | { type: 'add-member'; chatId: string }

@@ -33,7 +33,7 @@ import { useStatusGroups } from '@/hooks/useStatusGroups'
 import { ALL_INBOXES } from '@/lib/mail'
 import { lockNow, useLock } from '@/lib/appLock'
 import { useHands } from '@/lib/handsfree'
-import { keysOf, showCombo } from '@/lib/hotkeys'
+import { keysOf, showCombo, type HotkeyId } from '@/lib/hotkeys'
 import { isExtra, isPane } from '@/lib/page'
 import { RAIL_PAGES, type RailPage } from '@/lib/railPages'
 import { placeNow, splitHost } from '@/lib/split'
@@ -152,6 +152,24 @@ function StatusButton(props: PageProps) {
       <CircleDashed size={18} />
     </RailButton>
   )
+}
+
+/** The keys that open a page. */
+const PAGE_KEYS: Partial<Record<RailPage, HotkeyId>> = {
+  chats: 'chats',
+  mail: 'mail',
+  today: 'today',
+  calendar: 'calendar',
+  archived: 'showArchived',
+  calls: 'calls',
+  communities: 'communities',
+  files: 'allFiles',
+  stats: 'stats',
+}
+
+const pageKeys = (id: RailPage, hotkeys: Record<string, string>): string => {
+  const key = PAGE_KEYS[id]
+  return key ? showCombo(keysOf(key, hotkeys)) : ''
 }
 
 /** On its own, so new mail renders this button and not the whole rail. */
@@ -277,7 +295,7 @@ function MoreButton(props: {
                   PHONE_PAGES[id].icon,
                   () => onPage(id),
                   id === current,
-                  id === 'mail' || id === 'calendar' ? showCombo(keysOf(id, hotkeys)) : '',
+                  pageKeys(id, hotkeys),
                 )}
               </Fragment>
             ))}
@@ -287,6 +305,7 @@ function MoreButton(props: {
                 Sparkles,
                 () => useStore.setState({ view: asking ? 'inbox' : 'ask', askIn: null }),
                 asking,
+                showCombo(keysOf('ask', hotkeys)),
               )}
             {handsFree &&
               item(
@@ -455,7 +474,13 @@ function SideRail() {
     if (id === 'status') return <StatusButton key={id} {...props} />
     if (id === 'chats')
       return (
-        <RailButton key={id} {...props} label="All chats" unread={unread.total}>
+        <RailButton
+          key={id}
+          {...props}
+          label="All chats"
+          tip={`All chats  ${pageKeys(id, hotkeys)}`}
+          unread={unread.total}
+        >
           <Inbox size={18} />
         </RailButton>
       )
@@ -466,6 +491,7 @@ function SideRail() {
         key={id}
         {...props}
         label={label}
+        tip={`${label}  ${pageKeys(id, hotkeys)}`.trim()}
         unread={channels ? unread.channels : 0}
         // The archive is a list between the chats, not a page.
         onMenu={

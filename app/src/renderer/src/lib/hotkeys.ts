@@ -4,7 +4,10 @@ import { isWebVersion } from './web'
 export interface HotkeyDef {
   id: string
   label: string
+  /** One combination, or "g a": first G and then A. */
   keys: string
+  /** Keys that do the same, as long as nobody chose their own. */
+  also?: string
   group: 'Move around' | 'Tidy up' | 'Write' | 'On a message' | 'App'
 }
 
@@ -40,9 +43,28 @@ export const HOTKEYS = [
   { id: 'files', label: 'Photos, links and files', keys: 'mod+shift+f', group: 'Move around' },
   { id: 'back', label: 'Back', keys: 'alt+arrowleft', group: 'Move around' },
   { id: 'forward', label: 'Go forward', keys: 'alt+arrowright', group: 'Move around' },
-  { id: 'mail', label: 'Mail', keys: 'mod+shift+m', group: 'Move around' },
-  { id: 'calendar', label: 'Calendar', keys: 'mod+shift+a', group: 'Move around' },
+  { id: 'mail', label: 'Mail', keys: 'mod+shift+m', also: 'g m', group: 'Move around' },
+  { id: 'calendar', label: 'Calendar', keys: 'mod+shift+a', also: 'g a', group: 'Move around' },
+  { id: 'chats', label: 'Chats', keys: 'g c', group: 'Move around' },
+  { id: 'today', label: 'Today', keys: 'g d', group: 'Move around' },
+  { id: 'nextEvent', label: 'Open the next event', keys: 'g j', group: 'Move around' },
+  { id: 'calls', label: 'Calls', keys: 'g p', group: 'Move around' },
+  {
+    id: 'allFiles',
+    label: 'Photos, files and links of all chats',
+    keys: 'g l',
+    group: 'Move around',
+  },
+  { id: 'ask', label: 'Ask your messages', keys: 'g q', group: 'Move around' },
+  { id: 'communities', label: 'Communities', keys: 'g u', group: 'Move around' },
+  { id: 'stats', label: 'Numbers and Wrapped', keys: '', group: 'Move around' },
+  { id: 'showGroups', label: 'Show groups', keys: 'g g', group: 'Move around' },
+  { id: 'showArchived', label: 'Show archived chats', keys: 'g e', group: 'Move around' },
+  { id: 'showDrafts', label: 'Show drafts', keys: '', group: 'Move around' },
+  { id: 'showUnanswered', label: 'Show unanswered chats', keys: '', group: 'Move around' },
   { id: 'newChat', label: 'New chat', keys: 'mod+n', group: 'Write' },
+  { id: 'newMail', label: 'New mail', keys: 'g shift+m', group: 'Write' },
+  { id: 'newEvent', label: 'New event', keys: 'g shift+a', group: 'Write' },
   { id: 'reply', label: 'Write a message', keys: 'r', group: 'Write' },
   { id: 'replyUp', label: 'Answer an older message', keys: 'mod+arrowup', group: 'Write' },
   { id: 'replyDown', label: 'Answer a newer message', keys: 'mod+arrowdown', group: 'Write' },
@@ -63,6 +85,7 @@ export const HOTKEYS = [
   { id: 'labels', label: 'Labels', keys: 'l', group: 'Tidy up' },
   { id: 'merge', label: 'Merge with another contact', keys: 'mod+m', group: 'Tidy up' },
   { id: 'handsfree', label: 'Talk to Atrium', keys: 'mod+shift+space', group: 'App' },
+  { id: 'editChat', label: 'Edit chat', keys: 'mod+t', group: 'Tidy up' },
   { id: 'rename', label: 'Rename', keys: '', group: 'Tidy up' },
   { id: 'archiveRead', label: 'Archive all read chats', keys: '', group: 'Tidy up' },
   { id: 'readAll', label: 'Mark everything as read', keys: '', group: 'Tidy up' },
@@ -70,11 +93,16 @@ export const HOTKEYS = [
   { id: 'msgReply', label: 'Reply', keys: 'mod+r', group: 'On a message' },
   { id: 'msgReact', label: 'Pick a reaction', keys: 'a', group: 'On a message' },
   { id: 'msgCopy', label: 'Copy text', keys: 'c', group: 'On a message' },
+  { id: 'msgCopyImage', label: 'Copy image', keys: 'mod+c', group: 'On a message' },
+  { id: 'msgSave', label: 'Save files', keys: 'd', group: 'On a message' },
+  { id: 'msgOpen', label: 'Open the photo or file', keys: 'o', group: 'On a message' },
   { id: 'msgForward', label: 'Forward', keys: 'f', group: 'On a message' },
   { id: 'msgBookmark', label: 'Bookmark', keys: 'b', group: 'On a message' },
   { id: 'msgRemind', label: 'Remind me', keys: 'z', group: 'On a message' },
   { id: 'msgThread', label: 'Reply in thread', keys: 't', group: 'On a message' },
   { id: 'msgEdit', label: 'Edit', keys: 'i', group: 'On a message' },
+  { id: 'msgTranslate', label: 'Translate', keys: 'v', group: 'On a message' },
+  { id: 'msgInfo', label: 'Info', keys: 'w', group: 'On a message' },
   { id: 'msgSelect', label: 'Select', keys: 's', group: 'On a message' },
   { id: 'msgDelete', label: 'Delete', keys: 'delete', group: 'On a message' },
   { id: 'focus', label: 'Hide or show the inbox', keys: 'mod+\\', group: 'App' },
@@ -116,19 +144,43 @@ export function comboOf(event: KeyboardEvent): string | null {
   return parts.filter(Boolean).join('+')
 }
 
-/** A tab of a browser keeps Ctrl+N and Ctrl+Shift+N for itself. Atrium in a window of its own does get it. */
+/** A tab of a browser keeps Ctrl+N, Ctrl+Shift+N and Ctrl+T for itself. Atrium in a window of its own does get it. */
 const TAB_KEYS: Partial<Record<HotkeyId, string>> =
   isWebVersion && !globalThis.matchMedia?.('(display-mode: standalone)').matches
-    ? { newChat: 'mod+shift+o', newWindow: '' }
+    ? { newChat: 'mod+shift+o', newWindow: '', editChat: 'alt+t' }
     : {}
 
 export function keysOf(id: HotkeyId, custom: Record<string, string>): string {
   return custom[id] ?? TAB_KEYS[id] ?? HOTKEYS.find((h) => h.id === id)?.keys ?? ''
 }
 
+/** Every combination that does this now, for the lists of shortcuts. */
+export function allKeysOf(id: HotkeyId, custom: Record<string, string>): string[] {
+  const def: HotkeyDef | undefined = HOTKEYS.find((h) => h.id === id)
+  return [keysOf(id, custom), id in custom ? '' : (def?.also ?? '')].filter(Boolean)
+}
+
+/** The key that starts a combination of two: "G" and then "A" opens the calendar. */
+export const LEAD = 'g'
+/** How long it waits for the second key. */
+export const LEAD_MS = 1200
+
+let ledAt = 0
+
+export function markLead(): void {
+  ledAt = Date.now()
+}
+
+export function endLead(): void {
+  ledAt = 0
+}
+
+/** Whether the next key belongs to the "G" that was just pressed. */
+export const isLed = (): boolean => Date.now() - ledAt < LEAD_MS
+
 export function findHotkey(combo: string, custom: Record<string, string>): HotkeyId | null {
   if (!combo) return null
-  const on = HOTKEYS.filter((h) => keysOf(h.id, custom) === combo)
+  const on = HOTKEYS.filter((h) => allKeysOf(h.id, custom).includes(combo))
   // What somebody chose goes before a normal one: those differ between the app and a browser tab.
   return (on.find((h) => h.id in custom) ?? on[0])?.id ?? null
 }
@@ -146,10 +198,13 @@ const NAMES: Record<string, string> = {
 }
 
 export function showCombo(combo: string): string {
-  if (!combo) return ''
-  return formatShortcut(
-    combo.split('+').map((p) => NAMES[p] ?? (p.length === 1 ? p.toUpperCase() : p)),
-  )
+  return combo
+    .split(' ')
+    .filter(Boolean)
+    .map((one) =>
+      formatShortcut(one.split('+').map((p) => NAMES[p] ?? (p.length === 1 ? p.toUpperCase() : p))),
+    )
+    .join(' ')
 }
 
 /** The same combination in the notation of Electron's global shortcuts. */

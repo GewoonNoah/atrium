@@ -12,6 +12,7 @@ import {
 } from './dialogs/ChatDialogs'
 import { JoinRequestsDialog, TopicDialog } from './dialogs/GroupDialogs'
 import { ConfirmDialog, LocationDialog, PollDialog, SummaryDialog } from './dialogs/ContentDialogs'
+import { EditChatDialog } from './dialogs/EditChat'
 import { DeletedDialog } from './dialogs/DeletedDialog'
 import { LabelDialog, LabelsDialog } from './dialogs/LabelDialogs'
 import { ChatRuleDialog } from './dialogs/ChatRuleDialog'
@@ -63,6 +64,8 @@ export function Dialogs() {
       return <TopicDialog chatId={dialog.chatId} />
     case 'join-requests':
       return <JoinRequestsDialog chatId={dialog.chatId} />
+    case 'edit-chat':
+      return <EditChatDialog chatKey={dialog.key} />
     case 'rename':
       return <RenameDialog chatKey={dialog.key} />
     case 'broadcast':

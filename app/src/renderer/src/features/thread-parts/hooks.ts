@@ -13,7 +13,7 @@ const secrets = new Map<
   { at: number; cloud: CloudKeys | null; value: Promise<boolean> }
 >()
 
-function hasSecret(name: SecretName): Promise<boolean> {
+export function hasSecret(name: SecretName): Promise<boolean> {
   if (isWebVersion) return askSecret(name).catch(() => false) // it remembers the answer itself
   const cached = secrets.get(name)
   const cloud = useCloudKeys.getState().keys

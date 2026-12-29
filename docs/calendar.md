@@ -1,7 +1,8 @@
 # Calendar
 
 Your appointments next to your chats and mail. Open **Calendar** in the side bar, or press
-<kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>A</kbd> (<kbd>⌘</kbd> <kbd>Shift</kbd> <kbd>A</kbd> on a Mac).
+<kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>A</kbd> (<kbd>⌘</kbd> <kbd>Shift</kbd> <kbd>A</kbd> on a Mac), or
+<kbd>G</kbd> and then <kbd>A</kbd>.
 
 ## Connect a calendar
 
@@ -62,7 +63,9 @@ passwords to other programs.
 - **Search.** Press <kbd>Ctrl</kbd> <kbd>K</kbd> (<kbd>⌘</kbd> <kbd>K</kbd> on a Mac) and type words from the title,
   place, notes or calendar. What comes next is on top, and an event that repeats is there once. Calendars that
   you hid count too. `in:calendar` finds only events, and `before:` and `after:` work here as well.
-- **What comes next** is at the side, with a button to join the meeting.
+- **What comes next** is at the side, with a button to join the meeting. <kbd>O</kbd> opens it, and from any other
+  page <kbd>G</kbd> and then <kbd>J</kbd>. In an open event <kbd>J</kbd> joins, <kbd>E</kbd> edits and
+  <kbd>Del</kbd> deletes, after a question.
 - **Change or delete.** Click an event. The change goes to the calendar where the event belongs, so you see it
   on your phone too.
 - **Today** shows the events of today and the coming week with your reminders and mail. An invitation in your

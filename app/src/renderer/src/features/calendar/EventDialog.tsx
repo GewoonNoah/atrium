@@ -16,7 +16,7 @@ import {
   Users,
   Video,
 } from 'lucide-react'
-import { useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { CalendarItem } from '@/api/calendar'
 import { copiesOf, twinsOf } from '@/lib/mergeEvents'
 import { alertText, answersText, isOwn, ownAddresses, ownAnswer } from '@/lib/eventPeople'
@@ -25,6 +25,8 @@ import { displayName } from '@/lib/files'
 import { answerLabel, repeatText } from '@/lib/invite'
 import { realHost } from '@/lib/linkHost'
 import { linkify } from '@/lib/links'
+import { comboOf } from '@/lib/hotkeys'
+import { isTypingTarget } from '@/lib/keys'
 import { useStore } from '@/store'
 import { useCalendar } from '@/store/calendar'
 import { closeDialog, Modal } from '../dialogs/kit'
@@ -72,6 +74,22 @@ export function EventDialog({ event: e }: { event: CalendarItem }) {
     useCalendar.getState().remove(e, series)
     closeDialog()
   }
+  const edit = (): void => useStore.getState().openDialog({ type: 'calendar-edit', event: e })
+  const join = useRef<HTMLAnchorElement>(null)
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.defaultPrevented || event.repeat || isTypingTarget(event.target) || asking) return
+      const key = comboOf(event)
+      if (key === 'e' && e.can_edit)
+        useStore.getState().openDialog({ type: 'calendar-edit', event: e })
+      else if (key === 'delete' && e.can_edit) setAsking(true)
+      else if (key === 'j' && join.current) join.current.click()
+      else return
+      event.preventDefault()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [e, asking])
   const foot = asking ? (
     <>
       <button type="button" className="btn" onClick={() => setAsking(false)}>
@@ -90,7 +108,12 @@ export function EventDialog({ event: e }: { event: CalendarItem }) {
     <>
       {e.can_edit && (
         <span className="dlg-extra">
-          <button type="button" className="btn danger" onClick={() => setAsking(true)}>
+          <button
+            type="button"
+            className="btn danger"
+            title="Delete  Del"
+            onClick={() => setAsking(true)}
+          >
             Delete
           </button>
         </span>
@@ -102,13 +125,21 @@ export function EventDialog({ event: e }: { event: CalendarItem }) {
         <button
           type="button"
           className={`btn${e.link ? '' : ' primary'}`}
-          onClick={() => useStore.getState().openDialog({ type: 'calendar-edit', event: e })}
+          title="Edit  E"
+          onClick={edit}
         >
           Edit
         </button>
       )}
       {e.link && (
-        <a className="btn primary" href={e.link} target="_blank" rel="noreferrer noopener">
+        <a
+          ref={join}
+          className="btn primary"
+          href={e.link}
+          target="_blank"
+          rel="noreferrer noopener"
+          title="Join now  J"
+        >
           <Video size={15} aria-hidden="true" /> Join now
         </a>
       )}

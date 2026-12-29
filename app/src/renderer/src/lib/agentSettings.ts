@@ -84,12 +84,12 @@ const words = (about: string, max: number): Setting<string> => ({
 const accents = ACCENTS.map((a) => a.id).join(', ')
 
 const COMBO =
-  /^((mod|ctrl|alt|shift)\+)*([^\s+A-Z]|plus|space|arrow(left|right|up|down)|f\d{1,2}|home|end|page(up|down)|insert|enter|delete)$/
+  /^(g (shift\+)?|((mod|ctrl|alt|shift)\+)*)([^\s+A-Z]|plus|space|arrow(left|right|up|down)|f\d{1,2}|home|end|page(up|down)|insert|enter|delete)$/
 
 const hotkeys: Setting<Prefs['hotkeys']> = {
   about: `Keyboard shortcuts that differ from the normal ones. Give only what changes. Shortcuts: ${HOTKEYS.map((h) => `${h.id} (${h.label}, normally ${h.keys || 'none'})`).join('; ')}.`,
   values:
-    'an object such as {"archive": "mod+e"}. mod is Ctrl, or Cmd on a Mac. "" turns a shortcut off, null makes it normal again',
+    'an object such as {"archive": "mod+e"}. mod is Ctrl, or Cmd on a Mac. "" turns a shortcut off, null makes it normal again. "g a" is first G and then A',
   parse(value, now) {
     const next = { ...now }
     for (const [id, keys] of Object.entries(asObject(value))) {

@@ -1,11 +1,12 @@
 import { Search } from 'lucide-react'
 import { useState } from 'react'
-import { hotkeysHere, keysOf, showCombo, type HotkeyDef } from '@/lib/hotkeys'
+import { allKeysOf, hotkeysHere, showCombo, type HotkeyDef } from '@/lib/hotkeys'
 import { favourites } from '@/lib/prefs'
 import { useT3 } from '@/lib/t3'
 import { useStore } from '@/store'
 import { CHAT_NAMES, GESTURE_NAMES, gesturesHere } from '../settings-parts/Actions'
-import { matches } from '../commands'
+import { showMailKey } from '@/lib/mailKeys'
+import { MAIL_COMMANDS, MAIL_PAGES, matches } from '../commands'
 import { closeDialog, Empty, Modal } from './kit'
 
 const GROUPS: HotkeyDef['group'][] = ['On a message', 'Write', 'Move around', 'Tidy up', 'App']
@@ -64,11 +65,52 @@ export function ShortcutsDialog() {
         .filter((h) => h.group === title)
         .map((h) => ({
           label: h.label,
-          keys: showCombo(keysOf(h.id, prefs.hotkeys)),
+          keys: allKeysOf(h.id, prefs.hotkeys).map(showCombo).join(' / '),
         })),
       ...(fixed[title] ?? []),
     ]).filter((line) => line.keys !== ''),
   })).filter((group) => group.lines.length > 0)
+  const mail: Line[] = [
+    { label: 'New mail', keys: showMailKey('compose', prefs.hotkeys) },
+    { label: 'Search mail', keys: showMailKey('search', prefs.hotkeys) },
+    { label: 'Open', keys: showMailKey('open', prefs.hotkeys) },
+    ...MAIL_COMMANDS.map(([key, label]) => ({ label, keys: showMailKey(key, prefs.hotkeys) })),
+    { label: 'Mail: Inbox', keys: showMailKey('inbox', prefs.hotkeys) },
+    ...MAIL_PAGES.flatMap(([, label, , key]) =>
+      key ? [{ label, keys: showMailKey(key, prefs.hotkeys) }] : [],
+    ),
+  ]
+  const calendar: Line[] = [
+    { label: 'New event', keys: 'N' },
+    { label: 'Open the next event', keys: 'O' },
+    { label: 'Today', keys: 'T' },
+    { label: 'Earlier', keys: `${showCombo('arrowleft')} / K` },
+    { label: 'Later', keys: `${showCombo('arrowright')} / J` },
+    { label: 'Day', keys: 'D' },
+    { label: 'Week', keys: 'W' },
+    { label: 'Month', keys: 'M' },
+    { label: 'List', keys: 'L' },
+    { label: 'Show or hide the calendars', keys: 'B' },
+    { label: 'Edit the open event', keys: 'E' },
+    { label: 'Join the open event', keys: 'J' },
+    { label: 'Delete the open event', keys: showCombo('delete') },
+  ]
+  const photo: Line[] = [
+    { label: 'Previous', keys: showCombo('arrowleft') },
+    { label: 'Next', keys: showCombo('arrowright') },
+    { label: 'Copy image', keys: showCombo('mod+c') },
+    { label: 'Save', keys: showCombo('mod+s') },
+    { label: 'Zoom in', keys: '+' },
+    { label: 'Zoom out', keys: '-' },
+    { label: 'Whole photo', keys: '0' },
+    { label: 'Full size', keys: '1' },
+    { label: 'Rotate', keys: 'R' },
+  ]
+  const pages = [
+    { title: 'In mail', lines: wanted('In mail', mail) },
+    { title: 'In the calendar', lines: wanted('In the calendar', calendar) },
+    { title: 'In a photo', lines: wanted('In a photo', photo) },
+  ].filter((group) => group.lines.length > 0)
   const withMouse = wanted('Mouse and trackpad', mouse)
 
   const change = (): void => {
@@ -118,9 +160,12 @@ export function ShortcutsDialog() {
         {groups.map((group) => (
           <Section key={group.title} title={group.title} lines={group.lines} />
         ))}
+        {pages.map((group) => (
+          <Section key={group.title} title={group.title} lines={group.lines} />
+        ))}
         {withMouse.length > 0 && <Section title="Mouse and trackpad" lines={withMouse} plain />}
       </div>
-      {groups.length + withMouse.length === 0 && <Empty>No shortcut matches.</Empty>}
+      {groups.length + pages.length + withMouse.length === 0 && <Empty>No shortcut matches.</Empty>}
     </Modal>
   )
 }

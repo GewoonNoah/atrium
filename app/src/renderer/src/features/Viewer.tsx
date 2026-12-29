@@ -25,6 +25,7 @@ import {
 import { Avatar } from '@/components/Avatar'
 import { bridgeError } from '@/lib/ai'
 import { displayName, readerName } from '@/lib/files'
+import { comboOf, findHotkey } from '@/lib/hotkeys'
 import { formatClock, formatDayLabel, formatFileSize } from '@/lib/time'
 import { useStore } from '@/store'
 import type { MediaItem, MediaLightbox } from '@/store/types'
@@ -185,9 +186,19 @@ function MediaViewer({ lightbox }: { lightbox: MediaLightbox }) {
     // Space and the arrows belong to the player and to a text while they have focus.
     if (/^(VIDEO|AUDIO|PRE)$/.test((event.target as HTMLElement).tagName)) return
     const to = { ArrowLeft: at - 1, ArrowRight: at + 1, Home: 0, End: count - 1 }[event.key]
-    if (to === undefined) return
+    if (to !== undefined) {
+      event.preventDefault()
+      setIndex(clamp(to, 0, count - 1))
+      return
+    }
+    // The keys of a message work on the photo that is open too.
+    const combo = comboOf(event.nativeEvent)
+    const id = combo && findHotkey(combo, useStore.getState().prefs.hotkeys)
+    if ((id === 'msgCopy' || id === 'msgCopyImage') && picture) void copyPicture(attachment)
+    else if (id === 'msgSave' && here) save()
+    else if (id === 'msgForward' && canForward) forward()
+    else return
     event.preventDefault()
-    setIndex(clamp(to, 0, count - 1))
   }
 
   const here = !attachment.state
@@ -205,6 +216,7 @@ function MediaViewer({ lightbox }: { lightbox: MediaLightbox }) {
           .showToast(bridgeError(e, 'Could not open this file'), { tone: 'error' }),
       )
 
+  const canForward = here && message.status !== 'pending' && message.status !== 'failed'
   const canReply = chat?.kind !== 'status' && allows(message, 'reply', chat?.capabilities)
   const reply = (): void => {
     close()
@@ -297,7 +309,7 @@ function MediaViewer({ lightbox }: { lightbox: MediaLightbox }) {
               <Reply size={18} />
             </button>
           )}
-          {here && message.status !== 'pending' && message.status !== 'failed' && (
+          {canForward && (
             <button
               type="button"
               className="icon-btn"

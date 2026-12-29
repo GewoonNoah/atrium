@@ -24,6 +24,7 @@ import {
   Pin,
   PinOff,
   Plus,
+  Settings2,
   ShieldAlert,
   Sparkles,
   Tag,
@@ -298,6 +299,12 @@ export function ChatMenu({
           label={c.lowPriority ? 'Back to the inbox' : 'Low priority'}
           hotkey="low"
           onClick={done(() => s.toggleLowPriority(c.key))}
+        />
+        <Item
+          icon={Settings2}
+          label="Edit chat…"
+          hotkey="editChat"
+          onClick={done(() => s.openDialog({ type: 'edit-chat', key: c.key }))}
         />
         <Item
           icon={Pencil}

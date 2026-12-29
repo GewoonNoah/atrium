@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import type { DesktopSettings } from '@shared/ipc'
 import {
   HOTKEYS,
+  allKeysOf,
   comboOf,
   findHotkey,
   hotkeysHere,
@@ -19,6 +20,7 @@ import { Group, Problem, hasBridge } from './kit'
 const GROUPS = ['On a message', 'Write', 'Move around', 'Tidy up', 'App'] as const
 const GROUP_HINTS: Partial<Record<(typeof GROUPS)[number], string>> = {
   'On a message': 'For the message you point at, or walked to with the arrow keys.',
+  'Move around': 'Two letters are pressed one after the other: first G, then the other.',
 }
 const FORBIDDEN = new Set(['enter', 'tab', 'escape', 'backspace', 'delete'])
 
@@ -99,12 +101,14 @@ export function ShortcutSettings() {
             .filter((h) => h.group === group)
             .map((h) => {
               const keys = keysOf(h.id, custom)
+              const also = allKeysOf(h.id, custom)[1]
               const changed = h.id in custom
               const active = recording === h.id
               return (
                 <div className="srow" key={h.id} id={`s-hotkey-${h.id}`}>
                   <div className="srow-text">
                     <b>{h.label}</b>
+                    {also && <span>{`Or ${showCombo(also)}`}</span>}
                     {active && pending && (
                       <span className="warn">
                         {showCombo(pending.combo)} is already used for “{label(pending.clash)}”.

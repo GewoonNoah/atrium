@@ -1,5 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { HOTKEYS, comboOf, findHotkey, keysOf, showCombo, toAccelerator } from './hotkeys'
+import {
+  HOTKEYS,
+  allKeysOf,
+  comboOf,
+  findHotkey,
+  keysOf,
+  showCombo,
+  toAccelerator,
+} from './hotkeys'
 
 const press = (key: string, mods: Partial<KeyboardEvent> = {}): KeyboardEvent =>
   ({
@@ -83,6 +91,14 @@ describe('keysOf and findHotkey', () => {
     expect(findHotkey('mod+shift+r', {})).toBe('voice')
   })
 
+  it('has two ways to the mail and the calendar, until somebody chose one', () => {
+    expect(findHotkey('g a', {})).toBe('calendar')
+    expect(findHotkey('mod+shift+a', {})).toBe('calendar')
+    expect(allKeysOf('calendar', {})).toEqual(['mod+shift+a', 'g a'])
+    expect(findHotkey('g a', { calendar: 'mod+j' })).toBeNull()
+    expect(allKeysOf('calendar', { calendar: '' })).toEqual([])
+  })
+
   it('returns null for an unknown combination', () => {
     expect(findHotkey('mod+q', {})).toBeNull()
     expect(findHotkey('', {})).toBeNull()
@@ -97,7 +113,7 @@ describe('keysOf and findHotkey', () => {
 describe('defaults', () => {
   it('has unique ids and unique key combinations', () => {
     const ids = HOTKEYS.map((h) => h.id)
-    const keys = HOTKEYS.map((h) => h.keys).filter(Boolean)
+    const keys = HOTKEYS.flatMap((h) => allKeysOf(h.id, {}))
     expect(new Set(ids).size).toBe(ids.length)
     expect(new Set(keys).size).toBe(keys.length)
   })
@@ -115,6 +131,8 @@ describe('showCombo', () => {
     expect(showCombo('space')).toBe('Space')
     expect(showCombo('escape')).toBe('Esc')
     expect(showCombo('mod+plus')).toBe('Ctrl++')
+    expect(showCombo('g a')).toBe('G A')
+    expect(showCombo('g shift+m')).toBe('G Shift+M')
     expect(showCombo('')).toBe('')
   })
 })

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
+import type { Attachment } from '@/api/types'
 import { capabilities, message } from '@/testing/fixtures'
-import { allows } from './messageActions'
+import { allows, filesOf, pickFile } from './messageActions'
 
 // The store reads the address of the window, which a test does not have.
 vi.mock('@/store', () => ({ useStore: {} }))
@@ -38,5 +39,30 @@ describe('what can be done to a message', () => {
   it('does nothing to a message that is not sent or was deleted', () => {
     expect(allows(message('1', { status: 'failed' }), 'bookmark', capabilities)).toBe(false)
     expect(allows(message('1', { deleted: true }), 'bookmark', capabilities)).toBe(false)
+  })
+})
+
+describe('the files a key is about', () => {
+  const file = (id: string, more: Partial<Attachment> = {}): Attachment =>
+    ({
+      id,
+      kind: 'image',
+      url: `/v1/media/${id}`,
+      name: id,
+      mime: 'image/png',
+      ...more,
+    }) as Attachment
+
+  it('leaves out what is not here yet, and everything of a deleted message', () => {
+    const attachments = [file('a'), file('b', { state: 'waiting' as Attachment['state'] })]
+    expect(filesOf(message('1', { attachments })).map((a) => a.id)).toEqual(['a'])
+    expect(filesOf(message('1', { attachments, deleted: true }))).toEqual([])
+  })
+
+  it('takes the only one, or the one under the mouse', () => {
+    const [a, b] = [{ attachment: file('a') }, { attachment: file('b') }]
+    expect(pickFile([a], undefined)).toBe(a)
+    expect(pickFile([a, b], 'b')).toBe(b)
+    expect(pickFile([a, b], undefined)).toBeUndefined()
   })
 })

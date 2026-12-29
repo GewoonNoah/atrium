@@ -11,6 +11,7 @@ import { photoProblem } from '../thread-parts/GroupPhoto'
 import { accountLabel } from '@/lib/accounts'
 import { newTxnId } from '@/lib/id'
 import { isComposing } from '@/lib/keys'
+import type { Conversation } from '@/lib/merge'
 import { joinNames, networkInfo } from '@/lib/networks'
 import { useStore } from '@/store'
 import { conversationByKey } from '@/store/selectors'
@@ -745,6 +746,12 @@ function RenameCard({
   actionLabel?: string
 }) {
   const [value, setValue] = useState(initial)
+  const [before, setBefore] = useState(initial)
+  // The name changed, here or elsewhere: what is in the field was about the old one.
+  if (initial !== before) {
+    setBefore(initial)
+    setValue(initial)
+  }
   const { busy, error, run } = useAction()
   const go = (): void => {
     if (!value.trim() || value.trim() === initial) return
@@ -790,7 +797,6 @@ function RenameCard({
 
 export function RenameDialog({ chatKey }: { chatKey: string }) {
   const conversation = useConversationByKey(chatKey)
-  const networks = useStore((s) => s.networks)
   const chat = conversation?.chats[0]
   if (!conversation || !chat) {
     return (
@@ -811,13 +817,47 @@ export function RenameDialog({ chatKey }: { chatKey: string }) {
     )
   }
 
+  return (
+    <Modal
+      label="Rename"
+      title={chat.kind !== 'dm' ? 'Rename this group' : `Rename ${clip(conversation.title, 40)}`}
+      width={460}
+      onClose={closeDialog}
+      onSubmit={closeDialog}
+      foot={
+        <button type="submit" className="btn">
+          Done
+        </button>
+      }
+    >
+      <ChatNames
+        conversation={conversation}
+        chatKey={chatKey}
+        onSaved={(text) => {
+          closeDialog()
+          useStore.getState().showToast(text)
+        }}
+      />
+    </Modal>
+  )
+}
+
+/** Your own name for a chat, and for a group the one that everybody sees. */
+export function ChatNames({
+  conversation,
+  chatKey,
+  onSaved: done,
+}: {
+  conversation: Conversation
+  chatKey: string
+  onSaved: (text: string) => void
+}) {
+  const networks = useStore((s) => s.networks)
+  const chat = conversation.chats[0]
+  if (!chat) return null
   const network = networkInfo(networks, chat.network).name
   const asContact = conversation.contactId && chatKey.startsWith('c:')
   const isGroup = chat.kind !== 'dm'
-  const done = (text: string): void => {
-    closeDialog()
-    useStore.getState().showToast(text)
-  }
 
   const saveLocal = async (name: string): Promise<void> => {
     if (asContact && conversation.contactId) {
@@ -843,18 +883,7 @@ export function RenameDialog({ chatKey }: { chatKey: string }) {
   }
 
   return (
-    <Modal
-      label="Rename"
-      title={isGroup ? 'Rename this group' : `Rename ${clip(conversation.title, 40)}`}
-      width={460}
-      onClose={closeDialog}
-      onSubmit={closeDialog}
-      foot={
-        <button type="submit" className="btn">
-          Done
-        </button>
-      }
-    >
+    <>
       <RenameCard
         title="Your name for it"
         text={
@@ -898,7 +927,7 @@ export function RenameDialog({ chatKey }: { chatKey: string }) {
       {isGroup && !chat.capabilities.rename && (
         <p className="dlg-note">{network} does not let you change the group name from Atrium.</p>
       )}
-    </Modal>
+    </>
   )
 }
 

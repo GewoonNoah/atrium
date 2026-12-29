@@ -20,6 +20,7 @@ vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {}, removeIt
 vi.stubGlobal('document', { hasFocus: () => true, querySelector: () => null, activeElement: null })
 const { useStore } = await import('@/store')
 const { onKeyDown } = await import('./useShortcuts')
+const { endLead } = await import('@/lib/hotkeys')
 
 const get = useStore.getState
 const undo = vi.fn()
@@ -75,5 +76,92 @@ describe('undo on the mail screen', () => {
     useStore.setState({ dialog: null, view: 'settings' })
     press()
     expect(undo).not.toHaveBeenCalled()
+  })
+})
+
+describe('G and then a letter', () => {
+  const type = (key: string, target: Field = new Field()): boolean => {
+    const preventDefault = vi.fn()
+    onKeyDown({ key, target, preventDefault } as unknown as KeyboardEvent)
+    return preventDefault.mock.calls.length > 0
+  }
+  beforeEach(() => {
+    vi.useFakeTimers()
+    endLead()
+    useStore.setState({ coreStatus: 'ready', view: 'inbox', dialog: null, paletteOpen: false })
+    return () => vi.useRealTimers()
+  })
+
+  it('opens a page, from the chats and from another page', () => {
+    type('g')
+    expect(type('a')).toBe(true)
+    expect(get().view).toBe('calendar')
+    type('g')
+    type('d')
+    expect(get().view).toBe('today')
+    type('g')
+    type('c')
+    expect(get().view).toBe('inbox')
+  })
+
+  it('stays on the calendar when it is open already', () => {
+    useStore.setState({ view: 'calendar' })
+    type('g')
+    type('a')
+    expect(get().view).toBe('calendar')
+  })
+
+  it('forgets the G after a moment', () => {
+    type('g')
+    vi.advanceTimersByTime(2000)
+    type('d')
+    expect(get().view).toBe('inbox')
+  })
+
+  it('does nothing to a chat when the second letter has no page', () => {
+    const move = vi.spyOn(get(), 'moveCursor')
+    type('g')
+    expect(type('k')).toBe(true)
+    expect(move).not.toHaveBeenCalled()
+  })
+
+  it('is text in a field', () => {
+    const field = new Input()
+    expect(type('g', field)).toBe(false)
+    expect(type('a', field)).toBe(false)
+    expect(get().view).toBe('inbox')
+  })
+})
+
+describe('Ctrl+C', () => {
+  const copy = (row: object | null, selected = ''): { taken: boolean } => {
+    vi.stubGlobal('getSelection', () => ({ toString: () => selected }))
+    vi.stubGlobal('document', {
+      ...document,
+      activeElement: { closest: () => row, matches: () => false },
+    })
+    const preventDefault = vi.fn()
+    onKeyDown({
+      key: 'c',
+      ctrlKey: true,
+      target: new Field(),
+      preventDefault,
+    } as unknown as KeyboardEvent)
+    return { taken: preventDefault.mock.calls.length > 0 }
+  }
+  const row = (does: boolean) => ({ dataset: { message: 'm1' }, dispatchEvent: vi.fn(() => !does) })
+  beforeEach(() => {
+    useStore.setState({ coreStatus: 'ready', view: 'inbox', dialog: null, paletteOpen: false })
+  })
+
+  it('copies the picture you point at', () => {
+    expect(copy(row(true)).taken).toBe(true)
+  })
+  it('stays the copy of the browser without a picture, or with text selected', () => {
+    expect(copy(row(false)).taken).toBe(false)
+    expect(copy(null).taken).toBe(false)
+    const picture = row(true)
+    expect(copy(picture, 'some text').taken).toBe(false)
+    expect(picture.dispatchEvent).not.toHaveBeenCalled()
   })
 })

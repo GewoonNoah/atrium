@@ -31,6 +31,11 @@ describe('shortcuts in a browser', () => {
     expect(findHotkey('mod+shift+o', { theme: 'mod+shift+o' })).toBe('theme')
   })
 
+  it('edits a chat with Alt+T in a tab, where Ctrl+T opens another one', async () => {
+    expect((await open(false)).findHotkey('alt+t', {})).toBe('editChat')
+    expect((await open(true)).findHotkey('mod+t', {})).toBe('editChat')
+  })
+
   it('uses every combination once', async () => {
     const { HOTKEYS, keysOf } = await open(false)
     const keys = HOTKEYS.map((h) => keysOf(h.id, {})).filter(Boolean)

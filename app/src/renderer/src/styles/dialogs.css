@@ -599,6 +599,40 @@ li.chip button {
   flex: 1;
 }
 
+.edit-chat-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.edit-chat-head > div:last-child {
+  min-width: 0;
+}
+
+.dlg-body > section:has(> .section-label, > .section-head) {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.edit-chat-labels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.edit-chat-labels .btn {
+  max-width: 200px;
+}
+
+.edit-chat-labels .btn > span {
+  display: inline-flex;
+}
+
+.edit-chat-labels .btn > .truncate {
+  display: block;
+}
+
 .dlg-link {
   align-self: flex-start;
   font-size: var(--fs-sm);
@@ -959,6 +993,7 @@ li.chip button {
   gap: var(--space-2);
 }
 
+.edit-chat-labels .btn[aria-pressed='true'],
 .work-choices .btn[aria-pressed='true'] {
   border-color: var(--accent);
   color: var(--accent);

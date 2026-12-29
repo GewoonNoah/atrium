@@ -186,10 +186,11 @@ cannot.
 
 ## Shortcuts
 
-The shortcuts are those of the app, with two others: a browser keeps <kbd>Ctrl</kbd> <kbd>N</kbd> for a
+The shortcuts are those of the app, with three others: a browser keeps <kbd>Ctrl</kbd> <kbd>N</kbd> for a
 window of its own, so in a tab **New chat** and **New mail** are <kbd>Ctrl</kbd> <kbd>Shift</kbd>
 <kbd>O</kbd> (<kbd>⌘</kbd> <kbd>⇧</kbd> <kbd>O</kbd> on a Mac). It keeps <kbd>Ctrl</kbd> <kbd>Shift</kbd>
-<kbd>N</kbd> too, so in a tab **New window** has no shortcut. Installed, Atrium has the keys of the app.
+<kbd>N</kbd> too, so in a tab **New window** has no shortcut, and <kbd>Ctrl</kbd> <kbd>T</kbd> for
+a new tab, so there **Edit chat** is <kbd>Alt</kbd> <kbd>T</kbd>. Installed, Atrium has the keys of the app.
 What you choose yourself in Settings goes first.
 
 ## Mail links

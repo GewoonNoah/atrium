@@ -2,7 +2,7 @@ import { useEffect } from 'react'
 import { focusComposer, goOnWriting, hotkeyActions, writeNext } from '@/features/commands'
 import { mailBack, onInboxMailKey, onMailKey } from '@/features/mail/keys'
 import { askRow, pointedRow } from '@/features/messageActions'
-import { comboOf, findHotkey } from '@/lib/hotkeys'
+import { comboOf, endLead, findHotkey, isLed, LEAD, markLead } from '@/lib/hotkeys'
 import { NARROW_QUERY } from '@/hooks/useNarrow'
 import { hasMod, isComposing, isMac, isTypingTarget } from '@/lib/keys'
 import { mailOfRow } from '@/lib/mixed'
@@ -26,6 +26,26 @@ const ALWAYS = new Set([
   'nextPane',
 ])
 
+/** Keys that go somewhere or make something new, whatever page is open. */
+const ANYWHERE = new Set([
+  'mail',
+  'calendar',
+  'chats',
+  'today',
+  'nextEvent',
+  'calls',
+  'allFiles',
+  'ask',
+  'communities',
+  'stats',
+  'showGroups',
+  'showArchived',
+  'showDrafts',
+  'showUnanswered',
+  'newMail',
+  'newEvent',
+])
+
 /** What the page behind a split screen does itself. The rest is about a page that is not on the screen. */
 const BEHIND = new Set([...ALWAYS].filter((id) => id !== 'palette'))
 
@@ -37,6 +57,12 @@ const hasText = (target: EventTarget | null): boolean =>
   target instanceof HTMLTextAreaElement || target instanceof HTMLInputElement
     ? target.value !== ''
     : target instanceof HTMLElement && target.isContentEditable
+
+/** Ctrl+C keeps its own meaning while text is selected, on the page or in a field. */
+const hasSelection = (target: EventTarget | null): boolean =>
+  target instanceof HTMLTextAreaElement || target instanceof HTMLInputElement
+    ? target.selectionStart !== target.selectionEnd
+    : !!window.getSelection()?.toString()
 
 export function onKeyDown(event: KeyboardEvent): void {
   if (event.defaultPrevented || isComposing(event)) return
@@ -92,6 +118,24 @@ export function onKeyDown(event: KeyboardEvent): void {
     }
   }
 
+  // "G" and then a letter goes to a page. Mail has places of its own after it.
+  if (!behind && !overlay && !typing && !hasModifier(combo)) {
+    if (isLed()) {
+      endLead()
+      const to = findHotkey(`${LEAD} ${combo}`, s.prefs.hotkeys)
+      if (to) {
+        // These two go back when you are there already, which is not what "go to" says.
+        if (to !== s.view) hotkeyActions[to](s)
+        return done()
+      }
+      // Half of a combination that does not exist must not archive a chat.
+      if (s.view !== 'mail') return done()
+    } else if (combo === LEAD && !event.repeat && !findHotkey(LEAD, s.prefs.hotkeys)) {
+      markLead()
+      if (s.view !== 'mail') return done()
+    }
+  }
+
   // Holding it down, as you do to clear text, must not throw away one mail after another.
   if (combo === 'backspace' && event.repeat && !typing) return
   if (!behind && s.view === 'mail' && !overlay && (!typing || hasModifier(combo))) {
@@ -115,10 +159,15 @@ export function onKeyDown(event: KeyboardEvent): void {
   if (id) {
     if (typing && !hasModifier(combo)) return
     if (overlay && !ALWAYS.has(id)) return
-    const anywhere = ALWAYS.has(id) || id === 'mail' || id === 'calendar'
+    const anywhere = ALWAYS.has(id) || ANYWHERE.has(id)
     if (!anywhere && s.view !== 'inbox' && !(id === 'undo' && s.view === 'mail')) return
     const row = pointedRow()
     if (id.startsWith('msg') && !row) return
+    if (id === 'msgCopyImage') {
+      // Without a picture there it stays the copy of the browser.
+      if (!hasSelection(event.target) && askRow({ action: 'copyImage' })) done()
+      return
+    }
     // While writing, undo and (on a Mac) the start and end of the text keep their own meaning.
     const written = hasText(event.target)
     if (id === 'undo' && written) return

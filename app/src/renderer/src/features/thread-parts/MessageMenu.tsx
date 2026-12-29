@@ -209,11 +209,15 @@ export function MessageMenu({
     add('copysel', <TextSelect size={15} />, 'Copy selection', () => copyText(state.selection))
   }
   if (live && hasText && aiReady) {
-    add('translate', <Languages size={15} />, 'Translate', onTranslate)
+    add('translate', <Languages size={15} />, 'Translate', onTranslate, { hotkey: 'msgTranslate' })
   }
   if (live && picture) {
-    add('copyimage', <ImageIcon size={15} />, 'Copy image', () => void copyPicture(picture))
-    add('saveimage', <Download size={15} />, 'Save image', () => void saveAttachments([picture]))
+    add('copyimage', <ImageIcon size={15} />, 'Copy image', () => void copyPicture(picture), {
+      hotkey: 'msgCopyImage',
+    })
+    add('saveimage', <Download size={15} />, 'Save image', () => void saveAttachments([picture]), {
+      hotkey: 'msgSave',
+    })
   }
   if (live && media.length > (picture ? 1 : 0)) {
     add(
@@ -221,6 +225,8 @@ export function MessageMenu({
       <Download size={15} />,
       media.length > 1 ? 'Save files' : 'Save file',
       () => void saveAttachments(media),
+      // The key saves the picture when that is what the menu is about.
+      picture ? {} : { hotkey: 'msgSave' },
     )
   }
   sep('s2')
@@ -269,7 +275,9 @@ export function MessageMenu({
     )
   }
   if (live && settled) {
-    add('info', <Info size={15} />, 'Info', () => openDialog({ type: 'message-info', message }))
+    add('info', <Info size={15} />, 'Info', () => openDialog({ type: 'message-info', message }), {
+      hotkey: 'msgInfo',
+    })
   }
 
   const canReact = live && settled && caps?.react

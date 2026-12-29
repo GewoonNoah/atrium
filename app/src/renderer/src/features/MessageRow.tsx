@@ -30,7 +30,14 @@ import { tcore, twho } from '@/lib/i18n'
 import { fileGist } from '@/lib/moments'
 import { firstNames } from '@/lib/people'
 import { favouritesIn } from '@/lib/prefs'
-import { createSwipe, known, MESSAGE_ACTIONS, SWIPE_AT, type MessageGesture } from '@/lib/quick'
+import {
+  createSwipe,
+  known,
+  MESSAGE_ACTIONS,
+  SWIPE_AT,
+  type MessageAction,
+  type MessageGesture,
+} from '@/lib/quick'
 import { plainText, richText } from '@/lib/richtext'
 import { isTouch } from '@/lib/screen'
 import { formatClock, formatSpan } from '@/lib/time'
@@ -38,10 +45,14 @@ import { createTouchSwipe } from '@/lib/touchSwipe'
 import { useStore } from '@/store'
 import {
   allows,
+  filesOf,
+  isFileAction,
   isSettled,
   MESSAGE_META,
+  pickFile,
   ROW_EVENT,
   runAction,
+  type FileAction,
   type RowRequest,
 } from './messageActions'
 import { Foldable } from './thread-parts/Foldable'
@@ -53,11 +64,14 @@ import { HoverCard, useHoverCard, type CardPerson } from './thread-parts/HoverCa
 import { DeletedMessage } from './thread-parts/Deleted'
 import { CodeButton, factsOf } from './thread-parts/Facts'
 import { MessageMenu, type MenuMode, type MenuState } from './thread-parts/MessageMenu'
+import { hasSecret } from './thread-parts/hooks'
+import { openInViewer } from './thread-parts/open'
 import { QuotePicture } from './thread-parts/QuotePicture'
 import { BotButtons, InviteCard } from './thread-parts/BotButtons'
 import { PollView } from './thread-parts/PollView'
 import { ReactionList } from './thread-parts/ReactionList'
 import { AgentLabel } from './thread-parts/Agents'
+import { copyPicture, isPicture, saveAttachments } from './thread-parts/save'
 import { SenderCard } from './thread-parts/SenderCard'
 import { FailedLine, MetaLine } from './thread-parts/Status'
 import { isViewOnce, ViewOnceCard } from './thread-parts/ViewOnce'
@@ -207,7 +221,26 @@ export const MessageRow = memo(function MessageRow(props: MessageRowProps) {
     openMenu({ x: event.clientX, y: event.clientY }, 'menu', attachment)
   }
 
-  const canDo = (action: Exclude<MessageGesture, 'none'> | RowRequest['action']): boolean =>
+  /** Copies, saves or opens what is in this message. False when there is nothing to do that with. */
+  const onFiles = (action: FileAction): boolean => {
+    if (selecting) return false
+    const files = (album ?? [m]).flatMap((x) =>
+      filesOf(x).map((attachment) => ({ message: x, attachment })),
+    )
+    const can = action === 'copyImage' ? files.filter((f) => isPicture(f.attachment)) : files
+    if (can.length === 0) return false
+    const pointed = row.current?.querySelector<HTMLElement>('[data-attachment]:hover')
+    const one = pickFile(can, pointed?.dataset.attachment ?? menu?.attachmentId)
+    if (action === 'save') void saveAttachments((one ? [one] : can).map((f) => f.attachment))
+    else if (action === 'open') {
+      const first = one ?? can[0]!
+      openInViewer(first.message, first.attachment)
+    } else if (one) void copyPicture(one.attachment)
+    else useStore.getState().showToast('Point at the photo that you want to copy')
+    return true
+  }
+
+  const canDo = (action: Exclude<MessageGesture, 'none'> | MessageAction | 'like'): boolean =>
     !selecting &&
     allows(
       m,
@@ -216,8 +249,28 @@ export const MessageRow = memo(function MessageRow(props: MessageRowProps) {
       { panel: context === 'panel', t3: t3Installed() },
     )
   /** What a gesture or a key asks of this message. A picker opens at the mouse, or at the text. */
-  const act = ({ action, emoji = 0 }: RowRequest, at?: { x: number; y: number }): void => {
-    if (!canDo(action)) return
+  const act = ({ action, emoji = 0 }: RowRequest, at?: { x: number; y: number }): boolean => {
+    if (isFileAction(action)) {
+      const did = onFiles(action)
+      if (did) setMenu(null)
+      return did
+    }
+    if (action === 'translate' || action === 'info') {
+      if (selecting || m.deleted || !settled) return false
+      if (action === 'translate' && (m.text === '' || isViewOnce(m))) return false
+      setMenu(null)
+      if (action === 'info') useStore.getState().openDialog({ type: 'message-info', message: m })
+      else
+        void hasSecret('ai').then((ready) =>
+          ready
+            ? startTranslation()
+            : useStore.getState().showToast('Add your AI key in Settings first.'),
+        )
+      return true
+    }
+    // A photo without words has only itself to copy.
+    if (action === 'copy' && !canDo('copy')) return onFiles('copyImage')
+    if (!canDo(action)) return false
     setMenu(null)
     const s = useStore.getState()
     if (action === 'like') {
@@ -234,6 +287,7 @@ export const MessageRow = memo(function MessageRow(props: MessageRowProps) {
       openMenu(at ?? { x: box?.left ?? 0, y: box?.bottom ?? 0 }, 'react')
     } else if (action === 'select') choose()
     else runAction(m, action, { onReply, selection: selectionText() })
+    return true
   }
   const latestAct = useRef(act)
   useEffect(() => {
@@ -241,8 +295,9 @@ export const MessageRow = memo(function MessageRow(props: MessageRowProps) {
   })
   useEffect(() => {
     const el = row.current
-    const onAct = (event: Event): void =>
-      latestAct.current((event as CustomEvent<RowRequest>).detail)
+    const onAct = (event: Event): void => {
+      if (latestAct.current((event as CustomEvent<RowRequest>).detail)) event.preventDefault()
+    }
     el?.addEventListener(ROW_EVENT, onAct)
     return () => el?.removeEventListener(ROW_EVENT, onAct)
   }, [])

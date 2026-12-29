@@ -1,4 +1,4 @@
-import { keysOf, showCombo } from './hotkeys'
+import { keysOf, LEAD, LEAD_MS, showCombo } from './hotkeys'
 
 export type MailKey =
   | 'next'
@@ -68,9 +68,6 @@ const PLACES: Record<string, MailKey> = {
   n: 'newsletters',
 }
 
-/** How long "g" waits for the second key. */
-const SEQUENCE_MS = 1200
-
 /**
  * What a key does in the mail screen. `before` is the combination that came before it and how long
  * ago, for "g then i".
@@ -80,7 +77,7 @@ export function mailKeyOf(
   custom: Record<string, string>,
   before: { combo: string; ago: number } | null = null,
 ): MailKey | null {
-  if (before?.combo === 'g' && before.ago < SEQUENCE_MS) return PLACES[combo] ?? null
+  if (before?.combo === LEAD && before.ago < LEAD_MS) return PLACES[combo] ?? null
   for (const [id, action] of Object.entries(SHARED)) {
     if (keysOf(id as keyof typeof SHARED, custom) === combo) return action
   }

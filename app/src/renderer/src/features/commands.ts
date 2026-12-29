@@ -45,8 +45,11 @@ import {
   toggleRead,
   unmute,
 } from './chatActions'
-import { allows, askRow, copyText, isSettled, pointedRow } from './messageActions'
+import { allows, askRow, copyText, filesOf, isSettled, pointedRow } from './messageActions'
 import { mailHere } from '@/lib/home'
+import { newEventToday } from './calendar/newEvent'
+import { openNextEvent } from './calendar/nextEvent'
+import { copyPicture, isPicture } from './thread-parts/save'
 import { isExtra, isPane } from '@/lib/page'
 import { placeNow, splitHost } from '@/lib/split'
 
@@ -184,7 +187,21 @@ export const hotkeyActions: Record<HotkeyId, (s: AppState) => void> = {
   forward: (s) => goOnWriting(() => s.goForward()),
   calendar: (s) => s.setView(s.view === 'calendar' ? 'inbox' : 'calendar'),
   mail: (s) => (s.view === 'mail' ? s.setView('inbox') : s.openMail(ALL_INBOXES)),
+  chats: showTab('all'),
+  today: (s) => s.setView('today'),
+  nextEvent: () => void openNextEvent(),
+  calls: (s) => s.setView('calls'),
+  allFiles: (s) => s.setView('files'),
+  ask: () => useStore.setState({ view: 'ask', askIn: null }),
+  communities: (s) => s.setView('communities'),
+  stats: (s) => s.setView('stats'),
+  showGroups: showTab('groups'),
+  showArchived: showTab('archived'),
+  showDrafts: showTab('drafts'),
+  showUnanswered: showTab('unanswered'),
   newChat: (s) => s.openDialog({ type: 'new-chat' }),
+  newMail: (s) => void s.startMail({}),
+  newEvent: newEventToday,
   reply: focusComposer,
   replyUp: (s) => stepReply(s, -1),
   replyDown: (s) => stepReply(s, 1),
@@ -197,8 +214,15 @@ export const hotkeyActions: Record<HotkeyId, (s: AppState) => void> = {
     if (last && emoji && caps?.react) void s.toggleReaction(last, emoji)
   },
   copyLast: (s) => {
-    const last = openMessages(s).findLast((m) => allows(m, 'copy', undefined))
-    if (last) copyText(last.text)
+    const pictures = (m: Message) => (isSettled(m) ? filesOf(m).filter(isPicture) : [])
+    const last = openMessages(s).findLast(
+      (m) => allows(m, 'copy', undefined) || pictures(m).length === 1,
+    )
+    if (!last) return
+    const [picture] = pictures(last)
+    // A photo without words is what there is to copy.
+    if (allows(last, 'copy', undefined)) copyText(last.text)
+    else if (picture) void copyPicture(picture)
   },
   emoji: composerEvent('atrium:emoji'),
   sendLater: composerEvent('atrium:schedule'),
@@ -249,6 +273,10 @@ export const hotkeyActions: Record<HotkeyId, (s: AppState) => void> = {
     if (isPane) splitHost()?.handsfree()
     else if (!isExtra) useHands.getState().talk()
   },
+  editChat: (s) => {
+    const key = targetKey(s)
+    if (key) s.openDialog({ type: 'edit-chat', key })
+  },
   rename: (s) => {
     const key = targetKey(s)
     if (key) s.openDialog({ type: 'rename', key })
@@ -263,11 +291,16 @@ export const hotkeyActions: Record<HotkeyId, (s: AppState) => void> = {
   },
   msgReact: () => askRow({ action: 'react' }),
   msgCopy: () => askRow({ action: 'copy' }),
+  msgCopyImage: () => askRow({ action: 'copyImage' }),
+  msgSave: () => askRow({ action: 'save' }),
+  msgOpen: () => askRow({ action: 'open' }),
   msgForward: () => askRow({ action: 'forward' }),
   msgBookmark: () => askRow({ action: 'bookmark' }),
   msgRemind: () => askRow({ action: 'remind' }),
   msgThread: () => askRow({ action: 'thread' }),
   msgEdit: () => askRow({ action: 'edit' }),
+  msgTranslate: () => askRow({ action: 'translate' }),
+  msgInfo: () => askRow({ action: 'info' }),
   msgSelect: () => askRow({ action: 'select' }),
   msgDelete: () => askRow({ action: 'delete' }),
   focus: (s) => {
@@ -417,6 +450,13 @@ export function conversationCommands(
       run: () => s.openDialog({ type: 'labels', key }),
     },
     {
+      id: 'edit-chat',
+      label: 'Edit chat…',
+      shortcut: shortcutOf(s, 'editChat'),
+      keywords: 'change name photo labels notifications sound pin mute settings',
+      run: () => s.openDialog({ type: 'edit-chat', key }),
+    },
+    {
       id: 'rename',
       label: 'Rename…',
       shortcut: shortcutOf(s, 'rename'),
@@ -530,7 +570,7 @@ export function conversationCommands(
   return [...commands, ...appearanceCommands.filter((c) => !own.has(c.id))]
 }
 
-const MAIL_COMMANDS: [MailKey, string, string?][] = [
+export const MAIL_COMMANDS: [MailKey, string, string?][] = [
   ['reply', 'Reply'],
   ['replyAll', 'Reply to all'],
   ['forward', 'Forward'],
@@ -572,7 +612,7 @@ export function mailCommands(s: AppState): Command[] {
   return commands
 }
 
-const MAIL_PAGES: [MailPageId, string, string, MailKey?][] = [
+export const MAIL_PAGES: [MailPageId, string, string, MailKey?][] = [
   ['today', 'Mail: Today', 'start overview', 'today'],
   ['ready', 'Mail: Answers ready', 'ai drafts concepts reply'],
   ['snoozed', 'Mail: Snoozed', 'snoozed later', 'snoozed'],
@@ -601,13 +641,13 @@ const SHOW: [string, string, Parameters<AppState['setTab']>[0], HotkeyId?][] = [
   ['unread', 'Show unread chats', 'unread', 'showUnread'],
   ['later', 'Show chats for later', 'later', 'showLater'],
   ['people', 'Show people', 'people', 'showPeople'],
-  ['groups', 'Show groups', 'groups'],
+  ['groups', 'Show groups', 'groups', 'showGroups'],
   ['channels', 'Show channels', 'channels'],
-  ['drafts', 'Show drafts', 'drafts'],
-  ['unanswered', 'Show unanswered chats', 'unanswered'],
+  ['drafts', 'Show drafts', 'drafts', 'showDrafts'],
+  ['unanswered', 'Show unanswered chats', 'unanswered', 'showUnanswered'],
   ['low', 'Show low priority chats', 'low'],
   ['requests', 'Show message requests', 'requests'],
-  ['archived', 'Show archived chats', 'archived'],
+  ['archived', 'Show archived chats', 'archived', 'showArchived'],
 ]
 
 export function appCommands(s: AppState, now = Date.now()): Command[] {
@@ -649,7 +689,7 @@ export function appCommands(s: AppState, now = Date.now()): Command[] {
     {
       id: 'mail-new',
       label: 'New mail…',
-      shortcut: s.view === 'mail' ? showMailKey('compose', s.prefs.hotkeys) : undefined,
+      shortcut: s.view === 'mail' ? showMailKey('compose', s.prefs.hotkeys) : hk('newMail'),
       keywords: 'email write compose send',
       run: () => void s.startMail({}),
     },
@@ -889,6 +929,7 @@ export function appCommands(s: AppState, now = Date.now()): Command[] {
     {
       id: 'today',
       label: 'Today',
+      shortcut: hk('today'),
       keywords: 'overview agenda reminders unanswered waiting planned',
       run: () => s.setView('today'),
     },
@@ -900,32 +941,51 @@ export function appCommands(s: AppState, now = Date.now()): Command[] {
       run: () => s.setView('calendar'),
     },
     {
+      id: 'calendar-new',
+      label: 'New event…',
+      keywords: 'calendar agenda appointment meeting add',
+      shortcut: hk('newEvent'),
+      run: newEventToday,
+    },
+    {
+      id: 'calendar-next',
+      label: 'Open the next event',
+      keywords: 'calendar agenda appointment meeting join now',
+      shortcut: hk('nextEvent'),
+      run: () => void openNextEvent(),
+    },
+    {
       id: 'calls',
       label: 'Calls',
+      shortcut: hk('calls'),
       keywords: 'phone video missed history ring',
       run: () => s.setView('calls'),
     },
     {
       id: 'communities',
       label: 'Communities',
+      shortcut: hk('communities'),
       keywords: 'whatsapp community groups',
       run: () => s.setView('communities'),
     },
     {
       id: 'all-files',
       label: 'Photos, files and links of all chats',
+      shortcut: hk('allFiles'),
       keywords: 'shared media pictures documents download everything',
       run: () => s.setView('files'),
     },
     {
       id: 'ask',
       label: 'Ask your messages…',
+      shortcut: hk('ask'),
       keywords: 'ai question answer find summary search',
       run: () => useStore.setState({ view: 'ask', askIn: null }),
     },
     {
       id: 'stats',
       label: 'Numbers and Wrapped',
+      shortcut: hk('stats'),
       keywords: 'stats statistics count year',
       run: () => s.setView('stats'),
     },
