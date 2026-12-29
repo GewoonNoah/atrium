@@ -44,6 +44,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - The calendar looks and works like the one of Apple: 2 days beside each other, events that lie on each other with a bar in their colour, a red line for now, and on a phone a week to swipe, round buttons at the bottom and days that move along with your finger ([docs/calendar.md](docs/calendar.md#use-it)).
 - A notification before an event starts, 10 minutes ahead unless you choose something else, with a button to join the meeting ([docs/calendar.md](docs/calendar.md#use-it)).
+- That notification also comes on your phone or in your browser while Atrium is closed: turn on **Also before an event** in Settings, Notifications there ([docs/web.md](docs/web.md#notifications)).
+- Click the place of an event to see it on a map.
 - Handy in the calendar: type the day, time and place in the name of an event, find free time and send it to a chat (<kbd>F</kbd>), make a copy of an event, and see what you already have at that time ([docs/calendar.md](docs/calendar.md#use-it)).
 - Mail shows the photo that somebody has in Microsoft 365, when the page of your web mailbox loads it.
 - Many more keyboard shortcuts. <kbd>G</kbd> and then a letter goes to a page: <kbd>A</kbd> for the calendar, <kbd>M</kbd> for mail, <kbd>D</kbd> for Today and <kbd>C</kbd> for the chats. On the message you point at, <kbd>Ctrl</kbd> <kbd>C</kbd> copies the photo, <kbd>O</kbd> opens it and <kbd>D</kbd> saves it. There are keys for a new mail, a new event and the next event as well. Press <kbd>?</kbd> for all of them, now with those of mail, the calendar and photos; most can be changed in Settings, Actions and shortcuts.

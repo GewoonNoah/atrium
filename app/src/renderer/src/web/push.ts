@@ -1,10 +1,12 @@
+import { ownZone } from '@/api/calendar'
 import { getClient } from '@/api/session'
+import { calendarLookOf } from '@/lib/calendarLook'
 import { uiLanguage } from '@/lib/i18n'
 import { atriumInUse } from '@/lib/front'
 import { keepLogos } from '@/lib/noticeIcon'
-import { openEventLink } from '@/lib/openEventLink'
+import { isEventLink, openEventLink } from '@/lib/openEventLink'
 import { openNotifiedChat, whenThere } from '@/lib/openNotified'
-import { onShown } from '@/lib/shown'
+import { onAskEventPush, onShown } from '@/lib/shown'
 import { useStore } from '@/store'
 import { isAppleTouch } from './installed'
 import { loadSession, staysSignedIn } from './session'
@@ -42,7 +44,12 @@ export interface PushState {
   preview: boolean
   /** Also for new mail. null when the Atrium that sends them has no mail. */
   mail: boolean | null
+  /** Also before an event. null when the Atrium that sends them has no calendars. */
+  events: boolean | null
 }
+
+/** What somebody can choose. An older page that moved here says nothing about events. */
+export type PushWish = Pick<PushState, 'preview' | 'mail'> & Partial<Pick<PushState, 'events'>>
 
 /** How it is now: whether this Atrium sends to this browser, and what. */
 export async function pushState(): Promise<PushState> {
@@ -50,8 +57,15 @@ export async function pushState(): Promise<PushState> {
   // Without an address of this browser it still tells whether it has mail.
   const state = await getClient().pushDevice(sub?.endpoint ?? '')
   const able = state.has_mail === true
-  if (!sub || !state.on) return { on: false, preview: true, mail: able || null }
-  return { on: true, preview: state.preview, mail: able ? state.mail === true : null }
+  const has = state.has_events === true
+  if (!sub || !state.on)
+    return { on: false, preview: true, mail: able || null, events: has || null }
+  return {
+    on: true,
+    preview: state.preview,
+    mail: able ? state.mail === true : null,
+    events: has ? state.events === true : null,
+  }
 }
 
 const bytesOf = (base64url: string): Uint8Array<ArrayBuffer> =>
@@ -63,7 +77,7 @@ const sameKey = (a: ArrayBuffer | null | undefined, b: Uint8Array): boolean => {
 }
 
 /** Turns it on, or changes it. Has to follow a click: the browser asks the person. */
-export async function pushOn(want: Pick<PushState, 'preview' | 'mail'>): Promise<void> {
+export async function pushOn(want: PushWish): Promise<void> {
   const session = loadSession()
   if (!session) throw new Error('Sign in again first')
   if ((await Notification.requestPermission()) !== 'granted')
@@ -83,24 +97,39 @@ export async function pushOn(want: Pick<PushState, 'preview' | 'mail'>): Promise
 const tell = (
   sub: PushSubscription,
   session: string,
-  { preview, mail }: Pick<PushState, 'preview' | 'mail'>,
+  { preview, mail, events }: PushWish,
 ): Promise<void> =>
   getClient().setPushDevice({
-    ...{ ...sub.toJSON(), session, preview, mail: mail === true, lang: uiLanguage, reads: true },
+    ...sub.toJSON(),
+    session,
+    preview,
+    mail: mail === true,
+    lang: uiLanguage,
+    reads: true,
+    events: events === true,
+    before: before(),
+    zone: ownZone(),
   })
 
+/** How many minutes before an event somebody wants to hear of it. */
+const before = (): number => calendarLookOf(useStore.getState().prefs).alert
+
 /**
- * After another language was chosen: Atrium writes "New message" while this page is closed. Also when
+ * After another language was chosen: Atrium writes "New message" while this page is closed. The same goes
+ * for the time before an event, and for the time zone of who travels. Also when
  * notifications were turned on before this page knew how to take them away.
  */
 async function followChanges(): Promise<void> {
   const session = loadSession()
   const sub = await subscription()
   if (!session || !sub) return
-  const { on, preview, lang, reads, mail = false } = await getClient().pushDevice(sub.endpoint)
+  const state = await getClient().pushDevice(sub.endpoint)
+  const { on, preview, lang, reads, mail = false, events = false } = state
   // An older Atrium knows no languages and tells none.
-  if (on && ((lang !== undefined && (lang || 'en') !== uiLanguage) || reads === false))
-    await tell(sub, session.deviceId, { preview, mail })
+  const other = lang !== undefined && (lang || 'en') !== uiLanguage
+  const moved = events && (state.before !== before() || state.zone !== ownZone())
+  if (on && (other || moved || reads === false))
+    await tell(sub, session.deviceId, { preview, mail, events })
 }
 
 /** Turns it off here, and says so to the computer when that can be reached. */
@@ -133,6 +162,10 @@ async function tellShown(ids: string[]): Promise<void> {
 /** Opens the chat or mail of a notification that was pressed, also one that started this page. */
 export function followNotifications(): () => void {
   followChanges().catch(() => undefined) // the next start tries again
+  const stopFollowing = useStore.subscribe((s, old) => {
+    if (s.prefs.calendarAlert !== old.prefs.calendarAlert) followChanges().catch(() => undefined)
+  })
+  onAskEventPush(async () => (await pushState()).events === true)
   keepLogos().catch(() => undefined)
   // An older Atrium does not know this. Then sw.js asks below.
   onShown((ids) => void tellShown(ids).catch(() => undefined))
@@ -148,6 +181,11 @@ export function followNotifications(): () => void {
     history.replaceState(history.state, '', location.pathname)
     const id = decodeURIComponent(wanted)
     if (kind === 'chat') open(id)
+    else if (isEventLink(id))
+      whenThere(
+        (s) => s.loaded && !s.copied,
+        () => void openEventLink(id),
+      )
     else
       whenThere(
         (s) => s.mail.loaded && s.mail.boxes.length > 0,
@@ -168,6 +206,8 @@ export function followNotifications(): () => void {
   workers?.addEventListener('message', onMessage)
   return () => {
     onShown(undefined)
+    onAskEventPush(undefined)
+    stopFollowing()
     workers?.removeEventListener('message', onMessage)
   }
 }

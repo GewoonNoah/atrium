@@ -12,7 +12,7 @@ import {
   utf8,
   type Bytes,
 } from './crypto'
-import { pushState, type PushState } from './push'
+import { pushState, type PushWish } from './push'
 import {
   clearLocal,
   dropCopy,
@@ -52,7 +52,7 @@ const STORE_MS = 800
 /** The server takes a new passkey until 15 minutes after signing in. */
 const PASSKEY_MS = 13 * 60_000
 
-type Push = Pick<PushState, 'preview' | 'mail'>
+type Push = PushWish
 interface Pending {
   id: string
   /** On the new address: the private half of the key. */
@@ -89,7 +89,7 @@ export async function newAddress(): Promise<string | null> {
 const pushNow = (): Promise<Push | null> =>
   Promise.race([
     pushState().then(
-      ({ on, preview, mail }) => (on ? { preview, mail } : null),
+      ({ on, preview, mail, events }) => (on ? { preview, mail, events } : null),
       () => null,
     ),
     new Promise<null>((done) => setTimeout(() => done(null), 3000)),

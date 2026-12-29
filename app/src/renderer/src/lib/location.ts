@@ -24,3 +24,17 @@ export function parseLocation(input: string): GeoLocation | null {
 export function mapUrl({ lat, lng }: GeoLocation): string {
   return `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lng}#map=16/${lat}/${lng}`
 }
+
+/** Not somewhere to go to: a meeting on the computer. */
+const ONLINE =
+  /^(?:online|video ?call|telefonisch|phone|(?:microsoft )?teams\b.*|zoom\b.*|google meet\b.*|webex\b.*|skype\b.*|jitsi\b.*)$/i
+
+/** Where to look up a place that somebody wrote down; null when it is no place on a map. */
+export function placeUrl(place: string, apple: boolean): string | null {
+  const text = place.replace(/\s+/g, ' ').trim()
+  if (!text || /:\/\//.test(text) || ONLINE.test(text)) return null
+  const q = encodeURIComponent(text)
+  return apple
+    ? `https://maps.apple.com/?q=${q}`
+    : `https://www.openstreetmap.org/search?query=${q}`
+}

@@ -60,7 +60,7 @@ export function PushSettings() {
         <Row id="push" title="Notifications on this device" hint={WHY[support]} />
       </Group>
     )
-  const now: PushState = state ?? { on: false, preview: true, mail: null }
+  const now: PushState = state ?? { on: false, preview: true, mail: null, events: null }
   return (
     <Group title="On this device">
       <Switch
@@ -78,6 +78,15 @@ export function PushSettings() {
           checked={now.mail}
           disabled={busy || !now.on}
           onChange={(mail) => change(() => pushOn({ ...now, mail }), { ...now, mail })}
+        />
+      )}
+      {now.events !== null && (
+        <Switch
+          title="Also before an event"
+          hint="As long before as you chose in the calendar. Leave this off when the calendar of your phone tells you already."
+          checked={now.events}
+          disabled={busy || !now.on}
+          onChange={(events) => change(() => pushOn({ ...now, events }), { ...now, events })}
         />
       )}
       <Switch

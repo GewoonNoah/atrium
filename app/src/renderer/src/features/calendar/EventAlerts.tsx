@@ -5,9 +5,10 @@ import { calendarLookOf } from '@/lib/calendarLook'
 import { alertKey, dueAlerts } from '@/lib/eventAlerts'
 import { ownAddresses } from '@/lib/eventPeople'
 import { busyPlace, showNotice } from '@/lib/front'
-import { mergeEvents } from '@/lib/mergeEvents'
+import { copiesOf, mergeEvents } from '@/lib/mergeEvents'
 import { notify } from '@/lib/notify'
 import { isQuiet } from '@/lib/prefs'
+import { eventsArePushed, wasShown } from '@/lib/shown'
 import { playSound } from '@/lib/sound'
 import { formatClock } from '@/lib/time'
 import { isWebVersion } from '@/lib/web'
@@ -42,8 +43,10 @@ function tell(e: CalendarItem, now: number): void {
     .join(' · ')
   const link = `event:${e.id}`
   const place = busyPlace()
-  if (place) showNotice(place, { title, body, chatId: link, tag: link, join: e.link })
-  else if (!isWebVersion)
+  if (place) {
+    showNotice(place, { title, body, chatId: link, tag: link, join: e.link })
+    wasShown(copiesOf(e).map((copy) => `event:${copy.id}`))
+  } else if (!isWebVersion)
     notify({ title, body, chatId: link, tag: link }, 'An event is about to start')
   else void tellBrowser(title, body, link)
 }
@@ -51,6 +54,7 @@ function tell(e: CalendarItem, now: number): void {
 /** A page in the background: the browser shows it when notifications are allowed there. */
 async function tellBrowser(title: string, body: string, link: string): Promise<void> {
   if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return
+  if (await eventsArePushed()) return
   const registration = await navigator.serviceWorker?.getRegistration()
   await registration?.showNotification(title, {
     body,

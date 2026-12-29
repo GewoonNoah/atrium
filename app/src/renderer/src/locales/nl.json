@@ -5517,5 +5517,8 @@
   "Mono": "Mono",
   "Stereo": "Stereo",
   "Duration": "Duur",
-  "Sound channels": "Geluidskanalen"
+  "Sound channels": "Geluidskanalen",
+  "Also before an event": "Ook voor een afspraak",
+  "As long before as you chose in the calendar. Leave this off when the calendar of your phone tells you already.": "Zo lang ervoor als je in de agenda hebt gekozen. Laat dit uit als de agenda van je telefoon het al meldt.",
+  "Show on the map": "Op de kaart tonen"
 }

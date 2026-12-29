@@ -21,7 +21,7 @@ vi.mock('./account', () => ({
   authInfo: () => Promise.resolve({ method: 'password', moved: { from: OLD, to: NEW } }),
 }))
 vi.mock('./push', () => ({
-  pushState: () => Promise.resolve({ on: true, preview: false, mail: true }),
+  pushState: () => Promise.resolve({ on: true, preview: false, mail: true, events: true }),
 }))
 
 /** As in a browser: what is stored are properties, so that `{ ...localStorage }` has it. */
@@ -116,7 +116,7 @@ describe('moving to the new address', () => {
       expect(localStorage.getItem('atrium.lock')).toBe('{"v":1,"pass":"ab","bio":""}')
       expect(mail.put).toHaveBeenCalledWith({ m1: '<b>Hi</b>' })
       expect(canOfferPasskey()).toBe(true)
-      expect(takeArrival()).toEqual({ push: { preview: false, mail: true } })
+      expect(takeArrival()).toEqual({ push: { preview: false, mail: true, events: true } })
       expect(takeArrival()).toBeNull()
 
       open(`${OLD}/#chat=1`)

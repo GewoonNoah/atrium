@@ -5517,5 +5517,8 @@
   "Mono": "Mono",
   "Stereo": "Stereo",
   "Duration": "Dauer",
-  "Sound channels": "Tonkanäle"
+  "Sound channels": "Tonkanäle",
+  "Also before an event": "Auch vor einem Termin",
+  "As long before as you chose in the calendar. Leave this off when the calendar of your phone tells you already.": "So lange vorher, wie du im Kalender gewählt hast. Lass es aus, wenn der Kalender deines Handys dich schon erinnert.",
+  "Show on the map": "Auf der Karte zeigen"
 }

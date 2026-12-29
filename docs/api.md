@@ -435,10 +435,10 @@ For [Atrium in the browser](web.md). A device is a push subscription of a browse
 | Route | Body | Answer |
 | --- | --- | --- |
 | `GET /v1/push` | | `{key}`: the `applicationServerKey` to subscribe with. |
-| `PUT /v1/push/devices` | `{endpoint, keys: {p256dh, auth}, session, preview, lang, mail, reads}` | `204`. With `mail` it also hears of new mail. With `reads` its page knows that a message with `read` takes the notification of a chat, or with `mail` of mail, away. `lang` is the language of what Atrium itself writes, such as "New message": `en`, `nl`, `de`, `fr` or `es`. `session` is the id of the signed-in browser: when that is signed out, the notifications stop. Only addresses of the push services of Google, Apple, Mozilla and Microsoft are taken. |
-| `POST /v1/push/devices/find` | `{endpoint}` | `{on, preview, lang, reads, mail, has_mail}`. `has_mail` is false for an Atrium without mail, such as one in the cloud. |
+| `PUT /v1/push/devices` | `{endpoint, keys: {p256dh, auth}, session, preview, lang, mail, reads, events, before, zone}` | `204`. With `mail` it also hears of new mail. With `events` it hears of what begins in the calendars, `before` minutes ahead (at most 120, -1 is never), with the time in `zone`. With `reads` its page knows that a message with `read` takes the notification of a chat, or with `mail` of mail, away. `lang` is the language of what Atrium itself writes, such as "New message": `en`, `nl`, `de`, `fr` or `es`. `session` is the id of the signed-in browser: when that is signed out, the notifications stop. Only addresses of the push services of Google, Apple, Mozilla and Microsoft are taken. |
+| `POST /v1/push/devices/find` | `{endpoint}` | `{on, preview, lang, reads, mail, has_mail, events, before, zone, has_events}`. `has_mail` is false for an Atrium without mail, such as one in the cloud, and `has_events` for one without calendars. |
 | `POST /v1/push/devices/remove` | `{endpoint}` | `204`. |
-| `POST /v1/push/shown` | `{endpoint, ids}` | `204`. The page of this browser showed these messages, mails or calls itself, because somebody was busy in it. It gets no push message about them when this comes within the few seconds that Atrium waits before it sends one. |
+| `POST /v1/push/shown` | `{endpoint, ids}` | `204`. The page of this browser showed these messages, mails, calls or events (`event:` with the id) itself, because somebody was busy in it. It gets no push message about them when this comes within the few seconds that Atrium waits before it sends one. |
 | `POST /v1/push/test` | `{endpoint}` | `204`, after one notification was sent. |
 
 ### What the computer does for a browser

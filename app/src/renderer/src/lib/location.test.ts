@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { mapUrl, parseLocation } from './location'
+import { mapUrl, parseLocation, placeUrl } from './location'
 
 describe('parseLocation', () => {
   it.each([
@@ -51,4 +51,20 @@ describe('mapUrl', () => {
     )
     expect(parseLocation(mapUrl(place))).toEqual(place)
   })
+})
+
+describe('placeUrl', () => {
+  it('looks up a place on the map of the device', () => {
+    expect(placeUrl('Kerkstraat 12,\nUtrecht', true)).toBe(
+      'https://maps.apple.com/?q=Kerkstraat%2012%2C%20Utrecht',
+    )
+    expect(placeUrl('Zoomstraat 1', false)).toBe(
+      'https://www.openstreetmap.org/search?query=Zoomstraat%201',
+    )
+  })
+
+  it.each(['', 'Online', 'Microsoft Teams-vergadering', 'Zoom', 'https://meet.example.com/x'])(
+    'knows that %j is not on a map',
+    (place) => expect(placeUrl(place, true)).toBeNull(),
+  )
 })

@@ -17,6 +17,7 @@ type words struct {
 	one, more, works, call, missed, mail, mails            string
 	photo, photos, video, gif, sticker, voice, audio, file string
 	place, contact                                         string
+	event, join                                            string
 }
 
 var languages = map[string]words{
@@ -26,6 +27,7 @@ var languages = map[string]words{
 		photo: "Photo", photos: "%d photos", video: "Video", gif: "GIF", sticker: "Sticker",
 		voice: "Voice message", audio: "Audio", file: "File",
 		place: "Location", contact: "Contact",
+		event: "An event is about to start", join: "Join",
 	},
 	"nl": {
 		one: "Nieuw bericht", more: "%d nieuwe berichten", works: "Meldingen werken op dit apparaat.",
@@ -33,6 +35,7 @@ var languages = map[string]words{
 		photo: "Foto", photos: "%d foto’s", video: "Video", gif: "Gif", sticker: "Sticker",
 		voice: "Spraakbericht", audio: "Audio", file: "Bestand",
 		place: "Locatie", contact: "Contact",
+		event: "Er begint zo een afspraak", join: "Deelnemen",
 	},
 	"de": {
 		one: "Neue Nachricht", more: "%d neue Nachrichten", works: "Benachrichtigungen funktionieren auf diesem Gerät.",
@@ -40,6 +43,7 @@ var languages = map[string]words{
 		photo: "Foto", photos: "%d Fotos", video: "Video", gif: "GIF", sticker: "Sticker",
 		voice: "Sprachnachricht", audio: "Audio", file: "Datei",
 		place: "Standort", contact: "Kontakt",
+		event: "Gleich beginnt ein Termin", join: "Teilnehmen",
 	},
 	"fr": {
 		one: "Nouveau message", more: "%d nouveaux messages", works: "Les notifications fonctionnent sur cet appareil.",
@@ -47,6 +51,7 @@ var languages = map[string]words{
 		photo: "Photo", photos: "%d photos", video: "Vidéo", gif: "GIF", sticker: "Sticker",
 		voice: "Message vocal", audio: "Audio", file: "Fichier",
 		place: "Position", contact: "Contact",
+		event: "Un événement va commencer", join: "Rejoindre",
 	},
 	"es": {
 		one: "Nuevo mensaje", more: "%d mensajes nuevos", works: "Las notificaciones funcionan en este dispositivo.",
@@ -54,6 +59,7 @@ var languages = map[string]words{
 		photo: "Foto", photos: "%d fotos", video: "Vídeo", gif: "GIF", sticker: "Sticker",
 		voice: "Mensaje de voz", audio: "Audio", file: "Archivo",
 		place: "Ubicación", contact: "Contacto",
+		event: "Un evento está a punto de empezar", join: "Unirse",
 	},
 }
 

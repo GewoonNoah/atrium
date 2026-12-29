@@ -62,6 +62,11 @@ type Device struct {
 	Lang string `json:"lang,omitempty"`
 	// Reads says that the page of this browser knows what a note with Read is.
 	Reads bool `json:"reads,omitempty"`
+	// Events also tells of what begins soon in the calendars, Before minutes ahead; below zero is never.
+	Events bool `json:"events,omitempty"`
+	Before int  `json:"before,omitempty"`
+	// Zone is the time zone of the browser, such as Europe/Amsterdam. An Atrium in the cloud has another one.
+	Zone string `json:"zone,omitempty"`
 }
 
 // ErrDevice says that a browser gave something that is no address for notifications.
@@ -87,7 +92,8 @@ func (d Device) check() (*url.URL, error) {
 	}
 	key, err1 := unb64(d.Keys.P256dh)
 	auth, err2 := unb64(d.Keys.Auth)
-	if err1 != nil || err2 != nil || len(key) != 65 || len(auth) != 16 || d.Session == "" || len(d.Session) > 200 || len(d.Lang) > 20 {
+	if err1 != nil || err2 != nil || len(key) != 65 || len(auth) != 16 || d.Session == "" || len(d.Session) > 200 || len(d.Lang) > 20 ||
+		d.Before < -1 || d.Before > maxBefore || len(d.Zone) > 100 {
 		return nil, ErrDevice
 	}
 	return u, nil
@@ -103,6 +109,11 @@ type note struct {
 	// IDs are the unread messages that Mail is about when it is a mailbox. Without them the page cannot
 	// tell which those were.
 	IDs []string `json:"ids,omitempty"`
+	// Event is the event to open instead of a chat: "event:" with its id.
+	Event string `json:"event,omitempty"`
+	// Join is the link of its meeting, and JoinWord what the button for that says.
+	Join     string `json:"join,omitempty"`
+	JoinWord string `json:"join_word,omitempty"`
 	// Network is where the chat is, for its logo.
 	Network string `json:"network,omitempty"`
 	// Icon is the photo of who wrote, or of the group, as a data address.
@@ -113,6 +124,9 @@ type note struct {
 	Read bool `json:"read,omitempty"`
 	// Loose is about something that does not count as unread, such as a call that rings.
 	Loose bool `json:"loose,omitempty"`
+
+	// until is when it is no news any more; zero is after keep.
+	until time.Time
 }
 
 // plain is what goes to the browser. Text that takes too much room loses its end: a notification
@@ -151,6 +165,8 @@ type Service struct {
 	MailOn func() bool
 	// Unread gives which of these mails are still there and unread; nil without mail here.
 	Unread func(ctx context.Context, ids []string) ([]string, error)
+	// Events gives what begins between two moments; nil without calendars here.
+	Events func(ctx context.Context, from, to time.Time) ([]Event, error)
 	// Photo reads a stored picture; nil is no photos.
 	Photo func(id string) ([]byte, error)
 	// Leave puts a sealed photo where a browser can get it and gives its name there; nil is no photos
@@ -595,8 +611,12 @@ func (s *Service) send(ctx context.Context, d Device, n note, topic string) erro
 	// A newer message of the same chat takes the place of one that a phone did not get yet. The
 	// name says nothing about the chat to whoever runs the push service.
 	name := sha256.Sum256([]byte(d.Keys.Auth + topic))
+	ttl := keep
+	if !n.until.IsZero() {
+		ttl = max(0, min(keep, time.Until(n.until)))
+	}
 	for try := 0; ; try++ {
-		status, again, err := s.post(ctx, to, key, body, b64.EncodeToString(name[:24]))
+		status, again, err := s.post(ctx, to, key, body, b64.EncodeToString(name[:24]), ttl)
 		switch {
 		case err == nil && status >= 200 && status < 300:
 			return nil
@@ -617,7 +637,7 @@ func (s *Service) send(ctx context.Context, d Device, n note, topic string) erro
 	}
 }
 
-func (s *Service) post(ctx context.Context, to *url.URL, key *signer, body []byte, topic string) (status int, again time.Duration, err error) {
+func (s *Service) post(ctx context.Context, to *url.URL, key *signer, body []byte, topic string, ttl time.Duration) (status int, again time.Duration, err error) {
 	again = 5 * time.Second
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, to.String(), bytes.NewReader(body))
 	if err != nil {
@@ -630,7 +650,7 @@ func (s *Service) post(ctx context.Context, to *url.URL, key *signer, body []byt
 	req.Header.Set("Authorization", auth)
 	req.Header.Set("Content-Encoding", "aes128gcm")
 	req.Header.Set("Content-Type", "application/octet-stream")
-	req.Header.Set("TTL", fmt.Sprint(int(keep.Seconds())))
+	req.Header.Set("TTL", fmt.Sprint(int(ttl.Seconds())))
 	req.Header.Set("Urgency", "high")
 	req.Header.Set("Topic", topic)
 	res, err := s.HTTP.Do(req) // #nosec G704 -- check() only lets known push services through

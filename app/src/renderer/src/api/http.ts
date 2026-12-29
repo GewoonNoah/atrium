@@ -538,6 +538,11 @@ export function createHttpClient(
         reads?: boolean
         mail?: boolean
         has_mail?: boolean
+        events?: boolean
+        before?: number
+        zone?: string
+        /** Whether this Atrium has calendars. */
+        has_events?: boolean
       }>('/v1/push/devices/find', { endpoint }),
     setPushDevice: (
       device: PushSubscriptionJSON & {
@@ -546,6 +551,10 @@ export function createHttpClient(
         lang: string
         mail: boolean
         reads: boolean
+        /** Also of what begins in the calendars, `before` minutes ahead; -1 is never. */
+        events: boolean
+        before: number
+        zone: string
       },
     ) => put<void>('/v1/push/devices', device),
     removePushDevice: (endpoint: string) => post<void>('/v1/push/devices/remove', { endpoint }),

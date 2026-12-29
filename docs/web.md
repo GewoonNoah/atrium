@@ -140,9 +140,9 @@ delete events, and choose what to show.
 The browser shows the calendars of the cloud when there are any, or when no computer with calendars can be
 reached.
 
-The [notification before an event](calendar.md#use-it) comes from the page itself, so only while Atrium is open in
-the browser: in Atrium while you are busy in it, and otherwise as a notification of the browser when you allowed
-those. The app on a computer gives them as long as it runs, also in the tray.
+The [notification before an event](calendar.md#use-it) shows in Atrium while you are busy in it. For one while
+Atrium is closed, turn on **Also before an event**, see [below](#notifications). Without that it only comes while
+Atrium is open in the browser. The app on a computer gives them as long as it runs, also in the tray.
 
 The requests come from your mail, so the browser has them once you allow mail there.
 
@@ -272,6 +272,12 @@ iPhone or iPad they only work from the home screen: Share, **Add to Home Screen*
 - **Also for new mail** tells of mail in every mailbox that has its notifications on, also a web
   mailbox. The computer with your mail sends these, so it has to be on with Atrium open. When your chats are in
   the cloud or on an always-on Atrium, that one sends the notifications and there are none for mail.
+- **Also before an event** tells of what begins in the calendars that you see, as long before as you chose in the
+  calendar. A change of that time counts here once Atrium was open in this browser. It is there when the Atrium
+  that you are connected to has the calendars: the cloud, an always-on Atrium, or your computer while it is on. With
+  your chats in the cloud and your calendars still on a computer, [move them](calendar.md#in-the-cloud) first.
+  Android and computers have a button to join the meeting; Safari has no buttons. Leave it off when the calendar
+  of your phone tells you already, or you hear everything twice.
 - **Do not disturb** in the app is about that computer. Use the one of your phone here.
 - They go through the push service of the browser: Google, Apple, Mozilla or Microsoft. The text is
   sealed for your browser, and so is the profile photo, so that service cannot read it. It does see that something came, when,

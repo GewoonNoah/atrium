@@ -60,8 +60,10 @@ passwords to other programs.
   event at one of them.
 - **A notification before it starts.** Atrium tells you 10 minutes before an event, with a button to join the
   meeting when it has one. Change when, or turn it off, with **Tell me about an event** behind the button with the
-  sliders. Hidden calendars and quiet hours stay quiet. In a browser it only comes while Atrium is open there
-  ([docs/web.md](web.md#calendar)).
+  sliders. Hidden calendars, quiet hours and what you said no to stay quiet. On a phone or in a browser it can
+  also come while Atrium is closed: turn on **Also before an event** there ([docs/web.md](web.md#notifications)).
+- **The place on a map.** Click the place of an event to look it up: in Apple Maps on a Mac, iPhone or iPad, and in
+  OpenStreetMap elsewhere. Nothing goes there before you click.
 - **Look at an event.** Click it. Below the name and the time are the hours around it, with what else you have
   then in the calendars that you see. Click one of those to open it. A whole day has no hours. Under that is
   what the calendar knows: the place, the meeting, the calendar and its account, other calendars that it is in,

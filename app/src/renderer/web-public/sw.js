@@ -159,12 +159,14 @@ async function notify(event) {
   if (!safari && (await Promise.all(open.map(inUse))).includes(true)) return
   const chat = typeof note.chat === 'string' ? note.chat : ''
   const mail = typeof note.mail === 'string' ? note.mail : ''
+  const calendar = typeof note.event === 'string' ? note.event : ''
+  const join = /^https:\/\//.test(note.join ?? '') ? note.join : ''
   // With a passcode on Atrium in this browser it says that there is something, not from whom.
   const quiet = await caches
     .match('/lock', { cacheName: 'atrium-lock' })
     .then((r) => r?.text())
     .catch(() => undefined)
-  const tag = chat || mail || 'atrium'
+  const tag = chat || mail || calendar || 'atrium'
   const mine = (count += 1)
   latest.set(tag, mine)
   // Safari puts it next to the one before.
@@ -185,11 +187,16 @@ async function notify(event) {
     ...(icon && { icon }),
     ...(image && { image }),
     renotify: true,
+    // A button to join the meeting, where the browser has buttons. Safari has none.
+    ...(join &&
+      !quiet && { actions: [{ action: 'join', title: String(note.join_word || 'Join') }] }),
     // With the ids the page can see later whether that mail was read (src/lib/mailNotices.ts).
     data: {
       chat,
       mail,
       loose: note.loose === true,
+      ...(calendar && { event: calendar }),
+      ...(join && !quiet && { join }),
       ...(Array.isArray(note.ids) && { ids: note.ids }),
     },
   })
@@ -304,7 +311,10 @@ const address = (blob) =>
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close()
-  event.waitUntil(openNote(event.notification.data ?? {}))
+  const data = event.notification.data ?? {}
+  event.waitUntil(
+    event.action === 'join' && data.join ? self.clients.openWindow(data.join) : openNote(data),
+  )
 })
 
 /** Without the windows and panes beside a tab (src/web/ownWindow.ts, src/lib/page.ts). */
@@ -316,8 +326,9 @@ const mainWindows = async () =>
 async function openNote({ chat, mail, event }) {
   const [client] = await mainWindows()
   if (!client) {
-    const place = mail
-      ? `/#open=${encodeURIComponent(mail)}`
+    const page = mail || event
+    const place = page
+      ? `/#open=${encodeURIComponent(page)}`
       : chat && `/#chat=${encodeURIComponent(chat)}`
     return self.clients.openWindow(place || '/')
   }
