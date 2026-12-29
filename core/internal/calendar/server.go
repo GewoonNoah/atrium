@@ -109,6 +109,7 @@ type Moved struct {
 	URL       string          `json:"url"`
 	Secret    string          `json:"secret"`
 	Calendars []MovedCalendar `json:"calendars"`
+	Logos     []Logo          `json:"logos,omitempty"`
 	// Renew is a new sign-in for an account that is there.
 	Renew bool `json:"renew"`
 }
@@ -179,7 +180,15 @@ func (s *Service) Take(ctx context.Context, id string, m Moved) (*Account, error
 		list = append(list, Calendar{remote: c.Remote, Name: oneLine(c.Name, 100), Color: colorOr(c.Color, i), Group: oneLine(c.Group, 200),
 			Visible: c.Visible, ReadOnly: c.ReadOnly, Primary: c.Primary})
 	}
-	return s.keep(ctx, a, m.Secret, list)
+	kept, err := s.keep(ctx, a, m.Secret, list)
+	if err != nil || len(m.Logos) == 0 {
+		return kept, err
+	}
+	if err = s.takeLogos(ctx, id, m.Logos); err != nil {
+		s.log.Warn().Msg("The logos of the calendars did not come along")
+	}
+	s.changed()
+	return kept, nil
 }
 
 // checkMoved looks whether this server can work with an account. A sign-in that no longer works may
@@ -266,6 +275,9 @@ func (s *Service) release(ctx context.Context, a *Account, give Give) error {
 	}
 	for _, c := range list {
 		m.Calendars = append(m.Calendars, MovedCalendar{c.remote, c.Name, c.Color, c.Group, c.Visible, c.ReadOnly, c.Primary})
+	}
+	if m.Logos, err = s.db.logos(ctx, a.ID); err != nil {
+		return err
 	}
 	if _, err = give(ctx, a.ID, m); err != nil {
 		return err

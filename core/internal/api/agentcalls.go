@@ -222,8 +222,17 @@ func (s *Server) agentServe(w http.ResponseWriter, r *http.Request, api *http.Se
 	fail := func(err error) {
 		s.respond(w, r, func(http.ResponseWriter, *http.Request) (any, error) { return nil, err })
 	}
+	limit := int64(maxJSONBody)
+	switch {
+	case call.notice == "group_photo":
+		limit = maxAvatar
+	case call.pattern == "PATCH /v1/calendar/calendars/{id}":
+		limit = maxLogoBody
+	}
 	level, err := s.levelFor(call)
 	if err != nil {
+		// A client that is still sending a picture would only see that the connection broke.
+		_, _ = io.Copy(io.Discard, http.MaxBytesReader(w, r.Body, limit))
 		fail(err)
 		return
 	}
@@ -231,10 +240,6 @@ func (s *Server) agentServe(w http.ResponseWriter, r *http.Request, api *http.Se
 	if from != "" && !opensThere(call.pattern) && !ownRoutes[call.pattern] && !calendarRoutes[call.pattern] {
 		fail(onlyHere())
 		return
-	}
-	limit := int64(maxJSONBody)
-	if call.notice == "group_photo" {
-		limit = maxAvatar
 	}
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, limit))
 	if err != nil {

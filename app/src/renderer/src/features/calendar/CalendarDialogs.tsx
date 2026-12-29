@@ -6,6 +6,7 @@ import { AddCalendar } from './AddCalendar'
 import { EditEvent } from './EditEvent'
 import { EventDialog } from './EventDialog'
 import { FreeTimeDialog } from './FreeTimeDialog'
+import { LogoDialog } from './LogoDialog'
 import { MailboxesDialog } from './MailboxesDialog'
 
 /** The dialogs of the calendar, opened with `openDialog` like all others. */
@@ -36,6 +37,8 @@ export function CalendarDialogs() {
       return <AddCalendar account={dialog.account} ask={dialog.ask} offer={dialog.offer} />
     case 'calendar-mail':
       return <MailboxesDialog accountId={dialog.accountId} />
+    case 'calendar-logo':
+      return <LogoDialog calendarId={dialog.calendarId} name={dialog.name} />
     default:
       return null
   }

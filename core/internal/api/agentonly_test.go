@@ -1,7 +1,11 @@
 package api_test
 
 import (
+	"bytes"
 	"encoding/json"
+	"image"
+	"image/png"
+	"math/rand/v2"
 	"net/http/httptest"
 	"net/url"
 	"os"
@@ -295,6 +299,7 @@ func onlySharedCalendars(t *testing.T, ts *httptest.Server, dir string) {
 	refused("ask")
 	c := startMCP(t, dir)
 	calendarColors(t, ts, c, shared, hidden.CalendarID)
+	calendarLogos(t, ts, c, shared[0], hidden.CalendarID)
 	var free struct {
 		NotShared int `json:"not_shared"`
 	}
@@ -381,6 +386,56 @@ func calendarColors(t *testing.T, ts *httptest.Server, c *mcpClient, shared []st
 	allowCalendar(t, ts, "off")
 	if text, failed := c.tool("get_calendar_colors", nil); !failed || !strings.Contains(text, "not allowed") {
 		t.Errorf("the colors without the calendars: %s", text)
+	}
+	allowCalendar(t, ts, "ask")
+}
+
+func calendarLogos(t *testing.T, ts *httptest.Server, c *mcpClient, shared, hidden string) {
+	t.Helper()
+	// Noise does not compress, so this is more than the body of another call may be.
+	img := image.NewNRGBA(image.Rect(0, 0, 800, 800))
+	for i := range img.Pix {
+		img.Pix[i] = byte(rand.Uint32()) //nolint:gosec // only a picture
+	}
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil || buf.Len() < 1<<20 {
+		t.Fatalf("%d bytes, %v", buf.Len(), err)
+	}
+	file := filepath.Join(t.TempDir(), "logo.png")
+	if err := os.WriteFile(file, buf.Bytes(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	has := func() (n int) {
+		t.Helper()
+		var all struct {
+			Calendars []struct {
+				ID   string
+				Logo bool
+			}
+		}
+		c.must("list_calendars", nil, &all)
+		for _, one := range all.Calendars {
+			if one.Logo {
+				n++
+			}
+		}
+		return n
+	}
+	args := map[string]any{"calendar_id": shared, "logo": file}
+	c.must("set_calendar_logo", args, nil)
+	if has() == 0 {
+		t.Error("no calendar has a logo")
+	}
+	c.must("set_calendar_logo", map[string]any{"calendar_id": shared, "logo": "none"}, nil)
+	if has() != 0 {
+		t.Error("the logo is still there")
+	}
+	if text, failed := c.tool("set_calendar_logo", map[string]any{"calendar_id": hidden, "logo": file}); !failed {
+		t.Errorf("a calendar that is not shared got a logo: %s", text)
+	}
+	allowCalendar(t, ts, "read")
+	if text, failed := c.tool("set_calendar_logo", args); !failed || !strings.Contains(text, "not allowed") {
+		t.Errorf("a logo while only reading is allowed: %s", text)
 	}
 	allowCalendar(t, ts, "ask")
 }

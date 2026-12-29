@@ -566,7 +566,7 @@ func serverSchema(side string) map[string]any {
 
 const maxLogo = 5 << 20
 
-// readLogo reads the picture for a mailbox; no path is no logo.
+// readLogo reads the picture for a mailbox or a calendar account; no path is no logo.
 func readLogo(c *client, path string) ([]byte, error) {
 	if path == "" {
 		return []byte{}, nil

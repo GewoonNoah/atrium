@@ -84,7 +84,7 @@ func (s *Server) calendarRoutes(route func(string, handlerFunc)) {
 	})
 	add("PATCH /v1/calendar/calendars/{id}", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		var in calendar.CalendarPatch
-		if err := decode(w, r, &in); err != nil {
+		if err := decodeUpTo(w, r, &in, maxLogoBody); err != nil {
 			return nil, err
 		}
 		return c.PatchCalendar(r.Context(), r.PathValue("id"), in)
@@ -119,7 +119,7 @@ func (s *Server) calendarRoutes(route func(string, handlerFunc)) {
 	})
 	add("PUT /v1/calendar/accounts/{id}", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		var in calendar.Moved
-		if err := decode(w, r, &in); err != nil {
+		if err := decodeUpTo(w, r, &in, maxLogoBody); err != nil { // the logos come along
 			return nil, err
 		}
 		return c.Take(r.Context(), r.PathValue("id"), in)

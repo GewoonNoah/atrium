@@ -305,6 +305,7 @@ func TestWholeDaysOfCalendar(t *testing.T) {
 
 type fakeInfaris struct {
 	more    []any            // calendars besides the usual ones
+	groups  []any            // accounts besides the usual ones
 	masters []map[string]any // what it gives without "expand"
 	moved   []string
 	*httptest.Server
@@ -384,10 +385,10 @@ func (f *fakeInfaris) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			calendars = append(calendars, map[string]any{"id": "team", "name": "Team", "color": "#445566", "isVisible": false, "accessRole": "reader"})
 		}
 		calendars = append(calendars, f.more...)
-		answer([]any{
+		answer(append([]any{
 			map[string]any{"provider": "google", "email": "alex@example.com", "isActive": true, "calendars": calendars},
 			map[string]any{"provider": "caldav", "email": "old@example.com", "isActive": false, "calendars": []any{map[string]any{"id": "gone", "name": "Gone"}}},
-		})
+		}, f.groups...))
 	case "GET /api/mail/mailboxes":
 		answer(map[string]any{"mailboxes": []any{map[string]string{"address": "alex@example.com", "displayName": "Alex"}}})
 	case "GET /api/events":

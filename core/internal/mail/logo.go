@@ -62,6 +62,12 @@ var (
 	onDark  = rgb.RGBA{0x18, 0x18, 0x1b, 0xff}
 )
 
+// MakeLogo is makeLogo for what is no mailbox, such as a calendar account.
+func MakeLogo(data []byte) (l Logo, err error) {
+	l.Light, l.Dark, err = makeLogo(data)
+	return l, err
+}
+
 // makeLogo turns a picture into the small square that stands for a mailbox. It goes along with the
 // mailbox everywhere, so it is a data address of a few kB. A logo without a background gets a light
 // or a dark one, whichever it can be seen on. dark is another picture for dark themes, see

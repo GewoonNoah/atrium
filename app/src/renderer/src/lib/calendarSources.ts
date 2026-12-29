@@ -1,4 +1,4 @@
-import type { Calendar, CalendarAccount, CalendarOverview } from '@/api/calendar'
+import type { Calendar, CalendarAccount, CalendarLogo, CalendarOverview } from '@/api/calendar'
 
 /** An account that comes along with another one, such as Google inside Calendar by Infaris. */
 export interface CalendarSource {
@@ -13,6 +13,16 @@ export interface CalendarSource {
 /** What Calendar by Infaris calls the calendars that are its own. */
 const ITS_OWN = 'Infaris'
 const BETWEEN = ' · '
+
+/** The logo for the calendars of an account that have this group. */
+export function logoOf(
+  logos: CalendarLogo[] | undefined,
+  accountId: string,
+  group?: string,
+): CalendarLogo | undefined {
+  const from = group === ITS_OWN ? '' : (group ?? '')
+  return logos?.find((l) => l.account_id === accountId && (l.group ?? '') === from)
+}
 
 /** The calendars of an account itself, and the accounts that come along with it. */
 export function sourcesOf(

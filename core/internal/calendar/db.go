@@ -61,6 +61,14 @@ CREATE TABLE IF NOT EXISTS objects (
 	ics BLOB NOT NULL,
 	PRIMARY KEY (calendar_id, href)
 ) WITHOUT ROWID;
+-- With an empty logo nothing is looked for: there is none, or the person took it away.
+CREATE TABLE IF NOT EXISTS logos (
+	account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+	source TEXT NOT NULL,
+	logo TEXT NOT NULL,
+	logo_dark TEXT NOT NULL,
+	PRIMARY KEY (account_id, source)
+) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS settings (
 	name TEXT PRIMARY KEY,
 	value TEXT NOT NULL

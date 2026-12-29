@@ -1,13 +1,12 @@
-import { ImagePlus } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import type { Mailbox, MailboxPatch, MailPicture } from '@/api/mail'
 import { getClient } from '@/api/session'
 import { colorName, LABEL_COLORS } from '@/lib/labels'
 import { boxColor } from '@/lib/mail'
-import { readPicture } from '@/lib/signaturePicture'
 import { isWebVersion } from '@/lib/web'
 import { useStore } from '@/store'
 import { BoxMark } from './BoxMark'
+import { LogoField } from './LogoField'
 import { MicrosoftAgain } from './microsoft'
 import { Buttons, Modal, closeDialog, useAction } from '../dialogs/kit'
 
@@ -42,7 +41,6 @@ function Form({ box }: { box: Mailbox }) {
   const [color, setColor] = useState(boxColor(box).toUpperCase())
   // The new picture; null takes the logo away, undefined leaves it.
   const [logo, setLogo] = useState<MailPicture | null>()
-  const picker = useRef<HTMLInputElement>(null)
   const [notify, setNotify] = useState(box.notify)
   const [password, setPassword] = useState('')
   const { busy, error, run } = useAction()
@@ -63,10 +61,6 @@ function Form({ box }: { box: Mailbox }) {
     }, 'Could not save this. Try again.')
 
   const shown = logo ? `data:${logo.type};base64,${logo.data}` : logo === null ? '' : box.logo
-  const choose = (file?: File): void =>
-    void run(async () => {
-      if (file) setLogo(await readPicture(file))
-    })
 
   return (
     <Modal
@@ -143,9 +137,8 @@ function Form({ box }: { box: Mailbox }) {
           ))}
         </div>
       </div>
-      <div className="mail-form-field">
-        <span className="dlg-label">Logo</span>
-        <div className="mail-logo">
+      <LogoField
+        mark={
           <BoxMark
             box={{
               ...box,
@@ -157,33 +150,12 @@ function Form({ box }: { box: Mailbox }) {
             }}
             size={36}
           />
-          <button
-            type="button"
-            className="btn"
-            disabled={busy}
-            onClick={() => picker.current?.click()}
-          >
-            <ImagePlus size={15} aria-hidden="true" />
-            {shown ? 'Another picture…' : 'Choose a logo…'}
-          </button>
-          {shown && (
-            <button type="button" className="btn" disabled={busy} onClick={() => setLogo(null)}>
-              Remove logo
-            </button>
-          )}
-          <input
-            ref={picker}
-            type="file"
-            accept="image/*"
-            hidden
-            onChange={(e) => {
-              choose(e.target.files?.[0])
-              e.target.value = ''
-            }}
-          />
-        </div>
-        <span className="dlg-meta">Only you see it. A square picture works best.</span>
-      </div>
+        }
+        has={!!shown}
+        busy={busy}
+        run={run}
+        onChange={setLogo}
+      />
       <label className="dlg-check">
         <input type="checkbox" checked={notify} onChange={(e) => setNotify(e.target.checked)} />
         Notify me about new mail

@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -23,6 +24,7 @@ import (
 	"github.com/IAMichan/atrium/core/internal/atrest"
 	"github.com/IAMichan/atrium/core/internal/events"
 	"github.com/IAMichan/atrium/core/internal/keychain"
+	"github.com/IAMichan/atrium/core/internal/mail"
 )
 
 const (
@@ -52,6 +54,8 @@ type Options struct {
 	// time zone, and only what is on the internet can be reached.
 	Server bool
 	Vault  *atrest.Vault // seals what is stored; nil leaves it as it is
+	// Logos gives an account the logo of its organisation, from the site of its mail domain.
+	Logos bool
 }
 
 // provider talks to one kind of server.
@@ -86,10 +90,16 @@ type Service struct {
 	adding sync.Mutex
 	taking sync.Mutex // one account of a computer at a time, see Take
 
-	mu      sync.Mutex
-	ctx     context.Context
-	stop    context.CancelFunc
-	workers map[string]*worker
+	logos     logoFinder // nil looks for none
+	finding   sync.Mutex // guards logosSeen
+	logosSeen map[string]seenLogo
+	wg        sync.WaitGroup // for findLogos
+
+	mu       sync.Mutex
+	ctx      context.Context
+	stop     context.CancelFunc
+	workers  map[string]*worker
+	logosNow map[string]bool // accounts for which logos are looked for
 }
 
 // Open opens the database. Nothing connects before Start.
@@ -100,8 +110,12 @@ func Open(ctx context.Context, o Options) (*Service, error) {
 	}
 	s := &Service{
 		log: o.Log.With().Str("part", "calendar").Logger(), hub: o.Hub, db: d, demo: o.Demo, server: o.Server, workers: map[string]*worker{},
+		logosSeen: map[string]seenLogo{}, logosNow: map[string]bool{},
 		secrets: &keychain.Store{Service: "Atrium calendar", File: filepath.Join(o.Dir, "calendar-passwords.json"), FileOnly: o.Server, Vault: o.Vault},
 		client:  &http.Client{Timeout: time.Minute, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
+	}
+	if o.Logos {
+		s.logos = mail.NewLogos()
 	}
 	if o.Server {
 		s.client = internetOnly()
@@ -150,6 +164,7 @@ func (s *Service) Close() error {
 	for _, w := range workers {
 		<-w.done
 	}
+	s.wg.Wait()
 	return s.db.close()
 }
 
@@ -285,6 +300,9 @@ func (s *Service) syncNow(ctx context.Context, w *worker) error {
 	if w.set(state, err) || changed {
 		s.changed()
 	}
+	if err == nil {
+		s.findLogos(w.id)
+	}
 	return err
 }
 
@@ -381,6 +399,8 @@ type Overview struct {
 	// Series says that Draft.Rule and changing a whole series work here. The always-on Atrium that has
 	// the calendars can be older than the app, and would change only one time without a word.
 	Series bool `json:"series"`
+	// Logos are those that were found or that the person chose. An older always-on Atrium leaves them out, and cannot keep any.
+	Logos []Logo `json:"logos"`
 }
 
 func (s *Service) Overview(ctx context.Context) (*Overview, error) {
@@ -395,8 +415,13 @@ func (s *Service) Overview(ctx context.Context) (*Overview, error) {
 	if err != nil {
 		return nil, err
 	}
+	logos, err := s.db.logos(ctx, "")
+	if err != nil {
+		return nil, err
+	}
+	logos = slices.DeleteFunc(logos, func(l Logo) bool { return l.Logo == "" })
 	from, to := window(time.Now().In(s.here()))
-	out := &Overview{Accounts: accounts, Calendars: list, From: from.UnixMilli(), To: to.UnixMilli(), Server: s.server, Series: true}
+	out := &Overview{Accounts: accounts, Calendars: list, Logos: logos, From: from.UnixMilli(), To: to.UnixMilli(), Server: s.server, Series: true}
 	if s.server {
 		out.Zone = s.here().String()
 	}
@@ -482,6 +507,8 @@ func (d Draft) Checked(was *Event) (Draft, error) {
 // CalendarPatch is what the person chooses about a calendar.
 type CalendarPatch struct {
 	Visible *bool `json:"visible"`
+	// Logo is a PNG, JPEG or GIF for every calendar from the same place; empty takes it away.
+	Logo *[]byte `json:"logo"`
 }
 
 func (s *Service) PatchCalendar(ctx context.Context, id string, p CalendarPatch) (*Calendar, error) {
@@ -496,6 +523,11 @@ func (s *Service) PatchCalendar(ctx context.Context, id string, p CalendarPatch)
 	c, err := s.db.calendar(ctx, id)
 	if err != nil {
 		return nil, err
+	}
+	if p.Logo != nil {
+		if err = s.setLogo(ctx, &c, *p.Logo); err != nil {
+			return nil, err
+		}
 	}
 	s.changed()
 	return &c, nil

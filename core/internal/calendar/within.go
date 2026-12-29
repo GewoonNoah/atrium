@@ -69,4 +69,7 @@ func (o *Overview) Limit(ctx context.Context) {
 	o.Accounts = slices.DeleteFunc(o.Accounts, func(a Account) bool {
 		return !slices.ContainsFunc(o.Calendars, func(c Calendar) bool { return c.AccountID == a.ID })
 	})
+	o.Logos = slices.DeleteFunc(o.Logos, func(l Logo) bool {
+		return !slices.ContainsFunc(o.Calendars, func(c Calendar) bool { return c.AccountID == l.AccountID && logoGroup(c.Group) == l.Group })
+	})
 }

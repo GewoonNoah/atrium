@@ -41,6 +41,9 @@ const AppOrigin = "atrium://app"
 
 const maxJSONBody = 1 << 20
 
+// maxLogoBody is for a body with a logo of at most 5 MB in base64.
+const maxLogoBody = 8 << 20
+
 // Backend performs actions that involve a network. It is implemented by the
 // bridge manager and by the demo simulator.
 type Backend interface {
@@ -518,7 +521,11 @@ func cancelled(w http.ResponseWriter) {
 }
 
 func decode(w http.ResponseWriter, r *http.Request, v any) error {
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxJSONBody)).Decode(v); err != nil {
+	return decodeUpTo(w, r, v, maxJSONBody)
+}
+
+func decodeUpTo(w http.ResponseWriter, r *http.Request, v any, limit int64) error {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit)).Decode(v); err != nil {
 		return badRequest("Invalid JSON body")
 	}
 	return nil

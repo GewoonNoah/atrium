@@ -49,11 +49,14 @@ func TestMovingToAServer(t *testing.T) {
 	start(t, pc)
 	id := f.signIn(t, pc, SignInAsk{Provider: ProviderInfaris}).Account.ID
 	connected(t, pc, id)
+	if err := pc.db.putLogo(t.Context(), Logo{AccountID: id, Group: "Outlook · me@shop.nl"}); err != nil {
+		t.Fatal(err)
+	}
 	eventually(t, "the event is there", func() bool { return len(all(t, pc)) == 1 })
 	o, _ := pc.Overview(t.Context())
 	event := all(t, pc)[0].ID
-	hidden := false
-	if _, err := pc.PatchCalendar(t.Context(), o.Calendars[0].ID, CalendarPatch{Visible: &hidden}); err != nil {
+	hidden, logo := false, picture(t)
+	if _, err := pc.PatchCalendar(t.Context(), o.Calendars[0].ID, CalendarPatch{Visible: &hidden, Logo: &logo}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -68,6 +71,8 @@ func TestMovingToAServer(t *testing.T) {
 		t.Fatal(err)
 	}
 	connected(t, pc, id)
+
+	before, _ := pc.Overview(t.Context())
 
 	// The answer gets lost once, so it is given twice.
 	var sent Moved
@@ -92,6 +97,12 @@ func TestMovingToAServer(t *testing.T) {
 	if err != nil || !there.Server || len(there.Accounts) != 1 || there.Accounts[0].SecretIn != "" ||
 		there.Calendars[0].ID != o.Calendars[0].ID || there.Calendars[0].Visible || all(t, srv)[0].ID != event {
 		t.Errorf("%+v %v", there, err)
+	}
+	if len(there.Logos) != 1 || there.Logos[0] != before.Logos[0] {
+		t.Errorf("the logo did not come along: %+v", there.Logos)
+	}
+	if kept, err := srv.db.logos(t.Context(), id); err != nil || len(kept) != 2 {
+		t.Errorf("the server does not know that one was taken away: %+v, %v", kept, err)
 	}
 	if _, err = keyring.Get("Atrium calendar", id); !errors.Is(err, keyring.ErrNotFound) {
 		t.Error("a server uses the keychain")

@@ -210,6 +210,41 @@ func iconSize(rel []string, sizes string) int {
 	return logoLeast // it does not say, so it is tried last
 }
 
+// ErrNoSite says that no site of an organisation could be reached. That can be over later.
+var ErrNoSite = errors.New("the site did not answer")
+
+// Logos finds the logo of an organisation for other parts of Atrium, in the way that a new mailbox
+// gets one.
+type Logos struct{ finder logoFinder }
+
+func NewLogos() *Logos { return &Logos{logoFinder{publicClient(), PublicPage}} }
+
+// LogoDomain is the domain of an address that can have a logo, or "" for one where everybody can have
+// an address.
+func LogoDomain(email string) string {
+	domain := strings.TrimSpace(domainOf(email))
+	if !strings.Contains(email, "@") || senderSite(domain) == "" {
+		return ""
+	}
+	return domain
+}
+
+// Find looks on the site of a mail domain. The error is ErrNoSite when that did not answer.
+func (l *Logos) Find(ctx context.Context, domain string) (Logo, error) {
+	look, cancel := context.WithTimeout(ctx, logoTimeout)
+	defer cancel()
+	light, dark, err := l.finder.find(look, domain)
+	switch {
+	case err == nil:
+		return Logo{Light: light, Dark: dark}, nil
+	case ctx.Err() != nil:
+		return Logo{}, ctx.Err()
+	case noAnswer(err) || look.Err() != nil:
+		return Logo{}, ErrNoSite
+	}
+	return Logo{}, err
+}
+
 // findLogo gives a new mailbox the logo of its organisation, from their own site. That takes a
 // while, so it happens after the mailbox is there; without a logo it keeps its letters.
 func (s *Service) findLogo(m Mailbox) {

@@ -291,9 +291,8 @@ func (s *Server) addMailbox(w http.ResponseWriter, r *http.Request) (any, error)
 
 func (s *Server) patchMailbox(w http.ResponseWriter, r *http.Request) (any, error) {
 	var in mail.Patch
-	// More than other bodies: there can be a logo in it.
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8<<20)).Decode(&in); err != nil {
-		return nil, badRequest("Invalid JSON body")
+	if err := decodeUpTo(w, r, &in, maxLogoBody); err != nil {
+		return nil, err
 	}
 	if in.Password != nil && isRemote(r) {
 		return nil, &apiError{http.StatusForbidden, "only_on_computer", "You can only change the password in the Atrium app on your computer"}

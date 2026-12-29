@@ -44,7 +44,7 @@ const (
 var calendarTools = []tool{
 	{
 		group: "Calendar", name: "list_calendars", title: "List calendars", level: LevelAccounts, calendar: MailRead, reads: true, exact: true,
-		help: "The calendars of the user, from Google, iCloud, Microsoft and others, with their account and its state. read_only calendars cannot be changed. from and to are the time of which events are here. connect_calendar asks the user to connect another account. not_shared is how many calendars the user keeps from you.",
+		help: "The calendars of the user, from Google, iCloud, Microsoft and others, with their account and its state. read_only calendars cannot be changed. from and to are the time of which events are here. connect_calendar asks the user to connect another account. logo is true when the account of a calendar has one, see set_calendar_logo. not_shared is how many calendars the user keeps from you.",
 		run:  listCalendars,
 	},
 	{
@@ -136,6 +136,15 @@ var calendarTools = []tool{
 		run: app("calendar.color", "calendar_ids", "color"),
 	},
 	{
+		group: "Calendar", name: "set_calendar_logo", title: "Set the logo of a calendar account", level: LevelAccounts, calendar: MailAsk, exact: true,
+		help: "Gives the account that a calendar comes from a logo, shown in Settings of Atrium instead of the calendar icon. Atrium already takes the logo of an organisation from the site of its mail domain, so use this for another one or when there is none. It counts for every calendar with the same account and group in list_calendars. Only the user sees it, and nothing changes at the provider.",
+		params: []param{
+			need(text("calendar_id", "The id from list_calendars, of any calendar of that account and group.")),
+			need(text("logo", "The full path of a PNG, JPEG or GIF of at most 5 MB, such as the logo of the company; a square one works best. none takes the logo away.")),
+		},
+		run: setCalendarLogo,
+	},
+	{
 		group: "Calendar", name: "refresh_calendars", title: "Refresh the calendars", level: LevelAccounts, calendar: MailRead,
 		help: "Looks for changes at the providers. It goes on in the background: list the events again after some seconds.",
 		run:  simple("POST", "/calendar/refresh", nil),
@@ -225,6 +234,50 @@ type calendarList struct {
 	From      int64 `json:"from"`
 	To        int64 `json:"to"`
 	NotShared int   `json:"not_shared"`
+	// Logos is not there on an always-on Atrium that cannot keep them yet.
+	Logos *[]struct {
+		AccountID string `json:"account_id"`
+		Group     string `json:"group"`
+	} `json:"logos"`
+}
+
+// hasLogo says whether the account that a calendar comes from has a logo. The calendars of Infaris
+// itself belong to the account.
+func (l calendarList) hasLogo(accountID, group string) bool {
+	if group == "Infaris" {
+		group = ""
+	}
+	if l.Logos == nil {
+		return false
+	}
+	for _, one := range *l.Logos {
+		if one.AccountID == accountID && one.Group == group {
+			return true
+		}
+	}
+	return false
+}
+
+func setCalendarLogo(ctx context.Context, c *client, a args) (any, error) {
+	file := strings.TrimSpace(a.str("logo"))
+	if file == "" {
+		return nil, errors.New("logo is the full path of a picture, or none")
+	}
+	if strings.EqualFold(file, "none") {
+		file = ""
+	}
+	all, err := into[calendarList](ctx, c, "/calendar")
+	if err != nil {
+		return nil, err
+	}
+	if all.Logos == nil {
+		return nil, errors.New("the always-on Atrium of the user has to be updated first: it cannot keep logos of calendars yet")
+	}
+	picture, err := readLogo(c, file)
+	if err != nil {
+		return nil, err
+	}
+	return c.call(ctx, "PATCH", path("/calendar/calendars/%s", a.str("calendar_id")), map[string]any{"logo": picture})
 }
 
 // into reads an answer as something with fields.
@@ -255,6 +308,9 @@ func listCalendars(ctx context.Context, c *client, _ args) (any, error) {
 		}
 		if cal.Group != "" {
 			one["group"] = cal.Group
+		}
+		if all.hasLogo(cal.AccountID, cal.Group) {
+			one["logo"] = true
 		}
 		for _, acc := range all.Accounts {
 			if acc.ID != cal.AccountID {

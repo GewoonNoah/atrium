@@ -192,6 +192,8 @@ export type DialogState =
     }
   /** The mailboxes that somebody has in Calendar by Infaris, to add them here. */
   | { type: 'calendar-mail'; accountId: string }
+  /** The logo of the account that this calendar comes from. */
+  | { type: 'calendar-logo'; calendarId: string; name: string }
   /** Atrium in the browser on an iPhone, see web/shared.ts. */
   | { type: 'mail-paste' }
   | {

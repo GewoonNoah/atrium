@@ -147,6 +147,13 @@ shows or hides them all. The colours are only in Atrium. All events of a calenda
 it, also those that came with one of their own. These choices, and which events you merged, go along with your
 [account](sync.md). Of a merged event that is a code made from its title and calendar, not the title itself.
 
+An account gets the logo of its organisation by itself, in the place of the calendar icon in Settings, Accounts, as a
+mailbox does: Atrium takes the icon from the website of its mail domain ([privacy](privacy.md)). An account at Gmail,
+iCloud, Outlook.com or another service where everybody can have an address keeps the calendar icon. **Logo**, next to an
+account there, puts a picture of yours in its place or takes the logo away, and then it stays away. Accounts that
+come along with Calendar by Infaris each have one of their own. Only you see it. It stays where the calendars are: on
+this computer, or in the cloud and then on all your devices. An [AI agent](ai-agents.md#calendar) can set it too.
+
 ## Fast, also without internet
 
 Atrium keeps your events from 3 months back to about a year ahead on your computer, and shows them from

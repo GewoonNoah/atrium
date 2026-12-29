@@ -1,9 +1,9 @@
-import { CalendarDays, Plus } from 'lucide-react'
-import { useEffect, useMemo, useState, type CSSProperties } from 'react'
+import { Plus } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
 import type { Calendar, CalendarAccount, CalendarPlace } from '@/api/calendar'
 import { getClient } from '@/api/session'
 import { useNow } from '@/hooks/useNow'
-import { sourcesOf, type CalendarSource } from '@/lib/calendarSources'
+import { logoOf, sourcesOf, type CalendarSource } from '@/lib/calendarSources'
 import { td } from '@/lib/i18n'
 import { formatMoment } from '@/lib/time'
 import { isWebVersion } from '@/lib/web'
@@ -11,7 +11,7 @@ import { useStore } from '@/store'
 import { canSignInHere, useCalendar, useCanConnect } from '@/store/calendar'
 import { errorMessage } from '../dialogs/kit'
 import { Group, Problem, Row } from '../settings-parts/kit'
-import { useCalendarColor } from './colors'
+import { CalendarMark } from './CalendarMark'
 
 const REMOVE_HERE =
   'Atrium forgets the sign-in and deletes its copy of these calendars on this computer. Your calendars themselves stay as they are.'
@@ -31,17 +31,21 @@ const countOf = (calendars: Calendar[]): string =>
 const hasProblem = (a: CalendarAccount): boolean =>
   a.state === 'needs_sign_in' || a.state === 'offline'
 
-/** As the mark of a mailbox, in the colour of a calendar of the account. */
-function CalendarMark({ calendar }: { calendar?: Calendar }) {
-  const color = useCalendarColor(calendar)
+/** Chooses the logo of the account that a calendar comes from. */
+function LogoButton({ calendar, name }: { calendar?: Calendar; name: string }) {
+  const can = useCalendar((s) => !!s.overview?.logos)
+  if (!can || !calendar) return null
   return (
-    <span
-      className="box-mark"
-      style={{ width: 36, height: 36, ...(color && { '--account': color }) } as CSSProperties}
-      aria-hidden="true"
+    <button
+      type="button"
+      className="btn quiet"
+      aria-label={`Logo of ${name}`}
+      onClick={() =>
+        useStore.getState().openDialog({ type: 'calendar-logo', calendarId: calendar.id, name })
+      }
     >
-      <CalendarDays size={17} />
-    </span>
+      Logo
+    </button>
   )
 }
 
@@ -180,6 +184,7 @@ function OnThisComputer() {
 function AccountRow({ account: a }: { account: CalendarAccount }) {
   const calendars = useCalendar((s) => s.overview?.calendars)
   const { own, sources } = useMemo(() => sourcesOf(a, calendars ?? []), [a, calendars])
+  const logos = useCalendar((s) => s.overview?.logos)
   const server = useCalendar((s) => !!s.overview?.server)
   const canConnect = useCanConnect()
   const canSignIn = canConnect && canSignInHere(a.provider)
@@ -210,7 +215,7 @@ function AccountRow({ account: a }: { account: CalendarAccount }) {
   return (
     <>
       <div className="srow account">
-        <CalendarMark calendar={own[0]} />
+        <CalendarMark calendar={own[0]} logo={logoOf(logos, a.id)} />
         <div className="srow-text">
           <b className="truncate">
             <bdi>{a.name}</bdi>
@@ -261,6 +266,7 @@ function AccountRow({ account: a }: { account: CalendarAccount }) {
               Mailboxes
             </button>
           )}
+          <LogoButton calendar={own[0]} name={a.name} />
           {canConnect && (
             <button type="button" className="btn quiet" onClick={remove}>
               Remove
@@ -277,6 +283,8 @@ function AccountRow({ account: a }: { account: CalendarAccount }) {
 
 /** An account that you connected in Calendar by Infaris. You change and remove it there. */
 function SourceRow({ source, through: a }: { source: CalendarSource; through: CalendarAccount }) {
+  const logos = useCalendar((s) => s.overview?.logos)
+  const name = source.email ?? source.provider
   const about = [
     STATES[a.state],
     source.email && source.provider,
@@ -285,15 +293,18 @@ function SourceRow({ source, through: a }: { source: CalendarSource; through: Ca
   ]
   return (
     <div className="srow account">
-      <CalendarMark calendar={source.calendars[0]} />
+      <CalendarMark calendar={source.calendars[0]} logo={logoOf(logos, a.id, source.group)} />
       <div className="srow-text">
         <b className="truncate">
-          <bdi>{source.email ?? source.provider}</bdi>
+          <bdi>{name}</bdi>
         </b>
         <span className="truncate">
           <span className={`status-dot${hasProblem(a) ? ' warn' : ' ok'}`} />{' '}
           {about.filter(Boolean).join(' · ')}
         </span>
+      </div>
+      <div className="srow-actions">
+        <LogoButton calendar={source.calendars[0]} name={name} />
       </div>
     </div>
   )

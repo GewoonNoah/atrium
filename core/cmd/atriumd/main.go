@@ -255,7 +255,7 @@ func run(o options) error {
 		app, err := mails.MicrosoftApp(ctx)
 		return app.ClientID, err
 	}
-	calendars, err := calendar.Open(ctx, calendar.Options{Log: log, Hub: hub, Dir: o.dataDir, Demo: o.demo, MicrosoftClient: client, Server: o.alwaysOn, Vault: o.vault})
+	calendars, err := calendar.Open(ctx, calendar.Options{Log: log, Hub: hub, Dir: o.dataDir, Demo: o.demo, MicrosoftClient: client, Server: o.alwaysOn, Vault: o.vault, Logos: true})
 	if err != nil {
 		calendars = nil
 		log.Error().Err(err).Msg("The calendar is not available")

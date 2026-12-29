@@ -29,6 +29,17 @@ export interface Calendar {
   primary?: boolean
 }
 
+/** The logo of an account, or of one that comes along with it: found on the site of its mail domain, or chosen by you. */
+export interface CalendarLogo {
+  account_id: string
+  /** The `group` of the calendars that it is for. Not there for those of the account itself. */
+  group?: string
+  /** A small square picture as a data address. */
+  logo: string
+  /** For dark themes; not there when `logo` is good there too. */
+  logo_dark?: string
+}
+
 export interface CalendarOverview {
   accounts: CalendarAccount[]
   calendars: Calendar[]
@@ -41,6 +52,8 @@ export interface CalendarOverview {
   zone?: string
   /** It knows `rule` in a draft and can change a whole series. An older always-on Atrium does not. */
   series?: boolean
+  /** Not there on an older always-on Atrium, which cannot keep logos. */
+  logos?: CalendarLogo[]
 }
 
 /** Where the calendars of the app come from. */
@@ -188,6 +201,9 @@ export function calendarClient({
     move: () => post<CalendarMove>('/v1/calendar/move', { zone: ownZone() }),
     show: (id: string, visible: boolean) =>
       patch<Calendar>(`/v1/calendar/calendars/${enc(id)}`, { visible }),
+    /** A picture in base64 for the account that the calendar comes from; empty takes it away. */
+    setLogo: (id: string, logo: string) =>
+      patch<Calendar>(`/v1/calendar/calendars/${enc(id)}`, { logo }),
     /** The same key makes the event once, also when it is sent again. */
     create: (draft: CalendarDraft, key: string) =>
       post<void>('/v1/calendar/events', { ...draft, key }),

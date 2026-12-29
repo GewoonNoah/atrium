@@ -193,6 +193,7 @@ export const useCalendar = create<CalendarState>((set, get) => {
         ...overview,
         accounts: same(s.overview?.accounts, overview.accounts),
         calendars: same(s.overview?.calendars, overview.calendars),
+        logos: same(s.overview?.logos, overview.logos),
       }),
       missing: false,
       error: null,

@@ -2,6 +2,7 @@ package mail
 
 import (
 	"context"
+	"errors"
 	rgb "image/color"
 	"net"
 	"net/http"
@@ -52,6 +53,27 @@ func sites(t *testing.T, pages map[string]string) logoFinder {
 	}
 	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	return logoFinder{client, PublicPage}
+}
+
+func TestLogosForOtherParts(t *testing.T) {
+	l := &Logos{sites(t, map[string]string{"shop.nl/": "<p>Hi", "shop.nl/apple-touch-icon.png": "icon"})}
+	if logo, err := l.Find(t.Context(), "shop.nl"); err != nil || !LogoOK(logo) || logo.Light == "" {
+		t.Errorf("%+v, %v", logo, err)
+	}
+	if _, err := l.Find(t.Context(), "bare.nl"); err == nil || errors.Is(err, ErrNoSite) {
+		t.Errorf("a site without a logo: %v", err)
+	}
+	l.finder.client = &http.Client{Transport: &http.Transport{DialContext: func(context.Context, string, string) (net.Conn, error) {
+		return nil, errors.New("offline")
+	}}}
+	if _, err := l.Find(t.Context(), "shop.nl"); !errors.Is(err, ErrNoSite) {
+		t.Errorf("a site that does not answer: %v", err)
+	}
+	for email, want := range map[string]string{"me@Shop.nl": "shop.nl", "me@mail.shop.nl": "mail.shop.nl", "me@gmail.com": "", "me@outlook.com": "", "me": "", "shop.nl": "", "": "", "me@localhost": "", "me@192.168.1.1": ""} {
+		if got := LogoDomain(email); got != want {
+			t.Errorf("%q: %q", email, got)
+		}
+	}
 }
 
 func TestTheLogoOnASite(t *testing.T) {
