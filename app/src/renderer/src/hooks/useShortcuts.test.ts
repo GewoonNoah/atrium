@@ -19,6 +19,7 @@ vi.stubGlobal('window', Object.assign(globalThis, { atrium: {} }))
 vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {}, removeItem: () => {} })
 vi.stubGlobal('document', { hasFocus: () => true, querySelector: () => null, activeElement: null })
 const { useStore } = await import('@/store')
+const { useCalendar } = await import('@/store/calendar')
 const { onKeyDown } = await import('./useShortcuts')
 const { endLead } = await import('@/lib/hotkeys')
 
@@ -163,5 +164,40 @@ describe('Ctrl+C', () => {
     const picture = row(true)
     expect(copy(picture, 'some text').taken).toBe(false)
     expect(picture.dispatchEvent).not.toHaveBeenCalled()
+  })
+})
+
+describe('/', () => {
+  const slash = (): void =>
+    onKeyDown({
+      key: '/',
+      target: new Field(),
+      preventDefault: vi.fn(),
+    } as unknown as KeyboardEvent)
+  beforeEach(() => {
+    endLead()
+    useStore.setState({ coreStatus: 'ready', dialog: null, paletteOpen: false })
+  })
+
+  it('searches only the events on the calendar, and everything elsewhere', () => {
+    useCalendar.setState({
+      overview: { accounts: [{ id: 'a' }], calendars: [], from: 0, to: 1 } as never,
+    })
+    useStore.setState({ view: 'calendar' })
+    slash()
+    expect(get()).toMatchObject({
+      paletteOpen: true,
+      paletteChips: [{ key: 'in', value: 'calendar' }],
+    })
+    useStore.setState({ view: 'inbox', paletteOpen: false })
+    slash()
+    expect(get()).toMatchObject({ paletteOpen: true, paletteChips: [] })
+  })
+
+  it('searches everything while there is no calendar', () => {
+    useCalendar.setState({ overview: null })
+    useStore.setState({ view: 'calendar' })
+    slash()
+    expect(get()).toMatchObject({ paletteOpen: true, paletteChips: [] })
   })
 })

@@ -211,7 +211,7 @@ function chipLabel(chip: Chip): string {
 export function CommandPalette() {
   const phone = usePhone()
   const [text, setText] = useState('')
-  const [chips, setChips] = useState<Chip[]>([])
+  const [chips, setChips] = useState<Chip[]>(() => useStore.getState().paletteChips)
   /** The marked row; null is the first. By its id, because the places answer one after another. */
   const [selected, setSelected] = useState<string | null>(null)
   const list = useRef<HTMLDivElement>(null)

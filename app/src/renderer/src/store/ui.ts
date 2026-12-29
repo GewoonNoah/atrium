@@ -133,7 +133,7 @@ export function createUiActions(set: Set, get: Get): UiActions {
       set({ panelOpen, side: null })
       get().setPref('panelOpen', panelOpen)
     },
-    setPaletteOpen: (paletteOpen) => set({ paletteOpen }),
+    setPaletteOpen: (paletteOpen, paletteChips = []) => set({ paletteOpen, paletteChips }),
     openDialog: (dialog) => set({ dialog, paletteOpen: false }),
     closeDialog: () => set({ dialog: null }),
     setSide: (side) => set({ side }),

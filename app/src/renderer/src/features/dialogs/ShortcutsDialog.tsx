@@ -91,6 +91,7 @@ export function ShortcutsDialog() {
     { label: 'Week', keys: 'W' },
     { label: 'Month', keys: 'M' },
     { label: 'List', keys: 'L' },
+    { label: 'Search the calendar', keys: '/' },
     { label: 'Find free time', keys: 'F' },
     { label: 'Show or hide the calendars', keys: 'B' },
     { label: 'Edit the open event', keys: 'E' },

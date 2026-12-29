@@ -51,6 +51,7 @@ export const useStore = create<AppState>()((set, get) => {
     panelOpen: prefs.panelOpen,
     inboxHidden: false,
     paletteOpen: false,
+    paletteChips: [],
     sheet: null,
     dialog: null,
     side: null,

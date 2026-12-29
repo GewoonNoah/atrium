@@ -5053,7 +5053,6 @@
   "Month before": "Vorheriger Monat",
   "Month after": "Nächster Monat",
   "{0} wants you to sign in again.": "{0} möchte, dass du dich erneut anmeldest.",
-  "Manage": "Verwalten",
   "Tomorrow, {0}": "Morgen, {0}",
   "Nothing planned": "Nichts geplant",
   "There is nothing in your calendars in these days.": "In diesen Tagen steht nichts in deinen Kalendern.",
@@ -5355,7 +5354,6 @@
   "View and calendars": "Ansicht und Kalender",
   "1 open request": "1 offene Anfrage",
   "{0} open requests": "{0} offene Anfragen",
-  "Calendars and requests": "Kalender und Anfragen",
   "Hide the calendars": "Kalender ausblenden",
   "Show the calendars": "Kalender anzeigen",
   "Invitations in your mail show up here, so that you can answer them.": "Einladungen in deinen E-Mails erscheinen hier, damit du sie beantworten kannst.",
@@ -5596,5 +5594,9 @@
   "The series was changed, but a time that you deleted before can be back. Look at it again": "Die Serie wurde geändert, aber ein früher gelöschter Termin kann wieder da sein. Sieh noch einmal nach",
   "This event does not repeat": "Dieser Termin wiederholt sich nicht",
   "A whole series stays in its calendar.": "Eine ganze Serie bleibt in ihrem Kalender.",
-  "A whole series stays in its calendar. You can move one time of it": "Eine ganze Serie bleibt in ihrem Kalender. Einen einzelnen Termin daraus kannst du verschieben"
+  "A whole series stays in its calendar. You can move one time of it": "Eine ganze Serie bleibt in ihrem Kalender. Einen einzelnen Termin daraus kannst du verschieben",
+  "Search the calendar": "Kalender durchsuchen",
+  "Search the calendar  /": "Kalender durchsuchen  /",
+  "Manage calendars": "Kalender verwalten",
+  "Calendar tools": "Kalenderwerkzeuge"
 }

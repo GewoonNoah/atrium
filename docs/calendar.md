@@ -48,6 +48,7 @@ passwords to other programs.
 - **Calendars.** The button with the calendar above the page shows or hides the side. In a narrow window it
   opens the list of calendars, and on a phone the round button at the bottom does. Click the name of an
   account to fold its calendars in; it then says how many of them you see. Atrium remembers both on this device.
+  Above the list, the plus connects a calendar and the button beside it goes to the settings of your accounts.
 - **Requests.** The button with the tray has the invitations in your mail of the last three months that still want
   an answer, and says how many. Press **Yes**, **Maybe** or **No** twice to send the [answer](mail.md) to the
   organiser: after the first press the button asks whether you are sure. The list stays open for the next one.
@@ -98,8 +99,8 @@ passwords to other programs.
   there. **Always merge** counts for everything that is the same in those calendars. **Keep apart** leaves them.
   A merged event has a mark, and names all its calendars when you open it. **Unmerge** is there too. Every
   calendar keeps its own event: a change or deletion goes to each one that you can change.
-- **Search.** Press <kbd>Ctrl</kbd> <kbd>K</kbd> (<kbd>⌘</kbd> <kbd>K</kbd> on a Mac) and type words from the title,
-  place, notes or calendar. What comes next is on top, and an event that repeats is there once. Calendars that
+- **Search.** Click the magnifier above the calendar or press <kbd>/</kbd>, and type words from the title,
+  place, notes or calendar. <kbd>Ctrl</kbd> <kbd>K</kbd> (<kbd>⌘</kbd> <kbd>K</kbd> on a Mac) finds events too, on every page. What comes next is on top, and an event that repeats is there once. Calendars that
   you hid count too. `in:calendar` finds only events, and `before:` and `after:` work here as well.
 - **What comes next** is at the side, with a button to join the meeting. <kbd>O</kbd> opens it, and from any other
   page <kbd>G</kbd> and then <kbd>J</kbd>. In an open event <kbd>J</kbd> joins, <kbd>E</kbd> edits and

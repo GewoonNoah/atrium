@@ -5053,7 +5053,6 @@
   "Month before": "Vorige maand",
   "Month after": "Volgende maand",
   "{0} wants you to sign in again.": "{0} wil dat je opnieuw inlogt.",
-  "Manage": "Beheren",
   "Tomorrow, {0}": "Morgen, {0}",
   "Nothing planned": "Niets gepland",
   "There is nothing in your calendars in these days.": "Er staat in deze dagen niets in je agenda's.",
@@ -5355,7 +5354,6 @@
   "View and calendars": "Weergave en agenda's",
   "1 open request": "1 open verzoek",
   "{0} open requests": "{0} open verzoeken",
-  "Calendars and requests": "Agenda's en verzoeken",
   "Hide the calendars": "Agenda's verbergen",
   "Show the calendars": "Agenda's tonen",
   "Invitations in your mail show up here, so that you can answer them.": "Uitnodigingen in je mail komen hier te staan, zodat je ze kunt beantwoorden.",
@@ -5596,5 +5594,9 @@
   "The series was changed, but a time that you deleted before can be back. Look at it again": "De reeks is gewijzigd, maar een keer die je eerder verwijderde kan terug zijn. Kijk het na",
   "This event does not repeat": "Deze afspraak herhaalt niet",
   "A whole series stays in its calendar.": "Een hele reeks blijft in zijn agenda.",
-  "A whole series stays in its calendar. You can move one time of it": "Een hele reeks blijft in zijn agenda. Eén keer ervan kun je wel verplaatsen"
+  "A whole series stays in its calendar. You can move one time of it": "Een hele reeks blijft in zijn agenda. Eén keer ervan kun je wel verplaatsen",
+  "Search the calendar": "Zoeken in je agenda",
+  "Search the calendar  /": "Zoeken in je agenda  /",
+  "Manage calendars": "Agenda's beheren",
+  "Calendar tools": "Knoppen van de agenda"
 }

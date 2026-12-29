@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { focusComposer, goOnWriting, hotkeyActions, writeNext } from '@/features/commands'
 import { mailBack, onInboxMailKey, onMailKey } from '@/features/mail/keys'
 import { askRow, pointedRow } from '@/features/messageActions'
+import { searchCalendar } from '@/lib/calendar'
 import { comboOf, endLead, findHotkey, isLed, LEAD, markLead } from '@/lib/hotkeys'
 import { NARROW_QUERY } from '@/hooks/useNarrow'
 import { hasMod, isComposing, isMac, isTypingTarget } from '@/lib/keys'
@@ -194,7 +195,8 @@ export function onKeyDown(event: KeyboardEvent): void {
     s.openDialog({ type: 'shortcuts' })
   } else if (event.key === '/') {
     done()
-    s.setPaletteOpen(true)
+    if (s.view === 'calendar') searchCalendar()
+    else s.setPaletteOpen(true)
   } else if (s.view === 'inbox') {
     // Arrows move through the list, but only from the list or from nowhere; the timeline scrolls.
     const target = event.target instanceof HTMLElement ? event.target : null

@@ -1,4 +1,5 @@
 import type { EventSource } from '@/lib/eventSource'
+import type { Chip } from '@/lib/searchScope'
 import type { ThemeMode } from '@shared/ipc'
 import type { AtriumClient } from '@/api/client'
 import type {
@@ -282,6 +283,8 @@ export interface UiState {
   /** The open chat has the room of the inbox too, until the inbox is shown again. */
   inboxHidden: boolean
   paletteOpen: boolean
+  /** The filters that the command bar opens with, such as only the calendar. */
+  paletteChips: Chip[]
   /** Closes the menu that lies over the bottom of a phone; null when there is none. */
   sheet: (() => void) | null
   dialog: DialogState | null
@@ -357,7 +360,7 @@ export interface Actions {
   leaveCommunity(): boolean
   loadArchived(): Promise<void>
   setPanelOpen(open: boolean): void
-  setPaletteOpen(open: boolean): void
+  setPaletteOpen(open: boolean, chips?: Chip[]): void
   openDialog(dialog: DialogState): void
   closeDialog(): void
   setSide(side: SidePanel | null): void

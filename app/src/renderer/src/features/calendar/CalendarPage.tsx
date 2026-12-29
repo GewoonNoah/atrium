@@ -1,11 +1,11 @@
 import {
+  CalendarClock,
   CalendarDays,
   Check,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
   ChevronUp,
-  CalendarSearch,
   Plus,
   Search,
   SlidersHorizontal,
@@ -28,6 +28,7 @@ import {
   type CalendarView,
 } from '@/lib/agenda'
 import { mergeEvents, toAsk } from '@/lib/mergeEvents'
+import { searchCalendar } from '@/lib/calendar'
 import { useHome } from '@/lib/home'
 import { isLed } from '@/lib/hotkeys'
 import { hasMod, isTypingTarget } from '@/lib/keys'
@@ -278,7 +279,7 @@ export function CalendarPage() {
                       useStore.getState().openDialog({ type: 'calendar-free' })
                     }}
                   >
-                    <CalendarSearch size={18} aria-hidden="true" /> <span>Find free time</span>
+                    <CalendarClock size={18} aria-hidden="true" /> <span>Find free time</span>
                   </button>
                   <CalendarOptions stacked />
                 </>
@@ -286,7 +287,7 @@ export function CalendarPage() {
             </Popover>
           ) : (
             <>
-              <div className="cal-tools" role="group" aria-label="Calendars and requests">
+              <div className="cal-tools" role="group" aria-label="Calendar tools">
                 {compact ? (
                   <Popover
                     label="Calendars"
@@ -325,7 +326,16 @@ export function CalendarPage() {
                   title="Find free time  F"
                   onClick={() => useStore.getState().openDialog({ type: 'calendar-free' })}
                 >
-                  <CalendarSearch size={18} aria-hidden="true" />
+                  <CalendarClock size={18} aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  className="icon-btn"
+                  aria-label="Search the calendar"
+                  title="Search the calendar  /"
+                  onClick={searchCalendar}
+                >
+                  <Search size={18} aria-hidden="true" />
                 </button>
               </div>
               <div className="cal-nav">
@@ -498,8 +508,8 @@ function Dock({
         <button
           type="button"
           className="icon-btn"
-          aria-label="Search"
-          onClick={() => useStore.getState().setPaletteOpen(true)}
+          aria-label="Search the calendar"
+          onClick={searchCalendar}
         >
           <Search size={21} aria-hidden="true" />
         </button>

@@ -1,4 +1,13 @@
-import { ChevronLeft, ChevronRight, Eye, EyeOff, Palette, Plus, RotateCcw } from 'lucide-react'
+import {
+  ChevronLeft,
+  ChevronRight,
+  Eye,
+  EyeOff,
+  Palette,
+  Plus,
+  RotateCcw,
+  Settings2,
+} from 'lucide-react'
 import { useEffect, useId, useMemo, useState, type ReactNode } from 'react'
 import type { Calendar, CalendarAccount, CalendarOverview } from '@/api/calendar'
 import { dayKey, daysOf, isOn, monthKey, movedBy } from '@/lib/agenda'
@@ -288,6 +297,34 @@ export function Calendars(props: {
   const signIn = overview.accounts.filter((a) => a.state === 'needs_sign_in')
   return (
     <div className="cal-list">
+      <header className="cal-list-head">
+        <h2>Calendars</h2>
+        {canConnect && (
+          <>
+            <button
+              type="button"
+              className="icon-btn small"
+              aria-label="Connect a calendar"
+              title="Connect a calendar"
+              onClick={() => connect()}
+            >
+              <Plus size={16} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              className="icon-btn small"
+              aria-label="Manage calendars"
+              title="Manage calendars"
+              onClick={() => {
+                close?.()
+                openSettings('accounts', 'add-calendar')
+              }}
+            >
+              <Settings2 size={15} aria-hidden="true" />
+            </button>
+          </>
+        )}
+      </header>
       {signIn.map((account) => (
         <div key={account.id} className="cal-problem" role="alert">
           <span>{`${account.name} wants you to sign in again.`}</span>
@@ -301,16 +338,6 @@ export function Calendars(props: {
       {groups.map((g) => (
         <CalendarGroup key={g.key} name={g.name} calendars={g.calendars} />
       ))}
-      {canConnect && (
-        <div className="cal-list-foot">
-          <button className="link-btn" onClick={() => connect()}>
-            <Plus size={14} aria-hidden="true" /> Connect a calendar
-          </button>
-          <button className="link-btn" onClick={() => openSettings('accounts', 'add-calendar')}>
-            Manage
-          </button>
-        </div>
-      )}
     </div>
   )
 }

@@ -237,6 +237,33 @@
   padding: var(--space-3);
 }
 
+/* What it is about, with the buttons to add and manage: in reach however long the list is. */
+.cal-list-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: calc(var(--space-2) * -1);
+  padding-inline-start: 9px;
+}
+
+.cal-list-head h2 {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--fs-md);
+  font-weight: var(--fw-semibold);
+}
+
+/* They have a face of their own, so they keep apart and end where the groups end. */
+.cal-list-head .icon-btn {
+  margin: 0;
+  background: var(--field);
+}
+
+.cal-list-head .icon-btn:hover {
+  background: var(--accent-soft);
+  color: var(--link);
+}
+
 .cal-group {
   min-width: 0;
 }
@@ -459,19 +486,6 @@
   gap: 4px;
 }
 
-.cal-list-foot {
-  display: flex;
-  justify-content: space-between;
-  padding: 0 9px;
-  font-size: var(--fs-sm);
-}
-
-.cal-list-foot button {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-
 .cal-problem {
   display: flex;
   flex-direction: column;
@@ -499,7 +513,7 @@
 }
 
 .cal-head h1 {
-  flex: 1 1 220px;
+  flex: 1 1 180px;
   min-width: 0;
   font-size: var(--fs-2xl);
   font-weight: var(--fw-semibold);

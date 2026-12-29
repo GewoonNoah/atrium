@@ -3,6 +3,7 @@ import type { CalendarItem } from '@/api/calendar'
 import { spanOf } from './agenda'
 import type { EventSource } from './eventSource'
 import { downloadBlob, fileName } from './files'
+import { IN_CALENDAR } from './searchScope'
 import { isWebVersion } from './web'
 import { useStore } from '@/store'
 import { canWrite, useCalendar } from '@/store/calendar'
@@ -18,6 +19,12 @@ export function showInCalendar(at: number, event?: CalendarItem): void {
 }
 
 export const showEvent = (event: CalendarItem): void => showInCalendar(spanOf(event)[0], event)
+
+/** Opens the search for events only. Without a calendar it is about everything. */
+export function searchCalendar(): void {
+  const connected = !!useCalendar.getState().overview?.accounts.length
+  useStore.getState().setPaletteOpen(true, connected ? [{ key: 'in', value: IN_CALENDAR }] : [])
+}
 
 /**
  * Puts an appointment in a calendar. With one connected in Atrium that is filled in here. Without

@@ -5053,7 +5053,6 @@
   "Month before": "Mois précédent",
   "Month after": "Mois suivant",
   "{0} wants you to sign in again.": "{0} vous demande de vous reconnecter.",
-  "Manage": "Gérer",
   "Tomorrow, {0}": "Demain, {0}",
   "Nothing planned": "Rien de prévu",
   "There is nothing in your calendars in these days.": "Il n’y a rien dans vos agendas pour ces jours.",
@@ -5355,7 +5354,6 @@
   "View and calendars": "Affichage et agendas",
   "1 open request": "1 demande en attente",
   "{0} open requests": "{0} demandes en attente",
-  "Calendars and requests": "Agendas et demandes",
   "Hide the calendars": "Masquer les agendas",
   "Show the calendars": "Afficher les agendas",
   "Invitations in your mail show up here, so that you can answer them.": "Les invitations reçues par e-mail s’affichent ici pour que vous puissiez y répondre.",
@@ -5596,5 +5594,9 @@
   "The series was changed, but a time that you deleted before can be back. Look at it again": "La série a été modifiée, mais une occurrence supprimée auparavant peut être revenue. Vérifiez-la",
   "This event does not repeat": "Cet événement ne se répète pas",
   "A whole series stays in its calendar.": "Une série entière reste dans son agenda.",
-  "A whole series stays in its calendar. You can move one time of it": "Une série entière reste dans son agenda. Vous pouvez en déplacer une seule occurrence"
+  "A whole series stays in its calendar. You can move one time of it": "Une série entière reste dans son agenda. Vous pouvez en déplacer une seule occurrence",
+  "Search the calendar": "Rechercher dans l’agenda",
+  "Search the calendar  /": "Rechercher dans l’agenda  /",
+  "Manage calendars": "Gérer les agendas",
+  "Calendar tools": "Outils de l’agenda"
 }
