@@ -186,10 +186,13 @@ export function HourGrid({ days, today, events, writable, look, onPan }: Props) 
               >
                 {few ? (
                   `${weekday.format(d)} – ${date.format(d)}`
+                ) : narrow ? (
+                  <>
+                    <span>{letter.format(d)}</span> <b>{new Date(d).getDate()}</b>
+                  </>
                 ) : (
                   <>
-                    <span>{(narrow ? letter : weekday).format(d)}</span>{' '}
-                    <b>{new Date(d).getDate()}</b>
+                    <b>{new Date(d).getDate()}</b> <span>{weekday.format(d)}</span>
                   </>
                 )}
               </button>

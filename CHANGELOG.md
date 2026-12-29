@@ -304,6 +304,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- Above the days of the calendar the date now comes first and then the name of the day, such as "28 Mon".
 - Short messages in Atrium, such as “Archived” or “Could not reconnect”, look like the cards of new messages: in the colours of your theme, with a button to close them and an icon that tells whether it worked, went wrong or can be undone.
 - Swiping feels smoother everywhere: chats, mail and messages, the days of the calendar, photos and the panels from the bottom go on at the speed of your finger when you let go, and you can take them again while they still move. A photo now follows your finger to the next one ([docs/web.md](docs/web.md#on-a-phone)).
 - The small tick of a phone is now in all of mail and the calendar: archiving, moving, starring and selecting mail, answering an invitation, copying a code, going to other days, choosing days and calendars, and deleting or merging events ([docs/web.md](docs/web.md#on-a-phone)).
