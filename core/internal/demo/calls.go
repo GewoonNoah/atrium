@@ -26,7 +26,7 @@ func (s *Sim) StartCall(_ context.Context, ch *model.Chat, video bool, client st
 	c := s.calls.Open(model.Call{
 		AccountID: ch.AccountID, Network: ch.Network, ChatID: ch.ID, Name: ch.Title, AvatarURL: ch.AvatarURL,
 		Video: video, Outgoing: true, Client: client,
-	}, func(c *calls.Call) calls.Line { return &echo{s: s, c: c} })
+	}, s.echo)
 	go s.keepLine(c, ch)
 	s.after(3*time.Second, func(context.Context) { c.Progress(calls.Connecting) })
 	s.after(3500*time.Millisecond, func(context.Context) { c.Progress(calls.Active) })
@@ -38,7 +38,7 @@ func (s *Sim) StartCall(_ context.Context, ch *model.Chat, video bool, client st
 func (s *Sim) ring(ch *model.Chat, video bool) {
 	c := s.calls.Open(model.Call{
 		AccountID: ch.AccountID, Network: ch.Network, ChatID: ch.ID, Name: ch.Title, AvatarURL: ch.AvatarURL, Video: video, PeerVideo: video,
-	}, func(c *calls.Call) calls.Line { return &echo{s: s, c: c} })
+	}, s.echo)
 	go s.keepLine(c, ch)
 }
 
@@ -62,11 +62,35 @@ func (s *Sim) keepLine(c *calls.Call, ch *model.Chat) {
 const echoDelay = 800 * time.Millisecond
 
 type echo struct {
-	s *Sim
-	c *calls.Call
+	s    *Sim
+	c    *calls.Call
+	line chan late // in the order in which it came: a picture builds on the one before it
 
 	mu    sync.Mutex
 	image bool // a picture came in
+}
+
+type late struct {
+	f  calls.Frame
+	at time.Time
+}
+
+func (s *Sim) echo(c *calls.Call) calls.Line {
+	e := &echo{s: s, c: c, line: make(chan late, 512)}
+	go func() {
+		for {
+			select {
+			case <-c.Done():
+				return
+			case <-s.ctx.Done():
+				return
+			case l := <-e.line:
+				time.Sleep(time.Until(l.at))
+				c.Push(l.f)
+			}
+		}
+	}()
+	return e
 }
 
 func (e *echo) Answer(context.Context) error {
@@ -103,7 +127,10 @@ func (e *echo) Receive(f calls.Frame) {
 			e.c.Update(func(i *model.Call) { i.PeerVideo = true })
 		}
 	}
-	time.AfterFunc(echoDelay, func() { e.c.Push(f) })
+	select {
+	case e.line <- late{f, time.Now().Add(echoDelay)}:
+	default: // nobody takes it; a call has no use for old sound
+	}
 }
 
 // capsOf is what a network can do, with calls on the networks where Atrium has them.

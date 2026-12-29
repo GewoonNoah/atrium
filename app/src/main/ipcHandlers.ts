@@ -136,7 +136,9 @@ export function registerIpc(deps: IpcDeps): void {
   handle(IPC.getConnection, () => core.connection())
   handle(IPC.getAppVersion, () => app.getVersion())
   handle(IPC.restartCore, () => core.restart())
-  handle(IPC.shareSources, () => deps.shareScreen.sources())
+  handle(IPC.shareSources, (_event, pictures: unknown) =>
+    deps.shareScreen.sources(pictures === true),
+  )
   handle(IPC.chooseShare, (_event, id: unknown) => {
     if (!isString(id, 200)) throw new Error('Invalid screen')
     deps.shareScreen.choose(id)

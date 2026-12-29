@@ -2,11 +2,13 @@ import { VIDEO, type Frame } from './frames'
 
 const FPS = 20
 const BIT_RATE = 700_000
+const LEAST_BIT_RATE = 150_000
 /** A whole picture this often, for when one got lost and nobody noticed. */
 const KEY_EVERY_MS = 5000
 /** Text has to stay sharp, and matters more than how smoothly it moves. */
 const SCREEN_FPS = 15
 const SCREEN_BIT_RATE = 1_500_000
+const LEAST_SCREEN_BIT_RATE = 250_000
 /** A screen on which nothing moves gives no pictures, but who joins late still has to see it. */
 const SCREEN_AGAIN_MS = 1000
 /** What fits in level 3.1 of the codec, in blocks of 16 × 16. */
@@ -23,17 +25,22 @@ declare const MediaStreamTrackProcessor:
 export async function canEncode(): Promise<boolean> {
   if (typeof VideoEncoder === 'undefined') return false
   try {
-    return !!(await VideoEncoder.isConfigSupported(config(640, 480))).supported
+    return !!(await VideoEncoder.isConfigSupported(config(640, 480, BIT_RATE))).supported
   } catch {
     return false
   }
 }
 
-const config = (width: number, height: number, screen = false): VideoEncoderConfig => ({
+const config = (
+  width: number,
+  height: number,
+  bitrate: number,
+  screen = false,
+): VideoEncoderConfig => ({
   codec: CODEC,
   width,
   height,
-  bitrate: screen ? SCREEN_BIT_RATE : BIT_RATE,
+  bitrate,
   framerate: screen ? SCREEN_FPS : FPS,
   latencyMode: 'realtime',
   avc: { format: 'annexb' },
@@ -49,9 +56,50 @@ export function fit(width: number, height: number): { width: number; height: num
   return { width: even(width), height: even(height) }
 }
 
+/**
+ * How many bits a second the line takes. It goes down as soon as pictures get lost, and slowly up
+ * again: a picture that is less sharp is better than one that stands still.
+ */
+export class Pace {
+  rate: number
+  private changed = -Infinity
+  private asked: number[] = []
+
+  constructor(
+    private most: number,
+    private least: number,
+  ) {
+    this.rate = most
+  }
+
+  /** Pictures did not fit on the line. One hiccup drops more of them, so it counts once a second. */
+  slow(now: number): void {
+    if (now - this.changed < 1000 && this.rate < this.most) return
+    this.changed = now
+    this.rate = Math.max(this.least, Math.round(this.rate * 0.7))
+  }
+
+  /** The other side misses a picture. That is normal at the start, but not over and over. */
+  missed(now: number): void {
+    if (now - (this.asked.at(-1) ?? -Infinity) < 500) return
+    this.asked = [...this.asked.filter((t) => now - t < 10_000), now]
+    if (this.asked.length < 3) return
+    this.asked = []
+    this.slow(now)
+  }
+
+  sent(now: number): void {
+    if (this.rate === this.most || now - this.changed < 5000) return
+    this.changed = now
+    this.rate = Math.min(this.most, Math.round(this.rate * 1.2))
+  }
+}
+
 export interface Camera {
   /** The next picture has to be a whole one. */
   key(): void
+  /** The line did not take the last ones. */
+  slow(): void
   close(): void
 }
 
@@ -69,6 +117,10 @@ export function sendCamera(
   let last = 0
   let before = 0
   let size = ''
+  let rate = 0
+  const pace = screen
+    ? new Pace(SCREEN_BIT_RATE, LEAST_SCREEN_BIT_RATE)
+    : new Pace(BIT_RATE, LEAST_BIT_RATE)
   const encoder = new VideoEncoder({
     output: (chunk) => {
       const data = new Uint8Array(chunk.byteLength)
@@ -93,13 +145,16 @@ export function sendCamera(
   const encode = (frame: VideoFrame): void => {
     const now = performance.now()
     last = now
+    pace.sent(now)
     // The codec only takes even sizes.
     const width = frame.displayWidth & ~1
     const height = frame.displayHeight & ~1
-    if (size !== `${width}x${height}`) {
-      size = `${width}x${height}`
-      encoder.configure(config(width, height, screen))
-      wantKey = true
+    const next = `${width}x${height}`
+    if (size !== next || rate !== pace.rate) {
+      encoder.configure(config(width, height, pace.rate, screen))
+      if (size !== next) wantKey = true
+      size = next
+      rate = pace.rate
     }
     const keyFrame = wantKey || now - keyAt > KEY_EVERY_MS
     if (keyFrame) keyAt = now
@@ -149,11 +204,21 @@ export function sendCamera(
     stop()
     if (encoder.state !== 'closed') encoder.close()
   }
-  return { key: () => void (wantKey = true), close }
+  return {
+    key() {
+      pace.missed(performance.now())
+      wantKey = true
+    },
+    slow() {
+      pace.slow(performance.now())
+      wantKey = true
+    },
+    close,
+  }
 }
 
-/** Gives every picture of the camera; the taker closes it. */
-function read(track: MediaStreamTrack, take: (frame: VideoFrame) => void): () => void {
+/** Gives every picture of the camera or screen; the taker closes it. */
+export function read(track: MediaStreamTrack, take: (frame: VideoFrame) => void): () => void {
   if (typeof MediaStreamTrackProcessor !== 'undefined') {
     const reader = new MediaStreamTrackProcessor({ track }).readable.getReader()
     void (async () => {

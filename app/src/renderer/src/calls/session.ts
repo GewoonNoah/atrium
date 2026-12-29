@@ -53,7 +53,7 @@ export class Session {
         else if (frame.kind === VIDEO) this.screen?.show(frame)
       },
       signal: (message) => this.signal(message),
-      dropped: () => this.sending?.key(),
+      dropped: () => this.sending?.slow(),
     })
     if (call.media === 'frames') {
       this.screen = openScreen(this.canvas)
@@ -83,7 +83,8 @@ export class Session {
     this.camera = camera
     this.sending?.close()
     this.sending = null
-    if (this.call.media === 'webrtc') this.peer?.setCamera(camera?.getVideoTracks()[0] ?? null)
+    if (this.call.media === 'webrtc')
+      this.peer?.setCamera(camera?.getVideoTracks()[0] ?? null, screen)
     else if (camera) this.startSending(camera, screen)
   }
 

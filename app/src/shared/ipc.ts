@@ -490,10 +490,10 @@ export interface AtriumBridge {
   openLoginWindow(params: LoginWindowParams): Promise<LoginWindowResult>
   setBadgeCount(count: number): void
   /**
-   * What can be shared in a call. Null when the system itself asks that. Not in an older desktop
+   * What can be shared in a call, with pictures only when asked, as those can take seconds. Null when the system itself asks that. Not in an older desktop
    * shell, which cannot share.
    */
-  shareSources?(): Promise<ShareSource[] | null>
+  shareSources?(pictures: boolean): Promise<ShareSource[] | null>
   /** The next request for a screen gets this one. Only once, and not for long. */
   chooseShare?(id: string): Promise<void>
   /** Asks the person whether Atrium may look up where they are, and does. Not in an older desktop shell. */

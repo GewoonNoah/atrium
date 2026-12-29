@@ -13,6 +13,8 @@ import {
 
 const AUDIO_BIT_RATE = 32_000
 const VIDEO_BIT_RATE = 1_200_000
+/** Small letters need more. The browser sends less over a slow line. */
+const SCREEN_BIT_RATE = 2_500_000
 /** How long a line may be gone before a new way is searched, and before the call is given up. */
 const SEARCH_AFTER = 2000
 const GIVE_UP_AFTER = 20_000
@@ -74,6 +76,7 @@ export class Peer {
   private timers = new Set<ReturnType<typeof setTimeout>>()
   private searching: ReturnType<typeof setTimeout>[] = []
   private media = { muted: false, video: false }
+  private screen = false
 
   constructor(
     private start: PeerStart,
@@ -119,11 +122,14 @@ export class Peer {
   }
 
   /** Also for a screen: the other app shows whatever comes over this line. */
-  setCamera(track: MediaStreamTrack | null): void {
+  setCamera(track: MediaStreamTrack | null, screen: boolean): void {
     this.media.video = !!track
     this.then(async () => {
-      if (this.camera) await this.camera.sender.replaceTrack(track)
-      else if (track) {
+      this.screen = screen
+      if (this.camera) {
+        await this.camera.sender.replaceTrack(track)
+        await this.limit()
+      } else if (track) {
         this.addCamera(track)
         this.changed = true
         await this.offer()
@@ -323,12 +329,17 @@ export class Peer {
 
   private async settled(): Promise<void> {
     await this.addCandidates()
+    await this.limit()
+  }
+
+  private async limit(): Promise<void> {
+    const video = this.screen ? SCREEN_BIT_RATE : VIDEO_BIT_RATE
     for (const { sender } of this.pc.getTransceivers()) {
       if (!sender.track) continue
       const parameters = sender.getParameters()
       const [encoding] = parameters.encodings ?? []
       if (!encoding) continue
-      encoding.maxBitrate = sender.track.kind === 'audio' ? AUDIO_BIT_RATE : VIDEO_BIT_RATE
+      encoding.maxBitrate = sender.track.kind === 'audio' ? AUDIO_BIT_RATE : video
       // Only a wish: the call works without it.
       await sender.setParameters(parameters).catch(() => undefined)
     }

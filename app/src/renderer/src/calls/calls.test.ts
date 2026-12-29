@@ -115,9 +115,17 @@ describe('the link to the core', () => {
       'me',
       on,
     )
-    for (let i = 0; i < 5; i += 1)
-      link.send({ kind: VIDEO, stamp: 50, data: new Uint8Array(100_000) })
+    // One is on its way and one waits, however large it is. A second would come too late.
+    for (let i = 0; i < 3; i += 1)
+      link.send({ kind: VIDEO, stamp: 50, data: new Uint8Array(200_000) })
     expect(on.dropped).toHaveBeenCalledTimes(1)
+    // What builds on a lost picture stays here, until there is a whole one again.
+    const sizes = (): number[] => link['waiting'].map((f) => f.data.length)
+    link.send({ kind: VIDEO, stamp: 50, data: new Uint8Array(1) })
+    expect(sizes()).toEqual([])
+    link.send({ kind: VIDEO, key: true, stamp: 50, data: new Uint8Array(2) })
+    link.send({ kind: VIDEO, stamp: 50, data: new Uint8Array(3) })
+    expect(sizes()).toEqual([2, 3])
     link.close()
   })
 })

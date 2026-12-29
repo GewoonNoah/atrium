@@ -3,7 +3,7 @@ import type { AtriumClient } from '@/api/http'
 import { packFrames, readFrames, SIGNAL, VIDEO, type Frame } from './frames'
 
 /** More than this waits only when the line is too slow; pictures are dropped then. */
-const MOST_WAITING = 300_000
+const MOST_WAITING = 120_000
 const SOUND_WAITING = 16_000
 const TRY_AGAIN = 400
 
@@ -23,6 +23,8 @@ export class Link {
   private waiting: Frame[] = []
   private signals: Frame[] = []
   private sending = false
+  /** A picture got lost, and what builds on it only shows as noise. The next whole one ends that. */
+  private broken = false
   private acked = 0
   private sent = 0
 
@@ -50,11 +52,14 @@ export class Link {
   send(frame: Frame): void {
     if (this.over.signal.aborted) return
     if (frame.kind === VIDEO) {
-      if (this.size(true) + frame.data.length > MOST_WAITING) {
-        this.waiting = this.waiting.filter((f) => f.kind !== VIDEO)
-        this.on.dropped()
+      if (this.broken && !frame.key) return
+      const waits = this.size(true)
+      // One large picture on its own, such as the first of a screen, always goes.
+      if (waits > 0 && waits + frame.data.length > MOST_WAITING) {
+        this.lose()
         return
       }
+      this.broken = false
     } else {
       // Old sound is worth nothing: half a second is the most that waits.
       while (this.size(false) > SOUND_WAITING)
@@ -65,6 +70,12 @@ export class Link {
     }
     this.waiting.push(frame)
     void this.flush()
+  }
+
+  private lose(): void {
+    this.waiting = this.waiting.filter((f) => f.kind !== VIDEO)
+    this.broken = true
+    this.on.dropped()
   }
 
   private size(video: boolean): number {
@@ -89,7 +100,7 @@ export class Link {
         } catch (error) {
           if (this.stops(error)) return
           // Sound and pictures of then are too late; a signal is sent again until it is there.
-          this.on.dropped()
+          if (frames.some((f) => f.kind === VIDEO)) this.lose()
           await this.pause()
         }
       }

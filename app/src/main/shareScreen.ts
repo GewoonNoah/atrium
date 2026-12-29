@@ -39,18 +39,21 @@ export class ShareScreen {
   }
 
   /** What there is to share, or null when the system asks that itself. */
-  async sources(): Promise<ShareSource[] | null> {
+  async sources(pictures: boolean): Promise<ShareSource[] | null> {
     if (this.system) return null
-    this.found = await desktopCapturer.getSources({
+    const found = await desktopCapturer.getSources({
       types: ['screen', 'window'],
-      thumbnailSize: { width: 320, height: 200 },
+      thumbnailSize: pictures ? { width: 320, height: 200 } : { width: 0, height: 0 },
     })
-    return sourcesOf(this.found)
+    // What was shown without pictures can still be picked.
+    const before = pictures ? this.found : []
+    this.found = [...found, ...before.filter((b) => !found.some((s) => s.id === b.id))]
+    return sourcesOf(found)
   }
 
+  /** The list stays: when a screen gives no picture, the page asks for the same one again. */
   choose(id: string): void {
     this.chosen = this.found.find((s) => s.id === id) ?? null
-    this.found = []
     clearTimeout(this.timer)
     this.timer = setTimeout(() => (this.chosen = null), CHOICE_MS)
   }
