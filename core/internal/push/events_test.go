@@ -63,6 +63,7 @@ func testEvents(t *testing.T) {
 	time.Sleep(time.Minute)
 	w.expect(note{Title: "Er begint zo een afspraak", Body: clock(secret), Event: "event:d"})
 
+	time.Sleep(time.Second) // not at the moment it looks: it could still see the old setting
 	d.Before = -1
 	w.add(d)
 	list = append(list, Event{ID: "e", Title: "Never", Start: time.Now().Add(time.Minute)})
