@@ -4,6 +4,13 @@ const FPS = 20
 const BIT_RATE = 700_000
 /** A whole picture this often, for when one got lost and nobody noticed. */
 const KEY_EVERY_MS = 5000
+/** Text has to stay sharp, and matters more than how smoothly it moves. */
+const SCREEN_FPS = 15
+const SCREEN_BIT_RATE = 1_500_000
+/** A screen on which nothing moves gives no pictures, but who joins late still has to see it. */
+const SCREEN_AGAIN_MS = 1000
+/** What fits in level 3.1 of the codec, in blocks of 16 × 16. */
+const MOST_BLOCKS = 3600
 
 /** Constrained Baseline, which every phone shows. 3.1 is enough up to 1280 × 720. */
 const CODEC = 'avc1.42E01F'
@@ -22,15 +29,25 @@ export async function canEncode(): Promise<boolean> {
   }
 }
 
-const config = (width: number, height: number): VideoEncoderConfig => ({
+const config = (width: number, height: number, screen = false): VideoEncoderConfig => ({
   codec: CODEC,
   width,
   height,
-  bitrate: BIT_RATE,
-  framerate: FPS,
+  bitrate: screen ? SCREEN_BIT_RATE : BIT_RATE,
+  framerate: screen ? SCREEN_FPS : FPS,
   latencyMode: 'realtime',
   avc: { format: 'annexb' },
 })
+
+/** The largest even size with the same shape that the codec takes. */
+export function fit(width: number, height: number): { width: number; height: number } {
+  const blocks = (scale: number): number =>
+    Math.ceil((width * scale) / 16) * Math.ceil((height * scale) / 16)
+  let scale = Math.min(1, Math.sqrt((MOST_BLOCKS * 256) / (width * height)))
+  while (blocks(scale) > MOST_BLOCKS) scale *= 0.995
+  const even = (size: number): number => Math.max(2, Math.floor(size * scale) & ~1)
+  return { width: even(width), height: even(height) }
+}
 
 export interface Camera {
   /** The next picture has to be a whole one. */
@@ -38,12 +55,14 @@ export interface Camera {
   close(): void
 }
 
-/** Turns the camera into pieces of H.264. `failed` is called when that stops working. */
+/** Turns the camera or a screen into pieces of H.264. `failed` is called when that stops working. */
 export function sendCamera(
   track: MediaStreamTrack,
   send: (frame: Frame) => void,
   failed: () => void,
+  screen = false,
 ): Camera {
+  const fps = screen ? SCREEN_FPS : FPS
   let closed = false
   let wantKey = true
   let keyAt = 0
@@ -54,7 +73,7 @@ export function sendCamera(
     output: (chunk) => {
       const data = new Uint8Array(chunk.byteLength)
       chunk.copyTo(data)
-      const took = before ? Math.round((chunk.timestamp - before) / 1000) : 1000 / FPS
+      const took = before ? Math.round((chunk.timestamp - before) / 1000) : 1000 / fps
       before = chunk.timestamp
       send({
         kind: VIDEO,
@@ -71,19 +90,15 @@ export function sendCamera(
     },
   })
 
-  const take = (frame: VideoFrame): void => {
+  const encode = (frame: VideoFrame): void => {
     const now = performance.now()
-    // A little early is fine; without the slack a camera of 30 a second ends up at 15.
-    if (closed || encoder.state === 'closed' || now - last < 1000 / FPS - 8) return frame.close()
-    // The computer cannot keep up: leave one out instead of getting behind.
-    if (encoder.encodeQueueSize > 2) return frame.close()
     last = now
     // The codec only takes even sizes.
     const width = frame.displayWidth & ~1
     const height = frame.displayHeight & ~1
     if (size !== `${width}x${height}`) {
       size = `${width}x${height}`
-      encoder.configure(config(width, height))
+      encoder.configure(config(width, height, screen))
       wantKey = true
     }
     const keyFrame = wantKey || now - keyAt > KEY_EVERY_MS
@@ -93,10 +108,44 @@ export function sendCamera(
     frame.close()
   }
 
+  // A little early is fine; without the slack a camera of 30 a second ends up at 15.
+  const early = (): boolean => performance.now() - last < 1000 / fps - 8
+  // The computer cannot keep up: leave one out instead of getting behind.
+  const busy = (): boolean => closed || encoder.state === 'closed' || encoder.encodeQueueSize > 2
+
+  // The last picture of a screen stays here: made smaller, and to send once more.
+  const kept = screen ? new OffscreenCanvas(2, 2) : null
+  const ctx = kept?.getContext('2d', { alpha: false })
+  let drawn = false
+  const encodeKept = (): void => {
+    if (!kept || !drawn || busy()) return
+    encode(new VideoFrame(kept, { timestamp: Math.round(performance.now() * 1000) }))
+  }
+
+  const take = (frame: VideoFrame): void => {
+    if (!kept || !ctx) return busy() || early() ? frame.close() : encode(frame)
+    const { width, height } = fit(frame.displayWidth, frame.displayHeight)
+    if (kept.width !== width || kept.height !== height) {
+      kept.width = width
+      kept.height = height
+    }
+    ctx.imageSmoothingQuality = 'high'
+    ctx.drawImage(frame, 0, 0, width, height)
+    frame.close()
+    drawn = true
+    if (!early()) encodeKept()
+  }
+
+  const again = kept
+    ? setInterval(() => {
+        if (performance.now() - last >= SCREEN_AGAIN_MS / 2) encodeKept()
+      }, SCREEN_AGAIN_MS)
+    : undefined
   const stop = read(track, take)
   const close = (): void => {
     if (closed) return
     closed = true
+    clearInterval(again)
     stop()
     if (encoder.state !== 'closed') encoder.close()
   }

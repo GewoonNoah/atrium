@@ -555,9 +555,13 @@ func (e *engine) setScreenShare(callID string, active bool, screenShareID *uint3
 	if active {
 		state = signaling.ScreenShareStarted
 	}
+	to, err := e.screenShareTarget(callID)
+	if err != nil {
+		return err
+	}
 	node := signaling.BuildScreenShare(
 		callID,
-		types.NewJID(callID, "call"),
+		to,
 		creator,
 		e.nextCallNodeID(),
 		state,
@@ -575,7 +579,7 @@ func (e *engine) setScreenShare(callID string, active bool, screenShareID *uint3
 	e.mu.Unlock()
 	if call != nil {
 		call.dispatchScreenShare(ScreenShareState{
-			Participant: participant, Active: active, Version: 2,
+			Participant: participant, Active: active, Version: 2, Own: true,
 			ScreenShareID: valueOrZero(screenShareID), HasScreenShareID: screenShareID != nil,
 		})
 		if active {

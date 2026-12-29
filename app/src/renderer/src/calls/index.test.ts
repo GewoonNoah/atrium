@@ -1,4 +1,4 @@
-import { beforeEach, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AtriumClient } from '@/api/http'
 import { setClient } from '@/api/session'
 import type { Call } from '@/api/types'
@@ -109,4 +109,57 @@ it('ends its call when the core does not know it any more', async () => {
   await s().start('c1', false)
   await s().load()
   expect(s()).toMatchObject({ mine: null, over: { id: 'k5', reason: 'lost' } })
+})
+
+describe('sharing a screen', () => {
+  let ended: () => void = () => undefined
+  const shown = {
+    stop: vi.fn(),
+    addEventListener: (_: string, run: () => void) => void (ended = run),
+  }
+  const screen = { getTracks: () => [shown], getVideoTracks: () => [shown] }
+  const display = vi.fn(() => Promise.resolve(screen))
+
+  const inCall = async (video: boolean): Promise<string> => {
+    vi.stubGlobal('navigator', {
+      mediaDevices: { getUserMedia: media, getDisplayMedia: display },
+    })
+    const id = `share${Math.random()}`
+    const call = { ...base, id, video, outgoing: true, client: CLIENT, state: 'active' as const }
+    api.startCall.mockResolvedValueOnce(call)
+    await s().start('c1', video)
+    api.setCall.mockClear()
+    return id
+  }
+
+  it('takes the place of the camera, which comes back when the system stops it', async () => {
+    const id = await inCall(true)
+    await s().setScreen(true)
+    expect(session.setCamera).toHaveBeenLastCalledWith(screen, true)
+    expect(api.setCall).toHaveBeenLastCalledWith(id, CLIENT, { camera: true, screen: true })
+    expect(s().mine).toMatchObject({ screen, camera: null })
+    ended()
+    await vi.waitFor(() => expect(s().mine?.camera).toBeTruthy())
+    expect(s().mine).toMatchObject({ screen: null, cameraBusy: false })
+    expect(api.setCall).toHaveBeenLastCalledWith(id, CLIENT, { camera: true, screen: false })
+  })
+
+  it('leaves the call as it was when nobody picks a screen', async () => {
+    await inCall(false)
+    display.mockRejectedValueOnce(new DOMException('', 'NotAllowedError'))
+    await s().setScreen(true)
+    expect(s().mine).toMatchObject({ screen: null, camera: null, cameraBusy: false })
+    expect(api.setCall).not.toHaveBeenCalled()
+    expect(useStore.getState().toast).toBeNull()
+  })
+
+  it('stops when the other side cannot get it', async () => {
+    const id = await inCall(false)
+    api.setCall.mockRejectedValueOnce(new Error('no'))
+    await s().setScreen(true)
+    expect(session.setCamera).toHaveBeenLastCalledWith(null)
+    expect(s().mine).toMatchObject({ screen: null, camera: null })
+    expect(api.setCall).toHaveBeenLastCalledWith(id, CLIENT, { camera: false, screen: false })
+    expect(useStore.getState().toast?.text).toContain('could not be shared')
+  })
 })

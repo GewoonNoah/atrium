@@ -239,6 +239,9 @@ computer you are at with one click, and locking together
 with the computer. A document opens in the page, not in a window of its own: it stays in the sandbox
 that keeps it away from your chats.
 
+You can share a screen, a window or a tab in a call. The browser itself asks which one, every time, and shows
+that you are sharing. The browsers of phones have no way to share a screen, so the button is not there.
+
 ## Notifications
 
 Settings, Notifications, **Notifications on this device** turns them on for the browser or phone

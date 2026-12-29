@@ -119,6 +119,7 @@ type ScreenShareState struct {
 	Version          uint32
 	ScreenShareID    uint32
 	HasScreenShareID bool
+	Own              bool // it is this side that shares
 	Synthetic        bool
 }
 

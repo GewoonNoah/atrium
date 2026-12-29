@@ -32,7 +32,9 @@ WhatsApp, Telegram, Slack, Microsoft Teams, Instagram, Messenger, LinkedIn, Goog
 
 Yes, one person at a time, with or without video, on WhatsApp and Telegram. Use the phone or the camera above the chat. A call to you rings in Atrium and still on your phone too. **Calls**, under More in the side bar, has the calls of all your chats. This is new and not yet tested with real accounts, so keep your phone near for a call that matters, and never count on Atrium for an emergency number.
 
-Group calls, sharing your screen and calls on other networks do not work. A call on another network that Atrium hears about shows in the chat, and you answer it on your phone. Atrium only knows the WhatsApp calls that came while it was connected.
+During a call you can share a screen or a window with the button next to the camera, and see what the other person shares. Your screen takes the place of your camera, and goes without the sound of your computer. The browser of a phone cannot share a screen.
+
+Group calls and calls on other networks do not work. A call on another network that Atrium hears about shows in the chat, and you answer it on your phone. Atrium only knows the WhatsApp calls that came while it was connected.
 
 The WhatsApp side is a community project, [meowcaller](https://github.com/purpshell/meowcaller), that worked out how its calls go. WhatsApp does not support it and can change it at any time. The sound is standard Opus, which the WhatsApp apps also use with devices that do not have their newest codec.
 

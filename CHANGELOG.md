@@ -43,6 +43,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Added
 
 - The Status page can show the stories of one network: choose **WhatsApp** or **Instagram** above them, with how many people have something new there. The viewer and **Mark all as seen** then keep to that network too.
+- Share a screen or a window in a call on WhatsApp and Telegram, in the app and in the browser, and see what the other person shares. Your screen takes the place of your camera, which comes back when you stop. The browser of a phone cannot share a screen. Not yet tested in a real call.
 - The calendar looks and works like the one of Apple: 2 days beside each other, events that lie on each other with a bar in their colour, a red line for now, and on a phone a week to swipe, round buttons at the bottom and days that move along with your finger ([docs/calendar.md](docs/calendar.md#use-it)).
 - A notification before an event starts, 10 minutes ahead unless you choose something else, with a button to join the meeting ([docs/calendar.md](docs/calendar.md#use-it)).
 - Connect the calendar along with the account: after you connect Microsoft Teams, or add a mailbox of Microsoft, Gmail, iCloud, Fastmail and some others, Atrium offers its calendar too, with the address filled in ([docs/calendar.md](docs/calendar.md#connect-a-calendar)).
@@ -441,6 +442,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - With more than 1000 contacts you can merge people from the contact details again. Everybody in your groups counts as a contact, and those could push out the people you have a chat with: then the accounts and **Merge with another contact** were missing. Suggestions to merge now also start with people you have a chat with.
 - Messages of bots look better, such as those of GitHub in Slack: tables show as tables, lists as lists, and the fields and the line at the bottom stand by themselves instead of in one long sentence. The list of chats shows bold text in bold, leaves out signs such as `**` and the addresses of links, and says who wrote the last message instead of showing a code.
+- When you called somebody on WhatsApp, they could see and hear you while your screen stayed on “Ringing…”, without their picture and sound. Atrium now tells WhatsApp what a phone tells it too, and shows the picture of the other person as soon as it is there. Pictures that lie on their side are turned the right way.
 - Signing in to Slack on the website works again. It stopped at **Launching** with the name of your workspace, and also did not go on after **use Slack in your browser**.
 - Connecting an account now goes on when you leave the page while the sign-in window is open or Atrium is still connecting. Before, that stopped it without a word and the account never came. Atrium tells you when it is connected, or what went wrong.
 - <kbd>Esc</kbd> now also closes an open mail after you clicked in its text, as it does with a chat.

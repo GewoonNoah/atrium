@@ -26,6 +26,7 @@ import { setHandsfree } from './handsfree'
 import { openLoginWindow } from './loginWindow'
 import type { Mailto } from './mailto'
 import { Notifications, parseNotification } from './notifications'
+import type { ShareScreen } from './shareScreen'
 import type { Shared } from './shared'
 import { shareSecret } from './shareSecret'
 import type { MailWeb } from './mailWeb'
@@ -54,6 +55,7 @@ export interface IpcDeps {
   mailWeb: MailWeb
   mailto: Mailto
   shared: Shared
+  shareScreen: ShareScreen
   /** Origins whose pages may use the bridge: the app itself, or the dev server. */
   origins: string[]
 }
@@ -129,6 +131,11 @@ export function registerIpc(deps: IpcDeps): void {
   handle(IPC.getConnection, () => core.connection())
   handle(IPC.getAppVersion, () => app.getVersion())
   handle(IPC.restartCore, () => core.restart())
+  handle(IPC.shareSources, () => deps.shareScreen.sources())
+  handle(IPC.chooseShare, (_event, id: unknown) => {
+    if (!isString(id, 200)) throw new Error('Invalid screen')
+    deps.shareScreen.choose(id)
+  })
   handle(IPC.openLoginWindow, (event, params: unknown) => {
     if (!isLoginParams(params)) throw new Error('Invalid sign-in request')
     return openLoginWindow(params, senderWindow(event))

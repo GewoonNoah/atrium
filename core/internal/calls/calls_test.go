@@ -3,6 +3,8 @@ package calls
 import (
 	"context"
 	"errors"
+	"fmt"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -17,11 +19,18 @@ type fakeLine struct {
 	got   []Frame
 	ended []string
 	fail  error
+	said  []string
 }
 
 func (l *fakeLine) Answer(context.Context) error { return l.fail }
 func (l *fakeLine) Mute(bool) error              { return nil }
-func (l *fakeLine) Camera(bool) error            { return nil }
+func (l *fakeLine) Camera(on bool) error         { return l.say("camera", on) }
+func (l *fakeLine) Share(on bool) error          { return l.say("screen", on) }
+
+func (l *fakeLine) say(what string, on bool) error {
+	l.said = append(l.said, fmt.Sprint(what, " ", on))
+	return l.fail
+}
 
 func (l *fakeLine) End(reason string) {
 	l.mu.Lock()
@@ -89,6 +98,26 @@ func TestOnlyOneAppAnswers(t *testing.T) {
 	c.HangUp(HungUp)
 	if err := c.Send(app, nil); !errors.Is(err, ErrGone) {
 		t.Fatal(err)
+	}
+}
+
+func TestSharedScreen(t *testing.T) {
+	fast(t)
+	_, c, l := open(model.Call{Outgoing: true, Client: app})
+	on, off := true, false
+	// There is a picture before it is called a screen, and until it no longer is one.
+	if err := errors.Join(c.Set(app, nil, &on, &on), c.Set(app, nil, &off, &off)); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"camera true", "screen true", "screen false", "camera false"}; !slices.Equal(l.said, want) {
+		t.Fatal(l.said)
+	}
+	if err := c.Set("app-two-2", nil, nil, &on); !errors.Is(err, ErrElsewhere) {
+		t.Fatal(err)
+	}
+	l.fail, l.said = errors.New("no"), nil
+	if err := c.Set(app, nil, &on, &on); err == nil || len(l.said) != 1 {
+		t.Fatal(err, l.said)
 	}
 }
 

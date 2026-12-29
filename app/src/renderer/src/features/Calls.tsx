@@ -6,6 +6,8 @@ import {
   Minimize2,
   Phone,
   PhoneOff,
+  ScreenShare,
+  ScreenShareOff,
   Video,
   VideoOff,
   type LucideIcon,
@@ -13,6 +15,7 @@ import {
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import type { Call } from '@/api/types'
 import { useCalls } from '@/calls'
+import { canShare } from '@/calls/share'
 import { callStatus, clock } from '@/calls/text'
 import { Avatar } from '@/components/Avatar'
 import { NetworkBadge } from '@/components/NetworkBadge'
@@ -26,6 +29,7 @@ import { leads } from '@/lib/page'
 import { notify } from '@/lib/notify'
 import { wasShown } from '@/lib/shown'
 import { useStore } from '@/store'
+import { SharePicker } from './SharePicker'
 
 /** Everything about calls that shows over the app: who calls, and the call that goes on here. */
 export function Calls() {
@@ -33,6 +37,7 @@ export function Calls() {
   const calls = useCalls((s) => s.calls)
   const starting = useCalls((s) => s.starting)
   const busy = useCalls((s) => !!s.mine || !!s.starting || !!s.over)
+  const choice = useCalls((s) => s.choice)
   const incoming = Object.values(calls).filter(
     (c) => c.state === 'ringing' && !c.outgoing && !c.client,
   )
@@ -40,10 +45,13 @@ export function Calls() {
   const ringing = incoming.filter((c) => !starting || (c.chat_id ?? '') !== starting.chatId)
   if (!busy && (solo || ringing.length === 0)) return null
   return (
-    <div className="calls">
-      {!solo && ringing.map((c) => <Incoming key={c.id} call={c} />)}
-      {busy && <CallPanel />}
-    </div>
+    <>
+      <div className="calls">
+        {!solo && ringing.map((c) => <Incoming key={c.id} call={c} />)}
+        {busy && <CallPanel />}
+      </div>
+      {choice && <SharePicker choice={choice} />}
+    </>
   )
 }
 
@@ -128,17 +136,20 @@ function Tool(props: {
   label: string
   /** It stands out: what the label offers to turn on is off now. */
   off?: boolean
+  /** Something that people should not forget goes on. */
+  on?: boolean
   disabled?: boolean
   className?: string
   onClick: () => void
 }) {
-  const { icon: Icon, label, off, disabled, className = '', onClick } = props
+  const { icon: Icon, label, off, on, disabled, className = '', onClick } = props
   return (
     <button
       type="button"
       className={`call-tool ${className}`}
       aria-label={label}
       data-off={off || undefined}
+      data-on={on || undefined}
       title={label}
       disabled={disabled}
       onClick={onClick}
@@ -156,7 +167,7 @@ function CallPanel() {
   const over = useCalls((s) => s.over)
   const current = useCalls((s) => (s.mine ? s.calls[s.mine.id] : undefined))
   const call = current ?? over
-  const { hangUp, setMuted, setCamera, dismissOver } = useCalls.getState()
+  const { hangUp, setMuted, setCamera, setScreen, dismissOver } = useCalls.getState()
   const [large, setLarge] = useState(false)
   const { name, photo, seed } = useWho(
     call ?? { chat_id: starting?.chatId, name: starting?.name ?? '' },
@@ -170,7 +181,8 @@ function CallPanel() {
   }
   const live = current?.state === 'active'
   const picture = live && peer.video
-  const canLarge = !!mine && (picture || !!mine.camera)
+  const own = mine?.screen ?? mine?.camera ?? null
+  const canLarge = !!mine && (picture || !!own)
   const isLarge = large && canLarge
 
   const waits = current?.state === 'ringing' && current.outgoing
@@ -190,11 +202,11 @@ function CallPanel() {
   const status = call ? callStatus(call) : 'Calling…'
   return (
     <section
-      className={`call ${picture || mine?.camera ? 'with-picture' : ''}`}
+      className={`call ${picture || own ? 'with-picture' : ''}`}
       data-size={isLarge ? 'large' : 'small'}
       aria-label={`Call with ${name}`}
     >
-      {mine && (picture || mine.camera) && (
+      {mine && (picture || own) && (
         <div className="call-stage">
           {picture ? (
             mine.video ? (
@@ -205,11 +217,11 @@ function CallPanel() {
           ) : (
             <Avatar name={name} seed={seed} url={photo} size={isLarge ? 120 : 72} />
           )}
-          {mine.camera && <Stream stream={mine.camera} self />}
+          {own && <Stream stream={own} self={mine.screen ? 'screen' : 'camera'} />}
         </div>
       )}
       <div className="call-who">
-        {!(mine && (picture || mine.camera)) && (
+        {!(mine && (picture || own)) && (
           <Avatar
             name={name}
             seed={seed}
@@ -230,7 +242,7 @@ function CallPanel() {
             )}
           </span>
         </span>
-        {call && (picture || mine?.camera) && <NetworkBadge id={call.network} size={18} />}
+        {call && (picture || own) && <NetworkBadge id={call.network} size={18} />}
       </div>
       {!call || mine ? (
         <div className="call-tools">
@@ -249,6 +261,15 @@ function CallPanel() {
             disabled={!mine || mine.cameraBusy || (!live && !mine.camera)}
             onClick={() => void setCamera(!mine?.camera)}
           />
+          {canShare() && (
+            <Tool
+              icon={mine?.screen ? ScreenShareOff : ScreenShare}
+              label={mine?.screen ? 'Stop sharing your screen' : 'Share your screen'}
+              on={!!mine?.screen}
+              disabled={!mine || (!mine.screen && (mine.cameraBusy || !live))}
+              onClick={() => void setScreen(!mine?.screen)}
+            />
+          )}
           {canLarge && (
             <Tool
               icon={isLarge ? Minimize2 : Maximize2}
@@ -287,7 +308,7 @@ const turned = (rotation: number): CSSProperties | undefined =>
       }
     : undefined
 
-function Stream(props: { stream: MediaStream; rotation?: number; self?: boolean }) {
+function Stream(props: { stream: MediaStream; rotation?: number; self?: 'camera' | 'screen' }) {
   const { stream, rotation = 0, self } = props
   const video = useRef<HTMLVideoElement>(null)
   useEffect(() => {
@@ -299,11 +320,12 @@ function Stream(props: { stream: MediaStream; rotation?: number; self?: boolean 
     <video
       ref={video}
       className={self ? 'call-self' : 'call-picture'}
+      data-of={self}
       style={turned(rotation)}
       // The sound comes from an element of its own.
       muted
       playsInline
-      aria-label={self ? 'Your camera' : undefined}
+      aria-label={self === 'screen' ? 'Your screen' : self ? 'Your camera' : undefined}
     />
   )
 }

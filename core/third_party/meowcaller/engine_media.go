@@ -913,6 +913,20 @@ func (e *engine) runMedia(ctx context.Context, callID string, call *Call, callKe
 	}()
 
 	buf := make([]byte, 1500)
+	// Streams that belong to nobody who was called, so each is only looked up once.
+	strangers := map[uint32]bool{}
+	// The other person is there with their first sound or picture, whichever comes first.
+	begun := false
+	begin := func() {
+		if begun || call == nil {
+			return
+		}
+		begun = true
+		call.setPhase(CallPhaseActive)
+		if fn := call.onReadyFn(); fn != nil {
+			fn()
+		}
+	}
 	var rtpIn, rtpSeen, unprotectFail, rtpInspect, vidIn, appDataIn, appDataUnprotectFail, videoUnprotectFail, videoFrameIn, videoSinkMissing, rtcpIn, rtcpAuthFail, groupForwardingInvalid uint64
 	lateAudio := newLateAudioFilter()
 	var lateAudioDropped uint64
@@ -1071,6 +1085,9 @@ func (e *engine) runMedia(ctx context.Context, callID string, call *Call, callKe
 		// Source of truth: https://github.com/JotaDev66/WaCalls/blob/2d6a1f666426049a89ef9541414e771acdcf8a16/internal/voip/call/callmanager_video.go#L86-L126
 		if kind == mediaPayloadVideo {
 			media, vunok := audioReceivers.UnprotectVideo(pkt)
+			if !vunok && e.answeredFrom(callID, vh.Ssrc, strangers) {
+				media, vunok = audioReceivers.UnprotectVideo(pkt)
+			}
 			if !vunok {
 				if videoUnprotectFail++; videoUnprotectFail == 1 {
 					log.Warn().
@@ -1176,6 +1193,7 @@ func (e *engine) runMedia(ctx context.Context, callID string, call *Call, callKe
 			if vidIn++; vidIn == 1 {
 				log.Info().Uint32("ssrc", vh.Ssrc).Msg("first video RTP demuxed from relay (NOT VALIDATED)")
 				e.c.diag.Emit("meta", map[string]any{"event": "first_video_rtp_in", "call_id": callID, "ssrc": vh.Ssrc})
+				begin()
 			}
 			continue
 		}
@@ -1195,6 +1213,9 @@ func (e *engine) runMedia(ctx context.Context, callID string, call *Call, callKe
 			continue
 		}
 		audio, ok := audioReceivers.DecodeAudio(pkt)
+		if !ok && e.answeredFrom(callID, vh.Ssrc, strangers) {
+			audio, ok = audioReceivers.DecodeAudio(pkt)
+		}
 		if !ok {
 			if unprotectFail++; unprotectFail == 1 {
 				log.Warn().Uint32("ssrc", vh.Ssrc).Int("bytes", n).Msg("audio RTP did not match an authenticated active participant")
@@ -1242,12 +1263,7 @@ func (e *engine) runMedia(ctx context.Context, callID string, call *Call, callKe
 		if rtpIn++; rtpIn == 1 {
 			log.Info().Msg("first RTP decoded from relay, inbound audio flowing")
 			e.c.diag.Emit("meta", map[string]any{"event": "first_rtp_in", "call_id": callID})
-			if call != nil {
-				call.setPhase(CallPhaseActive)
-				if fn := call.onReadyFn(); fn != nil {
-					fn()
-				}
-			}
+			begin()
 		}
 	}
 }

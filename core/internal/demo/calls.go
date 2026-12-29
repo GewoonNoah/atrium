@@ -77,6 +77,9 @@ func (e *echo) Answer(context.Context) error {
 func (e *echo) End(string)      {}
 func (e *echo) Mute(bool) error { return nil }
 
+// Share needs nothing: a screen comes back like any picture.
+func (e *echo) Share(bool) error { return nil }
+
 func (e *echo) Camera(on bool) error {
 	if !on {
 		e.c.Update(func(i *model.Call) { i.PeerVideo = false })

@@ -118,6 +118,7 @@ export class Peer {
     this.tell()
   }
 
+  /** Also for a screen: the other app shows whatever comes over this line. */
   setCamera(track: MediaStreamTrack | null): void {
     this.media.video = !!track
     this.then(async () => {
@@ -185,8 +186,9 @@ export class Peer {
       case 'MediaState':
         this.on.state({
           muted: message.muted,
-          video: message.videoState === 'active',
-          rotation: message.videoRotation,
+          // A screen comes as a picture of its own, and is the last one that came.
+          video: message.videoState === 'active' || message.screencastState === 'active',
+          rotation: message.screencastState === 'active' ? 0 : message.videoRotation,
         })
     }
   }

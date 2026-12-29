@@ -4,6 +4,7 @@ import { isTrustedPage } from './util/urls'
 
 /** Writing to the clipboard; reading it is another permission. */
 const COPY = 'clipboard-sanitized-write'
+const ALLOWED = new Set([COPY, 'media', 'display-capture'])
 
 const EXTERNAL_PROTOCOLS = new Set(['http:', 'https:', 'mailto:'])
 
@@ -35,19 +36,19 @@ export function lockDownNavigation(contents: WebContents, ownOrigins: string[]):
 
 /**
  * Default session: everything is denied except, for the app's own pages, the microphone (voice
- * messages, calls), the camera (video calls) and putting text or an image on the clipboard. Reading
- * the clipboard stays denied.
+ * messages, calls), the camera (video calls), a screen that the person picks to share in a call
+ * (shareScreen.ts) and putting text or an image on the clipboard. Reading the clipboard stays denied.
  * In dev, Vite serves the page, so add the CSP here.
  */
 export function hardenDefaultSession(dev: boolean, ownOrigins: string[]): void {
   const ses = session.defaultSession
   const own = (url: string): boolean => isTrustedPage(url, ownOrigins)
   ses.setPermissionRequestHandler((_wc, permission, callback, details) => {
-    callback(own(details.requestingUrl) && (permission === COPY || permission === 'media'))
+    callback(own(details.requestingUrl) && ALLOWED.has(permission))
   })
   ses.setPermissionCheckHandler(
     (_wc, permission, origin, details) =>
-      own(details.requestingUrl || origin) && (permission === COPY || permission === 'media'),
+      own(details.requestingUrl || origin) && ALLOWED.has(permission),
   )
   if (!dev) return
   ses.webRequest.onHeadersReceived((details, callback) => {

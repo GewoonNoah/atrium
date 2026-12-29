@@ -435,6 +435,7 @@ func (quietLine) Answer(context.Context) error { return nil }
 func (quietLine) End(string)                   {}
 func (quietLine) Mute(bool) error              { return nil }
 func (quietLine) Camera(bool) error            { return nil }
+func (quietLine) Share(bool) error             { return nil }
 func (quietLine) Receive(calls.Frame)          {}
 
 func TestCalls(t *testing.T) { synctest.Test(t, testCalls) }
