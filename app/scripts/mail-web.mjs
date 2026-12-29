@@ -1185,6 +1185,21 @@ const testData = jobPart(
       same(all(), before, 'mail moved after all')
       return `2 in ${ms} ms`
     })
+    await step('what a search found goes to a folder and to the archive', async () => {
+      const { inbox, nested, archive } = server.user('data')
+      const some = inbox.filter((m) => !m.other).slice(8, 10)
+      const near = ({ subject }) => ({ text: subject })
+      const from = Date.now()
+      const to = 'Postvak IN > Customers > Halden'
+      await page.run('data', 'move', { key: some[0].key, near: near(some[0]), to })
+      const ms = Date.now() - from
+      assert(nested.Halden.includes(some[0]) && !inbox.includes(some[0]), 'it is not in the folder')
+      await page.run('data', 'move', { key: some[0].key, near: near(some[0]), folder: 'inbox' })
+      assert(inbox.includes(some[0]), 'it is not back')
+      await page.run('data', 'archive', { key: some[1].key, near: near(some[1]) })
+      assert(archive.includes(some[1]) && !inbox.includes(some[1]), 'it is not in the archive')
+      return `${ms} ms`
+    })
     await step('a flag on and off, without opening the mail', async () => {
       const { inbox } = server.user('data')
       const near = inbox.filter((m) => !m.other)

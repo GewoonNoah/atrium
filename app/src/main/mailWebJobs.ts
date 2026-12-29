@@ -24,6 +24,7 @@ import {
   bodyHas,
   bodyHolds,
   goesOnWith,
+  INSIDE,
   goesTo,
   foldersNamed,
   foldersOf,
@@ -140,6 +141,8 @@ const MAX_FILE = 30 * 1024 * 1024
 const TURN_MS = 1000
 /** How long a menu or window of the page may take to come. */
 const MENU_MS = 5000
+/** How long the toolbar may take to have a command for the mail that opened, before the menu of its row. */
+const BAR_MS = 3000
 /** A folder that is not in the window to move after this long is not there. */
 const NO_FOLDER_MS = 2500
 /** Gmail has these on its buttons in every language. */
@@ -1333,10 +1336,14 @@ export class MailJob {
     await this.pressRow(key)
     const menu = (): Promise<boolean | null> =>
       this.page.call<boolean>('command', kind, key, COMMANDS.moveTo)
-    if (!(await this.page.poll(menu, this.by(MENU_MS)))) throw noButton
-    const all = (): Promise<boolean | null> =>
-      this.page.call<boolean>('menuCommand', COMMANDS.otherFolder)
-    if (!(await this.page.poll(all, this.by(MENU_MS)))) {
+    const fromRow = (pattern: string): Promise<boolean | null> =>
+      this.page.poll(() => this.page.call<boolean>('menuCommand', pattern), this.by(MENU_MS))
+    let pressed: boolean | null = await this.page.poll(menu, await this.barUntil())
+    if (!pressed) {
+      await this.page.call('menu', kind, key)
+      pressed = await fromRow(COMMANDS.moveTo)
+    }
+    if (!pressed || !(await fromRow(COMMANDS.otherFolder))) {
       await this.page.call('escape')
       throw noButton
     }
@@ -1349,6 +1356,10 @@ export class MailJob {
       await this.page.call('moveButton', COMMANDS.cancel)
       throw error
     }
+    // What a search found stays in the list. Then only the name of its folder changes there.
+    const name = folder.split(INSIDE).at(-1)!
+    const says = (): Promise<boolean | null> => this.page.call<boolean>('rowSays', kind, key, name)
+    const isNew = (await this.isSearching()) && (await says()) === false
     await this.page.call('remember', kind)
     if (!(await this.page.call<boolean>('moveButton', COMMANDS.moveNow))) {
       await this.page.call('moveButton', COMMANDS.cancel)
@@ -1356,8 +1367,18 @@ export class MailJob {
     }
     return this.confirm(async () => {
       const rows = await this.rows()
-      return !!rows && !rows.some((row) => row.key === key)
+      if (rows && !rows.some((row) => row.key === key)) return true
+      return isNew && !!(await says())
     })
+  }
+
+  private async isSearching(): Promise<boolean> {
+    return !!(await this.page.facts())?.searching
+  }
+
+  /** While Outlook searches, its toolbar is about the search and has nothing for a mail. */
+  private async barUntil(): Promise<number> {
+    return (await this.isSearching()) ? Date.now() : this.by(BAR_MS)
   }
 
   /** What the page calls one of its own folders. */
@@ -1541,7 +1562,7 @@ export class MailJob {
       async () =>
         // Opening a mail may already have marked it as read.
         (change === 'seen' && (await done())) || (await this.pressOn(key, change)),
-      this.by(3000),
+      await this.barUntil(),
     )
     if (pressed) return true
     await this.page.call('menu', kind, key)

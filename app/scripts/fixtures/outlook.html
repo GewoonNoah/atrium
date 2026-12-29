@@ -442,6 +442,18 @@
         const tree = el('div', { role: 'tree' })
         const list = el('div', { class: 'q1', role: 'listbox', 'aria-label': 'Message list' })
         const pane = el('div', { role: 'main', style: 'width:600px' })
+        // While it searches, the real toolbar only has what is about the search.
+        const showTools = () =>
+          document.querySelectorAll('[role=toolbar] button').forEach((b) => {
+            b.style.display = query && b.getAttribute('aria-label') !== w.fresh ? 'none' : ''
+          })
+        // What went to the archive or the trash is out of the results, although a new search finds it.
+        const gone = new Set()
+        const nameOf = (f) => NAMES[f] ?? f ?? ''
+        const folderOf = (key) =>
+          [...Object.keys(STORE), ...Object.keys(state.nested)].find((f) =>
+            inFolder(f).some((m) => m.key === key),
+          )
         const tool = (label, op) =>
           el(
             'button',
@@ -456,6 +468,7 @@
         // Like the real one: Enter does nothing for a while after the page is there. Then no folder
         // is selected any more, the list says that it searches, and what it finds comes later.
         const find = (wanted) => {
+          gone.clear()
           setTimeout(() => {
             query = wanted
             searching = true
@@ -654,7 +667,10 @@
           await act({ op, key, to })
           await load()
           // Only for the mail that was selected, another one goes with that one still open.
-          if (/^(archive|trash|move)$/.test(op) && selected === key) selected = visible()[0]?.key
+          const stays = query && op === 'move'
+          if (query && /^(archive|trash)$/.test(op)) gone.add(key)
+          if (/^(archive|trash|move)$/.test(op) && selected === key && !stays)
+            selected = visible()[0]?.key
           draw()
         }
         // The window that asks for a folder: the rows are inside each other, one gets the tabindex when
@@ -663,6 +679,7 @@
         // which a hidden page does not hear about.
         function askFolder(key) {
           let chosen = null
+          const home = folderOf(key)
           const shut = () => dialog.remove()
           const go = el(
             'button',
@@ -681,7 +698,7 @@
               'div',
               {
                 ...{ role: 'treeitem', 'aria-level': String(level), tabindex: '-1' },
-                ...(f === open ? { 'aria-disabled': 'true' } : {}),
+                ...(f === home ? { 'aria-disabled': 'true' } : {}),
                 ...(inside ? { 'aria-expanded': String(level === 1) } : {}),
               },
               el(
@@ -709,7 +726,7 @@
             }
             e.addEventListener('focusin', (event) => {
               event.stopPropagation()
-              if (!f || f === open) return
+              if (!f || f === home) return
               chosen = f
               setTimeout(() => (go.disabled = false), 100)
             })
@@ -744,6 +761,7 @@
           const places = wide ? [...Object.keys(STORE), ...Object.keys(state.nested)] : [open]
           return places
             .flatMap(inFolder)
+            .filter((m) => !gone.has(m.key))
             .filter((m) => (m.subject + m.body).toLowerCase().includes(query.toLowerCase()))
         }
         function row(m) {
@@ -766,7 +784,28 @@
                   el(
                     'div',
                     { role: 'menu' },
+                    el(
+                      'div',
+                      {
+                        role: 'menuitem',
+                        'aria-haspopup': 'menu',
+                        onclick: (e) => {
+                          const first = e.target.parentElement
+                          const other = () => {
+                            first.remove()
+                            second.remove()
+                            setTimeout(() => askFolder(m.key), 200)
+                          }
+                          const item = { role: 'menuitem', onclick: other }
+                          const second = el('div', { role: 'menu' }, el('div', item, w.moveOther))
+                          setTimeout(() => document.body.append(second), 200)
+                        },
+                      },
+                      w.move,
+                    ),
                     ...[
+                      [w.del, 'trash'],
+                      [w.archive, 'archive'],
                       [w.un, 'unread'],
                       [w.seen, 'seen'],
                     ].map(([t, op]) =>
@@ -793,6 +832,7 @@
               el('span', { title: m.at ?? 'Tue 12/22/2026 10:33' }, (m.at ?? '10:33').slice(-5)),
             ),
             el('div', { style: `font-weight:${m.unread ? 600 : 400}` }, el('span', {}, m.subject)),
+            ...(query ? [el('span', { class: 'q3' }, nameOf(folderOf(m.key)))] : []),
             el(
               'div',
               {},
@@ -841,7 +881,7 @@
             }
           let above = null
           for (const [key, [m, i]] of want) {
-            const sign = JSON.stringify([m, selected === key])
+            const sign = JSON.stringify([m, selected === key, query && folderOf(key)])
             let e = rows.get(key)
             if (!e || e.sign !== sign) {
               const next = row(m)
@@ -917,6 +957,7 @@
           const count = (m) => m.filter((x) => x.unread).length
           if (settings.tree) wholeTree()
           else drawTree(count)
+          showTools()
           drawRows()
           drawPane()
         }

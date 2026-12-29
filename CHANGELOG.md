@@ -448,6 +448,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Fixed
 
 - Your own Gmail or other mailbox shows its logo for dark themes beside mail that you sent too, without the white circle, as in the list of mailboxes.
+- A mail of Outlook on the web that you found by searching can be moved to a folder. Atrium did not find the button for it, because Outlook hides that while it searches. Archiving and other changes to a mail that you found also start sooner.
+- Folders of Outlook on the web have the right name and number of unread mails again when the page only writes them next to each other.
 - Moving a mail of Outlook on the web to a folder works again, also to a folder inside another one such as **Inbox > Board**. Atrium stopped with “could not choose the folder for sure”, because Outlook did not notice the choice while its page was hidden.
 - On Windows and Linux there is no empty bar above your chats any more. The page goes on to the top of the window, with the window buttons in the heading of the chat, the mail or the calendar. You move the window by that heading. In a narrow window, with a split screen and in a window that shows its name, the bar stays.
 - An event that a colleague shared with you through Calendar by Infaris no longer says **Not answered yet** after you accepted it. It shows your answer when Calendar tells it, and otherwise leaves that line out.

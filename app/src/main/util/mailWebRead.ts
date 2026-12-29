@@ -492,7 +492,7 @@ const GMAIL_FOLDERS: [string, string][] = [
 ]
 
 /** Between the names of a folder and of what it is in. Names have slashes of their own. */
-const INSIDE = ' > '
+export const INSIDE = ' > '
 const MAX_FOLDERS = 1000
 
 /** A folder with its row in the tree. */

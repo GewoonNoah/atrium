@@ -64,12 +64,18 @@ function sendKey(el, name, code, ctrl) {
 // Folders
 
 const treeRows = () => all('[role=treeitem]').filter((el) => !el.closest('[role=dialog]')).slice(0, 1200)
-/** What a row says by itself, without the rows inside it. */
+/**
+ * What a row says by itself, without the rows inside it. Each piece apart: the name, the number and
+ * "unread" next to each other would else be one word.
+ */
 function ownText(el) {
-  if (!el.querySelector('[role=group],[role=treeitem]')) return clean(el.textContent).slice(0, 200)
-  const copy = el.cloneNode(true)
-  all('[role=group],[role=treeitem]', copy).forEach((e) => e.remove())
-  return clean(copy.textContent).slice(0, 200)
+  const out = []
+  const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
+  while (walk.nextNode()) {
+    const inner = walk.currentNode.parentElement.closest('[role=group],[role=treeitem]')
+    if (!inner || inner === el || !el.contains(inner)) out.push(walk.currentNode.data)
+  }
+  return clean(out.join(' ')).slice(0, 200)
 }
 const rowTitle = (el) => attr(el, 'title') || attr(el.querySelector('[title]'), 'title')
 
@@ -599,6 +605,12 @@ return {
     row.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, clientX: r.x + 40, clientY: r.y + r.height / 2 }))
     return true
   },
+  /** Whether the row of a mail has exactly this text, such as the folder it is in. null without a row. */
+  rowSays(kind, id, text) {
+    const row = find(kind, id)
+    const same = (el) => !el.children.length && clean(el.textContent).toLowerCase() === clean(text).toLowerCase()
+    return row ? all('*', row).some(same) : null
+  },
   /** A button of the page itself or of the open mail, not of a message in the list. */
   button: (pattern) => pressNamed(all('button,[role=button],[role=link],[role=menuitem]').filter((el) => !el.closest('[role=option],[role=tree],[role=menu],[role=dialog],[role=document]')), pattern),
   menuCommand: (pattern) => pressNamed(all('[role=menu] [role=menuitem],[role=menu] button'), pattern),
@@ -955,6 +967,7 @@ export type MailCall =
   | 'button'
   | 'menu'
   | 'menuCommand'
+  | 'rowSays'
   | 'pictures'
   | 'picture'
   | 'fileMenu'
