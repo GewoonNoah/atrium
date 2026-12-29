@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { AgentAct, AgentActEvent, AgentRequest } from '@/api/types'
 import { TRIGGER_WARNING, actCopy, importWarning, nameList } from '@/lib/agentAct'
 import { thenLines, whenLines } from '@/lib/chatRules'
+import { repeatText } from '@/lib/invite'
 import { networkInfo } from '@/lib/networks'
 import { formatBuild, formatFileSize, formatSpan, releaseDate } from '@/lib/time'
 import { useStore } from '@/store'
@@ -139,7 +140,13 @@ function ActDetails({ act }: { act: AgentAct }) {
   )
 }
 
-const REPEATS = { day: 'Every day', week: 'Every week', month: 'Every month', year: 'Every year' }
+const REPEATS = {
+  day: 'Every day',
+  week: 'Every week',
+  month: 'Every month',
+  year: 'Every year',
+  never: 'No longer',
+}
 
 /** Everything that goes to the calendar, so nothing in it can come as a surprise. */
 function EventParts({
@@ -162,7 +169,13 @@ function EventParts({
       {/* With the whole date: an event can be in the past. */}
       {e.start ? <Part label="Starts" text={formatBuild(e.start)} quiet={quiet} /> : null}
       {e.end ? <Part label="Ends" text={formatBuild(e.end)} quiet={quiet} /> : null}
-      {e.repeat && <Part label="Repeats" text={REPEATS[e.repeat]} quiet={quiet} />}
+      {(e.rule || e.repeat) && (
+        <Part
+          label="Repeats"
+          text={e.rule ? repeatText(e.rule) : REPEATS[e.repeat!]}
+          quiet={quiet}
+        />
+      )}
       {e.place && <Part label="Place" text={e.place} quiet={quiet} />}
       {e.link && <Part label="Link to join" text={e.link} quiet={quiet} />}
       {e.notes && <Part label="Notes" text={e.notes} quiet={quiet} />}

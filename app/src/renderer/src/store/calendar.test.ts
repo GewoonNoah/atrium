@@ -105,6 +105,27 @@ it('changes and deletes a merged event in every calendar that allows it', async 
   )
 })
 
+it('changes a whole series, but not a loose copy of one time', async () => {
+  const calls: unknown[][] = []
+  setClient({
+    calendar: {
+      change: async (...a: unknown[]) => void calls.push([a[0], a[2]]),
+      events,
+      overview: async () => useCalendar.getState().overview,
+    },
+  } as unknown as AtriumClient)
+  const { save } = useCalendar.getState()
+  const loose = event({ id: 'e2', calendar_id: 'd' })
+  const merged = event({ repeats: true, merged: [event({ repeats: true }), loose] })
+  await save(draft(at(28, 11)), merged, true)
+  await save({ ...draft(at(28, 11)), rule: { every: 'week', interval: 1 } }, loose, true)
+  expect(calls).toEqual([
+    ['e1', true],
+    ['e2', false],
+    ['e2', true],
+  ])
+})
+
 it('tells going to a day from scrolling past it', () => {
   const { go, passed } = useCalendar.getState()
   const { jump } = useCalendar.getState()

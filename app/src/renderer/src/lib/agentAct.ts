@@ -125,6 +125,11 @@ export function actCopy(act: AgentAct): ActCopy {
       return { title: `Put ${eventName(act)} in your calendar?`, button: 'Add' }
     case 'change_event':
       return { title: `Change ${eventName(act)} in your calendar?`, button: 'Change' }
+    case 'change_series':
+      return {
+        title: `Change ${eventName(act)} in your calendar, every time it repeats?`,
+        button: 'Change',
+      }
     case 'delete_event':
       return {
         title: `Delete ${eventName(act)} from your calendar?`,

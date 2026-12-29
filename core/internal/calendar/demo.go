@@ -1,9 +1,11 @@
 package calendar
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/IAMichan/atrium/core/internal/ical"
@@ -13,29 +15,25 @@ import (
 var demoEvents = []struct {
 	calendar, day, start, long int
 	title, place, link, notes  string
-	repeats                    bool
+	repeats                    string // the days of the week
 	days                       int
 }{
-	{0, 0, 9*60 + 30, 30, "Stand-up", "", "https://meet.google.com/abc-defg-hij", "What did you do, what will you do.", true, 0},
-	{0, 0, 11 * 60, 60, "Design review", "Meeting room 2", "", "The new start page.", false, 0},
-	{1, 0, 18*60 + 30, 90, "Dinner with Noor", "Bistro Linde", "", "", false, 0},
-	{0, 1, 9*60 + 30, 30, "Stand-up", "", "https://meet.google.com/abc-defg-hij", "", true, 0},
-	{0, 1, 14 * 60, 90, "Halden: planning", "", "https://teams.microsoft.com/l/meetup-join/demo", "Bring the numbers of last month.", false, 0},
-	{1, 2, 8 * 60, 45, "Dentist", "Kerkstraat 12", "", "", false, 0},
-	{0, 2, 13 * 60, 60, "Lunch with the team", "", "", "", false, 0},
-	{0, 2, 13*60 + 30, 60, "Call with the printer", "", "", "", false, 0},
-	{1, 4, 0, 0, "Weekend away", "Ardennes", "", "", false, 3},
-	{0, -1, 10 * 60, 120, "Workshop", "Studio", "", "", false, 0},
-	{1, 6, 19 * 60, 120, "Running club", "Park", "", "", true, 0},
-	{0, 8, 15 * 60, 60, "Invoice day", "", "", "", false, 0},
+	{0, 0, 9*60 + 30, 30, "Stand-up", "", "https://meet.google.com/abc-defg-hij", "What did you do, what will you do.", "MO,TU,WE,TH,FR", 0},
+	{0, 0, 11 * 60, 60, "Design review", "Meeting room 2", "", "The new start page.", "", 0},
+	{1, 0, 18*60 + 30, 90, "Dinner with Noor", "Bistro Linde", "", "", "", 0},
+	{0, 1, 14 * 60, 90, "Halden: planning", "", "https://teams.microsoft.com/l/meetup-join/demo", "Bring the numbers of last month.", "", 0},
+	{1, 2, 8 * 60, 45, "Dentist", "Kerkstraat 12", "", "", "", 0},
+	{0, 2, 13 * 60, 60, "Lunch with the team", "", "", "", "", 0},
+	{0, 2, 13*60 + 30, 60, "Call with the printer", "", "", "", "", 0},
+	{1, 4, 0, 0, "Weekend away", "Ardennes", "", "", "", 3},
+	{0, -1, 10 * 60, 120, "Workshop", "Studio", "", "", "", 0},
+	{1, 6, 19 * 60, 120, "Running club", "Park", "", "", "*", 0},
+	{0, 8, 15 * 60, 60, "Invoice day", "", "", "", "", 0},
 }
 
 // demoMore is what the calendar knows more about some of them, by title.
 var demoMore = map[string]func(*Event){
-	"Stand-up": func(e *Event) {
-		e.Rule = &ical.Repeats{Every: "week", Interval: 1, Days: []string{"MO", "TU", "WE", "TH", "FR"}}
-		e.addAlert(5)
-	},
+	"Stand-up": func(e *Event) { e.addAlert(5) },
 	"Design review": func(e *Event) {
 		e.addPerson(Person{Name: "Noor Visser", Email: "noor@example.com", Answer: AnswerYes})
 		e.addPerson(Person{Name: "Alex", Email: "alex@studio.example", Answer: AnswerYes})
@@ -75,7 +73,7 @@ func (s *Service) seedDemo(ctx context.Context) error {
 	all := make([][]Event, len(list))
 	for i, d := range demoEvents {
 		at := time.Date(now.Year(), now.Month(), now.Day()+d.day, 0, d.start, 0, 0, time.Local)
-		e := Event{remote: "demo" + string(rune('a'+i)), Title: d.title, Place: d.place, Link: d.link, Notes: d.notes, Repeats: d.repeats, CanEdit: true}
+		e := Event{remote: "demo" + string(rune('a'+i)), Title: d.title, Place: d.place, Link: d.link, Notes: d.notes, CanEdit: true}
 		if d.days > 0 {
 			e.setDays(at, at.AddDate(0, 0, d.days), time.Local)
 		} else {
@@ -83,6 +81,16 @@ func (s *Service) seedDemo(ctx context.Context) error {
 		}
 		if more := demoMore[d.title]; more != nil {
 			more(&e)
+		}
+		if d.repeats != "" {
+			// It started a week ago, and is there today as well on a day off.
+			raw := demoSeries(&e, at.AddDate(0, 0, -7), time.Duration(d.long)*time.Minute, d.repeats)
+			if err := s.db.putObjects(ctx, list[d.calendar].ID, []object{{href: e.remote, ics: raw}}, nil); err != nil {
+				return err
+			}
+			from, to := window(now)
+			all[d.calendar] = append(all[d.calendar], demoTimes(raw, e.remote, from, to, &e)...)
+			continue
 		}
 		all[d.calendar] = append(all[d.calendar], e)
 	}
@@ -96,6 +104,17 @@ func (s *Service) seedDemo(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+// demoSeries is a file with an event of every week, on the clock of this computer.
+func demoSeries(e *Event, start time.Time, long time.Duration, days string) []byte {
+	if today := weekday(start); !strings.Contains(days, today) {
+		days = strings.Trim(strings.Trim(days, "*")+","+today, ",")
+	}
+	const shape = "20060102T150405"
+	f := newFile(&Draft{Title: e.Title, Place: e.Place, Link: e.Link, Notes: e.Notes, Start: start.UnixMilli(), End: start.UnixMilli()}, e.remote, start)
+	return bytes.Replace(bytes.Replace(f, []byte("DTSTART:"+start.UTC().Format(utcShape)), []byte("RRULE:FREQ=WEEKLY;BYDAY="+days+"\r\nDTSTART:"+start.Format(shape)), 1),
+		[]byte("DTEND:"+start.UTC().Format(utcShape)), []byte("DTEND:"+start.Add(long).Format(shape)), 1)
 }
 
 func (s *Service) demoChange(ctx context.Context, c *Calendar, change func([]Event) []Event) error {
@@ -125,21 +144,94 @@ func (s *Service) demoChange(ctx context.Context, c *Calendar, change func([]Eve
 	return err
 }
 
-func (s *Service) demoPut(ctx context.Context, c *Calendar, remote string, d *Draft) error {
-	e := Event{remote: remote, Title: d.Title, Place: d.Place, Link: d.Link, Notes: d.Notes, Start: d.Start, End: d.End, Repeats: d.Repeat != "", CanEdit: true}
-	if d.Day != "" {
-		e.Day, e.LastDay = d.Day, d.LastDay
-		e.Start, e.End = localDays(d.Day, d.LastDay, time.Local)
+// The demo keeps what somebody changes as calendar files, so that events repeat there as they really do.
+func (s *Service) demoStore(ctx context.Context, c *Calendar, remote string, raw []byte, like *Event) error {
+	from, to := window(time.Now())
+	list := demoTimes(raw, remote, from, to, like)
+	if err := s.db.putObjects(ctx, c.ID, []object{{href: remote, ics: raw}}, nil); err != nil {
+		return err
 	}
-	return s.demoChange(ctx, c, func(list []Event) []Event { return append(list, e) })
+	return s.demoChange(ctx, c, func(all []Event) []Event {
+		return append(slices.DeleteFunc(all, func(o Event) bool { return o.remote == remote }), list...)
+	})
 }
 
-func (s *Service) demoDrop(ctx context.Context, e *Event, _ bool) error {
-	c, err := s.db.calendar(ctx, e.CalendarID)
+// demoTimes gives the events of a file. like is one of them with what a file of the demo does not have.
+func demoTimes(raw []byte, remote string, from, to time.Time, like *Event) []Event {
+	cal := ical.Read(raw)
+	if cal == nil {
+		return nil
+	}
+	list := expand(cal, from, to, time.Local)
+	for i := range list {
+		e := &list[i]
+		e.remote, e.CanEdit = remote, true
+		if like != nil {
+			e.People, e.Guests, e.Alerts, e.Tags = like.People, like.Guests, like.Alerts, like.Tags
+			e.Task, e.Page, e.Tentative, e.Free, e.Private = like.Task, like.Page, like.Tentative, like.Free, like.Private
+		}
+	}
+	return list
+}
+
+func (s *Service) demoPut(ctx context.Context, c *Calendar, d *Draft) error {
+	remote := newID("d")
+	return s.demoStore(ctx, c, remote, newFile(d, remote, time.Now()), nil)
+}
+
+func (s *Service) demoFile(ctx context.Context, c *Calendar, e *Event) ([]byte, error) {
+	all, err := s.db.objects(ctx, c.ID)
+	if err != nil {
+		return nil, err
+	}
+	if o, ok := all[e.remote]; ok {
+		return o.ics, nil
+	}
+	d := Draft{Title: e.Title, Place: e.Place, Link: e.Link, Notes: e.Notes, Start: e.Start, End: e.End, Day: e.Day, LastDay: e.LastDay}
+	return newFile(&d, e.remote, time.Now()), nil
+}
+
+func (s *Service) demoUpdate(ctx context.Context, c, into *Calendar, e *Event, d *Draft, series bool) error {
+	if into.ID != c.ID && e.Repeats && !series {
+		if err := s.demoPut(ctx, into, d); err != nil {
+			return err
+		}
+		return s.demoDrop(ctx, c, e, false)
+	}
+	raw, err := s.demoFile(ctx, c, e)
 	if err != nil {
 		return err
 	}
-	return s.demoChange(ctx, &c, func(list []Event) []Event {
+	if series && (e.Repeats || d.Rule != nil) {
+		raw, err = rewritten(raw, e, d, time.Now())
+	} else if out, ok := edited(raw, e, d, time.Now()); ok {
+		raw = out
+	} else {
+		err = invalid(cannotChange)
+	}
+	if err != nil {
+		return err
+	}
+	if err = s.demoStore(ctx, into, e.remote, raw, e); err != nil || into.ID == c.ID {
+		return err
+	}
+	return s.demoDrop(ctx, c, e, true)
+}
+
+func (s *Service) demoDrop(ctx context.Context, c *Calendar, e *Event, series bool) error {
+	if !series {
+		raw, err := s.demoFile(ctx, c, e)
+		if err != nil {
+			return err
+		}
+		if out, ok := without(raw, e, time.Now()); ok {
+			return s.demoStore(ctx, c, e.remote, out, e)
+		}
+	}
+	if err := s.db.putObjects(ctx, c.ID, nil, []string{e.remote}); err != nil {
+		return err
+	}
+	return s.demoChange(ctx, c, func(list []Event) []Event {
 		return slices.DeleteFunc(list, func(o Event) bool { return o.remote == e.remote })
 	})
 }

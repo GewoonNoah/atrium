@@ -12,7 +12,7 @@ const shortDay = new Intl.DateTimeFormat('en-GB', {
   year: 'numeric',
 })
 const weekday = new Intl.DateTimeFormat('en-GB', { weekday: 'long' })
-const capital = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1)
+export const capital = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1)
 /** "Tuesday 7 July 2026"; as one format some versions put a comma in it. */
 const longDay = (at: number): string => capital(`${weekday.format(at)} ${shortDay.format(at)}`)
 const monthShort = new Intl.DateTimeFormat('en-GB', { month: 'short' })
@@ -57,7 +57,8 @@ const DAYS = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA']
 const dayName = (code: string): string =>
   weekday.format(new Date(2023, 0, 1 + Math.max(0, DAYS.indexOf(code))))
 
-function monthly(r: MailRepeats): string {
+/** "on the second Tuesday". */
+export function monthlyText(r: MailRepeats): string {
   const day = dayName(r.days?.[0] ?? '')
   switch (r.nth) {
     case 1:
@@ -88,7 +89,7 @@ function rhythm(r: MailRepeats): string {
       return n > 1 ? `Every ${n} weeks on ${days}` : `Every week on ${days}`
     }
     case 'month':
-      return `${n > 1 ? `Every ${n} months` : 'Every month'} ${monthly(r)}`.trim()
+      return `${n > 1 ? `Every ${n} months` : 'Every month'} ${monthlyText(r)}`.trim()
     case 'year':
       return n > 1 ? `Every ${n} years` : 'Every year'
     default:

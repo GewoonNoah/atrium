@@ -104,7 +104,7 @@ func (s *Server) calendarRoutes(route func(string, handlerFunc)) {
 		if err := decode(w, r, &in); err != nil {
 			return nil, err
 		}
-		return nil, c.Update(r.Context(), r.PathValue("id"), in)
+		return nil, c.Update(r.Context(), r.PathValue("id"), in, r.URL.Query().Get("series") == "1")
 	})
 	add("DELETE /v1/calendar/events/{id}", func(_ http.ResponseWriter, r *http.Request) (any, error) {
 		return nil, c.Delete(r.Context(), r.PathValue("id"), r.URL.Query().Get("series") == "1")

@@ -129,14 +129,14 @@ func field(name, value string) string {
 func newFile(d *Draft, uid string, now time.Time) []byte {
 	zone := ""
 	f := file{"BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Atrium//Atrium//EN"}
-	if d.Repeat != "" && d.Day == "" && d.Zone != "UTC" {
+	if d.Rule != nil && d.Day == "" && d.Zone != "UTC" {
 		zone = d.Zone
 		f = append(f, zoneLines(zone, time.UnixMilli(d.Start).Year())...)
 	}
 	start, end := stamps(d, zone)
 	f = append(f, "BEGIN:VEVENT", "UID:"+uid, "DTSTAMP:"+now.UTC().Format(utcShape), start, end)
-	if d.Repeat != "" {
-		f = append(f, "RRULE:"+repeatRule[d.Repeat])
+	if d.Rule != nil {
+		f = append(f, "RRULE:"+d.firstRule(untilIn(d.Day != "", d.Zone)))
 	}
 	for _, l := range []string{field("SUMMARY", d.Title), field("LOCATION", d.Place), field("DESCRIPTION", d.Notes)} {
 		if l != "" {
@@ -180,6 +180,10 @@ func kept(e *Event) (out []string) {
 // server can refuse one that it has already.
 func copied(raw []byte, e *Event, d *Draft, uid string, now time.Time) ([]byte, bool) {
 	out, ok := edited(raw, e, d, now)
+	if d.Rule != nil { // it starts to repeat there
+		again, err := rewritten(raw, e, d, now)
+		out, ok = again, err == nil
+	}
 	if !ok {
 		return nil, false
 	}
@@ -240,6 +244,11 @@ func fill(event []string, e *Event, d *Draft, now time.Time) []string {
 		event = drop(event, "DURATION", "X-MICROSOFT-CDO-ALLDAYEVENT")
 		event = set(set(event, "DTSTART", start), "DTEND", end)
 	}
+	return touch(fillText(event, e, d), now)
+}
+
+// fillText does that for the words of an event.
+func fillText(event []string, e *Event, d *Draft) []string {
 	if d.Title != e.Title {
 		event = set(event, "SUMMARY", field("SUMMARY", d.Title))
 	}
@@ -256,7 +265,7 @@ func fill(event []string, e *Event, d *Draft, now time.Time) []string {
 		}
 		event = set(event, "URL", url)
 	}
-	return touch(event, now)
+	return event
 }
 
 // touch marks an event as newer than it was.
@@ -375,4 +384,260 @@ func without(raw []byte, e *Event, now time.Time) ([]byte, bool) {
 		return f.replace(at[single], nil).replace(at[main], series).bytes(), true
 	}
 	return f.replace(at[main], series).replace(at[single], nil).bytes(), true
+}
+
+// untilIn writes the last day of a rule: as a day for whole days, and otherwise as the end of that day
+// on the clock of the series, in UTC as the standard wants it.
+func untilIn(day bool, zone string) func(time.Time) string {
+	loc, err := time.LoadLocation(zone)
+	if err != nil {
+		loc = time.UTC
+	}
+	return func(last time.Time) string {
+		if day {
+			return last.Format("20060102")
+		}
+		return time.Date(last.Year(), last.Month(), last.Day(), 23, 59, 59, 0, loc).UTC().Format(utcShape)
+	}
+}
+
+// seriesFile is an event in a file that repeats, or that is going to.
+type seriesFile struct {
+	master
+	cal   *ical.Part
+	main  *ical.Part
+	event []string
+	like  *ical.Prop // how the times of the series are written from now on
+}
+
+const cannotChange = "Atrium cannot change this event. Change it in the calendar itself"
+
+// seriesOf reads the series of an event. zone is that of the person, for what has none of its own yet.
+func seriesOf(f file, at [2]int, nth int, e *Event, zone string, here *time.Location) (*seriesFile, bool) {
+	cal := ical.ReadUpTo(f.bytes(), ical.Feed)
+	if cal == nil {
+		return nil, false
+	}
+	cal.Here = here
+	s := &seriesFile{cal: cal, event: slices.Clone(f[at[0]:at[1]])}
+	for _, p := range cal.Parts {
+		if p.Name != "VEVENT" {
+			continue
+		}
+		if nth == 0 {
+			s.main = p
+			break
+		}
+		nth--
+	}
+	if s.main == nil {
+		return nil, false
+	}
+	first, length := span(cal, s.main)
+	if first == nil {
+		return nil, false
+	}
+	own := &ical.Prop{Name: "DTSTART"}
+	if zone != "" && zone != "UTC" {
+		own.Params = map[string]string{"TZID": zone}
+	} else {
+		own.Value = "20000101T000000Z"
+	}
+	s.repeats, s.day = ical.ReadRepeats(s.main, first), first.AllDay
+	if rule := s.main.Get("RRULE"); rule != nil {
+		s.rule = rule.Value
+	}
+	s.special = isSpecial(s.rule, s.repeats) || s.main.Get("RDATE") != nil
+	s.like = s.main.Get("DTSTART")
+	if s.day || s.repeats == nil && s.like.Params["TZID"] == "" {
+		s.like = own
+	}
+	s.clock = func(ms int64) time.Time { return cal.Clock(s.like, time.UnixMilli(ms)) }
+	s.start, s.end = first.Time, length(first.Time)
+	if !s.day {
+		s.start, s.end = s.clock(s.start.UnixMilli()), s.clock(s.end.UnixMilli())
+	}
+	s.regular = s.start
+	if e.one != "" {
+		if day, err := time.Parse(dayShape, e.one); err == nil {
+			s.regular = day
+		} else if ms, err := strconv.ParseInt(e.one, 10, 64); err == nil {
+			s.regular = s.clock(ms)
+		} else {
+			return nil, false
+		}
+	}
+	return s, true
+}
+
+// line writes a time of the series.
+func (s *seriesFile) line(name string, clock time.Time, day bool) string {
+	if day {
+		return name + ";VALUE=DATE:" + clock.Format("20060102")
+	}
+	const shape = "20060102T150405"
+	if zone := s.like.Params["TZID"]; zone != "" {
+		if strings.ContainsAny(zone, ":;,") {
+			zone = `"` + zone + `"`
+		}
+		return name + ";TZID=" + zone + ":" + clock.Format(shape)
+	}
+	if _, _, utc, _ := ical.Wall(s.like.Value); utc {
+		return name + ":" + clock.Format(utcShape)
+	}
+	return name + ":" + clock.Format(shape)
+}
+
+func (s *seriesFile) until(day bool) func(time.Time) string {
+	return func(last time.Time) string {
+		if day {
+			return last.Format("20060102")
+		}
+		return s.cal.At(s.like, last.Add(24*time.Hour-time.Second)).UTC().Format(utcShape)
+	}
+}
+
+// moved writes the EXDATE or RDATE of a series again for its new times.
+func (s *seriesFile) moved(event []string, name string, c *change) []string {
+	if s.main.Get(name) == nil {
+		return event
+	}
+	event = drop(event, name)
+	for _, p := range s.main.Props {
+		if p.Name != name {
+			continue
+		}
+		for v := range strings.SplitSeq(p.Value, ",") {
+			v, _, _ = strings.Cut(v, "/")
+			t := s.cal.Moment(&ical.Prop{Name: name, Params: p.Params, Value: v})
+			if t == nil {
+				continue
+			}
+			clock := t.Time
+			if !t.AllDay {
+				clock = s.clock(t.UnixMilli())
+			}
+			if clock, ok := c.move(clock); ok {
+				event = slices.Insert(event, len(event)-1, s.line(name, clock, c.day))
+			}
+		}
+	}
+	return event
+}
+
+// rewritten is a calendar file after a change of a whole series, or of an event that starts to repeat.
+func rewritten(raw []byte, e *Event, d *Draft, now time.Time) ([]byte, error) {
+	f := readFile(raw)
+	main, single, at := f.split(e.one, now.Location())
+	if main < 0 {
+		return nil, invalid(cannotChange)
+	}
+	s, ok := seriesOf(f, at[main], main, e, d.Zone, now.Location())
+	if !ok {
+		return nil, invalid(cannotChange)
+	}
+	c, err := s.changed(e, d, s.clock)
+	if err != nil {
+		return nil, err
+	}
+	if s.rule == "" && s.repeats != nil && (c.timed || c.ruled) && c.repeats != nil {
+		return nil, invalid(tooSpecial) // only loose days
+	}
+	event := s.event
+	if c.repeats == nil && single >= 0 {
+		event = drop(slices.Clone(f[at[single][0]:at[single][1]]), "RECURRENCE-ID")
+	}
+	if c.timed || c.ruled {
+		event = drop(event, "DURATION", "X-MICROSOFT-CDO-ALLDAYEVENT", "RRULE")
+		event = set(set(event, "DTSTART", s.line("DTSTART", c.start, c.day)), "DTEND", s.line("DTEND", c.end, c.day))
+		if c.repeats == nil {
+			event = drop(event, "EXDATE", "RDATE")
+		} else {
+			event = set(event, "RRULE", "RRULE:"+c.text(s.until(c.day)))
+			if c.timed || c.pattern {
+				event = s.moved(s.moved(event, "EXDATE", c), "RDATE", c)
+			}
+		}
+	}
+	// From the back, so that the places before it stay right.
+	for i := len(at) - 1; i >= 0; i-- {
+		if i == main {
+			f = f.replace(at[i], touch(fillText(event, e, d), now))
+			continue
+		}
+		f = f.replace(at[i], s.other(slices.Clone(f[at[i][0]:at[i][1]]), i, i == single, c, e, d, now))
+	}
+	if zone := s.like.Params["TZID"]; !c.day && zone != "" && !f.explains(zone) {
+		if lines := zoneLines(zone, c.start.Year()); lines != nil {
+			f = slices.Insert(f, f.events()[0][0], lines...)
+		}
+	}
+	return f.bytes(), nil
+}
+
+func (f file) explains(zone string) bool {
+	return slices.ContainsFunc(f, func(l string) bool {
+		name, value, _ := strings.Cut(l, ":")
+		return strings.EqualFold(name, "TZID") && strings.TrimSpace(value) == zone
+	})
+}
+
+// has says whether the series still has a time after the change: it can stop before that.
+func (s *seriesFile) has(c *change, clock time.Time) (found bool) {
+	walk(c.text(s.until(c.day)), c.start, c.day, func(t time.Time, until func(time.Time, time.Time) bool) bool {
+		at := t
+		if !c.day {
+			at = s.cal.At(s.like, t)
+		}
+		found = t.Equal(clock) && !until(t, at)
+		return t.Before(clock)
+	})
+	return found
+}
+
+// other changes one time that was different already along with its series. Nil when it has no place
+// there any more. What was different about it stays so, unless it is the one that the person changed.
+func (s *seriesFile) other(event []string, nth int, opened bool, c *change, e *Event, d *Draft, now time.Time) []string {
+	var p *ical.Part
+	for _, x := range s.cal.Parts {
+		if x.Name == "VEVENT" {
+			if nth == 0 {
+				p = x
+				break
+			}
+			nth--
+		}
+	}
+	id := s.cal.Moment(p.Get("RECURRENCE-ID"))
+	if uid := s.main.Get("UID"); id == nil || uid == nil || p.Get("UID") == nil || p.Get("UID").Value != uid.Value {
+		return event // an event of its own
+	}
+	if c.timed || c.ruled {
+		if id.AllDay != s.day || c.day != s.day {
+			return nil
+		}
+		was := id.Time
+		if !id.AllDay {
+			was = s.clock(id.UnixMilli())
+		}
+		clock, ok := c.move(was)
+		if !ok || !s.has(c, clock) {
+			return nil
+		}
+		start, length := span(s.cal, p)
+		event = set(event, "RECURRENCE-ID", s.line("RECURRENCE-ID", clock, c.day))
+		if long := s.end.Sub(s.start); opened && c.timed || start != nil && start.Equal(id.Time) && length(start.Time).Sub(start.Time) == long {
+			event = drop(event, "DURATION")
+			event = set(set(event, "DTSTART", s.line("DTSTART", clock, c.day)), "DTEND", s.line("DTEND", clock.Add(c.end.Sub(c.start)), c.day))
+		}
+	}
+	next := *d
+	if !opened {
+		for name, field := range map[string][2]*string{"SUMMARY": {&next.Title, &e.Title}, "LOCATION": {&next.Place, &e.Place}, "DESCRIPTION": {&next.Notes, &e.Notes}, "URL": {&next.Link, &e.Link}} {
+			if lineOf(event, name) != lineOf(s.event, name) {
+				*field[0] = *field[1]
+			}
+		}
+	}
+	return touch(fillText(event, e, &next), now)
 }

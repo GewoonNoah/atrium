@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/IAMichan/atrium/core/internal/ical"
 	"github.com/IAMichan/atrium/core/internal/mail"
 	"github.com/IAMichan/atrium/core/internal/model"
 )
@@ -186,6 +187,8 @@ type ActEvent struct {
 	Notes    string `json:"notes,omitempty"`
 	Link     string `json:"link,omitempty"`
 	Repeat   string `json:"repeat,omitempty"`
+	// Rule says more about it than Repeat: on which days, and until when.
+	Rule *ical.Repeats `json:"rule,omitempty"`
 	// Guests are other people in it, whom the provider can tell.
 	Guests int `json:"guests,omitempty"`
 }

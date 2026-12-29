@@ -532,7 +532,19 @@ func (p *caldav) update(ctx context.Context, a *Account, c *Calendar, e *Event, 
 	}
 	out, ok := edited(raw, e, d, time.Now().In(p.s.here()))
 	if !ok {
-		return invalid("Atrium cannot change this event. Change it in the calendar itself")
+		return invalid(cannotChange)
+	}
+	return p.put(ctx, a, e.remote, out, head)
+}
+
+func (p *caldav) updateAll(ctx context.Context, a *Account, c *Calendar, e *Event, d *Draft) error {
+	raw, head, err := p.stored(ctx, c, e)
+	if err != nil {
+		return err
+	}
+	out, err := rewritten(raw, e, d, time.Now().In(p.s.here()))
+	if err != nil {
+		return err
 	}
 	return p.put(ctx, a, e.remote, out, head)
 }
@@ -548,7 +560,7 @@ func (p *caldav) remove(ctx context.Context, a *Account, c *Calendar, e *Event, 
 	if !series && e.one != "" {
 		out, ok := without(raw, e, time.Now().In(p.s.here()))
 		if !ok {
-			return invalid("Atrium cannot change this event. Change it in the calendar itself")
+			return invalid(cannotChange)
 		}
 		return p.put(ctx, a, e.remote, out, head)
 	}

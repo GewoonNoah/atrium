@@ -4,6 +4,7 @@ import type {
   MailAnswer,
   MailInvite,
   MailLeaving,
+  MailRepeats,
   MailRule,
   NewMailbox,
   OutgoingMail,
@@ -854,7 +855,9 @@ export interface AgentActEvent {
   place?: string
   notes?: string
   link?: string
-  repeat?: 'day' | 'week' | 'month' | 'year'
+  repeat?: 'day' | 'week' | 'month' | 'year' | 'never'
+  /** Says more than `repeat`: on which days, and until when. */
+  rule?: MailRepeats
   guests?: number
 }
 

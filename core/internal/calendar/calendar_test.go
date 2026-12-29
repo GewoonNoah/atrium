@@ -264,6 +264,9 @@ func TestANewFile(t *testing.T) {
 	}
 	at := time.Date(2026, 3, 23, 9, 0, 0, 0, loc)
 	d := Draft{Title: "Plan", Start: at.UnixMilli(), End: at.Add(time.Hour).UnixMilli(), Repeat: "week", Zone: "Europe/Amsterdam", Link: "https://meet.example.com/a", Place: "Room 1, upstairs"}
+	if err = d.check(); err != nil {
+		t.Fatal(err)
+	}
 	text := string(newFile(&d, "x@atrium", at))
 	list := expand(read(t, text), day("2026-03-01"), day("2026-04-04"), time.Local)
 	if got := starts(list); got != "0323T0800 0330T0700" || list[0].Place != d.Place {
@@ -301,7 +304,9 @@ func TestWholeDaysOfCalendar(t *testing.T) {
 // --- Calendar by Infaris ------------------------------------------------------
 
 type fakeInfaris struct {
-	more []any // calendars besides the usual ones
+	more    []any            // calendars besides the usual ones
+	masters []map[string]any // what it gives without "expand"
+	moved   []string
 	*httptest.Server
 	t *testing.T
 
@@ -386,6 +391,10 @@ func (f *fakeInfaris) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "GET /api/mail/mailboxes":
 		answer(map[string]any{"mailboxes": []any{map[string]string{"address": "alex@example.com", "displayName": "Alex"}}})
 	case "GET /api/events":
+		if r.URL.Query().Get("expand") == "" {
+			answer(f.masters)
+			return
+		}
 		raw, _ := json.Marshal(f.list)
 		mark := fmt.Sprintf(`"%x"`, sha256.Sum256(raw))
 		if r.Header.Get("If-None-Match") == mark {
@@ -425,11 +434,15 @@ func (f *fakeInfaris) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		answer(map[string]bool{"success": true})
 	case "DELETE /api/events/exception":
 		f.restored++
+		var in map[string]string
+		_ = json.NewDecoder(r.Body).Decode(&in)
+		f.moved = append(f.moved, "-"+in["exceptionDate"])
 		answer(map[string]bool{"success": true})
 	case "POST /api/events/exception":
 		var in map[string]string
 		_ = json.NewDecoder(r.Body).Decode(&in)
 		f.except = append(f.except, in["eventId"]+" "+in["exceptionDate"])
+		f.moved = append(f.moved, "+"+in["exceptionDate"])
 		f.list = slices.DeleteFunc(f.list, func(e map[string]any) bool { return e["id"] == in["eventId"]+":"+in["exceptionDate"] })
 		answer(map[string]bool{"success": true})
 	default:
@@ -524,7 +537,7 @@ func TestInfaris(t *testing.T) {
 		t.Error(got)
 	}
 	e := find("Review")
-	if err = s.Update(t.Context(), e.ID, Draft{Title: "Second review", Start: e.Start, End: e.End, Notes: e.Notes}); err != nil {
+	if err = s.Update(t.Context(), e.ID, Draft{Title: "Second review", Start: e.Start, End: e.End, Notes: e.Notes}, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, there := f.body["description"]; there || find("Second review").ID != e.ID {
@@ -536,7 +549,7 @@ func TestInfaris(t *testing.T) {
 	f.mu.Lock()
 	f.refuse = func() bool { leave(); return true }
 	f.mu.Unlock()
-	if err = s.Update(gone, e.ID, Draft{Title: "Later", Start: e.Start, End: e.End}); err == nil || f.restored != 1 {
+	if err = s.Update(gone, e.ID, Draft{Title: "Later", Start: e.Start, End: e.End}, false); err == nil || f.restored != 1 {
 		t.Errorf("%v, put back %d times", err, f.restored)
 	}
 	f.mu.Lock()
@@ -758,7 +771,7 @@ func TestCalDAV(t *testing.T) {
 	if !lunch.Repeats || count < 300 {
 		t.Fatalf("%d %+v", count, lunch)
 	}
-	if err = s.Update(t.Context(), lunch.ID, Draft{Title: "Long lunch", Start: lunch.Start, End: lunch.End + 1000}); err != nil {
+	if err = s.Update(t.Context(), lunch.ID, Draft{Title: "Long lunch", Start: lunch.Start, End: lunch.End + 1000}, false); err != nil {
 		t.Fatal(err)
 	}
 	if err = s.Delete(t.Context(), list[len(list)-1].ID, false); err != nil {
@@ -772,10 +785,10 @@ func TestCalDAV(t *testing.T) {
 	f.mu.Lock()
 	f.put("b.ics", strings.Replace(f.files["b.ics"], "Coffee", "Tea", 1))
 	f.mu.Unlock()
-	if err = s.Update(t.Context(), coffee.ID, Draft{Title: "Cocoa", Start: coffee.Start, End: coffee.End}); !errors.Is(err, ErrChanged) {
+	if err = s.Update(t.Context(), coffee.ID, Draft{Title: "Cocoa", Start: coffee.Start, End: coffee.End}, false); !errors.Is(err, ErrChanged) {
 		t.Error(err)
 	}
-	if err = s.Update(t.Context(), coffee.ID, Draft{Title: "Cocoa", Start: coffee.Start, End: coffee.End}); err != nil || !strings.Contains(f.files["b.ics"], "X-KEEP:this") {
+	if err = s.Update(t.Context(), coffee.ID, Draft{Title: "Cocoa", Start: coffee.Start, End: coffee.End}, false); err != nil || !strings.Contains(f.files["b.ics"], "X-KEEP:this") {
 		t.Error(err, f.files["b.ics"])
 	}
 	if err = s.Delete(t.Context(), lunch.ID, true); err != nil || titles(all(t, s)) != "Cocoa" {
@@ -796,7 +809,7 @@ func TestCalDAV(t *testing.T) {
 
 	// What has no name can be moved without one; what has one keeps it.
 	for _, e := range all(t, s) {
-		err = s.Update(t.Context(), e.ID, Draft{Start: e.Start + 60_000, End: e.End + 60_000})
+		err = s.Update(t.Context(), e.ID, Draft{Start: e.Start + 60_000, End: e.End + 60_000}, false)
 		if named := e.Title != ""; named != errors.As(err, &no) || !named && err != nil {
 			t.Errorf("%q: %v", e.Title, err)
 		}
@@ -872,6 +885,8 @@ func TestMicrosoft(t *testing.T) {
 	var base string
 	var patched map[string]any
 	var gone string
+	rule := map[string]any{"pattern": map[string]any{"type": "weekly", "interval": 1, "daysOfWeek": []string{strings.ToLower(now.Weekday().String())}, "firstDayOfWeek": "sunday"},
+		"range": map[string]any{"type": "noEnd", "startDate": now.AddDate(0, 0, -28).Format(dayShape), "recurrenceTimeZone": "UTC"}}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		answer := func(v any) { _ = json.NewEncoder(w).Encode(v) }
 		midnight := now.Truncate(24 * time.Hour).Add(-2 * time.Hour) // midnight in Amsterdam, in summer
@@ -891,7 +906,15 @@ func TestMicrosoft(t *testing.T) {
 				map[string]any{"id": "o1", "subject": "Of another", "isReminderOn": true, "reminderMinutesBeforeStart": 10, "showAs": "free", "responseStatus": map[string]string{"response": "tentativelyAccepted"},
 					"organizer": map[string]any{"emailAddress": map[string]string{"name": "Noor", "address": "noor@example.com"}},
 					"attendees": []any{map[string]any{"type": "optional", "status": map[string]string{"response": "accepted"}, "emailAddress": map[string]string{"name": "Sam", "address": "sam@example.com"}}}, "start": at(now), "end": at(now.Add(time.Hour))}}})
+		case r.URL.Path == "/me/calendars/c1/events":
+			answer(map[string]any{"value": []any{map[string]any{"id": "s1", "recurrence": rule}}})
+		case r.Method == http.MethodGet && r.URL.Path == "/me/events/s1":
+			first := now.AddDate(0, 0, -28)
+			answer(map[string]any{"id": "s1", "type": "seriesMaster", "start": at(first), "end": at(first.Add(time.Hour)), "originalStartTimeZone": "UTC", "recurrence": rule})
+		case r.Method == http.MethodGet && r.URL.Path == "/me/events/i1":
+			answer(map[string]any{"id": "i1", "originalStart": now.Format(time.RFC3339)})
 		case r.Method == http.MethodPatch:
+			patched = nil
 			_ = json.NewDecoder(r.Body).Decode(&patched)
 			patched["path"] = r.URL.Path
 			answer(patched)
@@ -940,8 +963,39 @@ func TestMicrosoft(t *testing.T) {
 				t.Errorf("%+v", e)
 			}
 		case "Weekly":
-			if err = s.Update(t.Context(), e.ID, Draft{Title: "Now", Start: e.Start, End: e.End}); err != nil || patched["path"] != "/me/events/i1" || patched["body"] != nil {
+			if err = s.Update(t.Context(), e.ID, Draft{Title: "Now", Start: e.Start, End: e.End}, false); err != nil || patched["path"] != "/me/events/i1" || patched["body"] != nil {
 				t.Error(err, patched)
+			}
+			if e.Rule == nil || e.Rule.Every != "week" || !slices.Equal(e.Rule.Days, []string{weekday(now)}) {
+				t.Errorf("%+v", e.Rule)
+			}
+			// The whole series: only a new name, then an hour and a day later, then until a day.
+			if err = s.Update(t.Context(), e.ID, Draft{Title: "All", Start: e.Start, End: e.End}, true); err != nil || patched["path"] != "/me/events/s1" || patched["subject"] != "All" || patched["start"] != nil || patched["recurrence"] != nil {
+				t.Error(err, patched)
+			}
+			next := now.Add(25 * time.Hour)
+			if err = s.Update(t.Context(), e.ID, Draft{Title: e.Title, Start: next.UnixMilli(), End: next.Add(time.Hour).UnixMilli()}, true); err != nil {
+				t.Error(err)
+			}
+			want := fmt.Sprintf(`{"pattern":{"daysOfWeek":["%s"],"firstDayOfWeek":"monday","interval":1,"type":"weekly"},"range":{"recurrenceTimeZone":"UTC","startDate":"%s","type":"noEnd"}} %s`,
+				strings.ToLower(next.Weekday().String()), next.AddDate(0, 0, -28).Format(dayShape), next.AddDate(0, 0, -28).Format("2006-01-02T15:04:05"))
+			raw, _ := json.Marshal(patched["recurrence"])
+			begin, _ := patched["start"].(map[string]any)
+			if got := fmt.Sprint(string(raw), " ", begin["dateTime"]); got != want {
+				t.Errorf("%s\n%s", got, want)
+			}
+			until := now.AddDate(0, 1, 0).Format(dayShape)
+			if err = s.Update(t.Context(), e.ID, Draft{Title: e.Title, Start: e.Start, End: e.End, Rule: &ical.Repeats{Every: "week", Until: until}}, true); err != nil {
+				t.Error(err)
+			}
+			if raw, _ = json.Marshal(patched["recurrence"]); !strings.Contains(string(raw), `"firstDayOfWeek":"sunday"`) || !strings.Contains(string(raw), `"endDate":"`+until+`"`) || patched["start"] != nil {
+				t.Errorf("%s", raw)
+			}
+			if err = s.Update(t.Context(), e.ID, Draft{Title: e.Title, Start: e.Start, End: e.End, Repeat: Never}, true); err != nil {
+				t.Error(err)
+			}
+			if v, there := patched["recurrence"]; !there || v != nil {
+				t.Error(patched)
 			}
 			if err = s.Delete(t.Context(), e.ID, true); err != nil || gone != "/me/events/s1" {
 				t.Error(err, gone)
@@ -955,7 +1009,7 @@ func TestDemo(t *testing.T) {
 	start(t, s)
 	o, err := s.Overview(t.Context())
 	list := all(t, s)
-	if err != nil || len(o.Calendars) != 3 || len(list) != len(demoEvents)+1 {
+	if err != nil || len(o.Calendars) != 3 || len(list) < len(demoEvents)+100 {
 		t.Fatalf("%+v %d %v", o, len(list), err)
 	}
 	now := time.Now().UnixMilli()
@@ -964,6 +1018,40 @@ func TestDemo(t *testing.T) {
 	}
 	if err = s.Delete(t.Context(), all(t, s)[0].ID, false); err != nil || len(all(t, s)) != len(list) {
 		t.Error(err)
+	}
+	named := func(name string) (out []Event) {
+		for _, e := range all(t, s) {
+			if e.Title == name {
+				out = append(out, e)
+			}
+		}
+		return out
+	}
+	club := named("Running club")
+	e := club[1]
+	draft := func(title string, r *ical.Repeats) Draft {
+		return Draft{Title: title, Place: e.Place, Start: e.Start, End: e.End, Rule: r, Zone: "UTC"}
+	}
+	if err = s.Update(t.Context(), e.ID, draft("Only now", nil), false); err != nil || len(named("Only now")) != 1 || len(named("Running club")) != len(club)-1 {
+		t.Error(err, len(named("Only now")), len(named("Running club")))
+	}
+	e = named("Running club")[0]
+	if err = s.Update(t.Context(), e.ID, draft("Club", &ical.Repeats{Every: "week", Count: 5}), true); err != nil || len(named("Club")) != 4 || len(named("Only now")) != 1 || !named("Club")[0].Repeats {
+		t.Error(err, len(named("Club")))
+	}
+	if err = s.Delete(t.Context(), named("Club")[0].ID, true); err != nil || len(named("Club"))+len(named("Only now")) != 0 {
+		t.Error(err)
+	}
+	e = named("Dentist")[0]
+	if err = s.Update(t.Context(), e.ID, draft("Dentist", &ical.Repeats{Every: "month", Count: 3}), true); err != nil || len(named("Dentist")) != 3 {
+		t.Error(err, len(named("Dentist")))
+	}
+	to := draft("Dentist", nil)
+	to.CalendarID = o.Calendars[0].ID
+	e = named("Dentist")[0]
+	to.Start, to.End = e.Start, e.End
+	if err = s.Update(t.Context(), e.ID, to, true); err != nil || len(named("Dentist")) != 3 || named("Dentist")[2].CalendarID != to.CalendarID {
+		t.Error(err, named("Dentist"))
 	}
 	off := false
 	if c, err := s.PatchCalendar(t.Context(), o.Calendars[1].ID, CalendarPatch{Visible: &off}); err != nil || c.Visible {
@@ -976,6 +1064,8 @@ func TestDraft(t *testing.T) {
 	for _, d := range []Draft{
 		{Start: 1, End: 2}, {Title: "a", Start: 2, End: 1}, {Title: "a", Day: "2026-02-30"}, {Title: "a", Day: "2026-02-03", LastDay: "2026-02-01"},
 		{Title: "a", Start: 1, End: 2, Link: "javascript:alert(1)"}, {Title: "a", Start: 1, End: 2, Repeat: "second"},
+		{Title: "a", Start: 1, End: 2, Rule: &ical.Repeats{Every: "month", Days: []string{"MO"}}}, {Title: "a", Start: 1, End: 2, Rule: &ical.Repeats{Every: "week", Until: "2027-02-30"}},
+		{Title: "a", Start: 1, End: 2, Rule: &ical.Repeats{Every: "day", Until: "2027-02-20", Count: 3}},
 	} {
 		var no *Invalid
 		if err := d.check(); !errors.As(err, &no) {

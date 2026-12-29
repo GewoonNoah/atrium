@@ -2122,6 +2122,62 @@ textarea.cal-field {
   pointer-events: none;
 }
 
+.cal-which .segmented {
+  width: 100%;
+}
+
+.cal-which .segmented button {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+}
+
+.cal-amount {
+  width: 76px;
+  text-align: end;
+}
+
+.cal-unit {
+  color: var(--soft);
+}
+
+.cal-stops {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.cal-weekdays {
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.cal-weekdays button {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  font-weight: var(--fw-semibold);
+}
+
+.cal-weekdays button:hover {
+  background: color-mix(in srgb, var(--text) 14%, transparent);
+}
+
+.cal-weekdays button[aria-pressed='true'] {
+  background: var(--event, var(--accent));
+  color: var(--on-event, #fff);
+  opacity: 1;
+}
+
+.cal-rule {
+  margin: 0;
+  color: var(--soft);
+  font-size: var(--fs-sm);
+}
+
 /* The hours around an event, with what else is there. */
 .cal-glance {
   --cal-hour: 40px;
