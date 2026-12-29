@@ -3,7 +3,7 @@ import { getClient } from '@/api/session'
 import type { Keeping, TypedSettings } from '@/api/types'
 import { useAllConversations } from '@/hooks/useConversations'
 import { useStore } from '@/store'
-import { privateByDefault } from '@/lib/prefs'
+import { privateByDefault, type StoryViews } from '@/lib/prefs'
 import { joinNames, networkInfo } from '@/lib/networks'
 import { readProblem } from '@/lib/readProblem'
 import { useOtherComputer } from '../sync/elsewhere'
@@ -162,6 +162,29 @@ export function PrivacySettings() {
           checked={prefs.hideReceipts}
           onChange={(v) => setPref('hideReceipts', v)}
         />
+        <Switch
+          id="read-on-answer"
+          title="Show that I read it when I answer"
+          hint="In a chat you read privately. When you send a message or react, the others see that you read what came before, and the chat is read on your phone too."
+          checked={prefs.readOnAnswer}
+          onChange={(v) => setPref('readOnAnswer', v)}
+        />
+        <Row
+          id="story-views"
+          title="Show that I looked at stories"
+          hint="A WhatsApp status or Instagram story you look at here is then seen in WhatsApp or Instagram too, and who posted it can see that you looked. “Like my chats” follows your choice about read receipts."
+        >
+          <select
+            className="input select"
+            aria-label="Show that I looked at stories"
+            value={prefs.storyViews}
+            onChange={(e) => setPref('storyViews', e.target.value as StoryViews)}
+          >
+            <option value="chats">Like my chats</option>
+            <option value="always">Always</option>
+            <option value="never">Never</option>
+          </select>
+        </Row>
         <Switch
           id="hide-typing"
           title="Hide that I am typing"

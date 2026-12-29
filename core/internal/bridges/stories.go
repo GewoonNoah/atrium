@@ -34,8 +34,8 @@ import (
 // updates of WhatsApp.
 //
 // It stays modest on purpose, because Instagram restricts accounts that ask a lot: at most once per
-// storyEvery, a limited number of people, a pause between requests. Nobody is told that you looked,
-// and what the sender meant to last a day is removed here after a day.
+// storyEvery, a limited number of people, a pause between requests. That you looked is told in
+// storyseen.go. What the sender meant to last a day is removed here after a day.
 
 const (
 	storyLife     = 24 * time.Hour
@@ -78,6 +78,8 @@ func (p storyPerson) sender() string { return cmp.Or(p.person, "story:"+p.id) }
 type storySource interface {
 	people(ctx context.Context) ([]storyPerson, error)
 	stories(ctx context.Context, ids []string) (map[string][]story, error)
+	// see tells the person that the user looked at their story.
+	see(ctx context.Context, person string, s story) error
 }
 
 type storyKeeper struct {
@@ -86,6 +88,7 @@ type storyKeeper struct {
 	busy sync.Mutex
 
 	storyFiles
+	storyLooks
 }
 
 // RefreshStatuses gets new stories of every Instagram account, unless that happened just now. It

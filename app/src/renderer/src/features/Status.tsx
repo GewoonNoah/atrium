@@ -16,6 +16,7 @@ import { useNow } from '@/hooks/useNow'
 import { useStatusGroups } from '@/hooks/useStatusGroups'
 import { avatarColor } from '@/lib/colors'
 import { displayName } from '@/lib/files'
+import { storiesShown } from '@/lib/prefs'
 import type { StatusGroup } from '@/lib/status'
 import { formatRelative } from '@/lib/time'
 import { useStore } from '@/store'
@@ -38,6 +39,7 @@ const paper = (senderId: string): CSSProperties =>
 export function StatusPage() {
   const groups = useStatusGroups()
   const busy = useStore((s) => s.statusBusy)
+  const shown = useStore((s) => storiesShown(s.prefs))
   const [openId, setOpenId] = useState<string | null>(null)
   // The order at the moment of opening: looking at someone must not reshuffle who comes next.
   const [order, setOrder] = useState<string[]>([])
@@ -100,8 +102,16 @@ export function StatusPage() {
             </div>
           </div>
           <p>
-            WhatsApp updates and Instagram stories from the last 24 hours. Nobody is told that you
-            looked at theirs.
+            {shown
+              ? 'WhatsApp updates and Instagram stories from the last 24 hours. People can see that you looked at theirs.'
+              : 'WhatsApp updates and Instagram stories from the last 24 hours. Nobody is told that you looked at theirs.'}{' '}
+            <button
+              type="button"
+              className="link-btn"
+              onClick={() => useStore.getState().openSettings('privacy', 'story-views')}
+            >
+              Change
+            </button>
           </p>
         </header>
         {groups.length === 0 && busy && <GhostTiles />}

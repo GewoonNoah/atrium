@@ -468,7 +468,7 @@ export interface Actions {
   loadStatuses(): Promise<void>
   /** Loads only the updates that are stored here. */
   readStatuses(): Promise<void>
-  /** Remembers until when the updates of people were looked at. Nobody is told. */
+  /** Remembers until when the updates of people were looked at. The core tells the networks. */
   seeStatuses(seen: Record<string, number>): void
   /** Takes over what was looked at elsewhere, such as on the phone. */
   adoptStatusSeen(seen: Record<string, number>): void

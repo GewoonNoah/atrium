@@ -41,3 +41,30 @@ func (e *Engine) ReadsPrivately(ctx context.Context, chat *model.Chat) bool {
 	}
 	return !shown && flag(doc["pref:hideReceipts"])
 }
+
+// ReadsOnAnswer says whether an answer in a chat that is read privately tells after all that the
+// messages before it were read.
+func (e *Engine) ReadsOnAnswer(context.Context) bool {
+	doc, err := e.st.settings()
+	return err == nil && flag(doc["pref:readOnAnswer"])
+}
+
+// TellsStories says whether people may know that the user looked at their story, by the same rules as
+// the app (storiesShown in lib/prefs.ts). Without a choice of its own it goes along with the receipts.
+func (e *Engine) TellsStories(context.Context) bool {
+	doc, err := e.st.settings()
+	if err != nil {
+		return false
+	}
+	var choice string
+	if raw := doc["pref:storyViews"]; raw != nil && json.Unmarshal(raw, &choice) != nil {
+		return false
+	}
+	switch choice {
+	case "always":
+		return true
+	case "", "chats":
+		return !flag(doc["pref:hideReceipts"])
+	}
+	return false
+}

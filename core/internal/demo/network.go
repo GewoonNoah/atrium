@@ -96,3 +96,5 @@ func (s *Sim) LoadHistory(ctx context.Context, ch *model.Chat) (bool, error) {
 func (s *Sim) Mirror(context.Context, *model.Chat, store.ChatPatch, *bool) {}
 
 func (s *Sim) RefreshStatuses(context.Context) error { return nil }
+
+func (s *Sim) TellSeen(context.Context, []store.StatusPost) {}

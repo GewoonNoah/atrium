@@ -87,7 +87,7 @@ export function createStatusActions(
       getClient()
         .seeStatuses(newer)
         .catch(() => undefined) // goes along the next time the updates are read
-      // Reading the chat on the network would tell everyone in it that you looked, so it does not.
+      // Whether people hear that you looked is up to the core, for each update; not for the whole chat.
       for (const chat of Object.values(chats)) {
         if (!isStatusChat(chat) || chat.unread_count === 0) continue
         set((s) => ({ chats: { ...s.chats, [chat.id]: { ...chat, unread_count: 0 } } }))

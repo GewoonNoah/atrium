@@ -7,6 +7,7 @@ import {
   loadDrafts,
   loadPrefs,
   privacyOf,
+  storiesShown,
   privateByDefault,
   saveDrafts,
   savePrefs,
@@ -266,5 +267,14 @@ describe('isQuiet', () => {
     expect(quietHoursEnd(prefs(night), at(23))).toBe(new Date(2026, 11, 25, 7).getTime())
     expect(quietHoursEnd(prefs(night), at(3))).toBe(at(7))
     expect(quietHoursEnd(prefs(night), at(12))).toBe(0)
+  })
+})
+
+describe('storiesShown', () => {
+  it('goes along with the receipts, unless you chose something else', () => {
+    expect(storiesShown(prefs())).toBe(true)
+    expect(storiesShown(prefs({ hideReceipts: true }))).toBe(false)
+    expect(storiesShown(prefs({ hideReceipts: true, storyViews: 'always' }))).toBe(true)
+    expect(storiesShown(prefs({ storyViews: 'never' }))).toBe(false)
   })
 })

@@ -5,10 +5,12 @@ import (
 	"database/sql"
 	"errors"
 	"time"
+
+	"github.com/IAMichan/atrium/core/internal/model"
 )
 
 // Until when the status updates of each person were looked at, in Atrium or in the app of the
-// network itself. Nobody is told; it only decides what counts as new.
+// network itself. It decides what counts as new, and what the networks hear about (NewlySeen).
 
 // statusLife is a little longer than an update lives, for a clock that is off.
 const statusLife = 25 * time.Hour
@@ -67,6 +69,50 @@ func (s *Store) SeeStatuses(ctx context.Context, seen map[string]int64) error {
 		s.emit("status.seen", map[string]any{"seen": news})
 	}
 	return nil
+}
+
+// StatusPost is a status update that somebody else posted.
+type StatusPost struct {
+	MessageID, ChatID, AccountID, Network, SenderID string
+}
+
+// NewlySeen lists the updates that SeeStatuses would note as seen for the first time, oldest first.
+func (s *Store) NewlySeen(ctx context.Context, seen map[string]int64) ([]StatusPost, error) {
+	known, err := s.StatusSeen(ctx)
+	if err != nil {
+		return nil, err
+	}
+	old := time.Now().Add(-statusLife).UnixMilli()
+	var out []StatusPost
+	for id, at := range seen {
+		from := max(known[id], old)
+		if id == "" || at <= from {
+			continue
+		}
+		if out, err = s.appendStatusPosts(ctx, out, id, from, at); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+func (s *Store) appendStatusPosts(ctx context.Context, out []StatusPost, sender string, from, to int64) ([]StatusPost, error) {
+	rows, err := s.r.QueryContext(ctx, `SELECT m.id, m.chat_id, c.account_id, c.network, m.sender_id
+		FROM messages m JOIN chats c ON c.id = m.chat_id
+		WHERE m.sender_id = ? AND m.ts > ? AND m.ts <= ? AND m.is_me = 0 AND m.deleted = 0 AND c.kind = ?
+		ORDER BY m.ts`, sender, from, to, model.KindStatus)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var p StatusPost
+		if err = rows.Scan(&p.MessageID, &p.ChatID, &p.AccountID, &p.Network, &p.SenderID); err != nil {
+			return nil, err
+		}
+		out = append(out, p)
+	}
+	return out, rows.Err()
 }
 
 // SeeStatusMessage notes that one update was looked at, and with it the older ones of that person.

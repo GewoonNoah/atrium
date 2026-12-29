@@ -242,11 +242,13 @@ export function startSettingsBridge(): () => void {
     if (state.prefs !== before.prefs || state.drafts !== before.drafts) {
       // Reading privately counts at once: the core looks at it when an answer goes out, and a phone
       // can put the page to sleep right after.
-      const { chats, hideReceipts, hideTyping } = state.prefs
+      const { chats, hideReceipts, hideTyping, readOnAnswer, storyViews } = state.prefs
       const privacy =
         chats !== before.prefs.chats ||
         hideReceipts !== before.prefs.hideReceipts ||
-        hideTyping !== before.prefs.hideTyping
+        hideTyping !== before.prefs.hideTyping ||
+        readOnAnswer !== before.prefs.readOnAnswer ||
+        storyViews !== before.prefs.storyViews
       schedule(privacy ? 0 : PUSH_DELAY)
     }
     // An older chat came in, or one was found: its choices count before it opens.

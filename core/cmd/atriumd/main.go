@@ -326,6 +326,8 @@ func run(o options) error {
 		mgr.Vault = o.vault
 		mgr.SignIns = signIns
 		mgr.Private = syncer.ReadsPrivately
+		mgr.ReadsOnAnswer = syncer.ReadsOnAnswer
+		mgr.TellsStories = syncer.TellsStories
 		if o.alwaysOn {
 			moveIn = &move.Receiver{Log: log, Store: st, Media: md, Hub: hub, Nets: mgr, Dir: o.dataDir, Vault: o.vault, Context: ctx}
 			err = moveIn.Recover(ctx)

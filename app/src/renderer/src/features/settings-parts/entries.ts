@@ -292,6 +292,18 @@ const ENTRIES: SettingEntry[] = [
     words: 'seen blue ticks incognito private',
   },
   {
+    id: 'read-on-answer',
+    section: 'privacy',
+    title: 'Show that I read it when I answer',
+    words: 'seen blue ticks reply react private incognito receipts whatsapp',
+  },
+  {
+    id: 'story-views',
+    section: 'privacy',
+    title: 'Show that I looked at stories',
+    words: 'seen status updates instagram whatsapp viewed private incognito',
+  },
+  {
     id: 'hide-typing',
     section: 'privacy',
     title: 'Hide that I am typing',

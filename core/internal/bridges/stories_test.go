@@ -92,6 +92,23 @@ type fakeStories struct {
 	reels map[string][]story
 	asked [][]string // the people of each request for stories
 	err   error
+
+	seenMu sync.Mutex
+	seen   []string // person and story
+	seeErr error
+}
+
+func (f *fakeStories) see(_ context.Context, person string, s story) error {
+	f.seenMu.Lock()
+	defer f.seenMu.Unlock()
+	f.seen = append(f.seen, person+" "+s.id)
+	return f.seeErr
+}
+
+func (f *fakeStories) told() []string {
+	f.seenMu.Lock()
+	defer f.seenMu.Unlock()
+	return slices.Clone(f.seen)
 }
 
 func (f *fakeStories) people(context.Context) ([]storyPerson, error) { return f.list, f.err }

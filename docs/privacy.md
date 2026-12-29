@@ -30,7 +30,7 @@ Atrium is local-first. This page says exactly what is stored where and what leav
 
 Reading your accounts from Beeper stays on this computer: Atrium asks the Beeper app itself, after you approve it there, takes only the list of accounts and gives the access back. See [switching.md](switching.md).
 
-With an Instagram account connected, Atrium also asks Instagram for the stories of the people you follow: about once an hour, and when you open the Status page (at most every ten minutes). It gets small previews as you scroll and the photo or video itself when you open a story or the one before it. They are stored on your computer and removed after 24 hours.
+With an Instagram account connected, Atrium also asks Instagram for the stories of the people you follow: about once an hour, and when you open the Status page (at most every ten minutes). It gets small previews as you scroll and the photo or video itself when you open a story or the one before it. They are stored on your computer and removed after 24 hours. Whether Instagram hears which ones you looked at is [your choice](#read-privately-and-typing).
 
 When you choose a network under **All your messages** (Numbers), Atrium asks that network, or for WhatsApp your phone, for the older messages of your chats until it has them all. They are stored like the others.
 
@@ -118,7 +118,9 @@ Snapchat is different: its website keeps running in the background after you sig
 
 ## "Read privately" and typing
 
-Settings, Privacy lets you stop Atrium from telling a network that you read a message or are typing, for everything or per chat. "Read privately by default" does both for every chat, also new ones, and stays on when you let typing show; a chat with its own choice keeps it. An answer or a reaction in such a chat does not tell it either, although people can guess it from an answer. Some networks only show these when both sides share them, and some cannot hide them: Atrium only changes what it sends.
+Settings, Privacy lets you stop Atrium from telling a network that you read a message or are typing, for everything or per chat. "Read privately by default" does both for every chat, also new ones, and stays on when you let typing show; a chat with its own choice keeps it. An answer or a reaction in such a chat does not tell it either, although people can guess it from an answer. Turn on **Show that I read it when I answer** if you do want that: a message, reaction or vote of yours then tells that you read what came before it, up to two weeks back. Some networks only show these when both sides share them, and some cannot hide them: Atrium only changes what it sends.
+
+**Show that I looked at stories** decides the same for WhatsApp status updates and Instagram stories. By default it goes along with your read receipts: when you hide those, nobody is told that you looked. Otherwise an update you look at here is seen in WhatsApp or Instagram too, and who posted it can see that. When you mark several as seen at once, WhatsApp hears about each of them and Instagram only about the newest of each person, one after the other. If you turned off read receipts in WhatsApp itself, WhatsApp does not tell the others either.
 
 WhatsApp, Messenger and X only tell who is typing to somebody who has a chat open. While you look at such a chat and the window has focus, Atrium says so, and you can show as online there, as in their own apps. It stops when you look away. In a chat where you hide read receipts or typing Atrium does not do this, so you do not see there who is typing either.
 

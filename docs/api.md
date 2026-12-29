@@ -510,7 +510,7 @@ Calendars of the person: Calendar by Infaris, Google, iCloud, Microsoft, CalDAV 
 | --- | --- |
 | `POST /v1/statuses/refresh` | `204`, when it is known who posted which Instagram stories. A `message.upserted` event tells about each of them meanwhile, the newest people first. Their files are not fetched. Does nothing when it was asked less than ten minutes ago. WhatsApp sends its status updates by itself. |
 | `GET /v1/statuses/seen` | `{seen: {sender_id: timestamp}}`: the newest update of each person that was looked at, in Atrium or in the app of the network. |
-| `POST /v1/statuses/seen` | Body `{seen}`, the same. `204`. A time only goes forward. No network is told. |
+| `POST /v1/statuses/seen` | Body `{seen}`, the same. `204`. A time only goes forward. The networks hear about the updates that were new until then, so who posted them can see it, unless the settings keep that private (`storyViews`). |
 
 ### Account and sync
 

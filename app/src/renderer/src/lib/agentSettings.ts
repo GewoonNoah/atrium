@@ -10,7 +10,14 @@ import { cleanColors, OWN_COLORS } from './ownColors'
 import { ACCENTS, accentHex } from './palette'
 import { MAX_PHONE_TABS, PHONE_TABS } from './phoneTabs'
 import { RAIL_PAGES } from './railPages'
-import { UNDO_SECONDS, clockMinutes, snippetName, type Prefs, type Snippet } from './prefs'
+import {
+  STORY_VIEWS,
+  UNDO_SECONDS,
+  clockMinutes,
+  snippetName,
+  type Prefs,
+  type Snippet,
+} from './prefs'
 import {
   CHAT_ACTIONS,
   CHAT_GESTURES,
@@ -319,6 +326,13 @@ const APP: Record<AppName, Setting<any>> = {
   privacyScreen: onOff('Blur chats and mail while Atrium is not the window in front.'),
   hideReceipts: onOff('Other people do not see that the user read a message.'),
   hideTyping: onOff('Other people do not see that the user is typing.'),
+  readOnAnswer: onOff(
+    'An answer or reaction in a chat that is read privately shows that the user read it.',
+  ),
+  storyViews: oneOf(
+    'Whether people see that the user looked at their story. "chats" goes along with hideReceipts.',
+    ...STORY_VIEWS,
+  ),
   hideDeleted: onOff('Hide messages that were deleted.'),
   mirror: onOff('Pin, mute and mark as unread in the app of the network too.'),
   undoSend: oneOf('Seconds to take a message back before it is sent.', ...UNDO_SECONDS),

@@ -122,7 +122,12 @@ type Manager struct {
 	SignIns *atrest.Vault
 	// Private says whether the user reads a chat without telling the other side. Set it before Start.
 	Private func(context.Context, *model.Chat) bool
-	locked  map[string]bool
+	// ReadsOnAnswer says whether an answer in such a chat tells it after all. Set it before Start.
+	ReadsOnAnswer func(context.Context) bool
+	// TellsStories says whether people may know that the user looked at their story. Without it nobody
+	// is told. Set it before Start.
+	TellsStories func(context.Context) bool
+	locked       map[string]bool
 
 	log     zerolog.Logger
 	store   *store.Store

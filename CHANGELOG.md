@@ -42,6 +42,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **Show that I read it when I answer** in Settings, Privacy: when you read a chat privately and send a message or react, the others then do see that you read it, and the chat is read on your phone too. Off by default.
 - AI agents can give your calendars another colour, with `set_calendar_color`, by name or as `#0d9488`, and see the colours with `get_calendar_colors`. It is the same choice as the palette next to a calendar and changes nothing at Google, iCloud or Outlook ([docs/ai-agents.md](docs/ai-agents.md#calendar)).
 - AI agents can add a picture as the background of your chats, with `add_chat_background`, and switch between your pictures ([docs/ai-agents.md](docs/ai-agents.md#chat-backgrounds)).
 - Notifications in Atrium itself: while you are busy in Atrium a new message or mail shows in the corner of its window, and no longer gives a notification of your computer, browser or phone there. With more screens you only get it there while your mouse is on Atrium or you type in it; otherwise you get the normal notification, also when Atrium is still the window in front. This works in the app, in the browser and with Atrium in the cloud ([docs/web.md](docs/web.md#notifications)).
@@ -278,6 +279,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- A WhatsApp status or Instagram story you look at in Atrium is now seen in WhatsApp and Instagram too, so who posted it can see that you looked. This goes along with your read receipts: if you hide those, nobody is told, as before. Choose **Always** or **Never** under **Show that I looked at stories** in Settings, Privacy.
 - Mail uses the whole width of a phone. The strip with icons beside your mail is gone. The arrow at the top left, or a second tap on **Mail**, goes to a page with all your mailboxes, and below them the folders of all mailboxes together and of each one, in sections that you can close.
 - On a phone or in a small window you can pull every dialog down by its top to close it, as you already could with menus ([docs/web.md](docs/web.md#on-a-phone)).
 - The side bar shows how many chats and mails are unread, instead of only a dot.

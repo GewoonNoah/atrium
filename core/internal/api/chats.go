@@ -584,11 +584,22 @@ func (s *Server) statusSeen(_ http.ResponseWriter, r *http.Request) (any, error)
 	return statusSeen{seen}, err
 }
 
-// seeStatuses remembers that updates were looked at. No network is told.
+// seeStatuses remembers that updates were looked at. The networks hear it too, unless the user keeps
+// that private.
 func (s *Server) seeStatuses(w http.ResponseWriter, r *http.Request) (any, error) {
 	var in statusSeen
 	if err := decode(w, r, &in); err != nil {
 		return nil, err
 	}
-	return nil, s.Store.SeeStatuses(r.Context(), in.Seen)
+	posts, err := s.Store.NewlySeen(r.Context(), in.Seen)
+	if err != nil {
+		return nil, err
+	}
+	if err = s.Store.SeeStatuses(r.Context(), in.Seen); err != nil {
+		return nil, err
+	}
+	if len(posts) > 0 {
+		s.Backend.TellSeen(r.Context(), posts)
+	}
+	return nil, nil
 }

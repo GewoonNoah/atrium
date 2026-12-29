@@ -61,6 +61,8 @@ type Backend interface {
 	LoadHistory(ctx context.Context, chat *model.Chat) (more bool, err error)
 	// RefreshStatuses gets new stories on networks that do not send them by themselves.
 	RefreshStatuses(ctx context.Context) error
+	// TellSeen tells the networks that the user looked at updates, when others may know. It never fails.
+	TellSeen(ctx context.Context, posts []store.StatusPost)
 	// Mirror repeats a pin, mute or unread mark on the network. It never fails.
 	Mirror(ctx context.Context, chat *model.Chat, p store.ChatPatch, unread *bool)
 

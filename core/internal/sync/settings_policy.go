@@ -49,6 +49,7 @@ var prefKinds = map[string]int{
 // account, so for these a removal only counts when it says that it was meant (see removalCounts).
 var laterPrefKinds = map[string]int{
 	"phoneTabs": kindStringList, "railPages": kindStringList, "railNewChat": kindBool, "railHidden": kindStringList, "haptics": kindBool, "mailImages": kindBool, "mailLogos": kindBool, "emojiStyle": kindString,
+	"readOnAnswer": kindBool, "storyViews": kindString,
 	"lightColors": kindStringMap, "darkColors": kindStringMap,
 	"calendarStyle": kindString, "calendarHour": kindString, "calendarWeekStart": kindString,
 	"calendarWeekends": kindBool, "calendarWeekNumbers": kindBool, "calendarFrom": kindString, "calendarTo": kindString,
