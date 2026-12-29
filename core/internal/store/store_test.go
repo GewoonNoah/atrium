@@ -478,3 +478,21 @@ func TestAnAnswerHasTheFileItIsAbout(t *testing.T) {
 		}
 	}
 }
+
+// A network can send a message before it tells who wrote it: the list then takes the name that came later.
+func TestTheListNamesWhoWroteLast(t *testing.T) {
+	s, ctx := open(t), context.Background()
+	c := dm(t, s, "slack", "bob", "Bob")
+	add(t, s, NewMessage{ID: "m1", ChatID: c.ID, SenderID: "t1-u2", SenderName: "t1-u2", Text: "hi", Timestamp: 1000})
+	name := func() string {
+		t.Helper()
+		return must[*model.Chat](t)(s.GetChat(ctx, c.ID)).LastMessage.SenderName
+	}
+	if got := name(); got != "t1-u2" {
+		t.Errorf("before it is known: %q", got)
+	}
+	must[string](t)(s.UpsertIdentity(ctx, IdentityInput{Network: "slack", RemoteID: "t1-u2", AccountID: c.AccountID, Name: "GitHub (bot)"}))
+	if got := name(); got != "GitHub (bot)" {
+		t.Errorf("after: %q", got)
+	}
+}

@@ -18,7 +18,8 @@ import { useNow } from '@/hooks/useNow'
 import { bridgeError } from '@/lib/ai'
 import { canOpenEvent, openEvent } from '@/lib/calendar'
 import { displayName } from '@/lib/files'
-import { tcore, td } from '@/lib/i18n'
+import { td } from '@/lib/i18n'
+import { oneLineText } from '@/lib/oneLine'
 import { formatAddress } from '@/lib/mail'
 import { colorOfEvent } from '@/lib/eventColor'
 import { dayDiff, formatClock, formatMoment } from '@/lib/time'
@@ -110,7 +111,7 @@ function DayLine({ item }: { item: DayItem }) {
             />
           }
           title={<bdi>{displayName(item.chat.title)}</bdi>}
-          sub={`Comes back · ${tcore(item.chat.lastMessage?.text ?? '')}`}
+          sub={`Comes back · ${oneLineText(item.chat.lastMessage?.text ?? '')}`}
           onOpen={() => useStore.getState().openConversation(item.chat.key)}
         />
       )

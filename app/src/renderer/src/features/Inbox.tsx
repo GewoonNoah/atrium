@@ -44,6 +44,7 @@ import {
 } from 'lucide-react'
 import { displayName } from '@/lib/files'
 import { reactionLine } from '@/lib/notification'
+import { oneLine, type Part } from '@/lib/oneLine'
 import {
   memo,
   useCallback,
@@ -63,6 +64,7 @@ import type { Label } from '@/api/types'
 import { Avatar } from '@/components/Avatar'
 import { GroupAvatar } from '@/components/GroupAvatar'
 import { NetworkBadge } from '@/components/NetworkBadge'
+import { OneLine } from '@/components/OneLine'
 import { Popover } from '@/components/Popover'
 import { useAllConversations, useVisibleConversations } from '@/hooks/useConversations'
 import { useJumpHints } from '@/hooks/useJumpHints'
@@ -71,7 +73,7 @@ import { useFaceSize } from '@/hooks/useFaceSize'
 import { useNow } from '@/hooks/useNow'
 import { useLasting } from '@/hooks/useLasting'
 import { useOnline } from '@/hooks/useOnline'
-import { tcore, td } from '@/lib/i18n'
+import { td } from '@/lib/i18n'
 import { healthLines } from '@/lib/health'
 import { keysOf, showCombo } from '@/lib/hotkeys'
 import { formatShortcut, hasMod } from '@/lib/keys'
@@ -867,7 +869,7 @@ const KINDS: [RegExp, LucideIcon][] = [
 interface Preview {
   /** Who wrote it, in front of the sign for a photo or call. */
   who?: string
-  text: string
+  parts: Part[]
   icon?: LucideIcon | null
   /** An AI agent wrote it as itself. */
   agent?: boolean
@@ -875,13 +877,12 @@ interface Preview {
 }
 
 function previewOf(c: Conversation, typing: string | undefined): Preview {
-  if (typing) return { text: c.kind === 'dm' ? 'typing…' : `${typing} is typing…` }
-  if (c.lastReaction) return { text: reactionLine(c.lastReaction, c.kind) }
+  if (typing) return { parts: [{ text: c.kind === 'dm' ? 'typing…' : `${typing} is typing…` }] }
+  if (c.lastReaction) return { parts: [{ text: reactionLine(c.lastReaction, c.kind) }] }
   const last = c.lastMessage
-  if (!last) return { text: '' }
+  if (!last) return { parts: [] }
   const body = last.text.replace(/\s+/g, ' ').trim()
   const icon = KINDS.find(([pattern]) => pattern.test(body))?.[1] ?? null
-  const shown = tcore(body)
   const call = icon === Phone || icon === PhoneMissed
   const who = last.is_me
     ? last.status || call
@@ -892,7 +893,7 @@ function previewOf(c: Conversation, typing: string | undefined): Preview {
       : `${(last.sender_name || '').split(' ')[0] ?? ''}: `.replace(/^: $/, '')
   return {
     who: displayName(who),
-    text: displayName(shown),
+    parts: oneLine(last.text),
     icon,
     agent: last.agent,
     sent: last.is_me && !call ? last.status : undefined,
@@ -922,14 +923,14 @@ function PreviewLine({ preview, draft }: { preview: Preview; draft: string | und
         <b className="row-draft">Draft:</b> {draft}
       </>
     )
-  const { who, text, icon: Icon, agent, sent } = preview
+  const { who, parts, icon: Icon, agent, sent } = preview
   return (
     <>
       {sent && <SentMark state={sent} />}
       {who}
       {agent && <Bot size={12} className="row-kind" aria-label="Agent" />}
       {Icon && !compact && <Icon size={12} className="row-kind" aria-hidden="true" />}
-      {text}
+      <OneLine parts={parts} />
     </>
   )
 }
