@@ -490,7 +490,7 @@ Calendars of the person: Calendar by Infaris, Google, iCloud, Microsoft, CalDAV 
 | `POST /v1/calendar/refresh` | `{zone?}` | `204` at once. `zone`, such as `Europe/Amsterdam`, tells an always-on Atrium where the person is. Looks at every account that was not looked at in the last 15 seconds. |
 | `PATCH /v1/calendar/calendars/{id}` | `{visible}` | the calendar. Only for Atrium: nothing changes at the provider. |
 | `POST /v1/calendar/events` | `{calendar_id, title, start, end, day?, last_day?, place?, notes?, link?, repeat?, zone, key}` | `204`, when it is in the calendar at the provider and here. `repeat` is `day`, `week`, `month` or `year`. The same `key` makes it once. |
-| `PUT /v1/calendar/events/{id}` | the same, without `repeat` and `key` | `204`. Of an event that repeats only this time. It stays in its calendar. `409 conflict` when somebody changed it in the meantime. |
+| `PUT /v1/calendar/events/{id}` | the same, without `repeat` and `key` | `204`. Of an event that repeats only this time. With another `calendar_id` it moves to that calendar and gets another id; without one it stays. An event with guests only moves inside one account of Calendar by Infaris, `400` otherwise. `409 conflict` when somebody changed it in the meantime. |
 | `DELETE /v1/calendar/events/{id}` | | `204`. Of an event that repeats only this time, or with `?series=1` all of them. |
 | `POST /v1/calendar/accounts` | `{provider, email?, username?, password?, url?, name?}` | the account, after signing in worked. `provider` is `google` or `icloud` (`email` and an app password), `caldav` (`url`, `username`, `password`) or `feed` (`url`). |
 | `PATCH /v1/calendar/accounts/{id}` | `{name?, password?}` | the account |

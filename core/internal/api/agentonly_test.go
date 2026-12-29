@@ -282,6 +282,7 @@ func onlySharedCalendars(t *testing.T, ts *httptest.Server, dir string) {
 			{"GET", "events/" + hidden.ID, nil},
 			{"PUT", "events/" + hidden.ID, draft},
 			{"DELETE", "events/" + hidden.ID, nil},
+			{"PUT", "events/" + seen[0].ID, draft},
 			{"POST", "events", draft},
 			{"PATCH", "calendars/" + hidden.CalendarID, map[string]any{"visible": false}},
 		} {

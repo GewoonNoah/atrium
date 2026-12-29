@@ -486,17 +486,23 @@ func (p *caldav) put(ctx context.Context, a *Account, href string, body []byte, 
 	return err
 }
 
-func (p *caldav) create(ctx context.Context, a *Account, c *Calendar, d *Draft) error {
+func (p *caldav) create(ctx context.Context, a *Account, c *Calendar, d *Draft) (string, error) {
 	uid := idOf(c.ID, d.key) + "@atrium"
 	at, err := url.Parse(strings.TrimSuffix(c.remote, "/") + "/" + idOf(c.ID, d.key) + ".ics")
 	if err != nil {
-		return err
+		return "", err
 	}
-	err = p.put(ctx, a, at.String(), newFile(d, uid, time.Now()), map[string]string{"If-None-Match": "*"})
+	raw := newFile(d, uid, time.Now())
+	if d.file != nil {
+		if out, ok := copied(d.file, d.from, d, uid, time.Now().In(p.s.here())); ok {
+			raw = out
+		}
+	}
+	err = p.put(ctx, a, at.String(), raw, map[string]string{"If-None-Match": "*"})
 	if errors.Is(err, ErrChanged) {
-		return nil // it is there already, from an attempt before this one
+		err = nil // it is there already, from an attempt before this one
 	}
-	return err
+	return at.String(), err
 }
 
 // stored gives the file of an event as Atrium read it last.
@@ -533,6 +539,9 @@ func (p *caldav) update(ctx context.Context, a *Account, c *Calendar, e *Event, 
 
 func (p *caldav) remove(ctx context.Context, a *Account, c *Calendar, e *Event, series bool) error {
 	raw, head, err := p.stored(ctx, c, e)
+	if errors.Is(err, ErrNotFound) && e.ID == "" { // it was only just made, and not read yet
+		head, err = map[string]string{}, nil
+	}
 	if err != nil {
 		return err
 	}

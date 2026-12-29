@@ -81,6 +81,7 @@ const queue = new Map<string, Promise<boolean>>()
 
 const itemOf = (draft: CalendarDraft, id: string, from?: CalendarItem): CalendarItem => ({
   ...from,
+  color: from?.calendar_id === draft.calendar_id ? from.color : undefined,
   id,
   calendar_id: draft.calendar_id,
   title: draft.title,
@@ -92,8 +93,11 @@ const itemOf = (draft: CalendarDraft, id: string, from?: CalendarItem): Calendar
   notes: draft.notes,
   link: draft.link,
   repeats: from?.repeats ?? !!draft.repeat,
-  // A new event gets its own id from the core, and one time of a series can get another one.
-  ...(from && !from.repeats ? { can_edit: true } : { can_edit: false, saving: true }),
+  // A new event gets its own id from the core, and one time of a series or one that goes to another
+  // calendar can get another one.
+  ...(from && !from.repeats && from.calendar_id === draft.calendar_id
+    ? { can_edit: true }
+    : { can_edit: false, saving: true }),
 })
 
 /** What is the same as before stays the same object, so that nothing is worked out or drawn again. */

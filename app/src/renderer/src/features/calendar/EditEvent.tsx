@@ -19,6 +19,7 @@ import { addDays, startOfDay } from '@/lib/time'
 import { readTyped } from '@/lib/typedEvent'
 import { useStore } from '@/store'
 import { useCalendar } from '@/store/calendar'
+import { placesFor } from '@/lib/calendarPlaces'
 import { Buttons, closeDialog, Modal } from '../dialogs/kit'
 import { colorStyle } from './colors'
 import { eventWhen, titleOf } from './text'
@@ -81,7 +82,13 @@ export function EditEvent({
   const [lastDay, setLastDay] = useState(dayKey(from.last))
   const [endTime, setEndTime] = useState(clock(from.last))
   const [calendarId, setCalendarId] = useState(
-    () => event?.calendar_id ?? firstCalendar(calendars, start?.calendar_id),
+    () =>
+      (event && (start?.calendar_id ?? event.calendar_id)) ??
+      firstCalendar(calendars, start?.calendar_id),
+  )
+  const places = useMemo(
+    () => (event ? placesFor(event, calendars, overview?.accounts ?? []) : calendars),
+    [event, calendars, overview],
   )
   const calendar = overview?.calendars.find((c) => c.id === calendarId)
   const ownColors = useStore((s) => s.prefs.calendarColors)
@@ -171,13 +178,13 @@ export function EditEvent({
 
   const groups = useMemo(() => {
     const out = new Map<string, Calendar[]>()
-    for (const c of calendars) {
+    for (const c of places) {
       const account = overview?.accounts.find((a) => a.id === c.account_id)
       const name = c.group || account?.email || account?.name || ''
       out.set(name, [...(out.get(name) ?? []), c])
     }
     return [...out]
-  }, [calendars, overview])
+  }, [places, overview])
 
   return (
     <Modal
@@ -196,7 +203,12 @@ export function EditEvent({
       error={error}
       foot={<Buttons onClose={closeDialog} label="Save" disabled={!title.trim() && !nameless} />}
     >
-      <div className="cal-lead" style={colorStyle(colorOfEvent(event, calendar, ownColors))}>
+      <div
+        className="cal-lead"
+        style={colorStyle(
+          colorOfEvent(event?.calendar_id === calendarId ? event : undefined, calendar, ownColors),
+        )}
+      >
         <input
           className="cal-name"
           data-autofocus
@@ -317,7 +329,8 @@ export function EditEvent({
           />
         </label>
       </div>
-      {!event && (
+      {/* A merged event is in more than one, and each copy stays where it is. */}
+      {!event?.merged && (
         <div className="cal-group">
           <label className="cal-prop">
             <CalendarDays size={17} aria-hidden="true" />
@@ -327,7 +340,14 @@ export function EditEvent({
               style={colorStyle(colorOfCalendar(calendar, ownColors))}
               aria-hidden="true"
             />
-            <Pick value={calendarId} onChange={setCalendarId}>
+            <Pick
+              value={calendarId}
+              onChange={(id) => {
+                setCalendarId(id)
+                setError(null)
+              }}
+              disabled={places.length < 2}
+            >
               {groups.map(([name, list]) => (
                 <optgroup key={name} label={name}>
                   {list.map((c) => (
@@ -339,6 +359,9 @@ export function EditEvent({
               ))}
             </Pick>
           </label>
+          {!!event?.guests && places.length < 2 && calendars.length > 1 && (
+            <p className="cal-more">An event with guests stays in its calendar.</p>
+          )}
         </div>
       )}
       <div className="cal-group">
@@ -399,18 +422,20 @@ function Clashes({ start, end, event }: { start: number; end: number; event?: Ca
 function Pick({
   value,
   onChange,
+  disabled,
   children,
 }: {
   value: string
   onChange: (value: string) => void
+  disabled?: boolean
   children: ReactNode
 }) {
   return (
     <span className="cal-choice">
-      <select value={value} onChange={(e) => onChange(e.target.value)}>
+      <select value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)}>
         {children}
       </select>
-      <ChevronsUpDown size={14} aria-hidden="true" />
+      {!disabled && <ChevronsUpDown size={14} aria-hidden="true" />}
     </span>
   )
 }

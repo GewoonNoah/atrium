@@ -60,12 +60,14 @@ describe('changes that are on their way', () => {
       save(draft(at(28, 11))),
       save(draft(at(28, 11)), event({ id: 'r', repeats: true })),
       save(draft(at(28, 11)), event()),
+      save({ ...draft(at(28, 11)), calendar_id: 'd' }, event({ id: 'm', color: '#123456' })),
     ]
-    const { r, e1, ...rest } = useCalendar.getState().waiting
+    const { r, e1, m, ...rest } = useCalendar.getState().waiting
     expect(r).toMatchObject({ can_edit: false, saving: true })
     expect(Object.values(rest)[0]).toMatchObject({ can_edit: false, saving: true })
     expect(e1).toMatchObject({ can_edit: true })
-    await vi.waitFor(() => expect(open).toHaveLength(3))
+    expect(m).toMatchObject({ calendar_id: 'd', color: undefined, can_edit: false, saving: true })
+    await vi.waitFor(() => expect(open).toHaveLength(4))
     open.forEach((done) => done())
     await Promise.all(all)
   })

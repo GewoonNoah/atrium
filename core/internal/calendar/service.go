@@ -58,7 +58,8 @@ type Options struct {
 type provider interface {
 	// sync brings what is stored up to date and says whether anything changed.
 	sync(ctx context.Context, a *Account, from, to time.Time) (bool, error)
-	create(ctx context.Context, a *Account, c *Calendar, d *Draft) error
+	// create gives what the event is called there, so that it can be taken away again.
+	create(ctx context.Context, a *Account, c *Calendar, d *Draft) (remote string, err error)
 	update(ctx context.Context, a *Account, c *Calendar, e *Event, d *Draft) error
 	// remove takes away an event, or one time of it unless series is set.
 	remove(ctx context.Context, a *Account, c *Calendar, e *Event, series bool) error
@@ -700,7 +701,7 @@ func (s *Service) Create(ctx context.Context, d Draft, key string) error {
 	if d.key = key; len(key) < 8 || len(key) > 100 {
 		d.key = newID("n")
 	}
-	if err = s.providers[a.Provider].create(ctx, a, c, &d); err != nil {
+	if _, err = s.providers[a.Provider].create(ctx, a, c, &d); err != nil {
 		return err
 	}
 	s.written(ctx, a.ID)
@@ -722,7 +723,7 @@ func (s *Service) editable(ctx context.Context, id string) (*Account, *Calendar,
 	return a, c, &e, nil
 }
 
-// Update changes an event; of one that repeats only this time.
+// Update changes an event; of one that repeats only this time. With another calendar it goes there.
 func (s *Service) Update(ctx context.Context, id string, d Draft) error {
 	d.Repeat = ""
 	a, c, e, err := s.editable(ctx, id)
@@ -733,15 +734,71 @@ func (s *Service) Update(ctx context.Context, id string, d Draft) error {
 	if err = d.check(); err != nil {
 		return err
 	}
+	to, into := a, c
+	if d.CalendarID != "" && d.CalendarID != c.ID {
+		if to, into, err = s.place(ctx, d.CalendarID); err != nil {
+			return err
+		}
+	}
 	if s.demo {
 		if err = s.demoDrop(ctx, e, false); err != nil {
 			return err
 		}
-		return s.demoPut(ctx, c, e.remote, &d)
+		return s.demoPut(ctx, into, e.remote, &d)
 	}
-	err = s.providers[a.Provider].update(ctx, a, c, e, &d)
+	if into.ID != c.ID && (to.ID != a.ID || a.Provider != ProviderInfaris) {
+		return s.move(ctx, a, c, e, to, into, &d)
+	}
+	// Calendar by Infaris takes an event to another of its calendars itself, with its guests.
+	err = s.providers[a.Provider].update(ctx, a, into, e, &d)
 	if err == nil || errors.Is(err, ErrChanged) {
 		s.written(ctx, a.ID)
+	}
+	return err
+}
+
+// move makes an event in another calendar and then takes it out of the one where it was. In that order,
+// so that it is never gone from both.
+func (s *Service) move(ctx context.Context, a *Account, c *Calendar, e *Event, to *Account, into *Calendar, d *Draft) error {
+	if e.Guests > 0 {
+		return invalid("Other people are invited to this event, so it stays in its calendar")
+	}
+	if e.Repeats && e.one == "" {
+		return invalid("Atrium cannot move this event. Move it in the calendar itself")
+	}
+	// Once this starts it goes on, also when the app no longer waits.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*changeFor)
+	defer cancel()
+	d.key, d.from = newID("n"), e
+	if from, ok := s.providers[a.Provider].(*caldav); ok && !e.Repeats {
+		if _, ok = s.providers[to.Provider].(*caldav); ok {
+			raw, _, err := from.stored(ctx, c, e)
+			if err != nil {
+				return err
+			}
+			d.file = raw
+		}
+	}
+	target := s.providers[to.Provider]
+	made, err := target.create(ctx, to, into, d)
+	if err != nil {
+		return err
+	}
+	err = s.providers[a.Provider].remove(ctx, a, c, e, !e.Repeats)
+	if errors.Is(err, ErrNotFound) {
+		err = nil // somebody else took it away already
+	}
+	if err != nil {
+		// Only after a clear no: without an answer it can be gone there, and this is the only one left.
+		var no *Invalid
+		refused := errors.As(err, &no) || errors.Is(err, ErrChanged) || errors.Is(err, ErrSignIn)
+		if !refused || made == "" || target.remove(ctx, to, into, &Event{remote: made}, true) != nil {
+			err = invalid("%s is in the other calendar now, but could not be taken out of the old one. Look there, and delete it if it is still there", cmp.Or(d.Title, "The event"))
+		}
+	}
+	s.written(ctx, a.ID)
+	if to.ID != a.ID {
+		s.written(ctx, to.ID)
 	}
 	return err
 }

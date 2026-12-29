@@ -214,6 +214,8 @@ type Draft struct {
 
 	key     string // the same for every attempt to make it
 	unnamed bool   // it has no name now either, so it can stay without
+	from    *Event // what it was in the calendar that it comes from
+	file    []byte // the calendar file it was in, when it goes to a calendar that has those too
 }
 
 const dayShape = "2006-01-02"

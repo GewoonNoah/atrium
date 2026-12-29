@@ -466,20 +466,36 @@ func (p *infaris) body(d *Draft) map[string]any {
 	return out
 }
 
-func (p *infaris) create(ctx context.Context, a *Account, c *Calendar, d *Draft) error {
+func (p *infaris) create(ctx context.Context, a *Account, c *Calendar, d *Draft) (string, error) {
 	body := p.body(d)
 	body["calendarId"] = c.remote
 	if d.Repeat != "" {
 		body["rrule"], body["isRecurring"] = repeatRule[d.Repeat], true
 	}
-	_, err := p.do(ctx, a, http.MethodPost, "/api/events", body, "", map[string]string{"Idempotency-Key": "atrium-" + d.key})
-	return err
+	if d.from != nil {
+		body["reminderMinutes"] = nil // without it Calendar adds one of its own
+		if i := slices.IndexFunc(d.from.Alerts, func(m int) bool { return m > 0 && m <= 7*24*60 }); i >= 0 {
+			body["reminderMinutes"] = d.from.Alerts[i]
+		}
+	}
+	answer, err := p.do(ctx, a, http.MethodPost, "/api/events", body, "", map[string]string{"Idempotency-Key": "atrium-" + d.key})
+	if err != nil {
+		return "", err
+	}
+	var made struct {
+		ID string `json:"id"`
+	}
+	_ = json.Unmarshal(answer.body, &made) // it is there, also when the answer makes no sense
+	return made.ID, nil
 }
 
 func (p *infaris) update(ctx context.Context, a *Account, c *Calendar, e *Event, d *Draft) error {
 	body := p.body(d)
 	if !e.Repeats || e.one == "" {
 		body["id"] = e.remote
+		if c.ID != e.CalendarID {
+			body["calendarId"] = c.remote
+		}
 		// What stays the same stays as Calendar has it: it can have a layout that is not shown here.
 		for name, same := range map[string]bool{"description": d.Notes == e.Notes, "location": d.Place == e.Place, "url": d.Link == e.Link} {
 			if same {

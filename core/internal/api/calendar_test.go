@@ -70,6 +70,20 @@ func TestCalendarRoutes(t *testing.T) {
 	if code := call(t, ts, http.MethodGet, "/v1/calendar/search?q=tea&limit=1", nil, &found); code != http.StatusOK || len(found) != 1 || found[0].Title != "Tea" {
 		t.Error(code, found)
 	}
+	draft["calendar_id"] = all.Calendars[1].ID
+	if code := call(t, ts, http.MethodPut, "/v1/calendar/events/"+id, draft, nil); code != http.StatusNoContent {
+		t.Error(code)
+	}
+	id = ""
+	for _, e := range list() {
+		if e.Title == "Tea" && e.CalendarID == all.Calendars[1].ID {
+			id = e.ID
+		}
+	}
+	draft["calendar_id"] = all.Calendars[2].ID // only to look at
+	if code := call(t, ts, http.MethodPut, "/v1/calendar/events/"+id, draft, nil); code != http.StatusBadRequest {
+		t.Error(code)
+	}
 	if code := call(t, ts, http.MethodDelete, "/v1/calendar/events/"+id, nil, nil); code != http.StatusNoContent || len(list()) != before {
 		t.Error(code, len(list()), before)
 	}

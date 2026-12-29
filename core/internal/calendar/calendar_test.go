@@ -301,6 +301,7 @@ func TestWholeDaysOfCalendar(t *testing.T) {
 // --- Calendar by Infaris ------------------------------------------------------
 
 type fakeInfaris struct {
+	more []any // calendars besides the usual ones
 	*httptest.Server
 	t *testing.T
 
@@ -377,6 +378,7 @@ func (f *fakeInfaris) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if !f.removed || !f.looked {
 			calendars = append(calendars, map[string]any{"id": "team", "name": "Team", "color": "#445566", "isVisible": false, "accessRole": "reader"})
 		}
+		calendars = append(calendars, f.more...)
 		answer([]any{
 			map[string]any{"provider": "google", "email": "alex@example.com", "isActive": true, "calendars": calendars},
 			map[string]any{"provider": "caldav", "email": "old@example.com", "isActive": false, "calendars": []any{map[string]any{"id": "gone", "name": "Gone"}}},
@@ -619,6 +621,7 @@ type fakeDAV struct {
 	asked map[string]int
 	home  string // where it says the calendars are
 	shut  bool   // the first calendar of the list cannot be read
+	stay  bool   // nothing can be deleted
 }
 
 func (f *fakeDAV) put(name, text string) { f.tag++; f.files[name], f.tags[name] = text, f.tag }
@@ -675,6 +678,8 @@ func (f *fakeDAV) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		many(out...)
+	case r.Method == http.MethodDelete && f.stay:
+		w.WriteHeader(403)
 	case r.Method == http.MethodPut || r.Method == http.MethodDelete:
 		name := strings.TrimPrefix(r.URL.Path, "/cal/a/")
 		_, there := f.files[name]

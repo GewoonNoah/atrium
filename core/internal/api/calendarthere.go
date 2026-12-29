@@ -231,7 +231,12 @@ func (s *Server) passCalendarOn(w http.ResponseWriter, r *http.Request, pattern 
 	case "GET /v1/calendar/events/{id}":
 		answer(func() (any, error) { return s.shownEvent(ctx, id) })
 		return
-	case "PUT /v1/calendar/events/{id}", "DELETE /v1/calendar/events/{id}":
+	case "PUT /v1/calendar/events/{id}":
+		var in calendar.Draft
+		if _, err = s.shownEvent(ctx, id); err == nil && (json.Unmarshal(body, &in) != nil || in.CalendarID != "" && !calendar.Reaches(ctx, in.CalendarID)) {
+			err = store.ErrNotFound
+		}
+	case "DELETE /v1/calendar/events/{id}":
 		_, err = s.shownEvent(ctx, id)
 	case "POST /v1/calendar/events":
 		var in calendar.Draft

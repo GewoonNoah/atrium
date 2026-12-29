@@ -185,6 +185,15 @@ func TestAnAgentPlansInTheCalendar(t *testing.T) {
 		t.Errorf("the person saw %+v and %+v", act.EventWas, act.Event)
 	}
 
+	// The person sees to which calendar it goes.
+	var all calendar.Overview
+	call(t, ts, "GET", "/v1/calendar", nil, &all)
+	yes = answerNext(t, ts, "accepted")
+	c.must("update_event", map[string]any{"event_id": find().Events[0].ID, "calendar_id": all.Calendars[1].ID}, nil)
+	if act = <-yes; act.EventWas == nil || act.EventWas.Calendar != all.Calendars[0].Name || act.Event.Calendar != all.Calendars[1].Name {
+		t.Errorf("the person saw %+v and %+v", act.EventWas, act.Event)
+	}
+
 	allowCalendar(t, ts, "full")
 	c.must("delete_event", map[string]any{"event_id": find().Events[0].ID}, nil)
 	if got = find(); len(got.Events) != 0 {

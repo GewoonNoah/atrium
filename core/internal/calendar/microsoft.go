@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
@@ -360,10 +361,31 @@ func withLink(notes, link string) string {
 	return strings.TrimSpace(notes + "\n\n" + link)
 }
 
-func (p *microsoft) create(ctx context.Context, a *Account, c *Calendar, d *Draft) error {
+func (p *microsoft) create(ctx context.Context, a *Account, c *Calendar, d *Draft) (string, error) {
 	body := p.body(d)
 	body["transactionId"] = d.key // Microsoft makes an event with the same one only once
-	return p.do(ctx, a, http.MethodPost, p.graph+"/me/calendars/"+url.PathEscape(c.remote)+"/events", body, nil)
+	if e := d.from; e != nil {
+		body["isReminderOn"] = false
+		if i := slices.IndexFunc(e.Alerts, func(m int) bool { return m >= 0 }); i >= 0 {
+			body["isReminderOn"], body["reminderMinutesBeforeStart"] = true, e.Alerts[i]
+		}
+		if e.Free {
+			body["showAs"] = "free"
+		} else if e.Tentative {
+			body["showAs"] = "tentative"
+		}
+		if e.Private {
+			body["sensitivity"] = "private"
+		}
+		if len(e.Tags) > 0 {
+			body["categories"] = e.Tags
+		}
+	}
+	var made struct {
+		ID string `json:"id"`
+	}
+	err := p.do(ctx, a, http.MethodPost, p.graph+"/me/calendars/"+url.PathEscape(c.remote)+"/events", body, &made)
+	return made.ID, err
 }
 
 func (p *microsoft) update(ctx context.Context, a *Account, _ *Calendar, e *Event, d *Draft) error {

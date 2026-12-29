@@ -86,6 +86,10 @@ passwords to other programs.
   <kbd>Del</kbd> deletes, after a question.
 - **Change or delete.** Click an event. The change goes to the calendar where the event belongs, so you see it
   on your phone too.
+- **Another calendar.** Click an event, then **Edit**, and choose it at **Calendar**. The event goes there with its
+  alerts and labels, as far as that calendar has them, and out of the old one. Of an event that repeats only this
+  time goes. An event with guests stays where it is, unless both calendars are in Calendar by Infaris. Unmerge a
+  merged event first.
 - **Today** shows the events of today and the coming week with your reminders and mail. An invitation in your
   mail that is in your calendar too is there once.
 

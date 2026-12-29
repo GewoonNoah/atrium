@@ -86,9 +86,9 @@ var calendarTools = []tool{
 	},
 	{
 		group: "Calendar", name: "update_event", title: "Change an event", level: LevelAccounts, calendar: MailAsk, public: true,
-		help: "Changes an event; what you leave out stays the same. Of an event that repeats only this time. With a new start and no end it keeps its length. An event with can_edit false belongs to somebody else. Its provider can tell the guests.",
+		help: "Changes an event; what you leave out stays the same. Of an event that repeats only this time. With a new start and no end it keeps its length. With calendar_id it moves to that calendar; one with guests can only move within Calendar by Infaris. An event with can_edit false belongs to somebody else. Its provider can tell the guests.",
 		params: []param{
-			eventID, text("title", "What it is."), moment("start", "When it starts."), moment("end", "When it ends."),
+			eventID, text("title", "What it is."), text("calendar_id", "The calendar it has to move to, from list_calendars."), moment("start", "When it starts."), moment("end", "When it ends."),
 			eventDay, eventLast, eventPlace, eventNotes, eventLink, eventZone,
 		},
 		run: updateEvent,
@@ -449,7 +449,7 @@ func updateEvent(ctx context.Context, c *client, a args) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	change := a.pick("title", "start", "end", "day", "last_day", "place", "notes", "link")
+	change := a.pick("title", "calendar_id", "start", "end", "day", "last_day", "place", "notes", "link")
 	if len(change) == 0 {
 		return nil, errors.New("say what to change, such as the title or the start")
 	}

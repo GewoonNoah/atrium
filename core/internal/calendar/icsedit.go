@@ -1,6 +1,7 @@
 package calendar
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strconv"
@@ -145,7 +146,50 @@ func newFile(d *Draft, uid string, now time.Time) []byte {
 	if d.Link != "" {
 		f = append(f, "URL:"+d.Link)
 	}
+	if d.from != nil {
+		f = append(f, kept(d.from)...)
+	}
 	return append(f, "END:VEVENT", "END:VCALENDAR").bytes()
+}
+
+// kept are the lines for what an event has besides what a person fills in.
+func kept(e *Event) (out []string) {
+	if e.Private {
+		out = append(out, "CLASS:PRIVATE")
+	}
+	if e.Free {
+		out = append(out, "TRANSP:TRANSPARENT")
+	}
+	if e.Tentative {
+		out = append(out, "STATUS:TENTATIVE")
+	}
+	for _, tag := range e.Tags {
+		out = append(out, field("CATEGORIES", tag))
+	}
+	for _, minutes := range e.Alerts {
+		sign := "-"
+		if minutes < 0 {
+			sign, minutes = "", -minutes
+		}
+		out = append(out, "BEGIN:VALARM", "ACTION:DISPLAY", field("DESCRIPTION", cmp.Or(e.Title, "Event")), fmt.Sprintf("TRIGGER:%sPT%dM", sign, minutes), "END:VALARM")
+	}
+	return out
+}
+
+// copied is a calendar file for another calendar, with everything that is in it and an id of its own: a
+// server can refuse one that it has already.
+func copied(raw []byte, e *Event, d *Draft, uid string, now time.Time) ([]byte, bool) {
+	out, ok := edited(raw, e, d, now)
+	if !ok {
+		return nil, false
+	}
+	f := readFile(out)
+	at := f.events()
+	if len(at) != 1 {
+		return nil, false
+	}
+	event := set(drop(slices.Clone(f[at[0][0]:at[0][1]]), "ORGANIZER"), "UID", "UID:"+uid)
+	return f.replace(at[0], event).bytes(), true
 }
 
 // zoneLines explains a time zone to programs that do not know its name, with the rules of a year.
