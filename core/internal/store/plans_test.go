@@ -93,10 +93,26 @@ func TestQueryPlans(t *testing.T) {
 		c := dm(t, s, "whatsapp", fmt.Sprintf("p%d", i), fmt.Sprintf("Person %d", i))
 		chats = append(chats, c.ID)
 	}
-	for i := 0; i < 3000; i++ { // a long contact list, so a scan of identities shows up
-		if _, err = s.UpsertIdentity(ctx, IdentityInput{Network: "whatsapp", RemoteID: fmt.Sprintf("x%d", i), AccountID: "a-whatsapp", Name: fmt.Sprintf("Other %d", i)}); err != nil {
+	// A long contact list makes a scan of identities show up. Populate it in
+	// one transaction before recording the queries, without 3000 separate commits.
+	tx, err := s.w.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	for i := 0; i < 3000; i++ {
+		remote, name := fmt.Sprintf("x%d", i), fmt.Sprintf("Other %d", i)
+		id := newContactID("whatsapp", remote)
+		if _, err = tx.ExecContext(ctx, `INSERT INTO contacts (id, display_name) VALUES (?, ?)`, id, name); err != nil {
 			t.Fatal(err)
 		}
+		if _, err = tx.ExecContext(ctx, `INSERT INTO identities (network, remote_id, account_id, contact_id, name)
+			VALUES ('whatsapp', ?, 'a-whatsapp', ?, ?)`, remote, id, name); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err = tx.Commit(); err != nil {
+		t.Fatal(err)
 	}
 	var batch []NewMessage
 	for i := 0; i < 8000; i++ {

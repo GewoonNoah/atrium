@@ -2,13 +2,32 @@
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { test } from 'node:test'
-import { jobsFor, packersChanged } from './ci-changes.mjs'
+import { coreTests, jobsFor, packersChanged } from './ci-changes.mjs'
 
 const jobs = (...files) =>
   Object.entries(jobsFor(files))
     .filter(([, run]) => run)
     .map(([job]) => job)
     .join(' ')
+
+test('each native test runs once per system, including examples and fuzz seeds', () => {
+  const letters = Array.from('ABCDEFGHIJKLMNOPQRSTUVWXYZ', (c) => `Test${c}ase`)
+  const names = [...letters, 'Test', 'Test_One', 'Test2', 'TestÉ', 'Example', 'FuzzDecode']
+  for (const os of ['ubuntu-latest', 'windows-latest', 'macos-latest']) {
+    const groups = coreTests(false).include.filter((job) => job.os === os)
+    assert.equal(groups.filter((job) => job.group === 'packages').length, 1)
+    for (const name of names) {
+      const runs = groups.filter(({ filter }) => {
+        if (!filter) return false
+        const [flag, pattern] = filter.split('=')
+        return new RegExp(pattern).test(name) === (flag === '-run')
+      })
+      assert.equal(runs.length, 1, `${os} ${name}`)
+    }
+    const full = coreTests(true).include.filter((job) => job.os === os)
+    assert.deepEqual(full, [{ os, group: 'all', filter: '' }])
+  }
+})
 
 test('a change runs only the jobs that can notice it', () => {
   assert.equal(jobs('README.md', 'docs/web.md', 'docs/images/logo.svg'), '')
@@ -41,6 +60,14 @@ test('the installers are tried when they or the updater change', () => {
   // The update test signs its release with it.
   assert.equal(jobs('scripts/sign-release.mjs'), 'workflows installers')
   assert.equal(jobs('.github/workflows/build.yml'), 'workflows installers')
+  assert.equal(jobs('.github/workflows/installer.yml'), 'workflows installers')
+  assert.equal(jobs('core/scripts/build-core.sh'), 'core smoke installers')
+  assert.equal(jobs('app/scripts/build-desktop.sh'), 'app smoke installers')
+  assert.equal(jobs('app/scripts/try-win.ps1'), 'app smoke installers')
+  assert.equal(jobs('app/scripts/try-mac.sh'), 'app smoke installers')
+  assert.equal(jobs('scripts/background.sh'), 'workflows installers')
+  assert.equal(jobs('app/scripts/msi.cjs'), 'app smoke installers')
+  assert.equal(jobs('.github/actions/app/action.yml'), 'workflows app smoke installers')
   assert.equal(jobs('.github/actions/go/action.yml'), 'workflows core smoke image installers')
   assert.equal(jobs('core/scripts/build-signal.sh'), 'core smoke installers')
 })
@@ -48,7 +75,7 @@ test('everything runs when CI itself changes or the changes are unknown', () => 
   const all = 'workflows core app smoke image'
   assert.equal(jobs('.github/workflows/ci.yml', 'README.md'), all)
   assert.equal(jobs('scripts/ci-changes.mjs'), all)
-  assert.equal(jobs('scripts/together.mjs'), all)
+  assert.equal(jobs('scripts/together.mjs'), all + ' installers')
   assert.deepEqual(jobsFor(null), jobsFor(['.github/workflows/ci.yml']))
 })
 test('a change to CI does not hide a change to the installers', () => {

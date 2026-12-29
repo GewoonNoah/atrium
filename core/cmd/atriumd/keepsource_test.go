@@ -55,6 +55,7 @@ func addAccount(t *testing.T, st *store.Store) {
 
 // Somebody signs in on a new computer and sees the chats of the cloud, and goes on seeing them.
 func TestNewComputerShowsTheCloud(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	r, _ := newCloudRig(t)
 	first := desk(t, r.sync, "alex")

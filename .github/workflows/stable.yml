@@ -65,7 +65,8 @@ jobs:
           steps_changed() {
             local changes
             changes="$(git diff -I '^ *#' -I '^ *(- )?uses: [^ ]+@' "v$1" "$GITHUB_SHA" -- \
-              .github/workflows/build.yml .github/workflows/publish.yml .github/workflows/check.yml)" || exit 1
+              .github/workflows/build.yml .github/workflows/installer.yml \
+              .github/workflows/publish.yml .github/workflows/check.yml)" || exit 1
             [ -n "$changes" ]
           }
           git tag | node scripts/next-version.mjs promote > betas.txt

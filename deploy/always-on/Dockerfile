@@ -4,6 +4,9 @@
 #
 # Signal is not in it; that needs a library that has to be built apart (docs/signal.md).
 
+# CI supplies a warm go-cache as a named build context. It can start empty.
+FROM scratch AS go-cache
+
 FROM golang:1.27-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa AS build
 WORKDIR /src
 COPY core/go.mod core/go.sum ./
@@ -12,7 +15,8 @@ RUN go mod download
 COPY core/ ./
 ENV CGO_ENABLED=0
 # nodynamic: without it the WebP library makes the program need a system linker, which scratch has not.
-RUN go build -trimpath -tags nodynamic -ldflags="-s -w" -o /out/atriumd ./cmd/atriumd \
+RUN --mount=type=bind,from=go-cache,target=/root/.cache/go-build,rw \
+    go build -trimpath -tags nodynamic -ldflags="-s -w" -o /out/atriumd ./cmd/atriumd \
  && mkdir -p /out/data /out/tmp && chown 10001:10001 /out/data && chmod 700 /out/data && chmod 1777 /out/tmp
 
 FROM scratch

@@ -28,6 +28,7 @@ jobs:
     outputs:
       workflows: ${{ steps.diff.outputs.workflows }}
       core: ${{ steps.diff.outputs.core }}
+      tests: ${{ steps.diff.outputs.tests }}
       app: ${{ steps.diff.outputs.app }}
       smoke: ${{ steps.diff.outputs.smoke }}
       image: ${{ steps.diff.outputs.image }}
@@ -57,6 +58,18 @@ jobs:
           fi
           node scripts/ci-changes.mjs "$base" | tee -a "$GITHUB_OUTPUT"
 
+  # The same build and tests as for a release, before a change to them reaches main.
+  installers:
+    name: installers
+    needs: changes
+    if: github.event_name == 'pull_request' && needs.changes.outputs.installers == 'true'
+    cache-mode: read
+    uses: ./.github/workflows/build.yml
+    with:
+      version: 0.0.0-beta.1
+      sha: ${{ github.sha }}
+      check-core: ${{ needs.changes.outputs.core == 'true' }}
+
   workflows:
     name: workflows
     needs: changes
@@ -81,15 +94,14 @@ jobs:
         run: node --test scripts/*.test.mjs
 
   core:
-    name: core (${{ matrix.os }})
+    name: core (${{ matrix.os }}, ${{ matrix.group }})
     needs: changes
     if: needs.changes.outputs.core == 'true'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     strategy:
       fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+      matrix: ${{ fromJSON(needs.changes.outputs.tests) }}
     env:
       CGO_ENABLED: "0"
     defaults:
@@ -102,9 +114,9 @@ jobs:
       - uses: ./.github/actions/go
         with:
           cache: test
-          save: ${{ github.event_name == 'push' }}
+          save: ${{ github.event_name == 'push' && startsWith(matrix.group, 'A-') }}
       - name: Format check
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && (matrix.group == 'packages' || matrix.group == 'all')
         shell: bash
         run: |
           unformatted="$(gofmt -l .)"
@@ -113,8 +125,23 @@ jobs:
             echo "$unformatted"
             exit 1
           fi
+      # Only split suites that would otherwise hold up the whole run. Link and
+      # run every other package once, including packages added later.
       - name: Test
-        run: go test ./...
+        shell: bash
+        env:
+          FILTER: ${{ matrix.filter }}
+          GROUP: ${{ matrix.group }}
+        run: |
+          slow=(./internal/bridges ./cmd/atriumd ./internal/api ./internal/mail ./internal/sync)
+          if [ "$GROUP" = all ]; then
+            go test -p 8 "${slow[@]}" ./...
+          elif [ -n "$FILTER" ]; then
+            go test -p 6 -parallel 6 "$FILTER" "${slow[@]}"
+          else
+            go list "${slow[@]}" > "$RUNNER_TEMP/slow"
+            go list ./... | grep -Fxv -f "$RUNNER_TEMP/slow" | xargs go test -p 8 ./internal/store ./internal/syncserver
+          fi
 
   # Every system the release is built for; a pull request does one of each kind. Vet runs here too:
   # Linux checks the code of the other systems much faster than they do. On main this also fills
@@ -123,7 +150,10 @@ jobs:
   cross:
     name: build ${{ matrix.target }}
     needs: changes
-    if: needs.changes.outputs.core == 'true'
+    # The installer workflow builds and vets these targets itself.
+    if: >-
+      needs.changes.outputs.core == 'true' &&
+      (github.event_name != 'pull_request' || needs.changes.outputs.installers != 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
@@ -141,21 +171,11 @@ jobs:
         with:
           cache: ${{ matrix.target }}
           save: ${{ github.event_name == 'push' }}
-      - name: Build every command (pure Go)
+      - name: Build every command and vet the primary targets
         working-directory: core
         env:
-          CGO_ENABLED: "0"
           TARGET: ${{ matrix.target }}
-        run: |
-          mkdir -p dist
-          GOOS="${TARGET%-*}" GOARCH="${TARGET#*-}" go build -trimpath -ldflags "-s -w" -o dist/ ./cmd/...
-      - name: Vet
-        if: contains(fromJSON('["linux-amd64", "darwin-arm64", "windows-amd64"]'), matrix.target)
-        working-directory: core
-        env:
-          CGO_ENABLED: "0"
-          TARGET: ${{ matrix.target }}
-        run: GOOS="${TARGET%-*}" GOARCH="${TARGET#*-}" go vet -trimpath ./...
+        run: bash scripts/build-core.sh "$TARGET"
 
   # Keeps the caches for the core of the installers filled, so that a release does not compile
   # libsignal and the connectors again. Done in seconds when they are there. Not part of ci-ok:
@@ -185,11 +205,15 @@ jobs:
           fill: "true"
 
   app:
-    name: app
+    name: app (${{ matrix.task }})
     needs: changes
     if: needs.changes.outputs.app == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        task: [lint, typecheck, test]
     defaults:
       run:
         working-directory: app
@@ -197,47 +221,68 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - uses: ./.github/actions/app
         with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: app/package-lock.json
-      - run: npm ci
-      - name: Lint, format, types, tests and builds
-        run: >-
-          node ../scripts/together.mjs "lint=npm run lint" "format=npm run format:check"
-          "types=npm run typecheck" "tests=npm test" "build=npm run build && npm run build:web"
+          save: ${{ github.event_name == 'push' && matrix.task == 'lint' }}
+      - name: Check the app
+        env:
+          TASK: ${{ matrix.task }}
+        run: |
+          case "$TASK" in
+            lint) node ../scripts/together.mjs "lint=npm run lint" "format=npm run format:check" ;;
+            test) node ../scripts/together.mjs "test=npm test" "web=npm run build:web" ;;
+            typecheck) npm run typecheck ;;
+          esac
 
+  # This is also the desktop build for an app-only test or tooling change.
   smoke:
-    name: smoke (Linux, xvfb)
+    name: desktop and smoke (Linux, xvfb)
     needs: changes
-    if: needs.changes.outputs.smoke == 'true'
+    if: needs.changes.outputs.app == 'true' || needs.changes.outputs.smoke == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: ./.github/actions/app
+      # For an app change the exact same demo core was already built and tried on main.
+      - id: demo
+        if: needs.changes.outputs.smoke == 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: core/bin/atriumd
+          key: demo-linux-amd64-${{ hashFiles('core/**', '.github/actions/go/action.yml') }}
       - uses: ./.github/actions/go
+        if: needs.changes.outputs.smoke == 'true' && steps.demo.outputs.cache-hit != 'true'
         with:
           cache: linux-amd64
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: app/package-lock.json
-      - name: Build the core and the app
+      - name: Build the desktop app and any missing core
         env:
           CGO_ENABLED: "0"
-        run: >-
-          node scripts/together.mjs
-          "core=cd core && go build -trimpath -ldflags '-s -w' -o bin/atriumd ./cmd/atriumd"
-          "app=cd app && npm ci && npx install-electron --no && npm run build"
+          SMOKE: ${{ needs.changes.outputs.smoke }}
+          HIT: ${{ steps.demo.outputs.cache-hit }}
+        run: |
+          tasks=("desktop=cd app && npm run build")
+          if [ "$SMOKE" = true ]; then
+            tasks+=("electron=cd app && npx install-electron --no")
+            if [ "$HIT" != true ]; then
+              tasks+=("core=cd core && go build -trimpath -ldflags '-s -w' -o bin/atriumd ./cmd/atriumd")
+            fi
+          fi
+          node scripts/together.mjs "${tasks[@]}"
       # Runners forbid the user namespaces that the Chromium sandbox needs.
-      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - if: needs.changes.outputs.smoke == 'true'
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Start the app against the demo core and check it
+        if: needs.changes.outputs.smoke == 'true'
         working-directory: app
         run: xvfb-run --auto-servernum --server-args="-screen 0 1440x900x24" npm run smoke
+      - if: github.event_name == 'push' && needs.changes.outputs.smoke == 'true' && steps.demo.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: core/bin/atriumd
+          key: ${{ steps.demo.outputs.cache-primary-key }}
 
   image:
     name: sync server image
@@ -249,32 +294,25 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/go
+      # Only Docker needs Go here. Bind the compiled packages just for the build
+      # instead of copying a large cache into an image layer before any build can start.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          cache: linux-amd64
-      # The Dockerfiles compile everything from scratch. Here their Go image is replaced by one that
-      # already has the compiled packages of the cache, which saves minutes. It is a step in the same
-      # build and never becomes an image of its own: packing it took half a minute. The Dockerfiles
-      # stay as they are.
+          path: ${{ runner.temp }}/go-build
+          key: go-build-linux-amd64-${{ runner.os }}-${{ hashFiles('core/go.mod', 'core/go.sum') }}
+          restore-keys: go-build-linux-amd64-${{ runner.os }}-
       - name: Build the server, the server with Atrium in the browser, the always-on Atrium and the cloud
         run: |
-          GO_IMAGE="$(sed -n 's/^FROM \(golang:[^ ]*\) AS build$/\1/p' core/Dockerfile)"
-          test -n "$GO_IMAGE"
-          export GO_IMAGE
+          export GOCACHE="$RUNNER_TEMP/go-build"
           mkdir -p "$GOCACHE"
           docker buildx bake --progress plain --allow "fs.read=$GOCACHE" -f - << 'EOF'
-          variable "GO_IMAGE" {}
           variable "GOCACHE" {}
           group "default" {
             targets = ["sync", "web", "always-on", "cloud"]
           }
-          target "go" {
-            context           = GOCACHE
-            dockerfile-inline = "FROM ${GO_IMAGE}\nCOPY . /root/.cache/go-build\n"
-          }
           target "image" {
             context  = "."
-            contexts = { "${GO_IMAGE}" = "target:go" }
+            contexts = { go-cache = GOCACHE }
           }
           target "sync" {
             inherits = ["image"]
@@ -349,17 +387,6 @@ jobs:
           docker exec sync /atrium-sync -healthcheck
           docker stop sync
           test "$(docker inspect -f '{{.State.ExitCode}}' sync)" = 0
-
-  # The same build and tests as for a release, before a change to them reaches main.
-  installers:
-    name: installers
-    needs: changes
-    if: github.event_name == 'pull_request' && needs.changes.outputs.installers == 'true'
-    cache-mode: read
-    uses: ./.github/workflows/build.yml
-    with:
-      version: 0.0.0-beta.1
-      sha: ${{ github.sha }}
 
   ci-ok:
     name: ci-ok

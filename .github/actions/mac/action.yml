@@ -1,0 +1,85 @@
+name: Build the Mac app
+description: Compile the native core and share extension while preparing the desktop app
+inputs:
+  core:
+    description: darwin-arm64 or darwin-amd64
+    required: true
+  arch:
+    description: arm64 or x64
+    required: true
+  version:
+    description: Version without the v
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Compile the share extension while restoring the Go caches
+      shell: bash
+      env:
+        ARCH: ${{ inputs.arch }}
+      run: bash scripts/background.sh start share node app/scripts/mac-share.cjs "$ARCH" "$RUNNER_TEMP/AtriumShare"
+    # Read the exact library that app-core builds on main. The paths, as well
+    # as the key, identify a cache. A miss takes the normal full build path.
+    - id: signal
+      shell: bash
+      run: echo "version=$(awk '$1 == "go.mau.fi/mautrix-signal" { print $2 }' core/go.mod)" >> "$GITHUB_OUTPUT"
+    - id: library
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ${{ runner.temp }}/signal/libsignal-*/target/release/signal_ffi.dll
+          ${{ runner.temp }}/signal/libsignal-*/target/release/libsignal_ffi.a
+          ${{ runner.temp }}/signal/libsignal-*/target/*/release/libsignal_ffi.a
+        key: libsignal-${{ inputs.core }}-${{ steps.signal.outputs.version }}-${{ hashFiles('core/scripts/build-signal.*', '.github/actions/app-core/action.yml') }}
+    - if: steps.library.outputs.cache-hit != 'true'
+      uses: ./.github/actions/app-core
+      with:
+        core: ${{ inputs.core }}
+        version: ${{ inputs.version }}
+    - if: steps.library.outputs.cache-hit == 'true'
+      uses: ./.github/actions/go
+      with:
+        cache: signal-${{ inputs.core }}
+    - name: Build the core with the cached library
+      if: steps.library.outputs.cache-hit == 'true'
+      shell: bash
+      env:
+        CORE: ${{ inputs.core }}
+        VERSION: ${{ inputs.version }}
+      run: GOARCH="${CORE#*-}" WORK="$RUNNER_TEMP/signal" bash scripts/background.sh start core sh core/scripts/build-signal.sh
+
+    # Start on both Macs immediately. The Linux desktop job normally finishes
+    # during Go setup. If it is still queued, build from the same commit here.
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        pattern: ${{ inputs.version }}-desktop
+        merge-multiple: true
+    - name: Prepare the desktop and download Electron once for both versions
+      shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
+        ARCH: ${{ inputs.arch }}
+      run: |
+        if [ -f desktop.tar.gz ]; then
+          tar -xzf desktop.tar.gz
+        else
+          (cd app && npm ci --prefer-offline && bash scripts/build-desktop.sh)
+        fi
+        cd app
+        node - <<'JS'
+        const { downloadArtifact } = require('@electron/get')
+        downloadArtifact({
+          version: require('electron/package.json').version,
+          checksums: require('electron/checksums.json'),
+          artifactName: 'electron',
+          platform: 'darwin',
+          arch: process.env.ARCH,
+        }).then(console.log)
+        JS
+    - name: Check the share extension
+      shell: bash
+      run: bash scripts/background.sh finish share
+    - name: Check the core and its native tests
+      if: steps.library.outputs.cache-hit == 'true'
+      shell: bash
+      run: bash scripts/background.sh finish core

@@ -1,7 +1,9 @@
 import { createHash } from 'node:crypto'
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { availableParallelism } from 'node:os'
 import { join, resolve } from 'node:path'
-import { brotliCompressSync, constants, crc32, deflateSync, gzipSync } from 'node:zlib'
+import { promisify } from 'node:util'
+import { brotliCompress, constants, crc32, deflateSync, gzip } from 'node:zlib'
 import react from '@vitejs/plugin-react'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
@@ -12,6 +14,28 @@ import { i18n } from './i18n/plugin.mts'
 import { scanFiles, scanNames } from './pdf-scans.mts'
 import { LogoLoading } from './src/renderer/src/components/LogoLoading'
 import { PICTURE, pictureFile, SCREENS, sizesOf } from './src/renderer/src/web/startScreen'
+
+const brotli = promisify(brotliCompress)
+const gz = promisify(gzip)
+
+/** Start the largest files first and keep at most four Brotli encoders in memory. */
+async function compressAssets(dir: string) {
+  const files = readdirSync(dir, { withFileTypes: true })
+    .filter((entry) => entry.isFile() && /\.(js|css|svg)$/.test(entry.name))
+    .map(({ name }) => join(dir, name))
+    .map((path) => ({ path, source: readFileSync(path) }))
+    .filter(({ source }) => source.length >= 1024)
+    .sort((a, b) => a.source.length - b.source.length)
+  async function compress() {
+    for (let file = files.pop(); file; file = files.pop()) {
+      const { path, source } = file
+      const params = { [constants.BROTLI_PARAM_SIZE_HINT]: source.length }
+      writeFileSync(`${path}.br`, await brotli(source, { params }))
+      writeFileSync(`${path}.gz`, await gz(source, { level: 9 }))
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(availableParallelism(), 4) }, compress))
+}
 
 /** The name of a file in /assets, with its content in it: those are kept for a year. */
 const named = (name: string, ending: string, source: string | Buffer) => ({
@@ -324,15 +348,7 @@ export default defineConfig({
         const index = readFileSync(join(dir ?? '', 'index.html'), 'utf8')
         const front = await frontPage(index, { picture: sharePicture.fileName, alias })
         writeFileSync(join(dir ?? '', 'front.html'), front)
-        const assets = join(dir ?? '', 'assets')
-        for (const file of readdirSync(assets)) {
-          if (!/\.(js|css|svg)$/.test(file)) continue
-          const source = readFileSync(join(assets, file))
-          if (source.length < 1024) continue
-          const params = { [constants.BROTLI_PARAM_SIZE_HINT]: source.length }
-          writeFileSync(join(assets, `${file}.br`), brotliCompressSync(source, { params }))
-          writeFileSync(join(assets, `${file}.gz`), gzipSync(source, { level: 9 }))
-        }
+        await compressAssets(join(dir ?? '', 'assets'))
       },
     },
   ],

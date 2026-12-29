@@ -73,8 +73,10 @@ electronFuses:
   onlyLoadAppFromAsar: true
   enableEmbeddedAsarIntegrityValidation: true
   grantFileProtocolExtraPrivileges: false
+beforeBuild: scripts/before-pack.cjs
 beforePack: scripts/before-pack.cjs
 afterPack: scripts/mac-share.cjs
+msiProjectCreated: scripts/msi.cjs
 
 win:
   icon: build/icon.ico
@@ -140,6 +142,8 @@ mac:
 # The window you see after opening the disk image. The places match the picture, which comes from
 # scripts/make-installer-art.cjs; the @2x picture next to it is used on Retina screens.
 dmg:
+  # Updates on macOS use the zip and SHA256SUMS, never a disk image block map.
+  writeUpdateInfo: false
   title: ${productName}
   background: build/dmg-background.png
   iconSize: 112

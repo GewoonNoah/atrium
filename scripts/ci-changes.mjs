@@ -17,7 +17,8 @@ const APP_READS =
 const CORE_READS = /^docs\/(hands-free|api|api-mail)\.md$/
 /** What licenses.test.mjs reads, besides the workflows and the config of the installers. */
 const LICENCES = /^(THIRD-PARTY-LICENSES\.txt|app\/package-lock\.json|core\/go\.mod)$/
-const GO_SETUP = /^\.github\/actions\//
+const APP_SETUP = /^\.github\/actions\/app\//
+const GO_SETUP = /^\.github\/actions\/(?!app\/)/
 /**
  * What the sync server is built from, and the always-on image. The test compares this with the
  * imports of the server, so it also runs when that code changes.
@@ -26,7 +27,7 @@ const IMAGE =
   /^(Dockerfile|\.dockerignore|scripts\/(changelog|next-version)\.mjs)$|^deploy\/(always-on|cloud)\/Dockerfile|^core\/(cmd\/atriumd\/(alwayson|cloud)|Dockerfile$|\.dockerignore$|go\.(mod|sum)$|third_party\/|cmd\/atrium-sync\/|internal\/(atrest|confine|egress|fitframe|infarisauth|syncserver|sync\/(proto|crypt))\/)/
 /** Everything that decides whether an installer works and whether the app can update itself. */
 const INSTALLERS =
-  /^(\.github\/(workflows\/build\.yml$|actions\/)|scripts\/sign-release\.mjs$|core\/scripts\/|app\/(electron-builder\.yml$|build\/|scripts\/(before-pack\.cjs|mac-share\.cjs|update-test\.mjs)$|src\/renderer\/src\/features\/UpdateNotice\.tsx$|src\/main\/(update|util\/(update\w*|release|semver|macSwap|installType|installing))\.ts$))/
+  /^(\.github\/(workflows\/(build|installer)\.yml$|actions\/)|scripts\/(sign-release\.mjs|background\.sh|together\.mjs)$|core\/scripts\/|app\/(electron-builder\.yml$|build\/|scripts\/(before-pack\.cjs|build-desktop\.sh|mac-share\.cjs|try-mac\.sh|try-win\.ps1|msi\.cjs|update-test\.mjs)$|src\/renderer\/src\/features\/UpdateNotice\.tsx$|src\/main\/(update|util\/(update\w*|release|semver|macSwap|installType|installing))\.ts$))/
 const PACKERS =
   /(^|\/)(electron[\w-]*|@electron\/[\w-]+|app-builder[\w-]*|builder-util[\w-]*|dmg-[\w-]+)$/
 
@@ -40,6 +41,27 @@ export function packersChanged(before, after) {
         .sort(),
     )
   return versions(before) !== versions(after)
+}
+
+/**
+ * A normal pull request splits the longest suites, including their serial tests.
+ * When building installers, leave runners free for packaging. There is time
+ * to run the full suite on each system in parallel with the builds.
+ */
+export function coreTests(installers) {
+  const include = []
+  for (const os of ['ubuntu-latest', 'windows-latest', 'macos-latest']) {
+    if (installers) {
+      include.push({ os, group: 'all', filter: '' })
+      continue
+    }
+    const ranges = os === 'macos-latest' ? ['A-M'] : ['A-H', 'I-S']
+    for (const group of ranges) include.push({ os, group, filter: `-run=^Test[${group}]` })
+    // The complement includes examples, fuzz seeds and new names outside the ranges.
+    include.push({ os, group: 'rest', filter: `-skip=^Test[${ranges.join('')}]` })
+    include.push({ os, group: 'packages', filter: '' })
+  }
+  return { include }
 }
 
 /** files: the changed paths, or null when unknown. packers: see packersChanged. */
@@ -60,10 +82,11 @@ export function jobsFor(files, packers = false) {
         (IMAGE.test(f) && f.endsWith('.go') && !TESTS.test(f)),
     ),
     core: some((f) => core(f) || CORE_READS.test(f) || GO_SETUP.test(f)),
-    app: some((f) => app(f) || APP_READS.test(f)),
+    app: some((f) => app(f) || APP_READS.test(f) || APP_SETUP.test(f)),
     smoke: some(
       (f) =>
         GO_SETUP.test(f) ||
+        APP_SETUP.test(f) ||
         ((core(f) || app(f)) && !DOCS.test(f) && !TESTS.test(f) && !TOOLS.test(f)),
     ),
     image: some((f) => GO_SETUP.test(f) || (IMAGE.test(f) && !DOCS.test(f) && !TESTS.test(f))),
@@ -87,5 +110,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     }
   }
   console.error(files ? files.join('\n') : 'No commit to compare with: everything runs.')
-  for (const [job, run] of Object.entries(jobsFor(files, packers))) console.log(`${job}=${run}`)
+  const jobs = jobsFor(files, packers)
+  for (const [job, run] of Object.entries(jobs)) console.log(`${job}=${run}`)
+  const tests = coreTests(process.env.EVENT === 'pull_request' && jobs.installers)
+  console.log(`tests=${JSON.stringify(tests)}`)
 }

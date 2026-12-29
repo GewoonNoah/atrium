@@ -1,7 +1,11 @@
-// Stops the build early, with a clear message, when the core binary is missing.
 const { existsSync } = require('node:fs')
 const { join } = require('node:path')
 
+// Vite has bundled the dependencies. The native speech library goes in extraResources.
+// There are no node_modules to rebuild or collect for the asar.
+exports.beforeBuild = () => false
+
+// Stops the build early, with a clear message, when the core binary is missing.
 exports.default = async function beforePack(context) {
   const ext = context.electronPlatformName === 'win32' ? '.exe' : ''
   for (const name of ['atriumd', 'atrium-agent']) {

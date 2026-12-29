@@ -121,6 +121,7 @@ func TestCloudLock(t *testing.T) {
 
 // An app that is open unlocks the cloud by itself when the service started again.
 func TestOpenAppUnlocksTheCloud(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithCancel(context.Background())
 	r, ts := newCloudRig(t)
 	e := desk(t, r.sync, "alex")

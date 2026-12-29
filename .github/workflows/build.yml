@@ -10,6 +10,10 @@ on:
         description: Version without the v, such as 0.2.0 or 0.2.0-beta.1
         type: string
         required: true
+      check-core:
+        description: Also build every command and vet the three primary targets for a pull request
+        type: boolean
+        default: false
       sha:
         description: Commit to build
         type: string
@@ -19,6 +23,23 @@ permissions:
   contents: read
 
 jobs:
+  mac:
+    name: mac ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x64, core: darwin-amd64 }
+          - { arch: arm64, core: darwin-arm64 }
+    uses: ./.github/workflows/installer.yml
+    with:
+      version: ${{ inputs.version }}
+      sha: ${{ inputs.sha }}
+      os: mac
+      arch: ${{ matrix.arch }}
+      core: ${{ matrix.core }}
+      target: zip
+
   core:
     name: core ${{ matrix.goos }}/${{ matrix.goarch }}
     runs-on: ubuntu-latest
@@ -40,22 +61,24 @@ jobs:
       - uses: ./.github/actions/go
         with:
           cache: ${{ matrix.goos }}-${{ matrix.goarch }}
-      - name: Build and pack atriumd and atrium-sync
+      - name: Build the core
         working-directory: core
         env:
-          CGO_ENABLED: "0"
+          TARGET: ${{ matrix.goos }}-${{ matrix.goarch }}
+          VERSION: ${{ inputs.version }}
+          CHECK_CORE: ${{ inputs.check-core }}
+        run: bash scripts/build-core.sh "$TARGET" "$VERSION"
+      - name: Pack only atriumd and atrium-sync
+        working-directory: core
+        env:
           GOOS: ${{ matrix.goos }}
           GOARCH: ${{ matrix.goarch }}
-          VERSION: ${{ inputs.version }}
-          VERSION_PKG: github.com/IAMichan/atrium/core/internal/version
         run: |
-          ext=""
-          if [ "$GOOS" = "windows" ]; then ext=".exe"; fi
           out="dist/$GOOS-$GOARCH"
           mkdir -p "$out"
-          for cmd in atriumd atrium-sync; do
-            go build -trimpath -ldflags "-s -w -X $VERSION_PKG.Version=$VERSION" -o "$out/$cmd$ext" "./cmd/$cmd"
-          done
+          suffix=""
+          if [ "$GOOS" = windows ]; then suffix=.exe; fi
+          cp dist/bin/{atriumd,atrium-sync}"$suffix" "$out/"
           cp ../LICENSE ../NOTICE ../THIRD-PARTY-LICENSES.txt "$out/"
           name="atrium-core-$GOOS-$GOARCH"
           if [ "$GOOS" = "windows" ]; then
@@ -84,8 +107,6 @@ jobs:
         include:
           - { core: linux-amd64, runner: ubuntu-latest }
           - { core: windows-amd64, runner: windows-latest }
-          - { core: darwin-amd64, runner: macos-latest }
-          - { core: darwin-arm64, runner: macos-latest }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -105,256 +126,71 @@ jobs:
             core/bin/atrium-agent.exe
             core/bin/signal_ffi.dll
           if-no-files-found: error
+          compression-level: 1
           retention-days: 7
 
-  installer:
-    name: installer ${{ matrix.os }} ${{ matrix.arch }}${{ matrix.part && ' ' }}${{ matrix.part }}
-    needs: [core, app-core]
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          # Packing is slow, so every slow file has its own job. The "next" jobs make a throwaway
-          # next version, only for the update test below.
-          - { os: linux, arch: x64, core: linux-amd64, runner: ubuntu-latest }
-          - { os: linux, arch: x64, core: linux-amd64, runner: ubuntu-latest, targets: AppImage, part: next }
-          - { os: win, arch: x64, core: windows-amd64, runner: windows-latest, targets: nsis }
-          - { os: win, arch: x64, core: windows-amd64, runner: windows-latest, targets: msi, part: msi }
-          # Level 5 packs on all processors instead of two; the file gets 2% larger.
-          - { os: win, arch: x64, core: windows-amd64, runner: windows-latest, targets: portable, part: portable, level: 5 }
-          - { os: win, arch: x64, core: windows-amd64, runner: windows-latest, targets: nsis, part: next }
-          - { os: mac, arch: x64, core: darwin-amd64, runner: macos-latest }
-          - { os: mac, arch: x64, core: darwin-amd64, runner: macos-latest, targets: zip, part: next }
-          - { os: mac, arch: arm64, core: darwin-arm64, runner: macos-latest }
-          - { os: mac, arch: arm64, core: darwin-arm64, runner: macos-latest, targets: zip, part: next }
+  # The installers use the same JavaScript and packaging tools. Include the
+  # native speech libraries for each platform that ships them.
+  desktop:
+    name: desktop
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults:
       run:
-        shell: bash
         working-directory: app
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.sha }}
-          # The changelog is made from the history and its tags.
-          fetch-depth: 0
+          fetch-depth: 0 # The changelog needs the history and its tags.
           persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: app/package-lock.json
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: ${{ inputs.version }}-bin-${{ matrix.core }}
-          path: core/bin
-      - name: Make the core executable
-        if: matrix.os != 'win'
-        run: chmod +x ../core/bin/atriumd ../core/bin/atrium-agent
-      - name: Set the version
+      - uses: ./.github/actions/app
+      - name: Build the versioned desktop app
         env:
           VERSION: ${{ inputs.version }}
-        run: npm version --no-git-tag-version --allow-same-version "$VERSION"
-      - name: Write "What's new" for the app
-        env:
-          VERSION: ${{ inputs.version }}
-        run: node ../scripts/changelog.mjs json "$VERSION" > src/renderer/src/changelog.json
-      - run: npm ci
-      - run: npm run build
-      # The Mac app is signed ad hoc, without a key. electron-builder would skip even that for a
-      # pull request, and macOS does not accept the app then.
-      - name: Package
-        if: matrix.part != 'next'
-        env:
-          CSC_IDENTITY_AUTO_DISCOVERY: "false"
-          CSC_FOR_PULL_REQUEST: "true"
-          TARGET: ${{ matrix.os == 'mac' && '--mac' || matrix.os == 'win' && '--win' || '--linux' }}
-          ARCH: ${{ matrix.arch }}
-          TARGETS: ${{ matrix.targets }}
-          LEVEL: ${{ matrix.level }}
+        run: bash scripts/build-desktop.sh
+      - name: Collect the desktop app and its packaging tools
+        shell: bash
         run: |
-          if [ -n "$LEVEL" ]; then export ELECTRON_BUILDER_COMPRESSION_LEVEL="$LEVEL"; fi
-          # shellcheck disable=SC2086
-          npx electron-builder "$TARGET" $TARGETS "--$ARCH" --publish never
+          # npm query follows the locked dependencies of both tools. A parent directory
+          # already includes its nested packages. The runners use the CLI directly,
+          # without the symlinks in .bin or the Electron runtime of the build machine.
+          npm query '#electron-builder, #electron-builder *, #electron, #electron *' |
+            jq -r '.[] | select(.location | contains("/node_modules/") | not) | "app/" + .location' > "$RUNNER_TEMP/tools"
+          cd ..
+          tar --exclude='*/.bin' --exclude=app/node_modules/electron/dist --exclude=app/node_modules/electron/path.txt \
+            --exclude=DirectML.dll --exclude=dxcompiler.dll --exclude='libonnxruntime.*.*.*.dylib' \
+            -cf - -T "$RUNNER_TEMP/tools" LICENSE NOTICE THIRD-PARTY-LICENSES.txt \
+            app/{build,resources,scripts,out,package.json,package-lock.json,electron-builder.yml} \
+            app/node_modules/onnxruntime-node/bin/napi-v6/{linux/x64,win32/x64,darwin/arm64} |
+            gzip -1 > desktop.tar.gz
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: matrix.part != 'next'
         with:
-          name: ${{ inputs.version }}-files-${{ matrix.os }}-${{ matrix.arch }}${{ matrix.part && '-' }}${{ matrix.part }}
-          path: |
-            app/release/Atrium-*.exe
-            app/release/Atrium-*.msi
-            app/release/Atrium-*.dmg
-            app/release/Atrium-*.zip
-            app/release/Atrium-*.AppImage
-            app/release/Atrium-*.deb
-            app/release/Atrium-*.exe.blockmap
-            app/release/latest.yml
-            app/release/latest-linux.yml
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 7
-      # Never published: its artifact name does not match what publish.yml collects.
-      - name: Package the next version
-        if: matrix.part == 'next'
-        env:
-          CSC_IDENTITY_AUTO_DISCOVERY: "false"
-          CSC_FOR_PULL_REQUEST: "true"
-          VERSION: ${{ inputs.version }}
-          TARGET: ${{ matrix.os == 'mac' && '--mac' || matrix.os == 'win' && '--win' || '--linux' }}
-          ARCH: ${{ matrix.arch }}
-          TARGETS: ${{ matrix.targets }}
-        run: |
-          next="$(node -e 'const [base, beta] = process.env.VERSION.split("-"); const [a, b, c] = base.split("."); console.log(beta ? base + "-beta.999" : [a, b, Number(c) + 1000].join("."))')"
-          echo "$next" > ../next-version.txt
-          # shellcheck disable=SC2086
-          npx electron-builder "$TARGET" $TARGETS "--$ARCH" --publish never -c.extraMetadata.version="$next" -c.directories.output=release-next
-          cp ../next-version.txt release-next/
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: matrix.part == 'next'
-        with:
-          name: ${{ inputs.version }}-next-${{ matrix.os }}-${{ matrix.arch }}
-          path: |
-            app/release-next/Atrium-*
-            app/release-next/latest*.yml
-            app/release-next/next-version.txt
+          name: ${{ inputs.version }}-desktop
+          path: desktop.tar.gz
           if-no-files-found: error
           compression-level: 0
           retention-days: 7
 
-  try:
-    name: install and start on ${{ matrix.os }} ${{ matrix.arch }}
-    needs: installer
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 20
+  # Each installer can be tried as soon as its own files are ready. The pure Go
+  # archives run independently and still have to succeed before publication.
+  installer:
+    name: ${{ matrix.os }} ${{ matrix.arch }} ${{ matrix.target }}
+    needs: [desktop, app-core]
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { os: linux, arch: x64, runner: ubuntu-latest }
-          - { os: win, arch: x64, runner: windows-latest }
-          # A real Intel Mac: on Apple silicon the first start is slowed down by translation.
-          - { os: mac, arch: x64, runner: macos-15-intel }
-          - { os: mac, arch: arm64, runner: macos-latest }
-    env:
-      ATRIUM_VERSION: ${{ inputs.version }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ inputs.sha }}
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 22
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: ${{ inputs.version }}-files-${{ matrix.os }}-${{ matrix.arch }}*
-          merge-multiple: true
-          path: files
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: ${{ inputs.version }}-next-${{ matrix.os }}-${{ matrix.arch }}
-          path: next
-
-      - name: Windows installer, .msi and portable
-        if: matrix.os == 'win'
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          function Try-App($name, $exe) {
-            Write-Host "== $name"
-            $env:ATRIUM_EXE = $exe
-            node app/scripts/smoke.mjs
-            if ($LASTEXITCODE) { throw "$name does not work" }
-          }
-          function Wait-Gone($exe) {
-            for ($i = 0; $i -lt 60 -and (Test-Path $exe); $i++) { Start-Sleep 1 }
-            if (Test-Path $exe) { throw "still there after uninstalling: $exe" }
-          }
-          $dir = "$env:RUNNER_TEMP\atrium"
-          $p = Start-Process files\Atrium-win-x64.exe -ArgumentList '/S', "/D=$dir" -Wait -PassThru
-          if ($p.ExitCode) { throw "installer: exit code $($p.ExitCode)" }
-          Try-App 'installer' "$dir\Atrium.exe"
-          Start-Process (Get-Item "$dir\Uninstall*.exe").FullName -ArgumentList '/S' -Wait
-          Wait-Gone "$dir\Atrium.exe"
-
-          $msi = (Resolve-Path files\Atrium-win-x64.msi).Path
-          $p = Start-Process msiexec -ArgumentList '/i', "`"$msi`"", '/qn' -Wait -PassThru
-          if ($p.ExitCode) { throw "msi: exit code $($p.ExitCode)" }
-          $exe = Get-ChildItem "$env:LOCALAPPDATA\Programs", $env:ProgramFiles -Recurse -Depth 2 -Filter Atrium.exe -ErrorAction SilentlyContinue | Select-Object -First 1
-          if (-not $exe) { throw 'the msi installed no Atrium.exe' }
-          Try-App 'msi' $exe.FullName
-          Start-Process msiexec -ArgumentList '/x', "`"$msi`"", '/qn' -Wait
-          Wait-Gone $exe.FullName
-
-          Try-App 'portable' (Resolve-Path files\Atrium-win-x64-portable.exe).Path
-
-      - name: Mac disk image and zip
-        if: matrix.os == 'mac'
-        env:
-          ARCH: ${{ matrix.arch }}
-        run: |
-          mkdir -p "$RUNNER_TEMP/dmg" "$RUNNER_TEMP/zip"
-          hdiutil attach -nobrowse -readonly -mountpoint "$RUNNER_TEMP/mnt" "files/Atrium-mac-$ARCH.dmg"
-          cp -R "$RUNNER_TEMP/mnt/Atrium.app" "$RUNNER_TEMP/dmg/"
-          hdiutil detach "$RUNNER_TEMP/mnt"
-          ditto -xk "files/Atrium-mac-$ARCH.zip" "$RUNNER_TEMP/zip"
-          for kind in dmg zip; do
-            echo "== $kind"
-            app="$RUNNER_TEMP/$kind/Atrium.app"
-            codesign --verify --deep --strict "$app"
-            ATRIUM_EXE="$app/Contents/MacOS/Atrium" node app/scripts/smoke.mjs
-          done
-
-      - name: Linux package and AppImage
-        if: matrix.os == 'linux'
-        run: |
-          # Runners forbid the user namespaces that the Chromium sandbox of an AppImage needs.
-          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-          sudo apt-get update -q
-          sudo apt-get install -yq xvfb ./files/Atrium-linux-x64.deb
-          try() { xvfb-run --auto-servernum --server-args="-screen 0 1440x900x24" node app/scripts/smoke.mjs; }
-          exe="$(dpkg -L atrium-app | grep -E '^/opt/Atrium/atrium[^/.]*$' | head -n 1)"
-          echo "== deb: $exe"
-          ATRIUM_EXE="$exe" try
-          sudo apt-get remove -yq atrium-app
-          test ! -e "$exe"
-          echo "== AppImage"
-          chmod +x files/Atrium-linux-x64.AppImage
-          # It has to start on systems without libfuse2.
-          if ldd files/Atrium-linux-x64.AppImage 2>&1 | grep -q libfuse; then echo 'the AppImage needs libfuse'; exit 1; fi
-          files/Atrium-linux-x64.AppImage --appimage-version
-          APPIMAGE_EXTRACT_AND_RUN=1 ATRIUM_EXE="$PWD/files/Atrium-linux-x64.AppImage" try
-
-      - name: Update the Windows installation to the next version
-        if: matrix.os == 'win'
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $dir = "$env:RUNNER_TEMP\atrium-update"
-          $p = Start-Process files\Atrium-win-x64.exe -ArgumentList '/S', "/D=$dir" -Wait -PassThru
-          if ($p.ExitCode) { throw "installer: exit code $($p.ExitCode)" }
-          $env:ATRIUM_UPDATE_OLD = "$PWD\files"
-          node app/scripts/update-test.mjs "$dir\Atrium.exe" next (Get-Content next\next-version.txt)
-          if ($LASTEXITCODE) { throw 'the update does not work' }
-          Start-Process (Get-Item "$dir\Uninstall*.exe").FullName -ArgumentList '/S' -Wait
-
-      - name: Update the Mac app to the next version
-        if: matrix.os == 'mac'
-        env:
-          ARCH: ${{ matrix.arch }}
-        run: |
-          mkdir -p "$RUNNER_TEMP/update"
-          ditto -xk "files/Atrium-mac-$ARCH.zip" "$RUNNER_TEMP/update"
-          # The real path: /tmp and friends are links, and the process list shows the target.
-          app="$(cd "$RUNNER_TEMP/update/Atrium.app" && pwd -P)"
-          node app/scripts/update-test.mjs "$app/Contents/MacOS/Atrium" next "$(cat next/next-version.txt)"
-
-      - name: Update the AppImage to the next version
-        if: matrix.os == 'linux'
-        run: |
-          mkdir -p "$RUNNER_TEMP/update"
-          cp files/Atrium-linux-x64.AppImage "$RUNNER_TEMP/update/"
-          chmod +x "$RUNNER_TEMP/update/Atrium-linux-x64.AppImage"
-          APPIMAGE_EXTRACT_AND_RUN=1 xvfb-run --auto-servernum --server-args="-screen 0 1440x900x24" \
-            node app/scripts/update-test.mjs "$RUNNER_TEMP/update/Atrium-linux-x64.AppImage" next "$(cat next/next-version.txt)"
+          - { os: linux, arch: x64, core: linux-amd64, target: AppImage }
+          - { os: linux, arch: x64, core: linux-amd64, target: deb }
+          - { os: win, arch: x64, core: windows-amd64, target: nsis }
+          - { os: win, arch: x64, core: windows-amd64, target: msi }
+          - { os: win, arch: x64, core: windows-amd64, target: portable }
+    uses: ./.github/workflows/installer.yml
+    with:
+      version: ${{ inputs.version }}
+      sha: ${{ inputs.sha }}
+      os: ${{ matrix.os }}
+      arch: ${{ matrix.arch }}
+      core: ${{ matrix.core }}
+      target: ${{ matrix.target }}

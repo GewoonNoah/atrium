@@ -109,6 +109,8 @@ Atrium starts in English; people choose another language in Settings, System.
 - Keep pull requests small and focused. Fill in the template. The title of a `feat`, `fix` or `perf` pull request ends up in "What's new" of the next beta, on GitHub and in the app, so write it for people who use Atrium. The release on GitHub and "What's new" in the app name you next to your change and thank everyone who helped, from the authors and `Co-authored-by` lines of the commits. Update docs and `CHANGELOG.md` (Unreleased) when behavior changes.
 - CI must be green (`ci-ok`) before a maintainer merges. It only runs the jobs your change can affect ([scripts/ci-changes.mjs](scripts/ci-changes.mjs)); skipped jobs are fine.
 
+On each system CI splits the longest Go test suites by the first letter after `Test`. The `rest` group includes examples, fuzz seeds and any name outside the letter groups. The `packages` group runs every other package once. On installer pull requests each system runs its full suite on one runner, leaving room for packaging. The archive builds also build the other commands and run vet for the three primary targets. To reproduce a failure, run `go test ./...` in `core/` or copy the filter from the job. The app checks run in parallel. The desktop build also runs the smoke test when needed. Only pushes to `main` save the clean app installation and the tested demo core for reuse.
+
 ## Adding a network
 
 See [docs/adding-a-network.md](docs/adding-a-network.md). Open a "Network request" issue first so we can agree on scope and risks.
@@ -122,7 +124,7 @@ Contributions are licensed under AGPL-3.0-only, like the rest of the project.
 Releases make themselves, in two steps:
 
 1. **Beta.** After every green CI on `main` that changed the app or the core (tests and docs do not count), the Beta workflow takes the newest green commit, builds it, installs and starts every installer on Windows, macOS and Linux, updates each system to a throwaway next version, publishes the beta and checks the published files. A release that is being made is always finished first; the next one then has everything that was merged meanwhile, not one release per merge. Only the newest run waits; GitHub shows the ones it replaces as cancelled.
-2. **Stable.** On working days the Stable workflow takes the newest beta that is the last one of its version and has been out for 24 hours, builds the same commit as a stable version, with the same tests, and publishes that as the latest release. Newer betas can keep coming out meanwhile. A beta from before a change to the release steps (`build.yml`, `publish.yml` or `check.yml`) is skipped, because its code may not have what the new steps need; after such a change the next stable release waits for a beta that was made with it.
+2. **Stable.** On working days the Stable workflow takes the newest beta that is the last one of its version and has been out for 24 hours, builds the same commit as a stable version, with the same tests, and publishes that as the latest release. Newer betas can keep coming out meanwhile. A beta from before a change to the release steps (`build.yml`, `installer.yml`, `publish.yml` or `check.yml`) is skipped, because its code may not have what the new steps need. The next stable release waits for a beta made with those steps.
 
 If anything fails, the run stops and the last release stays the latest one.
 
@@ -159,3 +161,5 @@ Close a `release-blocker` as completed when it is fixed: only betas made after t
 Commit titles since the version before set the version: `feat:` raises the middle number, anything else the last one.
 
 The app updates itself from these releases, so a release must carry `latest.yml`, `latest-linux.yml`, `Atrium-win-x64.exe.blockmap` and `SHA256SUMS` beside the installers, and the file names must stay as they are. `SHA256SUMS.sig` is its signature ([docs/releases.md](docs/releases.md)). A pull request that touches the installers or the updater runs the whole installer build and its tests too.
+
+The [build workflow](.github/workflows/build.yml) shares one desktop bundle and changelog between the Windows and Linux packages. Each Mac builds them alongside its core and share extension. The [installer workflow](.github/workflows/installer.yml) packages that bundle with the core for each system. Each format has its own installation test. Windows, Linux and both Mac architectures also update a separate copy. When adding a native dependency, include its target files in the desktop archive and in `app/electron-builder.yml`.

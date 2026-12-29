@@ -1,0 +1,30 @@
+name: Set up the app
+description: Install the locked dependencies on Linux, once per Node version and lock file
+inputs:
+  save:
+    description: Only the lint job on main fills the cache
+    default: "false"
+runs:
+  using: composite
+  steps:
+    - id: node
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: 22
+        package-manager-cache: false
+    # Save the clean installation before any build or test writes to it. Never fall
+    # back to an older lock file, even when only one package changed.
+    - id: modules
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: app/node_modules
+        key: app-${{ runner.os }}-${{ runner.arch }}-${{ steps.node.outputs.node-version }}-${{ hashFiles('app/package.json', 'app/package-lock.json', 'app/.npmrc', '.github/actions/app/action.yml') }}
+    - if: steps.modules.outputs.cache-hit != 'true'
+      shell: bash
+      working-directory: app
+      run: npm ci --prefer-offline
+    - if: inputs.save == 'true' && steps.modules.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: app/node_modules
+        key: ${{ steps.modules.outputs.cache-primary-key }}

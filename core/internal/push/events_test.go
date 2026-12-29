@@ -2,6 +2,7 @@ package push
 
 import (
 	"context"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -16,7 +17,17 @@ func testEvents(t *testing.T) {
 	copied.ID = "b"
 	later := Event{ID: "c", Title: "Lunch", Start: now.Add(50 * time.Minute)}
 	list := []Event{later, meeting, copied}
+	var mu sync.Mutex
+	addEvent := func(e Event) {
+		// Finish any tick that already read the device's previous settings.
+		synctest.Wait()
+		mu.Lock()
+		list = append(list, e)
+		mu.Unlock()
+	}
 	w.Events = func(_ context.Context, from, to time.Time) (out []Event, _ error) {
+		mu.Lock()
+		defer mu.Unlock()
 		for _, e := range list {
 			if !e.Start.Before(from) && !e.Start.After(to) {
 				out = append(out, e)
@@ -59,14 +70,14 @@ func testEvents(t *testing.T) {
 	d.Preview = false
 	w.add(d)
 	secret := Event{ID: "d", Title: "Dentist", Place: "Utrecht", Link: "https://meet.example.com/y", Start: time.Now().Add(5 * time.Minute)}
-	list = append(list, secret)
+	addEvent(secret)
 	time.Sleep(time.Minute)
 	w.expect(note{Title: "Er begint zo een afspraak", Body: clock(secret), Event: "event:d"})
 
 	time.Sleep(time.Second) // not at the moment it looks: it could still see the old setting
 	d.Before = -1
 	w.add(d)
-	list = append(list, Event{ID: "e", Title: "Never", Start: time.Now().Add(time.Minute)})
+	addEvent(Event{ID: "e", Title: "Never", Start: time.Now().Add(time.Minute)})
 	time.Sleep(2 * time.Minute)
 	w.expect()
 }

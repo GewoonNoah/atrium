@@ -8,6 +8,9 @@
 #
 # The Dockerfile in the root of the repository makes the same server with Atrium in the browser.
 
+# CI supplies a warm go-cache as a named build context. It can start empty.
+FROM scratch AS go-cache
+
 FROM golang:1.27-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa AS build
 WORKDIR /src
 COPY go.mod go.sum ./
@@ -15,7 +18,8 @@ COPY third_party ./third_party
 RUN go mod download
 COPY . ./
 ENV CGO_ENABLED=0
-RUN go build -trimpath -ldflags="-s -w" -o /out/atrium-sync ./cmd/atrium-sync \
+RUN --mount=type=bind,from=go-cache,target=/root/.cache/go-build,rw \
+    go build -trimpath -ldflags="-s -w" -o /out/atrium-sync ./cmd/atrium-sync \
  && mkdir -p /out/data && chown 10001:10001 /out/data && chmod 700 /out/data
 
 FROM scratch

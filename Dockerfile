@@ -22,6 +22,9 @@ RUN if timeout 120 git clone --quiet --bare --filter=tree:0 https://github.com/I
   else echo "No history: the page links to GitHub for what is new."; fi
 RUN npm run build:web
 
+# CI supplies a warm go-cache as a named build context. It can start empty.
+FROM scratch AS go-cache
+
 FROM golang:1.27-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa AS build
 WORKDIR /src
 COPY core/go.mod core/go.sum ./
@@ -29,7 +32,8 @@ COPY core/third_party ./third_party
 RUN go mod download
 COPY core/ ./
 ENV CGO_ENABLED=0
-RUN go build -trimpath -ldflags="-s -w" -o /out/atrium-sync ./cmd/atrium-sync \
+RUN --mount=type=bind,from=go-cache,target=/root/.cache/go-build,rw \
+    go build -trimpath -ldflags="-s -w" -o /out/atrium-sync ./cmd/atrium-sync \
  && mkdir -p /out/data && chown 10001:10001 /out/data && chmod 700 /out/data
 
 FROM scratch

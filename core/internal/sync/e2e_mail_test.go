@@ -718,8 +718,9 @@ func TestSignOutKeepsMailboxes(t *testing.T) {
 func TestMailboxChangesWakeTheSync(t *testing.T) {
 	a, b := newComputer(t, "alpha"), newComputer(t, "beta")
 	pair(t, a, b)
-	a.eng.Start(a.ctx)
-	b.eng.Start(b.ctx)
+	// Stop both long polls before the test server waits for its clients in Cleanup.
+	a.eng.Start(t.Context())
+	b.eng.Start(t.Context())
 	time.Sleep(100 * time.Millisecond)
 	a.add(web(boxes.ProviderOutlook, "me@org.example", "Org"))
 	for end := time.Now().Add(10 * time.Second); b.names() != "Org"; time.Sleep(20 * time.Millisecond) {
