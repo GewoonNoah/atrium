@@ -3,6 +3,7 @@ import { Spoiler } from '@/components/Spoiler'
 import { misleadingHost } from './linkHost'
 import { linkify } from './links'
 import { pipeTables, type Piece, type PipeTable } from './pipeTable'
+import { strayMarks } from './strayMarks'
 
 const TAGS = new Set(
   'b strong i em u s del code pre blockquote ul ol li sub sup thead tbody tr th td'.split(' '),
@@ -158,7 +159,7 @@ function convert(node: Node, key: number, words: Words): ReactNode {
 
 /** Rebuilds the core's formatted text as React elements. Unknown markup becomes plain text. */
 export function richText(html: string, words: Words = asIs): ReactNode {
-  const doc = new DOMParser().parseFromString(html, 'text/html')
+  const doc = new DOMParser().parseFromString(strayMarks(html), 'text/html')
   return inside(doc.body, words)
 }
 
