@@ -15,5 +15,7 @@ describe('SETTING_ENTRIES', () => {
     for (const q of ['gif', 'gif api key', 'giphy', 'gif key', 'gif api key toevoegen'])
       expect(first(q), q).toBe('giphy-key')
   })
+  it('finds the switch for agent messages', () =>
+    expect(first('agent messages')).toBe('agent-messages'))
   it('finds the key for AI', () => expect(first('ai api key')).toBe('ai-key'))
 })

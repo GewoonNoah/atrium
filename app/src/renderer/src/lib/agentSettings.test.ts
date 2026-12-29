@@ -43,6 +43,13 @@ describe('settings for an AI agent', () => {
     expect(all.quietUntil?.value).toBe('off')
   })
 
+  it('has no way to what agents may do themselves', () => {
+    const names = Object.keys(describeSettings(defaultPrefs, desktop))
+    expect(names.filter((name) => /agent/i.test(name))).toEqual([])
+    for (const name of ['as_agent', 'asAgent', 'agent-messages', 'agents'])
+      expect(() => change({ [name]: true }), name).toThrow()
+  })
+
   it('takes back every value it shows', () => {
     const all = describeSettings(defaultPrefs, desktop)
     const values = Object.fromEntries(Object.entries(all).map(([name, s]) => [name, s.value]))

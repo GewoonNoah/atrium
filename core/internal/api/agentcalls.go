@@ -9,8 +9,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"mime"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -267,7 +269,7 @@ func (s *Server) agentServe(w http.ResponseWriter, r *http.Request, api *http.Se
 		fail(&apiError{http.StatusNotFound, "not_found", "Not found"})
 		return
 	}
-	to := s.agentTarget(api, call, body)
+	to := s.showMark(call, s.agentTarget(api, call, body))
 	if err = s.checkMark(r, call, body); err != nil {
 		fail(err)
 		return
@@ -346,7 +348,111 @@ func ownTxn(body []byte) []byte {
 	return out
 }
 
-// checkMark keeps the mark of an agent out of chats where the user did not turn it on: someone who
+// whereMark is where the user turns the mark on, for an agent to pass on.
+const whereMark = "in Atrium: Settings, AI and speech, Allow agent messages"
+
+// mayMark says whether an agent may write as an agent in a chat. The setting counts for every chat.
+// Until the user makes that choice, the chats keep it where they turned it on one by one before.
+func (s *Server) mayMark(chat *model.Chat) bool {
+	if on := s.Agent.AsAgent(); on != nil {
+		return *on
+	}
+	return chat.Agents
+}
+
+// markedChats counts the chats that the user turned it on for one by one, of those that they see.
+func (s *Server) markedChats(ctx context.Context) (int, error) {
+	if !s.following() {
+		if s.Store == nil {
+			return 0, nil
+		}
+		return s.Store.CountAgentChats(ctx)
+	}
+	n, cursor := 0, ""
+	for {
+		page, err := fromThere[struct {
+			Chats []model.Chat `json:"chats"`
+			Next  string       `json:"next_cursor"`
+		}](ctx, s, "/v1/chats?filter=all&limit=200&cursor="+url.QueryEscape(cursor))
+		if err != nil {
+			return n, err
+		}
+		for _, c := range page.Chats {
+			if c.Agents {
+				n++
+			}
+		}
+		if page.Next == "" || page.Next == cursor {
+			return n, nil
+		}
+		cursor = page.Next
+	}
+}
+
+// chatAnswers are the calls that answer with a chat or a list of them.
+var chatAnswers = map[string]bool{
+	"GET /v1/chats": true, "GET /v1/chats/{id}": true, "PATCH /v1/chats/{id}": true,
+	"POST /v1/accounts/{id}/chats": true, "POST /v1/accounts/{id}/groups": true,
+}
+
+// showMark lets "agents" of a chat tell an agent what counts now: the setting, once there is one.
+func (s *Server) showMark(call agentCall, to http.Handler) http.Handler {
+	on := s.Agent.AsAgent()
+	if on == nil || !chatAnswers[call.pattern] {
+		return to
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		rec := &recorder{}
+		to.ServeHTTP(rec, r)
+		body := rec.body.Bytes()
+		if rec.status < 300 {
+			body = withMark(body, *on)
+		}
+		maps.Copy(w.Header(), rec.Header())
+		w.Header().Del("Content-Length")
+		w.WriteHeader(cmp.Or(rec.status, http.StatusOK))
+		_, _ = w.Write(body)
+	})
+}
+
+func withMark(body []byte, on bool) []byte {
+	var out map[string]json.RawMessage
+	if json.Unmarshal(body, &out) != nil || out == nil {
+		return body
+	}
+	set := func(chat map[string]json.RawMessage) {
+		if chat == nil {
+			return
+		}
+		delete(chat, "agents")
+		if on {
+			chat["agents"] = json.RawMessage("true")
+		}
+	}
+	if list, ok := out["chats"]; ok {
+		var chats []map[string]json.RawMessage
+		if json.Unmarshal(list, &chats) != nil {
+			return body
+		}
+		for _, chat := range chats {
+			set(chat)
+		}
+		raw, err := json.Marshal(chats)
+		if err != nil {
+			return body
+		}
+		out["chats"] = raw
+	} else {
+		set(out)
+	}
+	raw, err := json.Marshal(out)
+	if err != nil {
+		return body
+	}
+	return raw
+}
+
+// checkMark keeps the mark of an agent out of chats while the user did not allow it: someone who
 // does not work with agents would only wonder about it. An agent cannot turn it on itself.
 func (s *Server) checkMark(r *http.Request, call agentCall, body []byte) error {
 	if strings.HasPrefix(call.pattern, "PATCH /v1/chats") {
@@ -356,7 +462,7 @@ func (s *Server) checkMark(r *http.Request, call agentCall, body []byte) error {
 		}
 		_ = json.Unmarshal(body, &in) // the route says what is wrong with it
 		if _, batch := in.Patch["agents"]; batch || in.Agents != nil {
-			return &apiError{http.StatusForbidden, "not_allowed", "Only the user can turn this on, in Atrium: the menu of the chat, More, Agent messages"}
+			return &apiError{http.StatusForbidden, "not_allowed", "Only the user can turn this on, " + whereMark}
 		}
 		return nil
 	}
@@ -387,12 +493,12 @@ func (s *Server) checkMark(r *http.Request, call agentCall, body []byte) error {
 		id = planned.ChatID
 	}
 	chat, err := s.shownChat(ctx, id)
-	if err != nil || chat.Agents {
+	if err != nil || s.mayMark(chat) {
 		return err
 	}
-	return &apiError{http.StatusBadRequest, "no_agents_here", "The people in this chat do not work with agents, so nothing was sent. " +
+	return &apiError{http.StatusBadRequest, "no_agents_here", "The user has not allowed agent messages, so nothing was sent. " +
 		"Send it without as_agent and without a line about an agent, as a message of the user. " +
-		"If they do work with agents, the user can turn it on in Atrium: the menu of the chat, More, Agent messages"}
+		"Only the user can allow agent messages, " + whereMark}
 }
 
 // quietRead says whether a chat is marked as read without telling the other side.

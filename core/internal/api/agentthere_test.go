@@ -167,12 +167,24 @@ func TestAnAgentWorksInTheChatsOnTheScreen(t *testing.T) {
 		t.Error("the file is not in the chat on the screen")
 	}
 
-	// The mark of an agent depends on the chat there.
+	// The mark of an agent depends on the setting here, and before there is one on the chat there.
 	marked := map[string]any{"chat_id": chat, "text": "From me", "as_agent": true}
-	if text, failed := c.tool("send_message", marked); !failed || !strings.Contains(text, "do not work with agents") {
+	if text, failed := c.tool("send_message", marked); !failed || !strings.Contains(text, "has not allowed agent messages") {
 		t.Errorf("a mark in a chat without agents: %q", text)
 	}
 	call(t, there, "PATCH", "/v1/chats/"+chat, map[string]any{"agents": true}, nil)
+	c.must("send_message", marked, nil)
+	if got := setMark(t, here, nil); got.Chats == nil || *got.Chats != 1 {
+		t.Errorf("chats there with the mark: %+v", got)
+	}
+	setMark(t, here, false)
+	if text, failed := c.tool("send_message", marked); !failed {
+		t.Errorf("a mark while it is off here: %q", text)
+	}
+	if agentsIn(c, chat) {
+		t.Error("the agent hears that it may use the mark there")
+	}
+	setMark(t, here, true)
 	c.must("send_message", marked, nil)
 
 	// What belongs to this computer says so, and nothing of it happens here in silence.

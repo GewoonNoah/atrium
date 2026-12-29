@@ -245,7 +245,7 @@ export interface Chat {
   /** A name only this user sees; `title` already includes it. */
   custom_title?: string
   mentions_only: boolean
-  /** People here work with AI agents too: only here may an agent send with its mark. */
+  /** An agent may send with its mark here, from before AgentAccess.as_agent was there for all chats. */
   agents?: boolean
   /** A stranger the user has not accepted yet. */
   request: boolean
@@ -727,11 +727,21 @@ export interface AgentAccess {
   mailboxes?: string[] | null
   /** The same for the calendars. */
   calendars?: string[] | null
+  /**
+   * Whether agents may send messages with the mark of an agent, in every chat. Null until the person
+   * chooses: then only the chats count where it was turned on one by one (Chat.agents).
+   */
+  as_agent?: boolean | null
+  /** How many chats that are, while as_agent is null. */
+  as_agent_chats?: number
 }
 
 /** What the person can change about it. What is left out stays. */
-export type AgentAccessChange = Partial<Omit<AgentAccess, 'command' | 'args' | 'level'>> & {
+export type AgentAccessChange = Partial<
+  Omit<AgentAccess, 'command' | 'args' | 'level' | 'as_agent' | 'as_agent_chats'>
+> & {
   level?: AgentLevel
+  as_agent?: boolean
 }
 
 /** off: nothing. read: read. ask: also change, and send after a question. full: send by itself. */
@@ -1026,7 +1036,6 @@ export interface ChatPatch {
   done_at?: number | null
   low_priority?: boolean
   mentions_only?: boolean
-  agents?: boolean
   custom_title?: string
 }
 

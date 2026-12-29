@@ -87,12 +87,20 @@ func (s *Server) agentStatus(w http.ResponseWriter, r *http.Request) (any, error
 	return out, nil
 }
 
-func (s *Server) agentAccess(http.ResponseWriter, *http.Request) (any, error) {
-	return map[string]any{
+func (s *Server) agentAccess(_ http.ResponseWriter, r *http.Request) (any, error) {
+	out := map[string]any{
 		"enabled": s.Agent.Enabled(), "level": s.Agent.Level(), "mail": s.Agent.ChosenMailLevel(),
 		"calendar": s.Agent.ChosenCalendarLevel(), "mailboxes": s.Agent.MailOnly(), "calendars": s.Agent.CalendarOnly(),
-		"command": s.Agent.Command(), "args": []string{"mcp"},
-	}, nil
+		"as_agent": s.Agent.AsAgent(), "command": s.Agent.Command(), "args": []string{"mcp"},
+	}
+	if s.Agent.AsAgent() == nil {
+		n, err := s.markedChats(r.Context())
+		if err != nil {
+			s.Log.Warn().Err(err).Msg("Could not count the chats where agents write as an agent")
+		}
+		out["as_agent_chats"] = n
+	}
+	return out, nil
 }
 
 func (s *Server) setAgentAccess(w http.ResponseWriter, r *http.Request) (any, error) {
@@ -104,11 +112,12 @@ func (s *Server) setAgentAccess(w http.ResponseWriter, r *http.Request) (any, er
 		// Null is all of them, a list only these.
 		Mailboxes json.RawMessage `json:"mailboxes"`
 		Calendars json.RawMessage `json:"calendars"`
+		AsAgent   *bool           `json:"as_agent"`
 	}
 	if err := decode(w, r, &in); err != nil {
 		return nil, err
 	}
-	if in.Enabled == nil && in.Mail == nil && in.Calendar == nil && in.Mailboxes == nil && in.Calendars == nil {
+	if in.Enabled == nil && in.Mail == nil && in.Calendar == nil && in.Mailboxes == nil && in.Calendars == nil && in.AsAgent == nil {
 		return nil, badRequest("Say whether access is enabled")
 	}
 	if in.Level != "" && !in.Level.Valid() {
@@ -141,6 +150,11 @@ func (s *Server) setAgentAccess(w http.ResponseWriter, r *http.Request) (any, er
 		}
 		if *in.Calendar == agent.MailOff || *in.Calendar == agent.MailRead {
 			s.agentRequests.DeclineCalendar()
+		}
+	}
+	if in.AsAgent != nil {
+		if err := s.Agent.SetAsAgent(*in.AsAgent); err != nil {
+			return nil, err
 		}
 	}
 	if in.Enabled == nil {

@@ -43,6 +43,100 @@ func agentsIn(c *mcpClient, chat string) bool {
 	return one.Agents
 }
 
+type markAccess struct {
+	AsAgent *bool `json:"as_agent"`
+	Chats   *int  `json:"as_agent_chats"`
+}
+
+// setMark is the switch in the settings of the app; nil only reads it.
+func setMark(t *testing.T, ts *httptest.Server, on any) (out markAccess) {
+	t.Helper()
+	method, body := "GET", any(nil)
+	if on != nil {
+		method, body = "PUT", map[string]any{"as_agent": on}
+	}
+	if code := call(t, ts, method, "/v1/agent-access", body, &out); code != 200 {
+		t.Fatalf("%s agent-access: %d", method, code)
+	}
+	return out
+}
+
+// Before there was one switch, people turned it on for one chat at a time. Those chats keep it, and no
+// other gets it, until the person chooses for all of them.
+func TestChatsKeepTheMarkUntilThePersonChooses(t *testing.T) {
+	ts, dir := serveAgent(t)
+	allow(t, ts, "full")
+	c := startMCP(t, dir)
+	var list struct{ Chats []struct{ ID string } }
+	c.must("list_chats", map[string]any{"filter": "all", "limit": 200}, &list)
+	before, other := aChat(c, "edit"), ""
+	for _, one := range list.Chats {
+		if one.ID != before {
+			other = one.ID
+			break
+		}
+	}
+	marked := func(chat string) bool {
+		t.Helper()
+		_, failed := c.tool("send_message", map[string]any{"chat_id": chat, "text": "Hi", "as_agent": true})
+		var all struct {
+			Chats []struct {
+				ID     string
+				Agents bool
+			}
+		}
+		c.must("list_chats", map[string]any{"filter": "all", "limit": 200}, &all)
+		for _, one := range all.Chats {
+			if one.ID == chat && one.Agents != agentsIn(c, chat) {
+				t.Errorf("list_chats and get_chat differ about %s", chat)
+			}
+		}
+		if agentsIn(c, chat) == failed {
+			t.Errorf("get_chat says %v, and sending failed: %v", !failed, failed)
+		}
+		return !failed
+	}
+
+	if got := setMark(t, ts, nil); got.AsAgent != nil || got.Chats == nil || *got.Chats != 0 || marked(before) {
+		t.Fatalf("it is not off at the start: %+v", got)
+	}
+	call(t, ts, "PATCH", "/v1/chats/"+before, map[string]any{"agents": true}, nil) // as an earlier version did
+	if got := setMark(t, ts, nil); got.AsAgent != nil || got.Chats == nil || *got.Chats != 1 {
+		t.Errorf("the app does not hear about the chat from before: %+v", got)
+	}
+	if !marked(before) || marked(other) {
+		t.Error("only the chat from before has it")
+	}
+	if got := setMark(t, ts, true); got.AsAgent == nil || !*got.AsAgent || got.Chats != nil || !marked(before) || !marked(other) {
+		t.Errorf("on is not on everywhere: %+v", got)
+	}
+	if got := setMark(t, ts, false); got.AsAgent == nil || *got.AsAgent || got.Chats != nil || marked(before) || marked(other) {
+		t.Errorf("off is not off everywhere: %+v", got)
+	}
+}
+
+// What an agent can reach of the app has no way to this switch either.
+func TestAnAgentCannotAllowItsOwnMessages(t *testing.T) {
+	ts, dir := serveAgent(t)
+	allow(t, ts, "full")
+	key := agentKey(t, dir)
+	for _, method := range []string{"GET", "PUT", "PATCH", "POST"} {
+		req, _ := http.NewRequest(method, ts.URL+"/v1/agent-access", strings.NewReader(`{"as_agent":true}`))
+		req.Header.Set("Authorization", "Bearer "+key)
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = res.Body.Close()
+		if res.StatusCode < 400 {
+			t.Errorf("%s with the key of an agent: %d", method, res.StatusCode)
+		}
+	}
+	if got := setMark(t, ts, nil); got.AsAgent != nil {
+		t.Error("an agent chose for the user")
+	}
+}
+
 func TestAMessageKeepsTheMarkOfAnAgent(t *testing.T) {
 	ts, dir := serveAgent(t)
 	allow(t, ts, "full")
@@ -66,6 +160,7 @@ func TestAMessageKeepsTheMarkOfAnAgent(t *testing.T) {
 	for path, body := range map[string]string{
 		"/chats/" + chat: `{"agents":true}`,
 		"/chats":         `{"ids":["` + chat + `"],"patch":{"agents":true}}`,
+		"/agent-access":  `{"as_agent":true}`,
 	} {
 		req, _ := http.NewRequest("PATCH", ts.URL+"/v1/agent"+path, strings.NewReader(body))
 		req.Header.Set("Authorization", "Bearer "+key)
@@ -78,7 +173,10 @@ func TestAMessageKeepsTheMarkOfAnAgent(t *testing.T) {
 			t.Errorf("an agent turned it on with %s: %d", path, res.StatusCode)
 		}
 	}
-	if call(t, ts, "PATCH", "/v1/chats/"+chat, map[string]any{"agents": true}, nil); !agentsIn(c, chat) {
+	if access := setMark(t, ts, nil); access.AsAgent != nil {
+		t.Fatalf("an agent chose for the user: %v", *access.AsAgent)
+	}
+	if setMark(t, ts, true); !agentsIn(c, chat) {
 		t.Fatal("the agent does not see that it may use the mark")
 	}
 
@@ -183,7 +281,7 @@ func TestATriggerAlwaysNeedsAYes(t *testing.T) {
 	if len(starts.List()) != 1 {
 		t.Error("no trigger after a yes")
 	}
-	if chat, err := st.GetChat(ctx, chats[0].ID); err != nil || !chat.Agents {
-		t.Errorf("the agent that starts cannot answer as an agent: %v", err)
+	if chat, err := st.GetChat(ctx, chats[0].ID); err != nil || chat.Agents || access.AsAgent() != nil {
+		t.Errorf("a trigger also let agents write as an agent: %v", err)
 	}
 }

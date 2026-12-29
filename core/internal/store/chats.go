@@ -648,3 +648,9 @@ func (s *Store) MessageTS(ctx context.Context, id string) (string, int64, error)
 
 // Emit publishes an event that is not tied to a row (typing, login).
 func (s *Store) Emit(typ string, data any) { s.emit(typ, data) }
+
+// CountAgentChats counts the chats where the user let agents write as an agent, one by one.
+func (s *Store) CountAgentChats(ctx context.Context) (n int, err error) {
+	err = s.r.QueryRowContext(ctx, "SELECT COUNT(*) FROM chats WHERE agents = 1 AND hidden = 0").Scan(&n)
+	return n, err
+}

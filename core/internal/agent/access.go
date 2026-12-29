@@ -31,6 +31,8 @@ const (
 
 	mailOnlyFile     = "mail-only"
 	calendarOnlyFile = "calendar-only"
+
+	asAgentFile = "as-agent"
 )
 
 // How far agents may go with mail, and with the calendars. These are choices of their own beside Level.
@@ -65,6 +67,9 @@ type Access struct {
 	// mailOnly and calendarOnly are the mailboxes and calendars that agents may reach. Nil is all of
 	// them, also those that come later.
 	mailOnly, calendarOnly []string
+
+	// asAgent is whether agents may write as an agent, in every chat. Nil until the person chooses.
+	asAgent *bool
 }
 
 type accessData struct {
@@ -85,6 +90,7 @@ func NewAccess(dir, core string) *Access {
 	return &Access{
 		dir: dir, exe: core, mail: levelIn(dir, mailLevelFile), calendar: levelIn(dir, calendarLevelFile),
 		mailOnly: onlyIn(dir, mailOnlyFile), calendarOnly: onlyIn(dir, calendarOnlyFile),
+		asAgent: asAgentIn(dir),
 	}
 }
 
@@ -276,6 +282,49 @@ func (a *Access) chooseOnly(choice *[]string, file string, ids []string) error {
 		return err
 	}
 	*choice = ids
+	return nil
+}
+
+// asAgentIn reads whether agents may write as an agent. Without a file the person did not choose yet;
+// one that cannot be read is no.
+func asAgentIn(dir string) *bool {
+	raw, err := os.ReadFile(filepath.Join(dir, asAgentFile)) // #nosec G304 -- a fixed name
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	on := err == nil && strings.TrimSpace(string(raw)) == "on"
+	return &on
+}
+
+// AsAgent says whether agents may send messages with the mark of an agent, in every chat. Nil is that
+// the person did not choose yet: then only the chats count where they turned it on before there was
+// one switch for all of them (model.Chat.Agents).
+func (a *Access) AsAgent() *bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.asAgent == nil {
+		return nil
+	}
+	on := *a.asAgent
+	return &on
+}
+
+// SetAsAgent stores the choice.
+func (a *Access) SetAsAgent(on bool) error {
+	if err := os.MkdirAll(a.dir, 0o700); err != nil {
+		return err
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	text := "on"
+	if !on {
+		text = "off"
+		a.asAgent = &on // off counts right away, also when it cannot be written
+	}
+	if err := writeFile(filepath.Join(a.dir, asAgentFile), []byte(text)); err != nil {
+		return err
+	}
+	a.asAgent = &on
 	return nil
 }
 

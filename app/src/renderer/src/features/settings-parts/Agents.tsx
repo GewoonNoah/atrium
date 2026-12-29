@@ -120,6 +120,35 @@ export function AgentSettings() {
           />
         </Row>
       )}
+      {access?.enabled && access.as_agent !== undefined && (
+        <Switch
+          id="agent-messages"
+          title="Allow agent messages"
+          hint="Agents can then send messages in every chat as themselves. Those start with the line 🤖 Agent, so people see that an agent wrote them. When this is off, agents only write as you. What agents may do, above, still counts."
+          checked={access.as_agent ?? false}
+          disabled={busy}
+          onChange={(as_agent) => void change({ as_agent })}
+        />
+      )}
+      {access?.enabled && access.as_agent === null && !!access.as_agent_chats && (
+        <Row
+          title={
+            access.as_agent_chats === 1
+              ? 'Still on in 1 chat'
+              : `Still on in ${access.as_agent_chats} chats`
+          }
+          hint="You turned this on there before it was one setting for all chats. It stays that way until you choose: turn it on above for every chat, or off everywhere."
+        >
+          <button
+            type="button"
+            className="btn"
+            disabled={busy}
+            onClick={() => void change({ as_agent: false })}
+          >
+            Turn off everywhere
+          </button>
+        </Row>
+      )}
       {access?.enabled && access.mail && (
         <Row
           id="agents-mail"

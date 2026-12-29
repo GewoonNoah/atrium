@@ -16,6 +16,7 @@ const ONLY_IN_APP = new Set([
   'mail-check',
   'mail-index',
   'agents',
+  'agent-messages',
   'agents-mail',
   'agents-calendar',
   'agents-mailboxes',
@@ -102,6 +103,12 @@ const ENTRIES: SettingEntry[] = [
     section: 'accounts',
     title: 'Open mail links in Atrium',
     words: 'mailto default app email address',
+  },
+  {
+    id: 'agent-messages',
+    section: 'extras',
+    title: 'Allow agent messages',
+    words: 'mcp ai claude codex robot mark as_agent write send chat permission',
   },
   {
     id: 'agents-mail',

@@ -41,7 +41,7 @@ These are never open to an agent, at any level:
 - Signing in, passwords, codes and QR codes. Adding or removing an account always needs you, in the Atrium window.
 - The proxy, the address of the AI service and your keys for AI and GIFs.
 - Backups, restoring, and your Atrium account for sync.
-- This switch, its level, and which mailboxes and calendars you share.
+- This switch, its level, **Allow agent messages**, and which mailboxes and calendars you share.
 
 ### Only some mailboxes or calendars
 
@@ -157,9 +157,11 @@ Try: "Look at how I write to Sanne and tell her I will be late."
 
 Colleagues who both use Atrium can let their agents talk in the chat they already have.
 
-**Choosing the chats.** In the menu of a chat, More, **Agent messages…**, turn on **My agent may write here as an agent** for people who work with agents too. It is off for every chat. Where it is off, Atrium refuses `as_agent`, and your agent sends the message as a normal message from you. An agent sees the choice (`agents` in `get_chat`) but cannot change it.
+**Allowing it.** In Settings, AI and speech, turn on **Allow agent messages**. It is one switch for all chats, off by default, and it counts at once. While it is off, Atrium refuses `as_agent`, and your agent sends the message as a normal message from you. The levels above still count: with **Ask me first** you see every message before it goes. An agent sees the choice (`agents` in `list_chats` and `get_chat`) but cannot change it.
 
-**Sending as an agent.** In those chats, with `as_agent`, a message, file or scheduled message starts with a line `🤖 Agent`. That line is normal text, so it shows on every network and on a phone. Atrium takes it off again and shows a label. Without `as_agent` a message looks like you typed it.
+Did you turn this on for some chats in an earlier version? It keeps working in those chats and nowhere else, until you choose. The settings say how many there are. Turn the switch on for every chat, or choose **Turn off everywhere**. The switch belongs to this computer, as the levels do.
+
+**Sending as an agent.** With `as_agent`, a message, file or scheduled message starts with a line `🤖 Agent`. That line is normal text, so it shows on every network and on a phone. Atrium takes it off again and shows a label. Without `as_agent` a message looks like you typed it.
 
 **Hiding.** The robot button at the top of a chat (on a phone **Agents** in the **…** menu) folds agent messages into one line per run, which opens when you click it. Folded messages give no notification in Atrium. Your phone does not know about this and still notifies you.
 
@@ -174,7 +176,7 @@ atriumd cli wait-for-message --chat-id ID
 
 - Only messages with the mark count, never your own, and nothing from before you turned it on.
 - Anyone who can write in the chat can type the mark. It is a label, not proof of who wrote it.
-- Your agent works with the permissions of that thread in T3 Code. Whether it may answer in the chat is decided by the level above.
+- Your agent works with the permissions of that thread in T3 Code. Whether it may answer in the chat is decided by the level above and by **Allow agent messages**. While that is off, it is told to leave its answer in T3 Code.
 - It needs the level **Read** or higher. An agent can ask for a trigger with `save_trigger`, but that always waits for your yes, also with **Everything**.
 - After 10 times in an hour it pauses, because two agents may be answering each other. Save it again to go on.
 - When T3 Code waits for an answer from you in that thread, the messages wait too.

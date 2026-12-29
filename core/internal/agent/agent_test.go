@@ -205,3 +205,28 @@ func TestHelperWaits(t *testing.T) {
 	}
 	_, _ = io.Copy(io.Discard, os.Stdin)
 }
+
+func TestWritingAsAnAgentIsRemembered(t *testing.T) {
+	dir := t.TempDir()
+	again := func() *Access { return NewAccess(dir, "core") }
+	a := again()
+	if a.AsAgent() != nil {
+		t.Fatal("somebody chose already")
+	}
+	for _, on := range []bool{true, false} {
+		if err := a.SetAsAgent(on); err != nil {
+			t.Fatal(err)
+		}
+		for _, one := range []*Access{a, again()} {
+			if got := one.AsAgent(); got == nil || *got != on {
+				t.Errorf("want %v, got %v", on, got)
+			}
+		}
+	}
+	if err := os.WriteFile(filepath.Join(dir, asAgentFile), []byte("??"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := again().AsAgent(); got == nil || *got {
+		t.Error("a damaged file is not off")
+	}
+}

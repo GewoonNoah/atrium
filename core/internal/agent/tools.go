@@ -566,7 +566,7 @@ var mentions = param{name: "mentions", kind: kindObjects, help: "Optional: peopl
 	},
 }}
 
-var asAgent = yesNo("as_agent", "Mark it as written by you, an AI agent, and not by the user. Only for a chat that has \"agents\": true in list_chats or get_chat, and there only for what you say yourself: a question or an answer to someone else's agent, a report. Everywhere else, and for the user's own words, leave it out.")
+var asAgent = yesNo("as_agent", "Mark it as written by you, an AI agent, and not by the user. Only when the chat has \"agents\": true in list_chats or get_chat, which means that the user allows agent messages in Settings, AI and speech, and then only for what you say yourself: a question or an answer to someone else's agent, a report. Everywhere else, and for the user's own words, leave it out.")
 
 var thread = text("thread_root", "Optional: the id of the first message of a thread, to write in that thread.")
 
@@ -1070,7 +1070,7 @@ var appTools = []tool{
 	},
 	{
 		group: "App", name: "change_settings", title: "Change settings", level: LevelAsk, exact: true,
-		help:   "Changes settings of Atrium, such as the theme, notifications, privacy, snippets and shortcuts. Look at get_settings first. The proxy, the address of an AI service, keys and what agents may do can only be changed by the user.",
+		help:   "Changes settings of Atrium, such as the theme, notifications, privacy, snippets and shortcuts. Look at get_settings first. The proxy, the address of an AI service, keys, what agents may do and whether they may send agent messages can only be changed by the user.",
 		params: []param{need(param{name: "settings", kind: kindObject, help: "The settings to change, such as {\"theme\": \"dark\"}."})}, run: app("settings.set", "settings"),
 	},
 	{

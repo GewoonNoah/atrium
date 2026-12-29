@@ -217,7 +217,8 @@ These only work in the app on the computer, and the computer refuses them when a
   Infaris. The passwords and keys of those accounts stay on the computer. For calendars in the cloud only
   signing in to Calendar by Infaris and Microsoft needs the app
 - the keys of the AI service and GIF search, unless your chats are in the cloud, and the speech model
-- AI agents, hands-free, backups and cleaning up files
+- AI agents, hands-free, backups and cleaning up files. Whether agents may send agent messages is one of
+  those settings, because it is about the agents on that computer. Hiding agent messages in a chat works here
 - keeping view-once and disappearing messages, and showing who typed but sent nothing, unless your chats
   are in the cloud or on an always-on Atrium: you see here whether they are on
 - searching all mail on the computer, and how the pages of web mailboxes stay awake
