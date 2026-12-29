@@ -32,6 +32,10 @@ export class SpeechGate {
   private loudSince = 0
   private quietSince = 0
   private talking = false
+  /** The softest moment of this second and of the one before. */
+  private soft = Infinity
+  private softBefore = Infinity
+  private secondAt = 0
 
   constructor(
     private readonly start: number,
@@ -48,6 +52,20 @@ export class SpeechGate {
     return this.talking && this.quietSince ? now - this.quietSince : 0
   }
 
+  /**
+   * Nobody talks for a second without a breath, so the softest moment is the room. Without this a
+   * vacuum cleaner that starts halfway is a voice that never ends.
+   */
+  private learn(level: number, now: number): void {
+    this.soft = Math.min(this.soft, level)
+    if (!this.secondAt) this.secondAt = now
+    if (now - this.secondAt < 1000) return
+    this.room = Math.max(this.room, Math.min(this.soft, this.softBefore))
+    this.softBefore = this.soft
+    this.soft = Infinity
+    this.secondAt = now
+  }
+
   /** `level` is the root mean square of the sound, 0 to 1. */
   push(level: number, now: number): 'waiting' | 'talking' | 'done' | 'silence' {
     const limit = Math.max(0.012, this.room * 2.6)
@@ -62,6 +80,7 @@ export class SpeechGate {
       if (this.talking) return 'talking'
       return now - this.start > this.wait && !this.loudSince ? 'silence' : 'waiting'
     }
+    this.learn(level, now)
     if (level > limit * 0.6) this.quietSince = 0
     else if (!this.quietSince) this.quietSince = now
     if (this.quietSince && now - this.quietSince >= this.pause) return 'done'
@@ -96,6 +115,8 @@ export interface Listening {
   before?: boolean
   /** Someone is quiet for a moment. Gives how much silence is enough after what was said. */
   onPause?(samples: Float32Array): Promise<number>
+  /** How long that moment is, in milliseconds. */
+  moment?: number
 }
 
 /** Kept from before the first word, which may have started softly. */
@@ -120,7 +141,7 @@ function join(frames: Float32Array[]): Float32Array {
 
 /** Listens for one thing that someone says. Rejects when there is no microphone. */
 export async function listen(options: Listening): Promise<Ear> {
-  const { wait, onLevel, deaf = 0, onPause } = options
+  const { wait, onLevel, deaf = 0, onPause, moment = MOMENT_MS } = options
   const gate = new SpeechGate(0, wait, PAUSE_MS, undefined, room)
   const frames: Float32Array[] = []
   let now = 0
@@ -160,7 +181,7 @@ export async function listen(options: Listening): Promise<Ear> {
     }
     if (state === 'done') return end(true)
     if (state === 'silence') return end(false)
-    if (!onPause || asked || asking || quiet < MOMENT_MS || frames.length > STORY_FRAMES) return
+    if (!onPause || asked || asking || quiet < moment || frames.length > STORY_FRAMES) return
     asked = asking = true
     const mine = pauses
     void onPause(join(frames))

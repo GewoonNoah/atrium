@@ -218,12 +218,14 @@ export class Speech {
 
   /**
    * `heard` gets the text up to now, each time there is more of it. No samples at all only gets the
-   * model ready, for someone who is about to talk. `latin` is for what was just said to hands-free.
+   * model ready, for someone who is about to talk. `latin` is for what was just said to hands-free,
+   * and `names` are those that can be in it.
    */
   async transcribe(
     samples: unknown,
     heard: (sofar: string) => void,
     latin = false,
+    names: string[] = [],
   ): Promise<string> {
     if (!(samples instanceof Float32Array)) throw new Error('Could not read this voice message.')
     if (samples.length > MAX_SECONDS * SAMPLE_RATE) {
@@ -233,7 +235,7 @@ export class Speech {
     // long recording. A copy, because a view would send the whole recording along.
     let text = ''
     for (const part of splitAtSilence(samples)) {
-      const more = await this.queue(part.slice(), latin)
+      const more = await this.queue(part.slice(), latin, names)
       if (!more) continue
       text = text ? `${text} ${more}` : more
       heard(text)
@@ -241,13 +243,13 @@ export class Speech {
     return text
   }
 
-  private queue(samples: Float32Array, latin: boolean): Promise<string> {
-    const job = this.last.then(() => this.run(samples, latin))
+  private queue(samples: Float32Array, latin: boolean, names: string[]): Promise<string> {
+    const job = this.last.then(() => this.run(samples, latin, names))
     this.last = job.catch(() => undefined)
     return job
   }
 
-  private async run(samples: Float32Array, latin: boolean): Promise<string> {
+  private async run(samples: Float32Array, latin: boolean, names: string[]): Promise<string> {
     if ((await this.getState()).status !== 'ready') {
       throw new Error('Download the speech model in Settings first.')
     }
@@ -255,9 +257,9 @@ export class Speech {
     const talking = latin || samples.length === 0
     const { native } = this
     try {
-      return await this.ask(samples, latin).catch((error: unknown) => {
+      return await this.ask(samples, latin, names).catch((error: unknown) => {
         if (native === this.native) throw error
-        return this.ask(samples, latin)
+        return this.ask(samples, latin, names)
       })
     } finally {
       if (talking) this.talkUntil = Date.now() + TALK_MS
@@ -266,7 +268,7 @@ export class Speech {
     }
   }
 
-  private ask(samples: Float32Array, latin: boolean): Promise<string> {
+  private ask(samples: Float32Array, latin: boolean, names: string[]): Promise<string> {
     const worker = (this.worker ??= this.start())
     return new Promise<string>((resolve, reject) => {
       const gone = (): void => {
@@ -282,7 +284,7 @@ export class Speech {
       }
       worker.once('exit', gone)
       worker.once('message', answer)
-      worker.postMessage({ folder: this.folder, samples, latin } satisfies SpeechRequest)
+      worker.postMessage({ folder: this.folder, samples, latin, names } satisfies SpeechRequest)
     })
   }
 

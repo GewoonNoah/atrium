@@ -63,17 +63,32 @@ In Dutch or English, in your own words. These are examples:
 
 You can say more than one thing at once: *archive this and read the next one*. In the window of Atrium you can also say what is in the command bar, such as *new chat*, *only Telegram* or the name of a mailbox, and “this” is about the chat or mail that is open there.
 
+One short word is the hardest to hear right. The speech model on your computer therefore expects the words of commands, and a command that was heard as another word with the same sound, such as *volgde* for *volgende*, still works. That needs no AI service. A command that cannot be undone has to be heard exactly.
+
 Say *help* to hear the most useful ones. With **Understand more with AI** on, your AI service works out what the rules do not know.
 
 Atrium reads a message back and waits for your yes before it goes out. If something was heard wrong, say the new text, or no. You can turn that off, but deleting a message, blocking someone, sending a mail and starting an agent always ask. After sending, Atrium tells you when the network refused the message. Reading out loud never sends a read receipt.
+
+### Names
+
+Names are what every speech recognition gets wrong most, because they are in no dictionary. Atrium does four things about that:
+
+- **The speech model on your computer knows your names.** Those of your latest 400 chats count as likely words. They stay on your computer. An AI service gets the names of your 50 latest chats only when you turn on **Tell your AI service the names of your contacts**; it is off at first.
+- **A name that fits nobody is compared by its sound.** When you send something, what is read back says who Atrium thinks it is: *To Tjeerd: I will be late. Send it?* For other things it asks: *I heard Keert. Do you mean Tjeerd?*
+- **You can correct the person and keep the text.** Say *no, to Sanne*, *no, I mean Sanne* or *wrong person*. That also works after Atrium read the wrong chat to you.
+- **It learns.** After your yes it remembers how that name was heard, and next time it knows at once.
+
+When two people have the same name, the one you wrote with in the last two weeks is meant if the others were silent for two months. Otherwise Atrium asks. A person goes before a group with that name in it.
 
 ## At your computer
 
 1. Open Settings, **Hands-free** and press **Download** to get the speech model: 660 MB, once. It is the same one that turns voice messages into text, and what you say never leaves your computer. It uses about 2 GB of memory while it works, and all the time with **Listen for “Atrium”** on. Or add an AI key in Settings, AI and speech: any OpenAI-compatible service that turns speech into text will do. With both, Atrium uses the model.
 2. Turn on **Hands-free**.
-3. Press <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>Space</kbd> and talk. A rising tone means that it is your turn. It stops listening when you stop talking: almost at once after a short answer such as “yes” or “next”, and later when your sentence is not finished. That works best with the speech model; the AI service always waits a little over a second.
+3. Press <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>Space</kbd> and talk. A rising tone means that it is your turn. It stops listening when you stop talking: almost at once after a short answer such as “yes” or “next”, and later when your sentence is not finished. It keeps learning how loud the room is, also while you talk. The words are worked out while you are still quiet. With an AI service that means that a sentence with a pause in it can be sent to it more than once.
 
 **Listen for “Atrium”** starts a conversation without a key. Your computer cannot tell the word apart by itself, so while this is on every sentence near the microphone is turned into text: by the speech model on your computer, or without it by your AI service. It is off by default.
+
+The speech model is free and works without internet. When you have an AI key, Settings, **Hands-free** still offers it under **Hear you on this computer, for free**.
 
 You can talk through Atrium with the speech model on this computer: say “Atrium”, *next*, *stop* or a whole new command, and it is quiet at once. With headphones this works best. With speakers it hears itself too, and may miss you: press the key then. A yes counts only after the whole question was read out. Without the speech model it does not listen while it talks.
 
@@ -201,7 +216,7 @@ What leaves your computer, and to whom, is in [privacy.md](privacy.md). In short
 | “Nothing answers at that address” | Start the tunnel again, and check that Atrium is open |
 | Siri says that the key is not right | You made a new key: copy it into the shortcut again |
 | Siri stops in the middle | Say “Hey Siri, Atrium” again. Atrium remembers what you were talking about for a while |
-| The wrong person | Say the whole name. Atrium asks when two people match |
+| The wrong person | Say “no, I mean” with the name. Atrium remembers it. See [names](#names) |
 | Your phone does not start by itself | Check that **Say new messages out loud** is on, that the chat may notify you, and that the message is still unread. News older than ten minutes starts nothing |
 | T3 Code cannot be started | Open T3 Code on your computer |
 | The browser does not hear you | Save an AI key in Settings, AI and speech while the browser shows the cloud, and allow the microphone for the page |

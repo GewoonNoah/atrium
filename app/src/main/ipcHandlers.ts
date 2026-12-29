@@ -16,7 +16,7 @@ import {
 import { isLanguage } from '../shared/languages'
 import { IPC, type CoreConnection, type LoginWindowParams } from '../shared/ipc'
 import type { AppIcon } from './appIcon'
-import { aiChat, aiHear, aiModels, aiTranscribe } from './ai'
+import { aiChat, aiHear, aiModels, aiTranscribe, nameList } from './ai'
 import { askClaude, claudeState } from './claude'
 import { pageLocked } from './beside'
 import { makeBackup, restoreBackup } from './backup'
@@ -277,16 +277,19 @@ export function registerIpc(deps: IpcDeps): void {
   handle(IPC.getSpeechState, () => speech.getState())
   handle(IPC.downloadSpeech, () => speech.download())
   handle(IPC.removeSpeech, () => speech.remove())
-  handle(IPC.transcribeHere, (event, samples: unknown, id: unknown, latin: unknown) =>
-    speech.transcribe(
-      samples,
-      (sofar) => {
-        if (isString(id, 100) && !event.sender.isDestroyed()) {
-          event.sender.send(IPC.speechSofar, id, sofar)
-        }
-      },
-      latin === true,
-    ),
+  handle(
+    IPC.transcribeHere,
+    (event, samples: unknown, id: unknown, latin: unknown, names: unknown) =>
+      speech.transcribe(
+        samples,
+        (sofar) => {
+          if (isString(id, 100) && !event.sender.isDestroyed()) {
+            event.sender.send(IPC.speechSofar, id, sofar)
+          }
+        },
+        latin === true,
+        nameList(names),
+      ),
   )
   handle(IPC.aiHear, (_event, params: unknown) =>
     aiHear(secrets, params as Parameters<typeof aiHear>[1]),

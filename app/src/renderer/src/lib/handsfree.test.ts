@@ -35,7 +35,12 @@ const textOfSaid = vi.fn(async (_samples: Float32Array) => {
   await new Promise((r) => setTimeout(r, 100))
   return now
 })
-vi.mock('./voiceText', () => ({ hereReady: () => ready, warmSpeech: () => undefined, textOfSaid }))
+vi.mock('./voiceText', () => ({
+  hereReady: () => ready,
+  canHear: async () => true,
+  warmSpeech: () => undefined,
+  textOfSaid,
+}))
 vi.mock('./speech', async (original) => ({
   ...(await original<typeof Speech>()),
   tone: () => undefined,
@@ -98,6 +103,15 @@ describe('a conversation', () => {
     textOfSaid.mockClear()
     expect(await person('Ja.')).toBeLessThanOrEqual(500)
     expect(heard()).toEqual(['stuur dit', 'Ja.'])
+    expect(textOfSaid).toHaveBeenCalledTimes(1)
+  })
+
+  it('works out the words of a service while it is still quiet', async () => {
+    ready = false
+    answers.push({ end: false }, { end: true })
+    hands().send('hoi')
+    await sound(0.002, 400)
+    expect(await person('Volgende')).toBeLessThanOrEqual(700)
     expect(textOfSaid).toHaveBeenCalledTimes(1)
   })
 

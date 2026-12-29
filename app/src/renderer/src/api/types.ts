@@ -941,6 +941,8 @@ export interface HandsfreeStatus {
   confirm: boolean
   messages: boolean
   ai: boolean
+  /** The names of contacts go to the AI service with what is said. */
+  names: boolean
   agents: boolean
   project: string
   phone: boolean
@@ -956,7 +958,7 @@ export interface HandsfreeStatus {
   listening: boolean
   problem?: string
   t3: boolean
-  /** The one of an always-on Atrium: only the language, `confirm`, `messages` and `ai` exist there. */
+  /** The one of an always-on Atrium: only the language, `confirm`, `messages`, `ai` and `names` exist there. */
   cloud?: boolean
 }
 

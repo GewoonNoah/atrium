@@ -8,6 +8,7 @@ package handsfree
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"path/filepath"
 	"slices"
@@ -100,6 +101,9 @@ type Service struct {
 	jobs     []*Job
 	seen     map[string]bool
 	coming   map[string][]string // chat ID -> new messages, until they are said
+	known    []*model.Chat       // see people
+	knownAt  time.Time
+	learned  []learned
 }
 
 // New reads the settings. Nothing runs until Start.
@@ -113,6 +117,9 @@ func New(o Options) (*Service, error) {
 		return nil, err
 	}
 	s.useZone(s.set.Zone)
+	if raw, err := s.read("names.json"); err == nil && json.Unmarshal(raw, &s.learned) != nil {
+		s.learned = nil // damaged: learn them again
+	}
 	if !o.Cloud {
 		s.jobs = loadJobs(s.read("jobs.json"))
 	}
@@ -180,7 +187,7 @@ func (s *Service) Status() Status {
 	s.mu.Unlock()
 	if s.o.Cloud {
 		c := out.Config
-		return Status{Cloud: true, Config: Config{Lang: c.Lang, Confirm: c.Confirm, Messages: c.Messages, AI: c.AI}}
+		return Status{Cloud: true, Config: Config{Lang: c.Lang, Confirm: c.Confirm, Messages: c.Messages, AI: c.AI, Names: c.Names}}
 	}
 	out.Listening, out.Problem = s.phone.state()
 	out.T3 = s.o.Coder != nil && s.o.Coder.Installed()

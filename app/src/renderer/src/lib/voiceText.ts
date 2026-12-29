@@ -10,6 +10,7 @@ import { SAMPLE_RATE } from './mic'
 import { isWebVersion } from './web'
 import { leads } from './page'
 import { isNoise } from './speech'
+import { isNameList, namesForService, namesHere } from './voiceNames'
 
 /**
  * Speech as text, for voice messages and hands-free: made on this computer when the speech model is
@@ -107,8 +108,9 @@ const transcribeHere = (
   samples: Float32Array,
   heard?: (sofar: string) => void,
   latin = false,
+  names: string[] = [],
 ): Promise<string> =>
-  window.atrium!.transcribeHere(samples, heard, latin).catch((e: unknown) => {
+  window.atrium!.transcribeHere(samples, heard, latin, names).catch((e: unknown) => {
     throw new Error(bridgeError(e, 'Could not turn this into text.'))
   })
 
@@ -126,20 +128,24 @@ export const canHear = async (): Promise<boolean> =>
 export async function textOfSaid(samples: Float32Array, language: VoiceLanguage): Promise<string> {
   if (hereReady()) {
     // Hands-free knows Dutch and English, whatever language the model takes one short word for.
-    return clean(await transcribeHere(samples, undefined, true))
+    return clean(await transcribeHere(samples, undefined, true, namesHere()))
   }
   const { aiUrl, transcribeModel } = useStore.getState().prefs
+  const names = namesForService()
+  const words = (text: string): string => (isNameList(text, names) ? '' : clean(text))
   if (await inCloud('ai')) {
     const audio = base64(new Uint8Array(wavOf(samples)))
-    return clean((await getClient().aiHear({ model: transcribeModel, language, audio })).text)
+    return words(
+      (await getClient().aiHear({ model: transcribeModel, language, audio, names })).text,
+    )
   }
   if (!window.atrium) throw new Error(NO_EAR)
   const text = await window.atrium
-    .aiHear({ baseUrl: aiUrl, model: transcribeModel, audio: wavOf(samples), language })
+    .aiHear({ baseUrl: aiUrl, model: transcribeModel, audio: wavOf(samples), language, names })
     .catch((e: unknown) => {
       throw new Error(bridgeError(e, 'Could not turn this into text.'))
     })
-  return clean(text)
+  return words(text)
 }
 
 /**

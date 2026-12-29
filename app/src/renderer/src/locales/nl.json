@@ -1,4 +1,5 @@
 {
+  "It then writes names as you do, instead of a word that sounds like them. With everything you say, the names of your 50 latest chats go along. No messages or numbers.": "Dan schrijft die namen zoals jij, in plaats van een woord dat erop lijkt. Bij alles wat je zegt gaan de namen van je 50 laatste gesprekken mee. Geen berichten of nummers.",
   "Make one contact of {0}?": "Eén contact maken van {0}?",
   "Mark all as read": "Alles als gelezen markeren",
   " (demo data)": " (demogegevens)",
@@ -62,6 +63,7 @@
   "Suggestion: {0}. Press Tab to use it.": "Suggestie: {0}. Druk op Tab om die te gebruiken.",
   "Summarise a chat, translate a message and get help with writing. You choose what does it, and until then it stays off.": "Vat een chat samen, vertaal een bericht en krijg hulp bij het schrijven. Jij kiest wat dat doet, en tot die tijd staat het uit.",
   "That address is not on this computer or in your own network.": "Dat adres is niet op deze computer of in je eigen netwerk.",
+  "Tell your AI service the names of your contacts": "Vertel je AI-dienst de namen van je contacten",
   "The server could not be reached, so this browser can still be in your list of devices. Remove it there on your computer.": "De server was niet bereikbaar, dus deze browser kan nog in je lijst met apparaten staan. Verwijder hem daar op je computer.",
   "There is no AI program at this address.": "Op dit adres is geen AI-programma.",
   "There is nothing more to get from {0}.": "Van {0} valt niets meer op te halen.",
@@ -2563,6 +2565,8 @@
   "At this computer": "Op deze computer",
   "Atrium says new messages out loud and you answer by voice, through your headphones or speakers. What you say goes to the AI service under AI and speech to become text, unless you download the speech model there.": "Atrium leest nieuwe berichten voor en jij antwoordt met je stem, via je koptelefoon of speakers. Wat je zegt gaat naar de AI-dienst bij AI en spraak om er tekst van te maken, tenzij je daar het spraakmodel downloadt.",
   "{0} starts talking, in every app while this is on.": "Met {0} begin je te praten, in elke app zolang dit aanstaat.",
+  "Hear you on this computer, for free": "Je op deze computer horen, gratis",
+  "Download the speech model: 660 MB, once. What you say then stays on this computer and costs nothing, and it knows the names of your chats. Until then your AI service does this.": "Download het spraakmodel: 660 MB, eenmalig. Wat je zegt blijft dan op deze computer en kost niets, en het kent de namen van je chats. Tot die tijd doet je AI-dienst dit.",
   "Atrium cannot hear you yet": "Atrium kan je nog niet horen",
   "Download the speech model: 660 MB, once. It turns your voice into text on this computer, and voice messages too. An AI key works as well. Without either you can type, and Atrium still speaks.": "Download het spraakmodel: eenmalig 660 MB. Het maakt op deze computer tekst van je stem, en ook van spraakberichten. Een AI-sleutel werkt ook. Zonder een van beide kun je typen, en Atrium praat gewoon.",
   "Add a key": "Sleutel toevoegen",

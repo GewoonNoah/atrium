@@ -1,4 +1,5 @@
 {
+  "It then writes names as you do, instead of a word that sounds like them. With everything you say, the names of your 50 latest chats go along. No messages or numbers.": "Er schreibt Namen dann so wie du, statt eines ähnlich klingenden Wortes. Mit allem, was du sagst, gehen die Namen deiner 50 neuesten Chats mit. Keine Nachrichten oder Nummern.",
   "Make one contact of {0}?": "Einen Kontakt aus {0} machen?",
   "Mark all as read": "Alles als gelesen markieren",
   " (demo data)": " (Demodaten)",
@@ -62,6 +63,7 @@
   "Suggestion: {0}. Press Tab to use it.": "Vorschlag: {0}. Drücke Tab, um ihn zu übernehmen.",
   "Summarise a chat, translate a message and get help with writing. You choose what does it, and until then it stays off.": "Fasse einen Chat zusammen, übersetze eine Nachricht und lass dir beim Schreiben helfen. Du wählst, was das macht, und bis dahin bleibt es aus.",
   "That address is not on this computer or in your own network.": "Diese Adresse ist nicht auf diesem Computer oder in deinem eigenen Netzwerk.",
+  "Tell your AI service the names of your contacts": "Deinem KI-Dienst die Namen deiner Kontakte mitteilen",
   "The server could not be reached, so this browser can still be in your list of devices. Remove it there on your computer.": "Der Server war nicht erreichbar, daher kann dieser Browser noch in deiner Geräteliste stehen. Entferne ihn dort auf deinem Computer.",
   "There is no AI program at this address.": "Unter dieser Adresse gibt es kein KI-Programm.",
   "There is nothing more to get from {0}.": "Von {0} gibt es nichts mehr zu holen.",
@@ -2563,6 +2565,8 @@
   "Atrium says new messages out loud and you answer by voice, through your headphones or speakers. What you say goes to the AI service under AI and speech to become text, unless you download the speech model there.": "Atrium liest neue Nachrichten vor und du antwortest mit deiner Stimme, über Kopfhörer oder Lautsprecher. Was du sagst, geht an den KI-Dienst unter „KI und Sprache“ und wird dort zu Text, es sei denn, du lädst dort das Spracherkennungsmodell herunter.",
   "Atrium says new messages out loud and you answer by voice, through your headphones or speakers. The speech model turns what you say into text on this computer: the recording goes nowhere. You can talk through Atrium to interrupt it.": "Atrium liest neue Nachrichten vor und du antwortest mit deiner Stimme, über Kopfhörer oder Lautsprecher. Das Spracherkennungsmodell macht auf diesem Computer Text aus dem, was du sagst: Die Aufnahme wird nirgendwohin gesendet. Du kannst Atrium unterbrechen, indem du einfach dazwischen sprichst.",
   "{0} starts talking, in every app while this is on.": "Mit {0} fängst du an zu sprechen, in jeder App, solange das an ist.",
+  "Hear you on this computer, for free": "Dich auf diesem Computer hören, kostenlos",
+  "Download the speech model: 660 MB, once. What you say then stays on this computer and costs nothing, and it knows the names of your chats. Until then your AI service does this.": "Lade das Spracherkennungsmodell herunter: 660 MB, einmalig. Was du sagst, bleibt dann auf diesem Computer und kostet nichts, und es kennt die Namen deiner Chats. Bis dahin macht das dein KI-Dienst.",
   "Atrium cannot hear you yet": "Atrium kann dich noch nicht hören",
   "Download the speech model: 660 MB, once. It turns your voice into text on this computer, and voice messages too. An AI key works as well. Without either you can type, and Atrium still speaks.": "Lade das Spracherkennungsmodell herunter: einmalig 660 MB. Es macht auf diesem Computer Text aus deiner Stimme und auch aus Sprachnachrichten. Ein KI-Schlüssel geht auch. Ohne beides kannst du tippen, und Atrium spricht trotzdem.",
   "Add a key": "Schlüssel hinzufügen",

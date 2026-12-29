@@ -602,3 +602,44 @@ func TestNewMessageIsSaid(t *testing.T) {
 		t.Errorf("the reply goes elsewhere: %+v", out)
 	}
 }
+
+// TestTalkNames is about a name that speech recognition heard wrong.
+func TestTalkNames(t *testing.T) {
+	t.Parallel()
+	k := handsFree(t, "nl")
+	var names struct {
+		Names []string
+		Share bool
+	}
+	if code := call(t, k.ts, "GET", "/v1/handsfree/names", nil, &names); code != 200 || names.Share || !slices.Contains(names.Names, "Sanne Verhoef") {
+		t.Fatalf("names: %d %+v", code, names)
+	}
+	k.set(map[string]any{"names": true})
+	call(t, k.ts, "GET", "/v1/handsfree/names", nil, &names)
+	if !names.Share {
+		t.Fatal("the names are not shared")
+	}
+
+	// It says what it heard, and remembers who that was.
+	k.say("archiveer het gesprek met Tsanne", "Ik verstond Tsanne|Bedoel je Sanne Verhoef?")
+	k.say("nee", "Wie bedoel je dan?")
+	k.say("laat maar", "ik doe het niet")
+	// What is read back says who it is, so then there is no question before it.
+	k.say("stuur Tsanne dat ik later kom", "Naar Sanne Verhoef: Ik kom later.|Versturen?")
+	// Somebody else, with the same text.
+	k.say("nee, naar Tom", "Naar Tom|Ik kom later.|Versturen?")
+	k.say("verkeerde persoon", "Naar wie dan?")
+	k.say("Sanne", "Naar Sanne Verhoef: Ik kom later.")
+	k.say("nee", "ik doe het niet")
+	k.say("stuur Tsanne dat ik er ben", "Naar Sanne Verhoef: Ik ben er.")
+	k.sends("ja", "Sanne Verhoef")
+	k.say("archiveer het gesprek met Tsanne", "Sanne Verhoef is gearchiveerd")
+
+	// A text is no person.
+	k.say("stuur Sanne dat ik later kom", "Versturen?")
+	k.say("nee, maak ervan ik kom niet naar Tom", "Naar Sanne Verhoef: Ik kom niet naar Tom.")
+	k.say("nee", "ik doe het niet")
+
+	k.say("lees het gesprek met Tom", "Tom")
+	k.say("nee, ik bedoel Sanne", "Sanne Verhoef")
+}

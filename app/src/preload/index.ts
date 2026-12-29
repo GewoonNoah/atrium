@@ -69,14 +69,14 @@ const bridge: AtriumBridge = {
   onSpeechState: (listener) => subscribe<SpeechState>(IPC.speechState, listener),
   downloadSpeech: () => ipcRenderer.invoke(IPC.downloadSpeech),
   removeSpeech: () => ipcRenderer.invoke(IPC.removeSpeech),
-  transcribeHere: async (samples, heard, latin) => {
+  transcribeHere: async (samples, heard, latin, names) => {
     const id = crypto.randomUUID()
     const listen = (_event: IpcRendererEvent, of: string, sofar: string): void => {
       if (of === id) heard?.(sofar)
     }
     ipcRenderer.on(IPC.speechSofar, listen)
     try {
-      return await ipcRenderer.invoke(IPC.transcribeHere, samples, id, latin)
+      return await ipcRenderer.invoke(IPC.transcribeHere, samples, id, latin, names)
     } finally {
       ipcRenderer.removeListener(IPC.speechSofar, listen)
     }

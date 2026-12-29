@@ -33,6 +33,17 @@ describe('hearing', () => {
     expect(feed(new SpeechGate(0, 1000, 1200, 5000), 0, times(0.3, 400)).state).toBe('done')
   })
 
+  it('hears the end of a sentence when it gets loud around someone', () => {
+    const gate = new SpeechGate(0, 8000)
+    const word = [0.12, 0.2, 0.15, 0.05, 0.18, 0.04]
+    const said = Array.from({ length: 14 }, () => word).flat()
+    const a = feed(gate, 0, [...times(0.004, 10), ...said])
+    expect(a.state).toBe('talking')
+    const b = feed(gate, a.at, times(0.04, 80))
+    expect(b.state).toBe('done')
+    expect(b.at - a.at).toBeLessThan(2500)
+  })
+
   it('knows its name', () => {
     expect(afterName('Atrium, wat heb ik gemist?')).toBe('wat heb ik gemist?')
     expect(afterName('Hé Atrium!')).toBe('')

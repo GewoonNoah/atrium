@@ -20,6 +20,10 @@ const (
 	// nameWords is the longest name that is looked for at the start of a sentence.
 	nameWords = 5
 	chatPages = 25
+	// clearly is how much better than the next one a name has to fit, and groupLess how much less a group
+	// does than a person: a group often has the names of people in it.
+	clearly   = 0.04
+	groupLess = 0.05
 )
 
 // match is a chat that may be the one that was named.
@@ -68,7 +72,7 @@ func find(chats []*model.Chat, who string) []match {
 			continue
 		}
 		if c.Kind != "dm" {
-			sc -= 0.03
+			sc -= groupLess
 		}
 		// One person on more networks is one person: the chat that was used last.
 		if c.ContactID != "" && c.Kind == "dm" {
@@ -85,7 +89,7 @@ func find(chats []*model.Chat, who string) []match {
 
 // certain says whether the first match is the one, or the person has to choose.
 func certain(found []match) bool {
-	return len(found) == 1 || len(found) > 1 && found[0].score-found[1].score >= 0.04
+	return len(found) == 1 || len(found) > 1 && found[0].score-found[1].score >= clearly
 }
 
 // small are words that are in names and at the start of what follows a name.
@@ -94,11 +98,15 @@ var small = map[string]bool{"de": true, "den": true, "der": true, "van": true, "
 // split takes a name from the front of a sentence: "Jan de Vries ik kom later" is Jan de Vries and
 // the rest. Without a name that is known it goes by the word between them.
 func split(chats []*model.Chat, s string) (who, text string) {
+	return splitBy(func(who string) []match { return find(chats, who) }, func(who string) []match { return near(chats, who) }, s)
+}
+
+func splitBy(find, near func(who string) []match, s string) (who, text string) {
 	words := strings.Fields(s)
 	best, at := 0.0, 0
 	for n := 1; n <= min(nameWords, len(words)); n++ {
 		part := strings.Join(words[:n], " ")
-		if found := find(chats, part); len(found) > 0 {
+		if found := find(part); len(found) > 0 {
 			sc := found[0].score
 			// More words that all fit are a better name than fewer, but "Jan de" is no better than "Jan".
 			if !small[fold(words[n-1])] && sc >= sure && sc >= best-0.06 || sc > best {
@@ -119,6 +127,14 @@ func split(chats []*model.Chat, s string) (who, text string) {
 				at = n
 			}
 			break
+		}
+	}
+	if at == 0 && len(words) > 2 {
+		// Nobody has this name, but the first words can still sound like one.
+		for n := 1; n <= 2; n++ {
+			if found := near(strings.Join(words[:n], " ")); len(found) > 0 && found[0].score > best {
+				best, at = found[0].score, n
+			}
 		}
 	}
 	if at == 0 {

@@ -250,7 +250,7 @@ export function createHttpClient(
       post<{ text: string }>('/v1/ai/chat', { model, messages }),
     aiTranscribe: (model: string, media_id: string) =>
       post<{ text: string }>('/v1/ai/transcribe', { model, media_id }),
-    aiHear: (body: { model: string; language: string; audio: string }) =>
+    aiHear: (body: { model: string; language: string; audio: string; names?: string[] }) =>
       post<{ text: string }>('/v1/ai/hear', body),
     networks: () => get<Network[]>('/v1/networks'),
     storage: () => get<Storage>('/v1/storage'),
@@ -344,6 +344,7 @@ export function createHttpClient(
     newHandsfreeKey: () => post<HandsfreeStatus>('/v1/handsfree/key'),
     voiceTurn: (body: VoiceTurn, signal?: AbortSignal) =>
       post<VoiceAnswer>('/v1/handsfree/turn', body, signal),
+    voiceNames: () => get<{ names: string[]; share: boolean }>('/v1/handsfree/names'),
     voiceProjects: () =>
       get<{ projects: { id: string; title: string }[] }>('/v1/handsfree/projects'),
     voiceJobs: () => get<{ jobs: VoiceJob[] }>('/v1/handsfree/jobs'),

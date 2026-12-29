@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { SAMPLE_RATE, joinPieces, notLatin, parseVocab, splitAtSilence, walk } from './decode'
+import {
+  SAMPLE_RATE,
+  joinPieces,
+  leanTo,
+  leanToCommands,
+  notLatin,
+  parseVocab,
+  splitAtSilence,
+  walk,
+} from './decode'
 
 describe('splitAtSilence', () => {
   it('leaves a short recording whole', () => {
@@ -58,5 +67,39 @@ describe('walk', () => {
   it('ends when the model repeats itself', async () => {
     const found = await walk(2, 2, null, async () => ({ scores: scores(0, 0), state: null }))
     expect(found).toHaveLength(20)
+  })
+})
+
+it('helps commands and names together, and not every word with the same first letter', () => {
+  const vocab = ['▁V', '▁v', '▁Vol', 'gende', '▁Mi', 'chan', '▁file', '<blk>']
+  const lean = leanToCommands(['Michan van der Hoek'], vocab)
+  const after = (found: number[]): number[] => {
+    const s = new Float32Array(vocab.length)
+    lean(s, found)
+    return [...s]
+  }
+  expect(after([])).toEqual([0, 0, 2, 0, 1, 0, 0, 0])
+  expect(after([2])[3]).toBe(4)
+  expect(after([4])[5]).toBe(4)
+})
+
+describe('leanTo', () => {
+  const vocab = ['▁Mi', 'chel', 'chan', 'n', '▁maar', '.', '<blk>']
+  const lean = leanTo(['Michan van der Hoek'], vocab, 1, 4)
+  const after = (found: number[], scores = [0, 0, 0, 0, 0, 0, 0]): number[] => {
+    const s = new Float32Array(scores)
+    lean(s, found)
+    return [...s]
+  }
+
+  it('helps a name to start, and to go on', () => {
+    expect(after([])).toEqual([1, 0, 0, 0, 0, 0, 0])
+    expect(after([4, 0])).toEqual([1, 0, 4, 0, 0, 0, 0])
+  })
+
+  it('leaves a word that is no name, and a name that is over', () => {
+    expect(after([4])).toEqual([1, 0, 0, 0, 0, 0, 0])
+    expect(after([0, 2])).toEqual([1, 0, 0, 0, 0, 0, 0])
+    expect(after([0, 1])).toEqual([1, 0, 0, 0, 0, 0, 0])
   })
 })

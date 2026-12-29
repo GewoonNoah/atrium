@@ -174,14 +174,15 @@ A browser that opens a normal computer can only read here: `403 not_from_here` f
 
 ### Hands-free
 
-How people use this is in [hands-free.md](hands-free.md). The app uses these routes. A browser gets `GET` and `PATCH /v1/handsfree`, `turn` and `jobs`, and only from an always-on Atrium. That one has `cloud: true` in its settings and refuses the ones for agents, the phone and its notifications (`400`). It also takes `zone`, the time zone of the browser such as `Europe/Amsterdam`, and `ai_model` and `transcribe_model`, in `PATCH` and in `turn`.
+How people use this is in [hands-free.md](hands-free.md). The app uses these routes. A browser gets `GET` and `PATCH /v1/handsfree`, `names`, `turn` and `jobs`, and only from an always-on Atrium. That one has `cloud: true` in its settings and refuses the ones for agents, the phone and its notifications (`400`). It also takes `zone`, the time zone of the browser such as `Europe/Amsterdam`, and `ai_model` and `transcribe_model`, in `PATCH` and in `turn`.
 
 | Route | What it does |
 | --- | --- |
-| `GET /v1/handsfree` | The settings: `{lang, confirm, messages, ai, agents, project, phone, port, address, push, push_server, push_topic, push_messages, push_text, key, listening, problem, t3}`. `lang` is empty to follow the app. `t3` says whether T3 Code is on this computer. |
+| `GET /v1/handsfree` | The settings: `{lang, confirm, messages, ai, names, agents, project, phone, port, address, push, push_server, push_topic, push_messages, push_text, key, listening, problem, t3}`. `lang` is empty to follow the app. `t3` says whether T3 Code is on this computer. |
 | `PATCH /v1/handsfree` | Change any of the settings above, up to `push_text`. `app_lang` tells which language the app has. Returns them all. |
 | `POST /v1/handsfree/key` | A new key for the phone. The old one stops working. Returns the settings. |
 | `POST /v1/handsfree/turn` | One turn of a conversation: `{text, client, heard?, job?, commands?, chat?, mail?}` gives `{say, end, ask, chat_id, run?, open?, open_mail?}`. `client` keeps conversations apart. `heard` is the `id` of the last `handsfree.say` that was said out loud, so that "this" is about it, and `job` makes an agent's work the subject. A window also sends `commands: [{id, label, keywords?}]`, what it can do now, and the `chat` or `mail` that is open. It then does what the answer asks: `run` is the id of one of those commands, `open` a chat and `open_mail` a mail to show. `say` can be empty then. An empty `text` tells the news. The text `@new` starts a conversation that a notification asked for: it waits up to 8 seconds and tells only what came in during the last ten minutes and nobody heard or read. With nothing to tell, or while such a conversation of this `client` is going on, `say` is empty and `end` is true. After `@new` an empty `text` ends the conversation, and `@end` always does. `ask` is `yes` for a yes or no, `text` for words, or empty. |
+| `GET /v1/handsfree/names` | `{names, share}`: the names of the latest chats, for speech recognition. `share` says that the person lets them go to the AI service. |
 | `GET /v1/handsfree/projects` | `{projects: [{id, title}]}` of T3 Code |
 | `GET /v1/handsfree/jobs` | `{jobs}`: the work that agents got by voice. A job that is `waiting` has `questions: [{text, options?: [{label, about?}], many?, strict?}]` when the agent asks something. |
 | `DELETE /v1/handsfree/jobs/{id}` | Take one off the list. The agent itself goes on. |
@@ -469,7 +470,7 @@ Only an [always-on Atrium](always-on.md) has these; elsewhere they answer `404`.
 | `GET /v1/gifs/{id}?video=true` | | `{data}`: the GIF, in base64. With `video` it is an MP4, when GIPHY has one. |
 | `POST /v1/ai/chat` | `{model, messages: [{role, content}]}` | `{text}` |
 | `POST /v1/ai/transcribe` | `{model, media_id}` | `{text}` |
-| `POST /v1/ai/hear` | `{model, language, audio}`: a wav file in base64, at most 8 MB | `{text}` |
+| `POST /v1/ai/hear` | `{model, language, audio, names?}`: a wav file in base64, at most 8 MB, and names that can be in it | `{text}` |
 
 ### Storage
 

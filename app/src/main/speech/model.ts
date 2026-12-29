@@ -60,6 +60,8 @@ export interface SpeechRequest {
   samples: Float32Array
   /** Only words in Latin letters: a short “stop” is otherwise sometimes written in Cyrillic. */
   latin: boolean
+  /** Names that can be in it. */
+  names: string[]
 }
 
 export type SpeechReply = { text: string } | { error: string }

@@ -247,6 +247,15 @@ export async function aiTranscribe(
   return toText(base, key, TRANSCRIBE_TIMEOUT_MS, { model: params.model }, type, audio.body)
 }
 
+/** Names of contacts out of a window: short ones, and not more than a sentence can need. */
+export const nameList = (names: unknown): string[] =>
+  Array.isArray(names)
+    ? names.filter((n): n is string => typeof n === 'string' && n.length <= 100).slice(0, 400)
+    : []
+
+/** What a service reads of a hint is little, and it keeps the end. */
+const HINT_LIMIT = 700
+
 /** Hands-free: what was just said. Shorter patience, because someone waits for an answer. */
 export async function aiHear(secrets: Secrets, params: AiHearParams): Promise<string> {
   if (!params || typeof params.model !== 'string' || !params.model || params.model.length > 200) {
@@ -261,9 +270,18 @@ export async function aiHear(secrets: Secrets, params: AiHearParams): Promise<st
     model: params.model,
     language: language === 'nl' ? 'nl' : 'en',
     // Names that a dictionary does not have.
-    prompt: 'Atrium, T3 Code, appje, WhatsApp.',
+    prompt: hint(nameList(params.names)),
   }
   return toText(base, key, HEAR_TIMEOUT_MS, fields, 'audio/wav', Buffer.from(audio))
+}
+
+function hint(names: string[]): string {
+  let text = 'Atrium, T3 Code, appje, WhatsApp.'
+  for (const name of names) {
+    if (text.length + name.length + 2 > HINT_LIMIT) break
+    text = `${name}, ${text}`
+  }
+  return text
 }
 
 async function toText(

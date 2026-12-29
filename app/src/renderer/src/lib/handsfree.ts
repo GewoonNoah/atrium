@@ -17,6 +17,7 @@ import { notify } from './notify'
 import { afterName, hush, listen, speak, tone, unlockVoice, type Ear, type Said } from './speech'
 import { canHear, hereReady, NO_EAR, textOfSaid, warmSpeech } from './voiceText'
 import { interruption, namePatience, patience } from './voiceTurn'
+import { readNames } from './voiceNames'
 import { isWebVersion } from './web'
 
 /**
@@ -110,6 +111,8 @@ interface Hands {
 
 const TURN_MS = 8000
 const NAME_MS = 60_000
+/** A service is asked a little later than the model here: what it hears twice is paid twice. */
+const SERVICE_MOMENT_MS = 500
 const KEPT_NEWS = 5
 /** The tone for "your turn" is no word. */
 const TONE_MS = 250
@@ -152,7 +155,7 @@ export const useHands = create<Hands>()((set, get) => {
   async function hear(mine: number, wait: number, quietly = false): Promise<string | null> {
     let said: Said | null
     let early: Promise<string> | null = null
-    // On this computer the words are known while it is still quiet, so short ones need no wait.
+    // The words are worked out while it is still quiet, so short ones need no wait.
     const onPause = async (samples: Float32Array): Promise<number> => {
       const now = (early = textOfSaid(samples, get().language))
       const text = await now
@@ -172,7 +175,9 @@ export const useHands = create<Hands>()((set, get) => {
           tone(660, 880)
         },
         onLevel: (level) => run === mine && set({ level }),
-        onPause: hereReady() ? onPause : undefined,
+        // While it waits for its name, a service only gets whole sentences.
+        onPause: hereReady() || !quietly ? onPause : undefined,
+        moment: hereReady() ? undefined : SERVICE_MOMENT_MS,
       })
       if (!going(mine)()) {
         mic.cancel()
@@ -293,6 +298,7 @@ export const useHands = create<Hands>()((set, get) => {
   }): Promise<void> {
     const mine = fresh()
     warmSpeech()
+    void readNames()
     let { text, job } = first
     // Opening a microphone can take a moment.
     set({ ask: first.ask ?? '', phase: 'thinking' })
@@ -349,6 +355,7 @@ export const useHands = create<Hands>()((set, get) => {
 
   /** Waits for news, for the name of Atrium, or for the button. */
   function rest(mine: number): void {
+    void readNames()
     set({ phase: 'ready', level: 0 })
     if (news.length > 0) setTimeout(() => going(mine)() && tellNews(), 300)
     else if (get().choices.wake) void waitForName(mine)

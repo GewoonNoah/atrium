@@ -596,6 +596,8 @@ func (s *Server) aiHear(w http.ResponseWriter, r *http.Request) (any, error) {
 		Model    string `json:"model"`
 		Language string `json:"language"`
 		Audio    []byte `json:"audio"`
+		// Names are those of contacts, when the person lets them go to the service.
+		Names []string `json:"names"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxSaid*3/2)).Decode(&in); err != nil {
 		return nil, badRequest("Invalid JSON body")
@@ -607,7 +609,20 @@ func (s *Server) aiHear(w http.ResponseWriter, r *http.Request) (any, error) {
 		in.Language = "en"
 	}
 	return s.toText(r.Context(), hearWait, map[string]string{"model": in.Model, "language": in.Language,
-		"prompt": "Atrium, T3 Code, appje, WhatsApp."}, "audio/wav", in.Audio) // names that a dictionary does not have
+		"prompt": hint(in.Names)}, "audio/wav", in.Audio)
+}
+
+// hint has names that a dictionary does not have. What a service reads of it is little, and it keeps the end.
+func hint(names []string) string {
+	const most = 700
+	text := "Atrium, T3 Code, appje, WhatsApp."
+	for _, n := range names {
+		if len(text)+len(n)+2 > most {
+			break
+		}
+		text = n + ", " + text
+	}
+	return text
 }
 
 var audioEndings = map[string]string{

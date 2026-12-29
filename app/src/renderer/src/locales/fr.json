@@ -1,4 +1,5 @@
 {
+  "It then writes names as you do, instead of a word that sounds like them. With everything you say, the names of your 50 latest chats go along. No messages or numbers.": "Il écrit alors les noms comme vous, au lieu d’un mot qui leur ressemble. Avec tout ce que vous dites, les noms de vos 50 dernières discussions sont envoyés. Aucun message ni numéro.",
   "Make one contact of {0}?": "Faire un seul contact de {0} ?",
   "Mark all as read": "Tout marquer comme lu",
   " (demo data)": " (données de démonstration)",
@@ -62,6 +63,7 @@
   "Suggestion: {0}. Press Tab to use it.": "Suggestion : {0}. Appuyez sur Tab pour l’utiliser.",
   "Summarise a chat, translate a message and get help with writing. You choose what does it, and until then it stays off.": "Résumez une discussion, traduisez un message et obtenez de l’aide pour écrire. Vous choisissez ce qui s’en charge ; d’ici là, tout reste désactivé.",
   "That address is not on this computer or in your own network.": "Cette adresse n’est ni sur cet ordinateur ni dans votre propre réseau.",
+  "Tell your AI service the names of your contacts": "Donner les noms de vos contacts à votre service d’IA",
   "The server could not be reached, so this browser can still be in your list of devices. Remove it there on your computer.": "Le serveur était injoignable, ce navigateur peut donc encore figurer dans la liste de vos appareils. Supprimez-le sur votre ordinateur.",
   "There is no AI program at this address.": "Il n’y a pas de programme d’IA à cette adresse.",
   "There is nothing more to get from {0}.": "Il n’y a plus rien à récupérer de {0}.",
@@ -2563,6 +2565,8 @@
   "Could not open this chat": "Impossible d’ouvrir cette discussion",
   "Dark mode": "Mode sombre",
   "{0} starts talking, in every app while this is on.": "{0} permet de commencer à parler, dans toutes les applications tant que ceci est activé.",
+  "Hear you on this computer, for free": "Vous entendre sur cet ordinateur, gratuitement",
+  "Download the speech model: 660 MB, once. What you say then stays on this computer and costs nothing, and it knows the names of your chats. Until then your AI service does this.": "Téléchargez le modèle vocal : 660 Mo, une seule fois. Ce que vous dites reste alors sur cet ordinateur et ne coûte rien, et il connaît les noms de vos discussions. En attendant, votre service d’IA s’en charge.",
   "Atrium cannot hear you yet": "Atrium ne peut pas encore vous entendre",
   "Download the speech model: 660 MB, once. It turns your voice into text on this computer, and voice messages too. An AI key works as well. Without either you can type, and Atrium still speaks.": "Téléchargez le modèle vocal : 660 Mo, une seule fois. Il convertit votre voix en texte sur cet ordinateur, ainsi que les messages vocaux. Une clé IA fonctionne aussi. Sans l’un ni l’autre, vous pouvez écrire, et Atrium parle quand même.",
   "Add a key": "Ajouter une clé",

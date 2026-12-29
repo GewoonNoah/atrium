@@ -146,6 +146,8 @@ export interface AiHearParams {
   model: string
   audio: ArrayBuffer
   language: 'en' | 'nl'
+  /** Names of contacts, so it hears them right. Only when the person lets them go to the service. */
+  names?: string[]
 }
 
 export interface Gif {
@@ -565,12 +567,13 @@ export interface AtriumBridge {
   /**
    * Turns speech into text on this computer: one channel, 16,000 samples per second. Without any
    * samples it only gets the model ready. `heard` gets the text up to now, each time there is more
-   * of it. `latin` leaves out words in other alphabets.
+   * of it. `latin` leaves out words in other alphabets, and `names` are ones to expect.
    */
   transcribeHere(
     samples: Float32Array,
     heard?: (sofar: string) => void,
     latin?: boolean,
+    names?: string[],
   ): Promise<string>
   /** Turns something that was said into text. */
   aiHear(params: AiHearParams): Promise<string>

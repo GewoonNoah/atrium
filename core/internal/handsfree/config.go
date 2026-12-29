@@ -29,6 +29,8 @@ type Config struct {
 	// AI asks the AI service of the person what they mean when the rules do not know, and turns
 	// voice messages into text to read them.
 	AI bool `json:"ai"`
+	// Names gives the names of contacts to the AI service with what was said, so it hears them right.
+	Names bool `json:"names"`
 
 	// Agents lets a spoken command start work in T3 Code. Project is where, when none is named.
 	Agents  bool   `json:"agents"`
@@ -56,6 +58,7 @@ type Patch struct {
 	Confirm      *bool   `json:"confirm"`
 	Messages     *bool   `json:"messages"`
 	AI           *bool   `json:"ai"`
+	Names        *bool   `json:"names"`
 	Agents       *bool   `json:"agents"`
 	Project      *string `json:"project"`
 	Phone        *bool   `json:"phone"`
@@ -146,6 +149,7 @@ func (c Config) apply(p Patch) (Config, error) {
 	set(&c.Confirm, p.Confirm)
 	set(&c.Messages, p.Messages)
 	set(&c.AI, p.AI)
+	set(&c.Names, p.Names)
 	set(&c.Agents, p.Agents)
 	set(&c.Phone, p.Phone)
 	set(&c.Push, p.Push)

@@ -8,6 +8,7 @@ import { lookInCloud, useCloudKeys } from '@/lib/cloudKeys'
 import { keysOf, showCombo } from '@/lib/hotkeys'
 import { td, voiceLanguage } from '@/lib/i18n'
 import { speak, voicesFor } from '@/lib/speech'
+import { forgetNames } from '@/lib/voiceNames'
 import { useVoiceText } from '@/lib/voiceText'
 import { isWebVersion } from '@/lib/web'
 import { useStore } from '@/store'
@@ -183,6 +184,12 @@ function Computer() {
           </button>
         </SpeechModelRow>
       )}
+      {!here && !deaf && (
+        <SpeechModelRow
+          title="Hear you on this computer, for free"
+          hint="Download the speech model: 660 MB, once. What you say then stays on this computer and costs nothing, and it knows the names of your chats. Until then your AI service does this."
+        />
+      )}
       <Switch
         id="hf-wake"
         title="Listen for “Atrium”"
@@ -304,6 +311,14 @@ function Talking({ status, change }: { status: HandsfreeStatus; change: Change }
         checked={status.ai}
         onChange={(ai) => void change({ ai })}
       />
+      {!here && (
+        <Switch
+          title="Tell your AI service the names of your contacts"
+          hint="It then writes names as you do, instead of a word that sounds like them. With everything you say, the names of your 50 latest chats go along. No messages or numbers."
+          checked={status.names}
+          onChange={(names) => void change({ names }).then(forgetNames)}
+        />
+      )}
     </Group>
   )
 }

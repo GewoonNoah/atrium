@@ -9,13 +9,13 @@ import { pathToFileURL } from 'node:url'
 import * as ort from 'onnxruntime-web'
 import loader from '../../../node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.mjs?asset'
 import wasm from '../../../node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.wasm?asset'
-import { joinPieces, notLatin, parseVocab, walk } from './decode'
+import { joinPieces, leanToCommands, notLatin, parseVocab, walk, type Lean } from './decode'
 import { MODEL_FILES, type SpeechReply, type SpeechRequest } from './model'
 
 const LAYERS = 2
 const WIDTH = 640
 
-type Recognise = (samples: Float32Array, latin: boolean) => Promise<string>
+type Recognise = (samples: Float32Array, latin: boolean, names: string[]) => Promise<string>
 type Runtime = Pick<typeof ort, 'InferenceSession' | 'Tensor'>
 
 /** Half of the computer stays free for the person who uses it, and more than four is no faster. */
@@ -55,7 +55,10 @@ async function load(
   const blank = vocab.length - 1
   const foreign = notLatin(vocab)
 
-  return async (samples, latin) => {
+  let lean: Lean | undefined
+  let leansTo: string | undefined
+
+  return async (samples, latin, names) => {
     if (samples.length === 0) return ''
     const { features, features_lens } = await sound.run({
       waveforms: new Tensor('float32', samples, [1, samples.length]),
@@ -67,23 +70,33 @@ async function load(
     const frames = Number((heard.encoded_lengths!.data as BigInt64Array)[0])
     const empty = (): ort.Tensor =>
       new Tensor('float32', new Float32Array(LAYERS * WIDTH), [LAYERS, 1, WIDTH])
-    const found = await walk(frames, blank, [empty(), empty()], async (frame, last, state) => {
-      const now = new Float32Array(depth)
-      for (let i = 0; i < depth; i++) now[i] = data[i * stride + frame]!
-      const out = await decoder.run({
-        encoder_outputs: new Tensor('float32', now, [1, depth, 1]),
-        targets: new Tensor('int32', [last], [1, 1]),
-        target_length: new Tensor('int32', [1], [1]),
-        input_states_1: state[0]!,
-        input_states_2: state[1]!,
-      })
-      const scores = out.outputs!.data as Float32Array
-      if (latin) for (const i of foreign) scores[i] = -Infinity
-      return {
-        scores,
-        state: [out.output_states_1!, out.output_states_2!],
-      }
-    })
+    if (latin && leansTo !== names.join('\n')) {
+      leansTo = names.join('\n')
+      lean = leanToCommands(names, vocab)
+    }
+    const found = await walk(
+      frames,
+      blank,
+      [empty(), empty()],
+      async (frame, last, state) => {
+        const now = new Float32Array(depth)
+        for (let i = 0; i < depth; i++) now[i] = data[i * stride + frame]!
+        const out = await decoder.run({
+          encoder_outputs: new Tensor('float32', now, [1, depth, 1]),
+          targets: new Tensor('int32', [last], [1, 1]),
+          target_length: new Tensor('int32', [1], [1]),
+          input_states_1: state[0]!,
+          input_states_2: state[1]!,
+        })
+        const scores = out.outputs!.data as Float32Array
+        if (latin) for (const i of foreign) scores[i] = -Infinity
+        return {
+          scores,
+          state: [out.output_states_1!, out.output_states_2!],
+        }
+      },
+      latin ? lean : undefined,
+    )
     return joinPieces(found.map((i) => vocab[i] ?? ''))
   }
 }
@@ -110,7 +123,7 @@ process.parentPort.on('message', ({ data }: { data: SpeechRequest }) => {
   model ??= loadModel(data.folder)
   const reply = (message: SpeechReply): void => process.parentPort.postMessage(message)
   model
-    .then((recognise) => recognise(data.samples, data.latin))
+    .then((recognise) => recognise(data.samples, data.latin, data.names))
     .then(
       (text) => reply({ text }),
       (error: unknown) => reply({ error: error instanceof Error ? error.message : String(error) }),

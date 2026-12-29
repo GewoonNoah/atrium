@@ -60,7 +60,7 @@ type Intent struct {
 
 const (
 	// t3 is how dictation writes "T3 Code".
-	t3    = `(?:(?:t|tea|tee|thee|the)[ -]?(?:3|drie|three|tree)(?:[ -]?(?:code|coat|koot|kood|co))?|t3code)`
+	t3    = `(?:(?:[td]|tea|tee|thee|the)[ -]?(?:3|drie|three|tree)(?:[ -]?(?:code|coat|koot|kood|co))?|t3code)`
 	agent = `(?:(?:de|het|een|mijn|the|an?|my|die|that)\s+)?(?:nieuwe?\s+|new\s+|coding\s+)?(?:` + t3 + `|agents?|ai[ -]agents?)`
 	this  = `(?:dit|deze|die|dat|het|this|that|it)`
 	note  = `(?:bericht(?:je|en)?|app(?:je|jes)?|whats ?app(?:je)?|chat|antwoord|resultaat|message|text|answer|result|reply|dm|sms(?:je)?)`

@@ -33,6 +33,8 @@ func (s *Server) handsfreeRoutes(mux *http.ServeMux, route func(string, handlerF
 		return orBad(h.Change(p))
 	})
 	route("POST /v1/handsfree/key", func(http.ResponseWriter, *http.Request) (any, error) { return h.NewKey() })
+	// What the client gives to its speech recognition, so it knows who people talk about.
+	route("GET /v1/handsfree/names", func(_ http.ResponseWriter, r *http.Request) (any, error) { return h.Names(r.Context()) })
 	route("POST /v1/handsfree/turn", func(w http.ResponseWriter, r *http.Request) (any, error) {
 		var in handsfree.Turn
 		if err := decode(w, r, &in); err != nil {
@@ -68,6 +70,7 @@ var voiceRoutes = map[string]bool{
 	"GET /v1/handsfree":       true,
 	"PATCH /v1/handsfree":     true,
 	"POST /v1/handsfree/turn": true,
+	"GET /v1/handsfree/names": true,
 	"GET /v1/handsfree/jobs":  true,
 }
 
