@@ -20,17 +20,20 @@
 }
 
 /* ---- Line: one sentence, with at most one button ---- */
-/* Over the inbox footer: it hides neither the header, the composer nor the chat list. */
+/* Over the inbox footer: it hides neither the header, the composer nor the chat list. The toast
+   is as wide as what is in it, so the text and its button stay on one line where they fit. */
 .toasts-line {
   bottom: calc(12px + var(--safe-bottom));
   left: calc(72px + var(--safe-left));
   z-index: 70;
-  width: 320px;
+  align-items: flex-start;
+  width: 440px;
   max-width: calc(100vw - 88px);
   container-type: inline-size;
 }
 
 .toast-line {
+  max-width: 100%;
   display: flex;
   flex-wrap: wrap;
   align-items: center;

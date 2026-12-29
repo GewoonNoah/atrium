@@ -1304,6 +1304,7 @@
     right: 12px;
     bottom: calc(var(--rail-bar) + 4px);
     left: 12px;
+    align-items: stretch;
     width: auto;
     max-width: none;
   }
