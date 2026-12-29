@@ -44,6 +44,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - The calendar looks and works like the one of Apple: 2 days beside each other, events that lie on each other with a bar in their colour, a red line for now, and on a phone a week to swipe, round buttons at the bottom and days that move along with your finger ([docs/calendar.md](docs/calendar.md#use-it)).
 - A notification before an event starts, 10 minutes ahead unless you choose something else, with a button to join the meeting ([docs/calendar.md](docs/calendar.md#use-it)).
+- Connect the calendar along with the account: after you connect Microsoft Teams, or add a mailbox of Microsoft, Gmail, iCloud, Fastmail and some others, Atrium offers its calendar too, with the address filled in ([docs/calendar.md](docs/calendar.md#connect-a-calendar)).
 - That notification also comes on your phone or in your browser while Atrium is closed: turn on **Also before an event** in Settings, Notifications there ([docs/web.md](docs/web.md#notifications)).
 - Click the place of an event to see it on a map.
 - Let an event repeat the way you want: every second week, on fixed days, on the second Tuesday or the last day of the month, and until a day or a number of times ([docs/calendar.md](docs/calendar.md#use-it)).

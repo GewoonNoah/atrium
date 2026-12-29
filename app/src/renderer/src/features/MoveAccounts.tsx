@@ -7,6 +7,7 @@ import { moveList, type MoveItem } from '@/lib/move'
 import { networkInfo } from '@/lib/networks'
 import { useStore } from '@/store'
 import { Page, Pair, Step } from './AddAccount'
+import { NetworkCalendar } from './calendar/NetworkCalendar'
 import { Problem, tidy } from './settings-parts/connect/Steps'
 
 const STAGES = ['Choose accounts', 'Sign in', 'Done']
@@ -351,6 +352,8 @@ function Summary({
   const done = items.filter((i) => i.result)
   const connected = done.filter((i) => i.result === 'connected').length
   const skipped = done.length - connected
+  const accounts = useStore((s) => s.accounts)
+  const added = new Set(done.filter((i) => i.result === 'connected').map((i) => i.network))
   return (
     <Page stages={STAGES} stage={2}>
       <h1>
@@ -378,6 +381,11 @@ function Summary({
         ))}
       </ul>
       {missing.length > 0 && <p className="fine">Not in Atrium yet: {missing.join(', ')}.</p>}
+      {Object.values(accounts)
+        .filter((a) => added.has(a.network))
+        .map((a) => (
+          <NetworkCalendar key={a.id} accountId={a.id} />
+        ))}
       <div className="connect-actions">
         <button
           type="button"

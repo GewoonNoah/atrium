@@ -24,6 +24,12 @@ Settings lists every account on a line of its own, as with mailboxes. Those that
 Infaris say so: you add and remove them in Calendar, and **Remove** next to Calendar by Infaris takes them all
 out of Atrium.
 
+**With another account.** After you connect Microsoft Teams, or add a mailbox of Microsoft, Gmail, iCloud, Fastmail,
+GMX, WEB.DE, Yahoo or AOL, Atrium offers to connect the calendar of that account as well. The meetings of Teams are in
+your Microsoft calendar. The address is filled in, and so is an app password that you just gave for the mail.
+Microsoft asks you to sign in once more, because the calendar has a permission of its own. Nothing is connected
+until you say so, and Atrium does not ask when it has that calendar already, also in Calendar by Infaris.
+
 **Mailboxes from Calendar**, next to that account in Settings, lists the mailboxes you have there. Atrium
 fills in the address. You still sign in once or type the password, because Calendar does not give
 passwords to other programs.

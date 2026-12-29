@@ -3,9 +3,12 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { getClient } from '@/api/session'
 import type { Mailbox, MicrosoftApp, MailProvider, MailServer, NewMailbox } from '@/api/mail'
 import type { AgentRequest } from '@/api/types'
+import { calendarOfMailbox, hasCalendar, type CalendarOffer } from '@/lib/calendarOffer'
 import { LABEL_COLORS } from '@/lib/labels'
 import { boxColor, emailsIn } from '@/lib/mail'
 import { useStore } from '@/store'
+import { canSignInHere, useCalendar } from '@/store/calendar'
+import { AddCalendar } from '../calendar/AddCalendar'
 import { confirmRemoveMailbox } from './EditMailbox'
 import { fasterWay } from './faster'
 import { useMicrosoftSignIn } from './microsoft'
@@ -76,6 +79,18 @@ function freeColor(): string {
   return LABEL_COLORS.reduce((best, c) => (count(c) < count(best) ? c : best))
 }
 
+/** The calendars of these mailboxes that Atrium does not have yet. */
+async function calendarsOf(boxes: Mailbox[], password: string): Promise<CalendarOffer[]> {
+  const offers = boxes
+    .map((b) => calendarOfMailbox(b, password))
+    .filter((o) => o !== null)
+    .filter((o) => canSignInHere(o.provider))
+  if (offers.length === 0) return []
+  await useCalendar.getState().load()
+  const { overview } = useCalendar.getState()
+  return overview ? offers.filter((o) => !hasCalendar(overview, o)) : []
+}
+
 export function AddMailbox({
   ask,
   insteadId,
@@ -108,6 +123,8 @@ export function AddMailbox({
   const [shared, setShared] = useState(asked?.session_of ?? '')
   const { busy, error, setError, run } = useAction()
   const finished = useRef(false)
+  // The calendars of the new mailboxes. They stay here and not in the store: a password can be with them.
+  const [offers, setOffers] = useState<CalendarOffer[]>([])
   const [app, setApp] = useState<MicrosoftApp | null>(null)
   const [clientId, setClientId] = useState('')
   const { waiting, signIn, stop } = useMicrosoftSignIn()
@@ -222,16 +239,18 @@ export function AddMailbox({
         throw several ? new Error(`${failed.join(', ')}: ${errorMessage(problem)}`) : problem
       }
       finished.current = true
-      closeDialog()
       const s = useStore.getState()
       if (ask) void s.answerAgent(ask, 'done').catch(() => undefined)
       const box = added[0]
-      if (!box) return
+      if (!box) return closeDialog()
+      // Both would show the same mail twice. A person decides, once the new one works.
+      const replaces = instead?.email.toLowerCase() === box.email.toLowerCase()
+      const calendars = replaces ? [] : await calendarsOf(added, several ? '' : password)
+      if (calendars.length > 0) setOffers(calendars)
+      else closeDialog()
       if (box.kind === 'web') s.openMailboxPage(box.id)
       else s.openMail({ mailbox: box.id, folder: null })
-      // Both would show the same mail twice. A person decides, once the new one works.
-      if (instead && instead.email.toLowerCase() === box.email.toLowerCase())
-        confirmRemoveMailbox(instead, true)
+      if (instead && replaces) confirmRemoveMailbox(instead, true)
       if (box.secret_in === 'file')
         s.showToast(
           'This computer has no keychain, so the password is in a file that only you can read',
@@ -274,6 +293,16 @@ export function AddMailbox({
       </select>
     </fieldset>
   )
+
+  const offer = offers[0]
+  if (offer)
+    return (
+      <AddCalendar
+        key={`${offer.provider} ${offer.email}`}
+        offer={offer}
+        onAdded={offers.length > 1 ? () => setOffers(offers.slice(1)) : undefined}
+      />
+    )
 
   return (
     <Modal

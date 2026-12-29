@@ -26,6 +26,7 @@ import type {
 } from '@/api/types'
 import type { MailRule, MailTemplate, NewMailRule } from '@/api/mail'
 import type { CalendarAccount, CalendarDraft, CalendarItem } from '@/api/calendar'
+import type { CalendarOffer } from '@/lib/calendarOffer'
 import type { InboxTab } from '@/lib/merge'
 import type { ChatPrefs, Draft, Prefs } from '@/lib/prefs'
 import type { ShownDeleted } from '@/lib/shownDeleted'
@@ -174,8 +175,13 @@ export type DialogState =
       /** It is about every time of the event. */
       series?: boolean
     }
-  /** With an account a new sign-in or password for it. */
-  | { type: 'calendar-add'; account?: CalendarAccount; ask?: AgentRequest }
+  /** With an account a new sign-in for it. `offer` is what fits an account that was just connected. */
+  | {
+      type: 'calendar-add'
+      account?: CalendarAccount
+      ask?: AgentRequest
+      offer?: CalendarOffer
+    }
   /** The mailboxes that somebody has in Calendar by Infaris, to add them here. */
   | { type: 'calendar-mail'; accountId: string }
   /** Atrium in the browser on an iPhone, see web/shared.ts. */

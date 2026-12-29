@@ -137,6 +137,9 @@ delete events, and choose what to show.
   Microsoft needs the app: their page comes back to an address on the computer that asked, which a web page
   cannot receive. The calendar shows in the browser right after.
 
+After you connect Microsoft Teams in the browser, Atrium says that you can connect its calendar in the app, and
+does not offer it there, for the same reason.
+
 The browser shows the calendars of the cloud when there are any, or when no computer with calendars can be
 reached.
 

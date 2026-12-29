@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { CalendarAccount, CalendarProvider } from '@/api/calendar'
 import { getClient } from '@/api/session'
 import type { AgentRequest } from '@/api/types'
+import type { CalendarOffer } from '@/lib/calendarOffer'
 import { isWebVersion } from '@/lib/web'
 import { useStore } from '@/store'
 import { canSignInHere, useCalendar } from '@/store/calendar'
@@ -56,7 +57,7 @@ const APP_PASSWORDS: Partial<Record<CalendarProvider, string>> = {
 }
 
 const calls = {
-  start: (ask: { provider?: CalendarProvider; account_id?: string }) =>
+  start: (ask: { provider?: CalendarProvider; account_id?: string; email?: string }) =>
     getClient().calendar.startSignIn(ask),
   look: (id: string) => getClient().calendar.signInState(id),
   cancel: (id: string) => getClient().calendar.cancelSignIn(id),
@@ -65,17 +66,25 @@ const calls = {
 export function AddCalendar({
   account,
   ask,
+  offer,
+  onAdded,
 }: {
   account?: CalendarAccount
   /** What an AI agent asked for, filled in already. */
   ask?: AgentRequest
+  /** The calendar of an account that was just connected. */
+  offer?: CalendarOffer
+  /** Goes on with something else instead of closing. */
+  onAdded?: () => void
 }) {
   const [provider, setProvider] = useState<CalendarProvider>(
-    account?.provider ?? ask?.calendar?.provider ?? SHOWN[0]!.provider,
+    account?.provider ?? ask?.calendar?.provider ?? offer?.provider ?? SHOWN[0]!.provider,
   )
-  const [email, setEmail] = useState(account?.email ?? ask?.calendar?.email ?? '')
-  const [password, setPassword] = useState('')
-  const [url, setUrl] = useState('')
+  // What fits is chosen already; the other ways are there for when it does not work.
+  const [choosing, setChoosing] = useState(!offer)
+  const [email, setEmail] = useState(account?.email ?? ask?.calendar?.email ?? offer?.email ?? '')
+  const [password, setPassword] = useState(offer?.password ?? '')
+  const [url, setUrl] = useState(offer?.url ?? '')
   const [name, setName] = useState('')
   const { busy, error, setError, run } = useAction()
   const { waiting, signIn, stop } = useBrowserSignIn(calls)
@@ -115,6 +124,13 @@ export function AddCalendar({
         'This computer has no keychain, so the password is in a file that only you can read',
       )
     if (account) return closeDialog()
+    if (offer) {
+      // They were busy with something else, so they stay there.
+      s.showToast('The calendar is connected', {
+        action: { label: 'Open', run: () => useStore.getState().setView('calendar') },
+      })
+      return onAdded ? onAdded() : closeDialog()
+    }
     s.setView('calendar')
     // What is in Calendar by Infaris as well: the mailboxes, so nobody types those again.
     const boxes =
@@ -133,7 +149,8 @@ export function AddCalendar({
     void run(async () => {
       const calendar = getClient().calendar
       if (way.browser) {
-        const done = await signIn(account ? { account_id: account.id } : { provider })
+        const email = provider === offer?.provider ? offer.email : undefined
+        const done = await signIn(account ? { account_id: account.id } : { provider, email })
         if (done?.account) await added(done.account)
         return
       }
@@ -159,7 +176,20 @@ export function AddCalendar({
   return (
     <Modal
       label="Connect a calendar"
-      title={account ? `Sign in again for ${account.name}` : 'Connect a calendar'}
+      title={
+        account
+          ? `Sign in again for ${account.name}`
+          : offer
+            ? 'Connect the calendar as well?'
+            : 'Connect a calendar'
+      }
+      sub={
+        offer
+          ? offer.email
+            ? `Then the appointments of ${offer.email} are in Atrium too.`
+            : 'Then your appointments are in Atrium too.'
+          : undefined
+      }
       width={540}
       onClose={close}
       onSubmit={submit}
@@ -168,6 +198,7 @@ export function AddCalendar({
       foot={
         <Buttons
           onClose={close}
+          cancel={offer ? 'Not now' : undefined}
           label={way.browser ? 'Sign in' : 'Connect'}
           busyLabel={waiting ? 'Waiting for your browser…' : 'Checking…'}
           busy={busy}
@@ -177,19 +208,21 @@ export function AddCalendar({
     >
       {!account && (
         <div className="mail-ways" role="radiogroup" aria-label="Kind of calendar">
-          {SHOWN.map((w) => (
+          {(choosing ? SHOWN : [way]).map((w) => (
             <label key={w.provider} className="mail-way">
               <input
                 type="radio"
                 name="way"
                 checked={provider === w.provider}
                 data-autofocus={
-                  w.provider === (ask?.calendar?.provider ?? SHOWN[0]!.provider) || undefined
+                  w.provider ===
+                    (ask?.calendar?.provider ?? offer?.provider ?? SHOWN[0]!.provider) || undefined
                 }
                 disabled={busy}
                 onChange={() => {
                   setProvider(w.provider)
                   setPassword('')
+                  setUrl('')
                   setError(null)
                 }}
               />
@@ -200,6 +233,12 @@ export function AddCalendar({
             </label>
           ))}
         </div>
+      )}
+
+      {!choosing && !busy && (
+        <button type="button" className="link-btn mail-way-more" onClick={() => setChoosing(true)}>
+          Choose something else
+        </button>
       )}
 
       {!account && server && (
@@ -243,6 +282,9 @@ export function AddCalendar({
 
       {!way.browser && provider !== 'feed' && (
         <>
+          {offer?.password && password === offer.password && (
+            <p className="dlg-note">The password that you just gave for your mail is filled in.</p>
+          )}
           {passwords && (
             <p className="dlg-note">
               {provider === 'google'

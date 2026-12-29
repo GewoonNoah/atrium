@@ -33,7 +33,7 @@ export function CalendarDialogs() {
             <SampleOnly />
           </Dialog>
         )
-      return <AddCalendar account={dialog.account} ask={dialog.ask} />
+      return <AddCalendar account={dialog.account} ask={dialog.ask} offer={dialog.offer} />
     case 'calendar-mail':
       return <MailboxesDialog accountId={dialog.accountId} />
     default:

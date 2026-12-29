@@ -16,6 +16,7 @@ import { ROBOT_FLOW } from '@/lib/robotCheck'
 import { isPhone, isTouch } from '@/lib/screen'
 import { isWebVersion } from '@/lib/web'
 import { useStore } from '@/store'
+import { NetworkCalendar } from '../../calendar/NetworkCalendar'
 import { hasSpaces } from '../../dialogs/SpacesDialog'
 import { formatDuration } from '../../thread-parts/format'
 
@@ -445,6 +446,7 @@ export function Done({ accountId, name }: { accountId?: string; name: string }) 
         Your {name} chats are being loaded now. Recent ones show up in a moment, older messages keep
         arriving in the background.
       </p>
+      {account && <NetworkCalendar accountId={account.id} />}
       <div className="connect-actions">
         <button className="btn primary" autoFocus onClick={() => void finishLogin()}>
           Open inbox
