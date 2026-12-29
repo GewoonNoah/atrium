@@ -49,10 +49,11 @@ func webPolicy(others ...string) string {
 	}, "; ")
 }
 
-// webPermissions is what the page may ask the browser for: a call, a voice message, a location. The
-// rest is off for good, also for a script that should not be there.
+// webPermissions is what the page may ask the browser for: a call, a voice message, a location, a
+// screen to share in a call (the browser asks which one every time). The rest is off for good, also
+// for a script that should not be there.
 const webPermissions = "camera=(self), microphone=(self), geolocation=(self), " +
-	"accelerometer=(), bluetooth=(), display-capture=(), gyroscope=(), hid=(), magnetometer=(), " +
+	"display-capture=(self), accelerometer=(), bluetooth=(), gyroscope=(), hid=(), magnetometer=(), " +
 	"midi=(), payment=(), serial=(), usb=(), xr-spatial-tracking=()"
 
 // servePacked answers with the smaller copy that the build made next to a file (name.br, name.gz),

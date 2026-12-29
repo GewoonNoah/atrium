@@ -135,12 +135,12 @@ jobs:
         run: |
           slow=(./internal/bridges ./cmd/atriumd ./internal/api ./internal/mail ./internal/sync)
           if [ "$GROUP" = all ]; then
-            go test -p 8 "${slow[@]}" ./...
+            go test -p 8 "${slow[@]}" ./... github.com/purpshell/meowcaller
           elif [ -n "$FILTER" ]; then
             go test -p 6 -parallel 6 "$FILTER" "${slow[@]}"
           else
             go list "${slow[@]}" > "$RUNNER_TEMP/slow"
-            go list ./... | grep -Fxv -f "$RUNNER_TEMP/slow" | xargs go test -p 8 ./internal/store ./internal/syncserver
+            go list ./... | grep -Fxv -f "$RUNNER_TEMP/slow" | xargs go test -p 8 github.com/purpshell/meowcaller ./internal/store ./internal/syncserver
           fi
 
   # Every system the release is built for; a pull request does one of each kind. Vet runs here too:

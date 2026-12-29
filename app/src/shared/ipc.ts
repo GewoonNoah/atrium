@@ -425,6 +425,15 @@ export interface WindowColors {
   symbols: string
 }
 
+/** A screen or window that can be shared in a call. */
+export interface ShareSource {
+  id: string
+  kind: 'screen' | 'window'
+  name: string
+  /** What is on it now, as a data address. Empty when it could not be seen. */
+  picture: string
+}
+
 export interface AtriumBridge {
   platform: string
   getAppVersion(): Promise<string>
@@ -435,6 +444,13 @@ export interface AtriumBridge {
   onCoreStatus(listener: (status: CoreStatus) => void): () => void
   openLoginWindow(params: LoginWindowParams): Promise<LoginWindowResult>
   setBadgeCount(count: number): void
+  /**
+   * What can be shared in a call. Null when the system itself asks that. Not in an older desktop
+   * shell, which cannot share.
+   */
+  shareSources?(): Promise<ShareSource[] | null>
+  /** The next request for a screen gets this one. Only once, and not for long. */
+  chooseShare?(id: string): Promise<void>
   /** Whether somebody uses this computer now, also when they work in another app. */
   atComputer(): Promise<boolean>
   /** The computer was locked or went to sleep. Not in an older desktop shell. */
@@ -603,6 +619,8 @@ export const IPC = {
   coreStatus: 'atrium:core-status',
   openLoginWindow: 'atrium:open-login-window',
   setBadgeCount: 'atrium:set-badge-count',
+  shareSources: 'atrium:share-sources',
+  chooseShare: 'atrium:choose-share',
   atComputer: 'atrium:at-computer',
   inFront: 'atrium:in-front',
   mouseHere: 'atrium:mouse-here',

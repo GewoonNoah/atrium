@@ -84,6 +84,7 @@ func (w *waCaller) place(ctx context.Context, portal *bridgev2.Portal, info mode
 		w.m.log.Warn().Str("kind", fmt.Sprintf("%T", err)).Msg("A WhatsApp call could not be placed")
 		return nil, fmt.Errorf("WhatsApp did not take the call. Try again in a moment")
 	}
+	info.PeerVideo = info.Video // it says so when that changes
 	c := newWACall(w.m, call).open(info)
 	go w.m.keepLine(c, store.NewMessage{ID: "m" + hashID("call", info.AccountID, call.ID())})
 	return c, nil
@@ -99,11 +100,17 @@ type waCall struct {
 	c     *calls.Call // nil until it is known who calls
 	ended string      // the reason, when it was over before that
 	over  bool
+
+	// The picture of the other person: whether their camera is on, whether they share their screen,
+	// and how it has to be turned (in quarters, clockwise). turnedBy says that the picture itself
+	// told that, which is better than the message about their camera.
+	camera, screen, turnedBy bool
+	turn                     int
 }
 
 // newWACall listens at once: a caller can give up before Atrium knows who it was.
 func newWACall(m *Manager, call *meowcaller.Call) *waCall {
-	l := &waCall{m: m, call: call}
+	l := &waCall{m: m, call: call, camera: call.IsVideo()}
 	call.OnEnd(l.closed)
 	call.OnPeerAccept(func() { l.with(func(c *calls.Call) { c.Progress(calls.Connecting) }) })
 	call.OnReady(func() { l.with(func(c *calls.Call) { c.Progress(calls.Active) }) })
@@ -111,15 +118,12 @@ func newWACall(m *Manager, call *meowcaller.Call) *waCall {
 		l.with(func(c *calls.Call) { c.Update(func(i *model.Call) { i.PeerMuted = muted }) })
 	})
 	call.OnVideoState(l.picture)
+	call.OnScreenShare(l.shares)
 	call.OnVideoKeyframeRequest(func() { l.with(func(c *calls.Call) { c.PushSignal(map[string]string{"type": "keyframe"}) }) })
 	call.Receive(meowcaller.SinkFunc(func(frame []float32) {
 		l.with(func(c *calls.Call) { c.Push(calls.Frame{Kind: calls.Audio, Data: toPCM(frame)}) })
 	}))
-	call.ReceiveVideo(meowcaller.VideoSinkFunc(func(au []byte) {
-		l.with(func(c *calls.Call) {
-			c.Push(calls.Frame{Kind: calls.Video, Key: hasKeyPicture(au), Data: append([]byte(nil), au...)})
-		})
-	}))
+	call.ReceiveVideo(waPicture{l})
 	call.Play(&l.mic)
 	return l
 }
@@ -183,11 +187,56 @@ func (l *waCall) picture(s meowcaller.VideoState) {
 	if s.Upgrade {
 		go func() { _ = l.call.AcceptVideo() }()
 	}
+	on := l.call.IsReceivingVideo()
+	l.mu.Lock()
+	l.camera = on
+	if !l.turnedBy {
+		l.turn = (4 - s.Orientation&3) & 3 // it counts the other way around
+	}
+	l.mu.Unlock()
+	l.show()
+}
+
+// shares follows whether the other person shares their screen. That comes as their picture, also
+// when their camera is off.
+func (l *waCall) shares(s meowcaller.ScreenShareState) {
+	if s.Own {
+		return
+	}
+	l.mu.Lock()
+	l.screen = s.Active
+	l.mu.Unlock()
+	l.show()
+}
+
+func (l *waCall) show() {
+	l.mu.Lock()
+	on, turn := l.camera || l.screen, l.turn
+	l.mu.Unlock()
 	l.with(func(c *calls.Call) {
-		on := l.call.IsReceivingVideo()
-		c.Update(func(i *model.Call) { i.PeerVideo, i.PeerRotation = on, s.Orientation*90%360 })
+		c.Update(func(i *model.Call) { i.PeerVideo, i.PeerRotation = on, turn*90 })
 	})
 }
+
+// waPicture takes the pictures of the other person.
+type waPicture struct{ l *waCall }
+
+func (p waPicture) WriteVideo(au []byte) error {
+	p.l.with(func(c *calls.Call) {
+		c.Push(calls.Frame{Kind: calls.Video, Key: hasKeyPicture(au), Data: append([]byte(nil), au...)})
+	})
+	return nil
+}
+
+// SetOrientation hears from the pictures themselves how they have to be turned.
+func (p waPicture) SetOrientation(quarters int) {
+	p.l.mu.Lock()
+	p.l.turn, p.l.turnedBy = quarters&3, true
+	p.l.mu.Unlock()
+	p.l.show()
+}
+
+func (waPicture) Close() error { return nil }
 
 func (l *waCall) Answer(context.Context) error { return l.call.Answer() }
 
@@ -213,6 +262,14 @@ func (l *waCall) Camera(on bool) error {
 		return l.call.StartVideo()
 	}
 	return l.call.SetVideoEnabled(on)
+}
+
+// Share only says what the picture is: a screen goes over the same line as the camera.
+func (l *waCall) Share(on bool) error {
+	if on {
+		return l.call.StartScreenShare(nil)
+	}
+	return l.call.StopScreenShare()
 }
 
 func (l *waCall) Receive(f calls.Frame) {

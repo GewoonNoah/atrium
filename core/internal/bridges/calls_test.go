@@ -299,6 +299,29 @@ func TestWhatsAppReasons(t *testing.T) {
 	}
 }
 
+func TestWhatsAppPicture(t *testing.T) {
+	b := calls.NewBook(func(string, any) {})
+	l := &waCall{camera: true}
+	l.c = b.Open(model.Call{Outgoing: true, PeerVideo: true}, func(*calls.Call) calls.Line { return l })
+	is := func(video bool, rotation int) {
+		t.Helper()
+		if i := l.c.Info(); i.PeerVideo != video || i.PeerRotation != rotation {
+			t.Errorf("%v %d, want %v %d", i.PeerVideo, i.PeerRotation, video, rotation)
+		}
+	}
+	waPicture{l}.SetOrientation(1)
+	is(true, 90)
+	l.camera = false
+	l.show()
+	is(false, 90)
+	l.shares(meowcaller.ScreenShareState{Active: true, Own: true}) // that is this side
+	is(false, 90)
+	l.shares(meowcaller.ScreenShareState{Active: true})
+	is(true, 90)
+	l.shares(meowcaller.ScreenShareState{})
+	is(false, 90)
+}
+
 func TestMicBuffer(t *testing.T) {
 	var b micBuffer
 	pcm := func(ms int, v int16) []byte {
@@ -409,4 +432,5 @@ func (noLine) Answer(context.Context) error { return nil }
 func (noLine) End(string)                   {}
 func (noLine) Mute(bool) error              { return nil }
 func (noLine) Camera(bool) error            { return nil }
+func (noLine) Share(bool) error             { return nil }
 func (noLine) Receive(calls.Frame)          {}

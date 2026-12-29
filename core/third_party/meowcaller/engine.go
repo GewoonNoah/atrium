@@ -132,6 +132,10 @@ type engineCall struct {
 	// rungDevices are the callee devices an outgoing 1:1 offer rang. The first
 	// accept or decline takes them to dismiss the others, once.
 	rungDevices []types.JID
+	// offeredDevices are the same devices, kept for the whole call (see atrium_caller.go).
+	offeredDevices []types.JID
+	// What a caller tells once: which relay it uses, and that it heard the answer.
+	saidRelay, saidTransport bool
 	// An outgoing call's peer has preaccepted, and our first RTP has gone out.
 	// The initial <mute_v2> waits for both.
 	peerPreaccepted bool
@@ -563,6 +567,7 @@ func (e *engine) placeCall(ctx context.Context, target string, opts CallOptions)
 	m.from = peerLID
 	m.direction = CallDirectionOutgoing
 	m.rungDevices = append([]types.JID(nil), devices...)
+	m.offeredDevices = append([]types.JID(nil), devices...)
 	m.localVideo = opts.Video
 	m.remoteVideo = opts.Video
 	m.inviteSelfDevice = groupCallDevice{
@@ -950,6 +955,7 @@ func (e *engine) onRelay(callID string, data *waBinary.Node) {
 				Msg("rekeyed media to relay-elected peer")
 		}
 	}
+	e.sayRelay(callID)
 	e.maybeStartMedia(callID)
 }
 
@@ -1046,16 +1052,17 @@ func (e *engine) onAccept(ev *events.CallAccept) {
 		e.maybeStartMedia(ev.CallID)
 		return
 	}
+	answerer := e.hiddenID(ev.From)
 	e.mu.Lock()
 	var rekeyPeer func(string) error
-	answeringPeer := ev.From.String()
+	answeringPeer := answerer.String()
 	if current := e.calls[ev.CallID]; current != nil {
 		if device, ok := inviteDeviceCapability(ev.From, ev.Data); ok {
 			current.invitePeerDevice = device
 		}
 		if !ev.From.IsEmpty() {
 			current.from = ev.From
-			answeringPeer = preferQualifiedPeer(current.peerLID, ev.From)
+			answeringPeer = preferQualifiedPeer(current.peerLID, answerer)
 		}
 		if answeringPeer != "" && answeringPeer != current.peerLID {
 			current.peerLID = answeringPeer
@@ -1076,7 +1083,8 @@ func (e *engine) onAccept(ev *events.CallAccept) {
 	if m.call != nil {
 		m.call.markPeerAccepted()
 	}
-	e.dismissOtherCalleeDevices(ev.CallID, ev.From, terminateReasonAcceptedElsewhere)
+	e.sayTransport(ev.CallID)
+	e.dismissOtherCalleeDevices(ev.CallID, answerer, terminateReasonAcceptedElsewhere)
 	e.c.log.Info().
 		Str("call_id", ev.CallID).
 		Str("from", ev.From.String()).
@@ -1720,6 +1728,8 @@ type relayEndpoint struct {
 	authTokenID uint32
 	isFNA       bool
 	addresses   []relayAddress
+	te2         []byte // the address as the server wrote it
+	rttMs       uint32 // how far the server thinks this relay is, 0 when it does not say
 }
 
 type relayData struct {
@@ -1878,6 +1888,8 @@ func parseRelayData(node *waBinary.Node) *relayData {
 				ipv4: fmt.Sprintf("%d.%d.%d.%d", ab[0], ab[1], ab[2], ab[3]),
 				port: binary.BigEndian.Uint16(ab[4:6]),
 			}},
+			te2:   append([]byte(nil), ab...),
+			rttMs: attrUint(child, "c2r_rtt"),
 		}
 		rd.endpoints = append(rd.endpoints, ep)
 	}

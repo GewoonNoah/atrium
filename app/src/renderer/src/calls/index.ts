@@ -6,6 +6,7 @@ import { td } from '@/lib/i18n'
 import { newTxnId } from '@/lib/id'
 import { useStore } from '@/store'
 import type { PeerState, Session, SessionHandlers } from './session'
+import { pickScreen, type Choice } from './share'
 
 /** This window, for the core: only it gets the sound of a call that it started or answered. */
 export const CLIENT = newTxnId()
@@ -18,6 +19,11 @@ interface Mine {
   muted: boolean
   /** The own camera, for the small picture of yourself. */
   camera: MediaStream | null
+  /** The own screen, when that is shared. It goes over the line of the camera, so it is one of the two. */
+  screen: MediaStream | null
+  /** The camera was on before the screen, so it comes back after it. */
+  cameraNext: boolean
+  /** The camera opens, or somebody picks a screen. */
   cameraBusy: boolean
   /** The other person, when their picture does not come through the core. */
   video: MediaStream | null
@@ -33,6 +39,8 @@ interface CallsState {
   starting: { chatId: string; name: string; video: boolean } | null
   /** The call that just ended here. */
   over: Call | null
+  /** The screens and windows to pick from, while somebody does. */
+  choice: Choice | null
   load(): Promise<void>
   changed(call: Call): void
   start(chatId: string, video: boolean): Promise<void>
@@ -42,6 +50,7 @@ interface CallsState {
   hangUp(): void
   setMuted(muted: boolean): void
   setCamera(on: boolean): Promise<void>
+  setScreen(on: boolean): Promise<void>
   dismissOver(): void
 }
 
@@ -108,6 +117,10 @@ export const useCalls = create<CallsState>()((set, get) => {
     peer: (peer) => patch({ peer }),
     video: (stream) => patch({ video: stream }),
     cameraFailed: () => {
+      if (get().mine?.screen) {
+        void get().setScreen(false)
+        return toast('Your screen could not be shared')
+      }
       void get().setCamera(false)
       toast('Your camera could not be sent')
     },
@@ -174,6 +187,8 @@ export const useCalls = create<CallsState>()((set, get) => {
         id: call.id,
         muted: false,
         camera: cam,
+        screen: null,
+        cameraNext: false,
         cameraBusy: false,
         video: null,
         peer: null,
@@ -194,6 +209,7 @@ export const useCalls = create<CallsState>()((set, get) => {
 
   /** Closes the call in this window and says for a moment how it ended. */
   function finish(call: Call): void {
+    get().choice?.pick(null)
     session?.close()
     session = null
     clearTimeout(hideOver)
@@ -209,6 +225,7 @@ export const useCalls = create<CallsState>()((set, get) => {
     mine: null,
     starting: null,
     over: null,
+    choice: null,
 
     async load() {
       let list: Call[]
@@ -323,16 +340,70 @@ export const useCalls = create<CallsState>()((set, get) => {
       patch({ cameraBusy: true })
       const cam = await openCamera()
       if (get().mine?.id !== mine.id) return stop(cam)
-      patch({ cameraBusy: false, camera: cam })
-      if (!cam) return
+      if (!cam) return patch({ cameraBusy: false })
+      const shared = !!get().mine?.screen
+      patch({ cameraBusy: false, camera: cam, screen: null })
       session?.setCamera(cam)
       try {
-        await getClient().setCall(mine.id, CLIENT, { camera: true })
+        await getClient().setCall(mine.id, CLIENT, {
+          camera: true,
+          ...(shared && { screen: false }),
+        })
       } catch {
         if (get().mine?.camera !== cam) return
         session?.setCamera(null)
         patch({ camera: null })
         toast('Your camera could not be turned on in this call')
+      }
+    },
+
+    async setScreen(on) {
+      const { mine, calls } = get()
+      if (!mine || on === !!mine.screen) return
+      if (!on) {
+        // It stops at once, and only then the camera opens again.
+        session?.setCamera(null)
+        patch({ screen: null, cameraBusy: true })
+        const cam = mine.cameraNext ? await openCamera() : null
+        if (get().mine?.id !== mine.id) return stop(cam)
+        patch({ camera: cam, cameraBusy: false })
+        if (cam) session?.setCamera(cam)
+        void getClient()
+          .setCall(mine.id, CLIENT, { camera: !!cam, screen: false })
+          .catch(() => undefined)
+        return
+      }
+      if (mine.cameraBusy) return
+      patch({ cameraBusy: true })
+      // First the question: a browser only takes it right after a click.
+      const screen = await pickScreen((choice) => set({ choice })).catch((error: unknown) => {
+        console.error('A screen could not be shared', error)
+        toast(
+          'Your screen could not be shared. Allow screen recording for Atrium in your system settings, then try again.',
+        )
+        return null
+      })
+      const [track] = screen?.getVideoTracks() ?? []
+      if (get().mine?.id !== mine.id) return stop(screen)
+      if (!screen || !track) return patch({ cameraBusy: false })
+      if (calls[mine.id]?.media === 'frames' && !(await canEncode())) {
+        stop(screen)
+        patch({ cameraBusy: false })
+        return toast('This browser cannot share a screen on this network')
+      }
+      if (get().mine?.id !== mine.id) return stop(screen)
+      // The button of the system or the browser to stop, or a window that closes.
+      track.addEventListener('ended', () => {
+        if (get().mine?.screen === screen) void get().setScreen(false)
+      })
+      patch({ screen, cameraNext: !!mine.camera, camera: null, cameraBusy: false })
+      session?.setCamera(screen, true)
+      try {
+        await getClient().setCall(mine.id, CLIENT, { camera: true, screen: true })
+      } catch {
+        if (get().mine?.screen !== screen) return
+        void get().setScreen(false)
+        toast('Your screen could not be shared in this call')
       }
     },
 

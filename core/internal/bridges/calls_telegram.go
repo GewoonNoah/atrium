@@ -568,3 +568,6 @@ func (l *tgCall) Mute(bool) error { return nil }
 
 // Camera is like Mute.
 func (l *tgCall) Camera(bool) error { return nil }
+
+// Share is like Mute.
+func (l *tgCall) Share(bool) error { return nil }

@@ -148,6 +148,7 @@ func (s *Server) setCall(w http.ResponseWriter, r *http.Request) (any, error) {
 		callClient
 		Muted  *bool `json:"muted"`
 		Camera *bool `json:"camera"`
+		Screen *bool `json:"screen"`
 	}
 	if err := decode(w, r, &in); err != nil {
 		return nil, err
@@ -156,7 +157,7 @@ func (s *Server) setCall(w http.ResponseWriter, r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return nil, callErr(c.Set(in.Client, in.Muted, in.Camera))
+	return nil, callErr(c.Set(in.Client, in.Muted, in.Camera, in.Screen))
 }
 
 func (s *Server) sendCallMedia(w http.ResponseWriter, r *http.Request) (any, error) {

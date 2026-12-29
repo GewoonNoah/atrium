@@ -59,6 +59,8 @@ type Line interface {
 	Mute(muted bool) error
 	// Camera turns the own picture on or off.
 	Camera(on bool) error
+	// Share tells the other person that the own picture is a screen, or the camera again.
+	Share(on bool) error
 	// Receive takes what the app sent.
 	Receive(f Frame)
 }
@@ -313,8 +315,9 @@ func (c *Call) owned(client string) error {
 	return nil
 }
 
-// Set changes the microphone and the camera of the app that carries the call.
-func (c *Call) Set(client string, muted, camera *bool) error {
+// Set changes the microphone, the camera and the shared screen of the app that carries the call. A
+// screen goes where the camera goes, so there has to be a picture as long as it is shared.
+func (c *Call) Set(client string, muted, camera, screen *bool) error {
 	if err := c.owned(client); err != nil {
 		return err
 	}
@@ -323,8 +326,18 @@ func (c *Call) Set(client string, muted, camera *bool) error {
 			return err
 		}
 	}
+	if screen != nil && !*screen {
+		if err := c.line.Share(false); err != nil {
+			return err
+		}
+	}
 	if camera != nil {
-		return c.line.Camera(*camera)
+		if err := c.line.Camera(*camera); err != nil {
+			return err
+		}
+	}
+	if screen != nil && *screen {
+		return c.line.Share(true)
 	}
 	return nil
 }

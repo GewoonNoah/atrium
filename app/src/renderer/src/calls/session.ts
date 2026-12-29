@@ -77,13 +77,14 @@ export class Session {
     this.peer?.setMuted(muted)
   }
 
-  setCamera(camera: MediaStream | null): void {
+  /** Sends another picture, or none. `screen` says that it is a screen and not a camera. */
+  setCamera(camera: MediaStream | null, screen = false): void {
     stop(this.camera)
     this.camera = camera
     this.sending?.close()
     this.sending = null
     if (this.call.media === 'webrtc') this.peer?.setCamera(camera?.getVideoTracks()[0] ?? null)
-    else if (camera) this.startSending(camera)
+    else if (camera) this.startSending(camera, screen)
   }
 
   close(): void {
@@ -99,13 +100,14 @@ export class Session {
     stop(this.camera)
   }
 
-  private startSending(camera: MediaStream): void {
+  private startSending(camera: MediaStream, screen = false): void {
     const [track] = camera.getVideoTracks()
     if (!track) return
     this.sending = sendCamera(
       track,
       (frame) => this.link.send(frame),
       () => this.on.cameraFailed(),
+      screen,
     )
   }
 
