@@ -216,7 +216,7 @@ describe('handleEvent', () => {
     }
     event('message.upserted', message('n1', { text: 'Hi', timestamp: Date.now() }))
     const { list } = useNotices.getState()
-    expect(list).toMatchObject([{ body: 'Hi', chatId: 'c1' }])
+    expect(list).toMatchObject([{ body: 'Hi', chatId: 'c1', accountId: 'a1' }])
     useNotices.setState({ list: [] })
     open = list[0]?.key ?? ''
     event('message.upserted', message('n2', { text: 'Hello?', timestamp: Date.now() }))

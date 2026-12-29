@@ -1,6 +1,7 @@
 import { CalendarDays, Mail, Video } from 'lucide-react'
 import { useCallback } from 'react'
 import { Avatar } from '@/components/Avatar'
+import { NetworkBadge } from '@/components/NetworkBadge'
 import { Toast, Toasts } from '@/components/Toast'
 import { dropNotice, useNotices, type Notice } from '@/lib/notices'
 import { isEventLink, openEventLink } from '@/lib/openEventLink'
@@ -8,6 +9,7 @@ import { openNotifiedChat } from '@/lib/openNotified'
 import { isWebVersion } from '@/lib/web'
 import { useStore } from '@/store'
 import { openChatWindow } from '@/web/ownWindow'
+import { AccountMark } from './AccountIcon'
 import { BoxMark } from './mail/BoxMark'
 import { MailFace } from './mail/MailFace'
 
@@ -42,26 +44,37 @@ function open(n: Notice): void {
   else openNotifiedChat(n.chatId)
 }
 
-/** Who or what it is from, as the lists of chats and mail show it. */
-function Picture({ face, mail, box, chatId }: Notice) {
+/** Who or what it is from, as the lists of chats and mail show it, with the account it came in on. */
+function Picture({ face, accountId, mail, box, chatId }: Notice) {
   if (face)
     return (
-      <Avatar
-        name={face.name}
-        seed={face.seed}
-        url={face.url}
-        size={36}
-        networks={[face.network]}
-      />
+      <span className="notice-face">
+        <Avatar name={face.name} seed={face.seed} url={face.url} size={36} />
+        <span className="avatar-badges">
+          <NetworkBadge id={face.network} size={16} />
+          {accountId && <AccountMark accountId={accountId} />}
+        </span>
+      </span>
     )
-  if (mail) return <MailFace who={mail.from} size={36} mail={mail} />
-  if (box) return <BoxMark box={box} size={36} />
+  // A mailbox by itself needs no second logo.
+  if (box && !mail && !chatId.startsWith('mail:')) return <BoxMark box={box} size={36} />
   return (
-    <span className="toast-icon">
-      {isEventLink(chatId) ? (
-        <CalendarDays size={18} aria-hidden="true" />
+    <span className="notice-face">
+      {mail ? (
+        <MailFace who={mail.from} size={36} mail={mail} />
       ) : (
-        <Mail size={18} aria-hidden="true" />
+        <span className="toast-icon">
+          {isEventLink(chatId) ? (
+            <CalendarDays size={18} aria-hidden="true" />
+          ) : (
+            <Mail size={18} aria-hidden="true" />
+          )}
+        </span>
+      )}
+      {box && (
+        <span className="avatar-badges">
+          <BoxMark box={box} size={18} />
+        </span>
       )}
     </span>
   )

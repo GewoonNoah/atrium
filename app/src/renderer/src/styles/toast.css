@@ -125,6 +125,31 @@
   background: var(--field);
 }
 
+/* The picture of a notification, with the account it came in on in the corner. */
+.notice-face {
+  --ring: var(--bg);
+  position: relative;
+  display: flex;
+  flex: none;
+}
+
+.notice-face .rail-account {
+  position: static;
+  flex: none;
+  margin-left: -5px;
+  border-color: var(--ring);
+}
+
+/* Also behind a logo that is see-through, so that it stays readable on a photo. */
+.notice-face .avatar-badges .box-mark {
+  border: 2px solid var(--ring);
+  background: color-mix(in srgb, var(--account) 18%, var(--ring));
+}
+
+.notice-face .avatar-badges img.box-mark {
+  background: var(--ring);
+}
+
 .toast-text {
   display: flex;
   flex: 1;

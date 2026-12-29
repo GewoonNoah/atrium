@@ -306,7 +306,7 @@ export function createConnectionActions(set: Set, get: Get): ConnectionActions {
       url: chat.avatar_url || message.sender.avatar_url,
       network: chat.network,
     }
-    if (place) return showNotice(place, { ...payload, key, face })
+    if (place) return showNotice(place, { ...payload, key, face, accountId: chat.account_id })
     notifyComputer(payload, undefined, face, preview && !reaction ? sentPhoto(message) : undefined)
   }
 

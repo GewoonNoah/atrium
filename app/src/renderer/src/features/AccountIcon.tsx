@@ -29,6 +29,21 @@ export function AccountBadge({
   )
 }
 
+/** The badge of an account, or nothing when it is the only one on its network. */
+export function AccountMark({ accountId }: { accountId: string }) {
+  const accounts = useStore((s) => s.accounts)
+  const photos = useStore((s) => s.prefs.accountPhotos)
+  const mark = accountMark(accounts, accountId)
+  if (!mark) return null
+  return (
+    <AccountBadge
+      mark={initialOf(mark.label)}
+      color={mark.color}
+      photo={photos ? accounts[accountId]?.avatar_url : undefined}
+    />
+  )
+}
+
 /** The logo of a network, with your photo on it when you have more accounts there. */
 export function AccountIcon({
   accountId,
@@ -37,21 +52,12 @@ export function AccountIcon({
   accountId: string
   hidden?: boolean
 }) {
-  const accounts = useStore((s) => s.accounts)
-  const photos = useStore((s) => s.prefs.accountPhotos)
-  const account = accounts[accountId]
+  const account = useStore((s) => s.accounts[accountId])
   if (!account) return null
-  const mark = accountMark(accounts, accountId)
   return (
     <span className={`inbox-pick-icon ${hidden ? 'hidden-inbox' : ''}`}>
       <NetworkBadge id={account.network} size={20} />
-      {mark && (
-        <AccountBadge
-          mark={initialOf(mark.label)}
-          color={mark.color}
-          photo={photos ? account.avatar_url : undefined}
-        />
-      )}
+      <AccountMark accountId={accountId} />
     </span>
   )
 }

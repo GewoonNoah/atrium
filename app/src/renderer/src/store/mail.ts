@@ -754,13 +754,17 @@ export function createMailActions(set: SetState, get: Get): MailActions {
     }, NOTICES_MS)
   }
 
+  /** The mailbox, when there are more to tell it apart from. */
+  const severalBox = (id: string | undefined): Mailbox | undefined =>
+    mail().boxes.length > 1 ? mail().boxes.find((b) => b.id === id) : undefined
+
   function notifyNew(mailboxId: string, list: MailMessage[]): void {
     const box = mail().boxes.find((b) => b.id === mailboxId)
     const first = list.at(-1)
     if (leads(get()) && busyPlace()) wasShown(list.map((m) => m.id))
     if (!first || !mayNotify()) return
     const preview = get().prefs.notificationPreview
-    const several = mail().boxes.length > 1 && box
+    const several = severalBox(mailboxId)
     const about = { ids: list.filter((m) => m.unread).map((m) => m.id) }
     if (list.length === 1) {
       const who = personName(first.from)
@@ -771,14 +775,14 @@ export function createMailActions(set: SetState, get: Get): MailActions {
               'Click to copy the code and open the mail',
               `mail:code:${code}:${first.id}`,
               about,
-              { mail: first },
+              { mail: first, box: several },
             )
           : notify(
-              several ? `${who} · ${box.name}` : who,
+              several ? `${who} · ${several.name}` : who,
               preview ? first.subject || first.snippet || 'No subject' : 'New mail',
               `mail:${first.id}`,
               about,
-              { mail: first },
+              { mail: first, box: several },
             )
       if (preview && mayHaveCode(first)) void codeIn(first.id).then(tell)
       else tell('')
@@ -786,7 +790,7 @@ export function createMailActions(set: SetState, get: Get): MailActions {
     }
     const senders = [...new Set(list.map((m) => personName(m.from)))].slice(0, 4).join(', ')
     notify(
-      several ? `${list.length} new mails · ${box.name}` : `${list.length} new mails`,
+      several ? `${list.length} new mails · ${several.name}` : `${list.length} new mails`,
       preview ? senders : 'New mail',
       `mailbox:${mailboxId}`,
       about,
@@ -802,6 +806,8 @@ export function createMailActions(set: SetState, get: Get): MailActions {
         title,
         get().prefs.notificationPreview ? p.mail.subject || 'No subject' : 'Open Atrium to see it',
         'mail:page:outbox',
+        undefined,
+        { box: severalBox(p.mailbox_id) },
       )
     // The mail page gets no notification, and there it is only a number beside the outbox.
     if (leads(get()) && get().view === 'mail' && mail().page !== 'outbox')
@@ -833,6 +839,8 @@ export function createMailActions(set: SetState, get: Get): MailActions {
       p.state === 'failed' ? 'A mail was not sent' : 'A mail may not have been sent',
       get().prefs.notificationPreview ? p.mail.subject || 'No subject' : 'Open Atrium to see it',
       'mail:page:outbox',
+      undefined,
+      { box: severalBox(p.mailbox_id) },
     )
   }
 
@@ -843,6 +851,8 @@ export function createMailActions(set: SetState, get: Get): MailActions {
       'Nobody answered yet',
       get().prefs.notificationPreview ? f.subject || 'No subject' : 'A mail that you sent',
       'mail:page:waiting',
+      undefined,
+      { box: severalBox(f.mailbox_id) },
     )
   }
 
