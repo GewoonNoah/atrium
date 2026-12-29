@@ -1,13 +1,11 @@
 import { BadgeCheck, MessageCircle, PenLine, UserCheck, X } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
-import { getClient } from '@/api/session'
-import type { MailAddress, MailFile, MailPerson } from '@/api/mail'
-import type { Contact, NetworkID } from '@/api/types'
+import { useState } from 'react'
+import type { MailAddress, MailFile } from '@/api/mail'
+import type { NetworkID } from '@/api/types'
 import { NetworkBadge } from '@/components/NetworkBadge'
-import { useAllConversations } from '@/hooks/useConversations'
 import { useNarrow } from '@/hooks/useNarrow'
 import { useNow } from '@/hooks/useNow'
-import { contactsOf, isLinked, linkPerson, sameNameContacts } from '@/lib/mailPeople'
+import { isLinked } from '@/lib/mailPeople'
 import { personName } from '@/lib/mail'
 import { networkInfo } from '@/lib/networks'
 import { formatFileSize, formatRelative } from '@/lib/time'
@@ -15,6 +13,7 @@ import { useStore } from '@/store'
 import { Sheet } from '../Sheet'
 import { openMailFile } from './openFile'
 import { MailFace } from './MailFace'
+import { useChatsWith, useMailPerson } from './person'
 
 const FILES = 5
 const MAILS = 6
@@ -55,21 +54,7 @@ function Panel({
   onClose: () => void
 }) {
   const now = useNow()
-  const [person, setPerson] = useState<MailPerson | null>(null)
-  const [failed, setFailed] = useState(false)
-  const version = useStore((s) => s.mail.version)
-  useEffect(() => {
-    let live = true
-    getClient()
-      .mail.person(who.email)
-      .then(
-        (p) => live && setPerson(p),
-        () => live && setFailed(true),
-      )
-    return () => {
-      live = false
-    }
-  }, [who.email, version])
+  const { person, failed } = useMailPerson(who.email)
   const mail = useStore((s) => s.mail.messages[current])
   const { startMail, adoptMail, openMessageMail } = useStore.getState()
   const name = personName(who)
@@ -96,7 +81,10 @@ function Panel({
         {verified === false && (
           <span className="warn">Your mail server could not confirm this sender</span>
         )}
-        <button className="btn" onClick={() => startMail({ to: [who] })}>
+        <button
+          className="btn"
+          onClick={() => startMail({ mailboxId: mail?.mailbox_id, to: [who] })}
+        >
           <PenLine size={15} aria-hidden="true" /> New mail
         </button>
       </div>
@@ -171,34 +159,9 @@ function Files({ files }: { files: MailFile[] }) {
 
 /** The chats with the same person, to answer there instead. */
 function Chats({ who }: { who: MailAddress }) {
-  const contacts = useStore((s) => s.contacts)
   const networks = useStore((s) => s.networks)
-  const all = useAllConversations()
-  const [linked, setLinked] = useState(0)
-  const list = useMemo<Contact[]>(() => Object.values(contacts), [contacts])
-  const known = useMemo(
-    () => contactsOf(who.email, list),
-    // The link is kept outside React; making one counts up.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [who.email, list, linked],
-  )
-  // A name says little: anyone can write any name in a mail. So these ask.
-  const maybe = useMemo(
-    () =>
-      sameNameContacts(who.name, list).filter(
-        (c) => !known.includes(c) && all.some((talk) => talk.contactId === c.id),
-      ),
-    [known, who.name, list, all],
-  )
-  const ids = new Set(known.map((c) => c.id))
-  const talks = all.filter((c) => c.contactId && ids.has(c.contactId))
+  const { talks, maybe, link } = useChatsWith(who)
   const { openConversation } = useStore.getState()
-  const link = (contact: string | null): void => {
-    linkPerson(who.email, contact)
-    setLinked((n) => n + 1)
-    // The faces in the lists look again.
-    useStore.setState({})
-  }
   const net = (id: NetworkID): string => networkInfo(networks, id).name
   if (talks.length === 0 && maybe.length === 0) return null
   return (

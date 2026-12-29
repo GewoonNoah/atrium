@@ -22,7 +22,7 @@ import { useActiveConversation, useAllConversations } from '@/hooks/useConversat
 import { isComposing } from '@/lib/keys'
 import { laterSearch } from '@/lib/laterSearch'
 import type { Conversation } from '@/lib/merge'
-import { ALL_INBOXES, personName } from '@/lib/mail'
+import { personName } from '@/lib/mail'
 import { copiesOf, mergeEvents } from '@/lib/mergeEvents'
 import { joinNames, networkInfo } from '@/lib/networks'
 import {
@@ -57,6 +57,7 @@ import {
   writeNext,
 } from './commands'
 import { MailFace } from './mail/MailFace'
+import { searchAllMail } from './mail/searchAll'
 import { COMMAND_BAR_SETTINGS } from './settings-parts/entries'
 import { SECTION_ICONS, SECTION_TITLES, type SettingEntry } from './settings-parts/kit'
 import { searchSettings } from './settings-parts/search'
@@ -208,16 +209,6 @@ function openMailHit(mail: MailMessage): void {
   const s = useStore.getState()
   s.adoptMail([mail])
   s.openMailLink(`mail:${mail.id}`)
-}
-
-/** The whole list in the mail page, with what the servers find too. */
-function searchAllMail(q: string): void {
-  const s = useStore.getState()
-  s.openMail(ALL_INBOXES)
-  s.closeMessageMail()
-  s.setMailFilter('all')
-  s.setMailSearch(q)
-  void s.searchMailServers()
 }
 
 function chipLabel(chip: Chip): string {

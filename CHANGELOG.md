@@ -43,6 +43,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Added
 
 - **Show that I read it when I answer** in Settings, Privacy: when you read a chat privately and send a message or react, the others then do see that you read it, and the chat is read on your phone too. Off by default.
+- Click a name or address in a mail, of the sender or of anyone it went to, for a card of that person: write them a mail, open your chat with them, copy the address, or see their latest mail and everything they sent ([docs/mail.md](docs/mail.md)).
 - AI agents can give your calendars another colour, with `set_calendar_color`, by name or as `#0d9488`, and see the colours with `get_calendar_colors`. It is the same choice as the palette next to a calendar and changes nothing at Google, iCloud or Outlook ([docs/ai-agents.md](docs/ai-agents.md#calendar)).
 - AI agents can add a picture as the background of your chats, with `add_chat_background`, and switch between your pictures ([docs/ai-agents.md](docs/ai-agents.md#chat-backgrounds)).
 - Notifications in Atrium itself: while you are busy in Atrium a new message or mail shows in the corner of its window, and no longer gives a notification of your computer, browser or phone there. With more screens you only get it there while your mouse is on Atrium or you type in it; otherwise you get the normal notification, also when Atrium is still the window in front. This works in the app, in the browser and with Atrium in the cloud ([docs/web.md](docs/web.md#notifications)).

@@ -25,7 +25,7 @@ import {
   SunMoon,
   type LucideIcon,
 } from 'lucide-react'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 import { getClient } from '@/api/session'
 import type { MailAddress, MailAttachment, MailBody, MailMessage } from '@/api/mail'
 import { Popover } from '@/components/Popover'
@@ -56,6 +56,7 @@ import { MoveMenu } from './MoveMenu'
 import { canShow, MAX_PREVIEW, openMailFile, PREVIEW, saveMailFile } from './openFile'
 import { prepareAnswer, useAnswers } from './ready'
 import { RemindMenu } from './RemindMenu'
+import { PersonButton } from './PersonCard'
 import { Sender } from './Sender'
 import { shareMail, shareMailFile } from './share'
 import { attempt } from './pages/kit'
@@ -76,6 +77,9 @@ export function Reader({ id }: { id: string }) {
   const byItself = useStore((s) => s.prefs.mailImages)
   const images = asked || (byItself && !body?.junk)
   const about = useStore((s) => s.mail.about)
+  // Somebody else in this mail that the panel is about, until it closes.
+  const [picked, setPicked] = useState<MailAddress | null>(null)
+  if (picked && !about) setPicked(null)
   const { loadMailBody, openInPage, openMessageMail } = useStore.getState()
   const web = !!webMailOf(id)
   // The list of a web mailbox does not know everyone, nor the time to the minute.
@@ -115,6 +119,12 @@ export function Reader({ id }: { id: string }) {
   const mine = m.from.email.toLowerCase() === box?.email.toLowerCase()
   // About your own mail the other side is who it went to.
   const who = mine ? (m.to?.[0] ?? m.from) : m.from
+  const shown = picked ?? who
+  const verified = mine ? undefined : insight?.verified
+  const showPerson = (person: MailAddress): void => {
+    setAbout(true)
+    setPicked(person)
+  }
   return (
     <>
       <section className="mail-reader" aria-label="Mail">
@@ -145,13 +155,19 @@ export function Reader({ id }: { id: string }) {
                 <MailFace who={m.from} size={36} mail={m} />
               </button>
               <div>
-                <div className="mail-from">
+                <PersonButton
+                  who={m.from}
+                  mail={m}
+                  verified={verified}
+                  className="mail-from"
+                  onAbout={() => showPerson(m.from)}
+                >
                   <b className="truncate" dir="auto">
                     {personName(m.from)}
                   </b>
                   {m.from.name && <span className="truncate">{m.from.email}</span>}
-                </div>
-                <People to={m.to ?? []} cc={m.cc ?? []} own={box?.email ?? ''} />
+                </PersonButton>
+                <People m={m} own={box?.email ?? ''} onAbout={showPerson} />
               </div>
               <time dateTime={new Date(m.date).toISOString()}>{mailWhen(m.date)}</time>
             </div>
@@ -239,9 +255,9 @@ export function Reader({ id }: { id: string }) {
       </section>
       {about && (
         <Sender
-          key={who.email}
-          who={who}
-          verified={mine ? undefined : insight?.verified}
+          key={shown.email}
+          who={shown}
+          verified={shown.email === m.from.email ? verified : undefined}
           current={id}
           onClose={() => setAbout(false)}
         />
@@ -587,22 +603,40 @@ function MenuButton({
   )
 }
 
-/** "To you and 3 others"; a click shows every address. */
-function People({ to, cc, own }: { to: MailAddress[]; cc: MailAddress[]; own: string }) {
+/** "To you and 3 others"; a click shows every address, and a click on one the card of that person. */
+function People({
+  m,
+  own,
+  onAbout,
+}: {
+  m: MailMessage
+  own: string
+  onAbout: (who: MailAddress) => void
+}) {
   const [open, setOpen] = useState(false)
+  const { to = [], cc = [] } = m
   const all = [...to, ...cc]
   if (all.length === 0) return <span className="mail-to">No recipients shown</span>
   const name = (a: MailAddress): string =>
     `${a.email.toLowerCase() === own.toLowerCase() ? 'you' : personName(a)}`
+  const each = (list: MailAddress[]): ReactNode =>
+    list.map((a, i) => (
+      <Fragment key={i}>
+        {i > 0 && ', '}
+        <PersonButton who={a} mail={m} onAbout={() => onAbout(a)}>
+          <bdi>{formatAddress(a)}</bdi>
+        </PersonButton>
+      </Fragment>
+    ))
   if (open)
     return (
       <dl className="mail-people">
         <dt>To</dt>
-        <dd>{to.map(formatAddress).join(', ')}</dd>
+        <dd>{each(to)}</dd>
         {cc.length > 0 && (
           <>
             <dt>Cc</dt>
-            <dd>{cc.map(formatAddress).join(', ')}</dd>
+            <dd>{each(cc)}</dd>
           </>
         )}
       </dl>

@@ -2615,6 +2615,77 @@ button.mail-file:hover:not(:disabled) {
   margin-top: 6px;
 }
 
+/* ---- The card of a person, from a name or address in a mail ---- */
+.person-link {
+  max-width: 100%;
+  border-radius: var(--r-xs);
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+
+.person-link:is(:hover, [aria-expanded='true']) :is(b, bdi) {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.float.person-card {
+  width: 300px;
+  max-width: calc(100vw - 16px);
+  max-height: calc(100vh - 16px);
+  padding: 6px;
+  overflow-y: auto;
+}
+
+.person-card-who {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 6px 10px 8px;
+}
+
+.person-card-who > div {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.person-card-who b {
+  font-weight: var(--fw-semibold);
+}
+
+.person-card-who span:not(.avatar, .avatar *) {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+.person-card > .warn {
+  margin: 0;
+  padding: 0 8px 10px;
+  font-size: var(--fs-sm);
+}
+
+.person-card > .btn {
+  width: calc(100% - 16px);
+  margin: 0 8px 8px;
+}
+
+.person-card section {
+  margin-top: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.person-card section > h3 {
+  padding: 0 10px 4px;
+}
+
+.person-card time {
+  flex-shrink: 0;
+}
+
 /* ---- A summary or translation ---- */
 .mail-ai {
   flex-shrink: 0;
