@@ -4,6 +4,7 @@
 package syncserver
 
 import (
+	"crypto/ed25519"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -43,6 +44,10 @@ type Config struct {
 	// WebDir is the built browser version of Atrium. With it, the server also connects browsers
 	// to the computers of their account; without it, both are off.
 	WebDir string
+	// PageURL is where newer versions of the page in WebDir come from while the server runs, and
+	// PageKeys are the keys they have to be signed with (page.go). Empty: only the page in WebDir.
+	PageURL  string
+	PageKeys []ed25519.PublicKey
 	// PublicURL is the one address whose front page search engines may list. Everything else, and
 	// every other address of the server, asks them not to.
 	PublicURL string
@@ -74,6 +79,8 @@ func isOrigin(v string) bool {
 //	ATRIUM_SYNC_SESSION_DAYS          a device not seen for this long is signed out (default 180)
 //	ATRIUM_SYNC_SNAPSHOT_HOURS        consistent backup copy interval (default 6, 0 is off)
 //	ATRIUM_SYNC_WEB                   folder with the browser version of Atrium (default none: off)
+//	ATRIUM_SYNC_PAGE                  address with newer versions of that page, taken without a restart (default none: off)
+//	ATRIUM_SYNC_PAGE_KEYS             public keys that those have to be signed with, comma separated
 //	ATRIUM_SYNC_PUBLIC                address whose front page search engines may list (default none: nothing is listed)
 //	ATRIUM_SYNC_CLOUD                 address of Atrium in the cloud for these accounts (default none: off)
 //	ATRIUM_SYNC_MOVED                 old and new address of the page, for browsers to move along (default none)
@@ -104,6 +111,19 @@ func ConfigFromEnv(get func(string) string) (Config, error) {
 	}
 	c.InviteCode = get("ATRIUM_SYNC_INVITE_CODE")
 	c.WebDir = get("ATRIUM_SYNC_WEB")
+	if v, keys := strings.TrimRight(get("ATRIUM_SYNC_PAGE"), "/"), get("ATRIUM_SYNC_PAGE_KEYS"); v != "" || keys != "" {
+		if !isOrigin(v) || !strings.HasPrefix(v, "https://") {
+			return c, errors.New("ATRIUM_SYNC_PAGE must be an address such as https://page.example.org")
+		}
+		if c.WebDir == "" {
+			return c, errors.New("ATRIUM_SYNC_PAGE needs ATRIUM_SYNC_WEB: the page to start with")
+		}
+		var err error
+		if c.PageKeys, err = pageKeys(keys); err != nil || len(c.PageKeys) == 0 {
+			return c, errors.New("ATRIUM_SYNC_PAGE_KEYS must have the public key of the page (scripts/page.mjs key makes one)")
+		}
+		c.PageURL = v
+	}
 	if v := strings.TrimRight(get("ATRIUM_SYNC_PUBLIC"), "/"); v != "" {
 		// It is written into the page, so only a plain address will do.
 		if !isOrigin(v) || strings.ContainsAny(v, `"'<>&`) {

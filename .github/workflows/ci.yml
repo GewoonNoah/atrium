@@ -344,6 +344,11 @@ jobs:
           done
           docker logs web
           exit 1
+      # With another number the server would never take a new page, see docs/web.md.
+      - name: Check that the server knows which code it is made of
+        run: |
+          docker cp web:/atrium-sync "$RUNNER_TEMP/atrium-sync"
+          grep -aqF "$(node scripts/server-id.mjs)" "$RUNNER_TEMP/atrium-sync"
       - name: Check that the always-on Atrium asks to sign in first
         run: |
           if docker run --name always-on --read-only --tmpfs /tmp --cap-drop ALL \

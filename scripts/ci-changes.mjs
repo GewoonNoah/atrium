@@ -24,7 +24,7 @@ const GO_SETUP = /^\.github\/actions\/(?!app\/)/
  * imports of the server, so it also runs when that code changes.
  */
 const IMAGE =
-  /^(Dockerfile|\.dockerignore|scripts\/(changelog|next-version)\.mjs)$|^deploy\/(always-on|cloud)\/Dockerfile|^core\/(cmd\/atriumd\/(alwayson|cloud)|Dockerfile$|\.dockerignore$|go\.(mod|sum)$|third_party\/|cmd\/atrium-sync\/|internal\/(atrest|confine|egress|fitframe|infarisauth|syncserver|sync\/(proto|crypt))\/)/
+  /^(Dockerfile|\.dockerignore|scripts\/(changelog|next-version|server-id)\.mjs)$|^deploy\/(always-on|cloud)\/Dockerfile|^core\/(cmd\/atriumd\/(alwayson|cloud)|Dockerfile$|\.dockerignore$|go\.(mod|sum)$|third_party\/|cmd\/atrium-sync\/|internal\/(atrest|confine|egress|fitframe|infarisauth|syncserver|sync\/(proto|crypt))\/)/
 /** Everything that decides whether an installer works and whether the app can update itself. */
 const INSTALLERS =
   /^(\.github\/(workflows\/(build|installer)\.yml$|actions\/)|scripts\/(sign-release\.mjs|background\.sh|together\.mjs)$|core\/scripts\/|app\/(electron-builder\.yml$|build\/|scripts\/(before-pack\.cjs|build-desktop\.sh|mac-share\.cjs|try-mac\.sh|try-win\.ps1|msi\.cjs|(smoke|drive|update-test)\.mjs)$|src\/renderer\/src\/features\/UpdateNotice\.tsx$|src\/main\/(update|util\/(update\w*|release|semver|macSwap|installType|installing))\.ts$))/

@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // Atrium in the browser: the built app from ATRIUM_SYNC_WEB, on the address of the sync
@@ -114,7 +115,6 @@ func (s *Server) frontPage(files fs.FS) ([]byte, error) {
 }
 
 func (s *Server) webRoutes(mux *http.ServeMux) {
-	files := os.DirFS(s.cfg.WebDir)
 	policy := webPolicy(s.cfg.AuthURL, s.cfg.CloudURL)
 	guard := func(h http.Header) {
 		h.Set("Content-Security-Policy", policy)
@@ -125,7 +125,12 @@ func (s *Server) webRoutes(mux *http.ServeMux) {
 		h.Set("Permissions-Policy", webPermissions)
 	}
 	serve := func(w http.ResponseWriter, r *http.Request, name, cache string) {
-		if st, err := fs.Stat(files, name); err != nil || st.IsDir() {
+		pages := s.web()
+		if !strings.HasPrefix(name, "assets/") {
+			pages.before = nil // a file whose name stays the same is always the newest
+		}
+		files, found := pages.with(name)
+		if !found {
 			http.NotFound(w, r)
 			return
 		}
@@ -139,7 +144,12 @@ func (s *Server) webRoutes(mux *http.ServeMux) {
 		if servePacked(w, r, files, name) {
 			return
 		}
-		http.ServeFileFS(w, r, files, name)
+		body, err := fs.ReadFile(files, name)
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		http.ServeContent(w, r, name, time.Time{}, bytes.NewReader(body))
 	}
 	// Uptime monitors ask for the bare address too, so it fails when the database does.
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
@@ -147,7 +157,7 @@ func (s *Server) webRoutes(mux *http.ServeMux) {
 			http.Error(w, "database unavailable", http.StatusServiceUnavailable)
 			return
 		}
-		// Not index.html: ServeFileFS answers that name with a redirect to "/".
+		files := s.web().now
 		page, err := fs.ReadFile(files, "index.html")
 		if err != nil {
 			http.NotFound(w, r)

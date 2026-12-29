@@ -18,6 +18,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/IAMichan/atrium/core/internal/infarisauth"
@@ -52,6 +53,9 @@ type Server struct {
 	identity *infarisauth.Verifier
 
 	relay *relay
+
+	shown atomic.Pointer[webFiles] // the page when it was fetched (page.go); nil: the one in WebDir
+	pages *pageSource              // nil when the server only has the page it was built with
 
 	mu      sync.Mutex
 	waiters map[string][]chan struct{}
@@ -118,8 +122,19 @@ func New(cfg Config) (*Server, error) {
 		_ = db.Close()
 		return nil, err
 	}
-	return &Server{cfg: cfg, db: db, log: cfg.Log, pepper: pepper, rl: newLimiter(), now: time.Now, identity: identity, relay: newRelay(), slots: newSlots(),
-		waiters: map[string][]chan struct{}{}, fails: map[string]*failure{}, chal: map[string]challenge{}}, nil
+	s := &Server{cfg: cfg, db: db, log: cfg.Log, pepper: pepper, rl: newLimiter(), now: time.Now, identity: identity, relay: newRelay(), slots: newSlots(),
+		waiters: map[string][]chan struct{}{}, fails: map[string]*failure{}, chal: map[string]challenge{}}
+	switch {
+	case cfg.PageURL == "":
+	case serverID == "":
+		s.log.Warn("ATRIUM_SYNC_PAGE is not used: this server was not built with the Dockerfile in the root of the repository")
+	default:
+		s.pages = newPageSource(cfg, serverID, s.showPage)
+		if err := s.pages.stored(); err != nil {
+			s.log.Warn("could not open the page of the last time, the server starts with the one it was built with", "err", err)
+		}
+	}
+	return s, nil
 }
 
 // Close flushes the write-ahead log into the database file and closes it.
@@ -130,8 +145,9 @@ func (s *Server) Close() error {
 	return errors.Join(cerr, s.db.Close())
 }
 
-// Run keeps the backups fresh until ctx ends.
+// Run keeps the backups and the page fresh until ctx ends.
 func (s *Server) Run(ctx context.Context) {
+	go s.followPage(ctx)
 	cp := time.NewTicker(5 * time.Minute)
 	defer cp.Stop()
 	var snap <-chan time.Time

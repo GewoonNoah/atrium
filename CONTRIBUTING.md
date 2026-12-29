@@ -152,6 +152,20 @@ npx -y @infaris/guard-cli hosting deploy-tokens create --name github --site atri
 | Turn automatic updates off                      | Repository variable `AUTO_CLOUD` = `false`                                                     |
 | Go on after a version that was uploaded by hand | Check that the newest beta has everything that is in it, then **Actions, Cloud, Run workflow** |
 
+### The page of Atrium in the browser
+
+The Page workflow can bring a new page to atrium-sync [without a restart](docs/web.md#a-new-page-without-a-restart), after every green CI on `main`. It is off until the variable `INFARIS_PAGE_SITE` is there. Until then the page only changes when atrium-sync itself is built again.
+
+| What                                             | Where                                                                       |
+| ------------------------------------------------ | --------------------------------------------------------------------------- |
+| `INFARIS_PAGE_SITE`                              | Repository variable: the site on Hosting that has only the page             |
+| `ATRIUM_SYNC_PAGE`                               | Repository variable, and a variable of atrium-sync: the address of that site |
+| `INFARIS_PAGE_TOKEN`                             | Secret of the environment `page`: a deploy token of only that site          |
+| `PAGE_SIGNING_KEY`                               | Secret of the environment `page`: from `node scripts/page.mjs key <file>`   |
+| `ATRIUM_SYNC_PAGE_KEYS`                          | Variable of atrium-sync: the public key that the same command prints        |
+
+Let only `main` use the environment `page`. Once a page arrives this way, atrium-sync only has to be built again for its own code: the `Dockerfile`, `.dockerignore` and the paths in [scripts/server-id.mjs](scripts/server-id.mjs). The workflow fails when atrium-sync does not show the new page within half an hour, for example because it does not run the newest code of the server.
+
 ### Versions
 
 A version gets betas for a day. The first beta after that starts the next version, so `v0.2.0-beta.101` can follow `v0.1.0-beta.117` before `v0.1.0` is out. The first beta of a version is number 101, because GitHub sorts the releases page as text and would show `beta.9` above `beta.12`. Only the last beta of a version can become stable: `v0.1.0` counts as newer than all its betas, so nobody on a beta ever goes back to older code.

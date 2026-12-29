@@ -606,3 +606,38 @@ The page has to be on the address of the server itself, over https (or on `local
 allow neither the encryption nor the service worker without it. A proxy in front has to let
 WebSockets through. Caddy does so by itself; nginx needs the `Upgrade` and `Connection` headers and
 a `proxy_read_timeout` above 60 seconds.
+
+### A new page without a restart
+
+Every restart of the server cuts the connection between browsers and computers for a moment. Most
+changes are in the page only, so the server can take a new page while it runs. This is off, unless you
+set both of these:
+
+- `ATRIUM_SYNC_PAGE`: the https address of a site with only the newest page.
+- `ATRIUM_SYNC_PAGE_KEYS`: the public key that this page has to be signed with.
+
+The page keeps the address of the server, so everybody stays signed in. The server looks every minute.
+It only takes a page that
+
+- has a signature of your key: whoever can change the site, but does not have the key, cannot give
+  anybody another page;
+- was made with the code of exactly this server (`scripts/server-id.mjs`), so that the two always belong
+  together. After a change to the server itself, build and start the new image first;
+- is newer than every page before it, so that nobody can bring back an old one.
+
+Otherwise the server stays with the page it has. It keeps the last one in `page` in its data folder for
+the next start, about 10 MB, and the files of the page before it in memory for who still has that open.
+Without either it shows the page of `ATRIUM_SYNC_WEB`. For the desktop app nothing changes: it has its
+own copy of the app and [updates by itself](releases.md).
+
+To make the files, from the root of the repository:
+
+```sh
+node scripts/page.mjs key ~/atrium-page.key   # once: the secret key, and the public one for the server
+cd app && npm ci && npm run build:web && cd out-web && zip -q -r ../out-page.zip . && cd ../..
+PAGE_SIGNING_KEY="$(cat ~/atrium-page.key)" \
+  node scripts/page.mjs make app/out-page.zip app/out-page "$(git rev-list --count HEAD)"
+```
+
+Put the content of `app/out-page` on the site. Only the image of the `Dockerfile` in the root of the
+repository knows its own code; a server that you build in another way does not look for pages.

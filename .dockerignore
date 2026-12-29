@@ -4,6 +4,7 @@
 !core
 !scripts/changelog.mjs
 !scripts/next-version.mjs
+!scripts/server-id.mjs
 app/node_modules
 app/out*
 app/release

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { test } from 'node:test'
 import { coreTests, jobsFor, packersChanged } from './ci-changes.mjs'
+import { inServer, SERVER } from './server-id.mjs'
 
 const jobs = (...files) =>
   Object.entries(jobsFor(files))
@@ -109,7 +110,7 @@ test('tests run when a file of another folder that they read changes', () => {
   for (const file of app) assert.equal(jobsFor([file]).app, true, file)
   for (const file of core) assert.equal(jobsFor([file]).core, true, file)
 })
-test('the image is built for every package that the sync server uses', () => {
+test('the image is built, and the server gets another number, for every package that the sync server uses', () => {
   const core = new URL('../core/', import.meta.url)
   const seen = new Set()
   const visit = (folder) => {
@@ -118,6 +119,7 @@ test('the image is built for every package that the sync server uses', () => {
     for (const name of readdirSync(new URL(`${folder}/`, core))) {
       if (!name.endsWith('.go') || name.endsWith('_test.go')) continue
       assert.equal(jobsFor([`core/${folder}/${name}`]).image, true, `core/${folder}/${name}`)
+      assert.ok(inServer(`core/${folder}/${name}`), `core/${folder}/${name}`)
       const source = readFileSync(new URL(`${folder}/${name}`, core), 'utf8')
       for (const [, next] of source.matchAll(/"github\.com\/IAMichan\/atrium\/core\/([\w/-]+)"/g))
         visit(next)
@@ -125,4 +127,7 @@ test('the image is built for every package that the sync server uses', () => {
   }
   visit('cmd/atrium-sync')
   assert.ok(seen.size > 1)
+  // Nothing more either: every other change can go live without a restart of the server.
+  const folders = SERVER.filter((part) => /^core\/(cmd|internal)\//.test(part))
+  assert.deepEqual(folders, [...seen].map((folder) => `core/${folder}/`).sort())
 })

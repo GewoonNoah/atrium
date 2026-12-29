@@ -3,7 +3,7 @@
 #   docker build -t atrium-sync .
 #
 # For the server alone, without the page, use core/Dockerfile. Keep the server part of both
-# the same.
+# the same, except for its number (server-id).
 
 FROM node:22-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400 AS web
 WORKDIR /app
@@ -22,6 +22,13 @@ RUN if timeout 120 git clone --quiet --bare --filter=tree:0 https://github.com/I
   else echo "No history: the page links to GitHub for what is new."; fi
 RUN npm run build:web
 
+# Which code the server is made of: it only takes a newer page that belongs to it (docs/web.md).
+FROM node:22-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400 AS server-id
+WORKDIR /src
+COPY scripts/server-id.mjs scripts/
+COPY core/ core/
+RUN node scripts/server-id.mjs > /server-id
+
 # CI supplies a warm go-cache as a named build context. It can start empty.
 FROM scratch AS go-cache
 
@@ -31,9 +38,10 @@ COPY core/go.mod core/go.sum ./
 COPY core/third_party ./third_party
 RUN go mod download
 COPY core/ ./
+COPY --from=server-id /server-id /server-id
 ENV CGO_ENABLED=0
 RUN --mount=type=bind,from=go-cache,target=/root/.cache/go-build,rw \
-    go build -trimpath -ldflags="-s -w" -o /out/atrium-sync ./cmd/atrium-sync \
+    go build -trimpath -ldflags="-s -w -X github.com/IAMichan/atrium/core/internal/syncserver.serverID=$(cat /server-id)" -o /out/atrium-sync ./cmd/atrium-sync \
  && mkdir -p /out/data && chown 10001:10001 /out/data && chmod 700 /out/data
 
 FROM scratch

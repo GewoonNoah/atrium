@@ -1,0 +1,138 @@
+name: Page
+
+# Brings a new page of Atrium in the browser to the sync server without a restart, after every green CI
+# on main (docs/web.md):
+#   1. build the page
+#   2. sign it, together with the number of the server code it belongs to
+#   3. put it on a site of its own, where the server looks every minute
+#   4. check that the server shows it
+# When the code of the server changed too, the server takes the page once it runs that code. Hosting
+# brings that, and step 4 waits for it.
+# Off until the variable INFARIS_PAGE_SITE is there, see CONTRIBUTING.md.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A page is always finished first; of the runs behind it only the newest waits. A run without work
+# stays out of that line.
+concurrency:
+  group: >-
+    ${{ (github.event_name != 'workflow_run' ||
+    (github.event.workflow_run.conclusion == 'success' &&
+    github.event.workflow_run.event == 'push' &&
+    github.event.workflow_run.head_repository.full_name == github.repository))
+    && 'page' || format('page-{0}', github.run_id) }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: build
+    if: >-
+      github.ref == 'refs/heads/main' && vars.INFARIS_PAGE_SITE != '' && vars.ATRIUM_SYNC_PAGE != '' &&
+      (github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository))
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    cache-mode: read
+    outputs:
+      go: ${{ steps.pick.outputs.go }}
+      seq: ${{ steps.pick.outputs.seq }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          # The number of the page is the number of commits, and the changelog comes from the history.
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Is this newer than the page that is there?
+        id: pick
+        env:
+          PAGE: ${{ vars.ATRIUM_SYNC_PAGE }}
+        run: |
+          seq="$(git rev-list --count HEAD)"
+          code="$(curl -sS -m 30 --retry 3 -o "$RUNNER_TEMP/page.txt" -w '%{http_code}' "$PAGE/page.txt")"
+          case "$code" in
+            200) there="$(node scripts/page.mjs seq < "$RUNNER_TEMP/page.txt")" ;;
+            404) there=0 ;;
+            *) echo "::error::$PAGE answers with $code"; exit 1 ;;
+          esac
+          echo "This is page $seq, page $there is there." | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ "$seq" -gt "$there" ]; then go=true; else go=false; fi
+          printf 'go=%s\nseq=%s\n' "$go" "$seq" >> "$GITHUB_OUTPUT"
+      - if: steps.pick.outputs.go == 'true'
+        uses: ./.github/actions/app
+      - name: Build
+        if: steps.pick.outputs.go == 'true'
+        run: |
+          node scripts/changelog.mjs json next HEAD > "$RUNNER_TEMP/changelog.json"
+          cp "$RUNNER_TEMP/changelog.json" app/src/renderer/src/changelog.json
+          cd app
+          npm run build:web
+          cd out-web
+          zip -q -9 -X -r "$RUNNER_TEMP/page.zip" .
+      - if: steps.pick.outputs.go == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: page
+          path: ${{ runner.temp }}/page.zip
+          retention-days: 7
+
+  # Apart from the build, so that no package of the app runs where the keys are.
+  publish:
+    name: publish
+    needs: build
+    if: needs.build.outputs.go == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    cache-mode: none
+    environment: page
+    env:
+      CLI: "@infaris/guard-cli@1.20.0"
+      SITE: ${{ vars.INFARIS_PAGE_SITE }}
+      SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+      SEQ: ${{ needs.build.outputs.seq }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: page
+          path: ${{ runner.temp }}/page
+      - name: Sign
+        env:
+          PAGE_SIGNING_KEY: ${{ secrets.PAGE_SIGNING_KEY }}
+        run: node scripts/page.mjs make "$RUNNER_TEMP/page/page.zip" "$RUNNER_TEMP/site" "$SEQ"
+      - name: Upload
+        env:
+          INFARIS_HOSTING_TOKEN: ${{ secrets.INFARIS_PAGE_TOKEN }}
+        run: |
+          npx -y "$CLI" hosting deploy "$RUNNER_TEMP/site" --site "$SITE" \
+            --commit "$SHA" --message "Page $SEQ" --json
+      - name: Check that the server shows it
+        env:
+          ADDRESS: ${{ vars.ATRIUM_WEB_ADDRESS || 'https://atrium.infaris.app' }}
+        run: |
+          build() { grep -o '<meta name="atrium-build" content="[a-z0-9-]*' | sed 's/.*"//'; }
+          want="$(unzip -p "$RUNNER_TEMP/page/page.zip" index.html | build)"
+          [ -n "$want" ] || { echo "::error::The page does not say which build it is"; exit 1; }
+          there=""
+          for _ in $(seq 120); do
+            there="$(curl -fsS -m 10 "$ADDRESS/" | build)" || there=""
+            if [ "$there" = "$want" ]; then
+              echo "$ADDRESS shows page $SEQ." | tee -a "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            sleep 15
+          done
+          echo "::error::Page $SEQ ($want) is ready, but $ADDRESS shows ${there:-nothing}. Does it run the newest code of the server?"
+          exit 1
