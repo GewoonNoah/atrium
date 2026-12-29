@@ -174,7 +174,7 @@ A browser that opens a normal computer can only read here: `403 not_from_here` f
 
 ### Hands-free
 
-How people use this is in [hands-free.md](hands-free.md). The app uses these routes. A browser gets `GET` and `PATCH /v1/handsfree`, `names`, `turn` and `jobs`, and only from an always-on Atrium. That one has `cloud: true` in its settings and refuses the ones for agents, the phone and its notifications (`400`). It also takes `zone`, the time zone of the browser such as `Europe/Amsterdam`, and `ai_model` and `transcribe_model`, in `PATCH` and in `turn`.
+How people use this is in [hands-free.md](hands-free.md). The app uses these routes. A browser gets `GET` and `PATCH /v1/handsfree`, `names`, `turn`, `answers` and `jobs`, and only from an always-on Atrium. That one has `cloud: true` in its settings and refuses the ones for agents, the phone and its notifications (`400`). It also takes `zone`, the time zone of the browser such as `Europe/Amsterdam`, and `ai_model` and `transcribe_model`, in `PATCH` and in `turn`.
 
 | Route | What it does |
 | --- | --- |
@@ -182,6 +182,7 @@ How people use this is in [hands-free.md](hands-free.md). The app uses these rou
 | `PATCH /v1/handsfree` | Change any of the settings above, up to `push_text`. `app_lang` tells which language the app has. Returns them all. |
 | `POST /v1/handsfree/key` | A new key for the phone. The old one stops working. Returns the settings. |
 | `POST /v1/handsfree/turn` | One turn of a conversation: `{text, client, heard?, job?, commands?, chat?, mail?}` gives `{say, end, ask, chat_id, run?, open?, open_mail?}`. `client` keeps conversations apart. `heard` is the `id` of the last `handsfree.say` that was said out loud, so that "this" is about it, and `job` makes an agent's work the subject. A window also sends `commands: [{id, label, keywords?}]`, what it can do now, and the `chat` or `mail` that is open. It then does what the answer asks: `run` is the id of one of those commands, `open` a chat and `open_mail` a mail to show. `say` can be empty then. An empty `text` tells the news. The text `@new` starts a conversation that a notification asked for: it waits up to 8 seconds and tells only what came in during the last ten minutes and nobody heard or read. With nothing to tell, or while such a conversation of this `client` is going on, `say` is empty and `end` is true. After `@new` an empty `text` ends the conversation, and `@end` always does. `ask` is `yes` for a yes or no, `text` for words, or empty. |
+| `POST /v1/handsfree/answers/{id}` | The answer to a `handsfree.ask`: `{result: {text}}` or `{error}`. Only on an always-on Atrium without an AI key. A `turn` with `helper: true` says that this browser can ask a computer. `404` when nobody waits for it any more. |
 | `GET /v1/handsfree/names` | `{names, share}`: the names of the latest chats, for speech recognition. `share` says that the person lets them go to the AI service. |
 | `GET /v1/handsfree/projects` | `{projects: [{id, title}]}` of T3 Code |
 | `GET /v1/handsfree/jobs` | `{jobs}`: the work that agents got by voice. A job that is `waiting` has `questions: [{text, options?: [{label, about?}], many?, strict?}]` when the agent asks something. |
@@ -455,7 +456,7 @@ Only for [Atrium in the browser](web.md).
 | --- | --- | --- |
 | `GET /v1/web` | | `{window, has_mail, has_calendar, calendars, mail, mail_ask?}`: whether this Atrium has an app window that can help, can have mail and calendars, has calendars connected, and lets browsers use its mail. `mail_ask` is how it goes with asking for that: `none`, `waiting` or `denied`. |
 | `POST /v1/web/mail/ask` | | `{mail_ask}`. Asks the person on this computer whether browsers may use its mail. It changes nothing by itself: the answer is `web_mail` or `web_mail_deny` in `PUT /v1/sync/options`, which a browser cannot use. `404` without mail and on an always-on Atrium. |
-| `POST /v1/web/window/{call}` | what the call needs | What the window answered. `call` is `can`, `ai`, `transcribe`, `gifs`, `gif-preview` or `gif`. `404` on an always-on Atrium, which has no window. |
+| `POST /v1/web/window/{call}` | what the call needs | What the window answered. `call` is `can`, `ai`, `transcribe`, `hear`, `gifs`, `gif-preview` or `gif`. `hear` takes `{language, audio}`, a WAV file in base64 of what was just said to hands-free; without `audio` the computer only loads its speech model. `404` on an always-on Atrium, which has no window. |
 
 ### Keys on an always-on Atrium
 
@@ -652,6 +653,7 @@ The first frame is always `hello`:
 | `scheduled.removed` | `{id}` |
 | `agent.trigger` | the `Trigger`, after every change |
 | `handsfree.say` | `{id, kind, say, chat_id?, job_id?, at, ask?}`: something to say out loud. `kind` is `message`, `agent`, `reminder` or `failed` (a network refused what was sent). `ask` is `text` when it is a question: what is said next, with this `id` as `heard`, is the answer. |
+| `handsfree.ask` | `{id, client, call, data}`: hands-free on an always-on Atrium has no AI key and asks the browser that talks, the `client` of the `turn`, to let a computer do it. `call` is `ai` with `{instruction, text}`, or `transcribe` with `{media_id}`. The answer goes to `POST /v1/handsfree/answers/{id}`. |
 | `handsfree.job` | the work of an agent that was started by voice, on every change |
 | `agent.request` | an agent request, on every change |
 | `agent.app` | `{id, type, data, until}`: an agent asks something of the window. One client answers with `POST /v1/agent-app/{id}`, and does nothing after `until`. |

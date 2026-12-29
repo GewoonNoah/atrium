@@ -3,19 +3,30 @@ import { getClient } from '@/api/session'
 import type {
   Announcement,
   VoiceAnswer,
+  VoiceAsk,
   VoiceJob,
   VoiceLanguage,
   VoicePlace,
   VoiceTurn,
 } from '@/api/types'
 import { useStore } from '@/store'
+import { askAi } from './ai'
 import { isLocked, useLock } from './appLock'
 import { busyHere } from './front'
+import { useHome } from './home'
 import { voiceLanguage } from './i18n'
 import { closeMic } from './mic'
 import { notify } from './notify'
 import { afterName, hush, listen, speak, tone, unlockVoice, type Ear, type Said } from './speech'
-import { canHear, hereReady, NO_EAR, textOfSaid, warmSpeech } from './voiceText'
+import {
+  canHear,
+  hereReady,
+  NO_EAR,
+  textOf,
+  textOfSaid,
+  warmComputer,
+  warmSpeech,
+} from './voiceText'
 import { interruption, namePatience, patience } from './voiceTurn'
 import { readNames } from './voiceNames'
 import { isWebVersion } from './web'
@@ -25,7 +36,8 @@ import { isWebVersion } from './web'
  * sentence means is decided in the core (core/internal/handsfree), for every device the same.
  *
  * In a browser that is the core of an always-on Atrium, such as the one in the cloud. A computer does
- * not do this for a browser: hands-free there also has mail, agents and the key of the phone.
+ * not do this for a browser: hands-free there also has mail, agents and the key of the phone. It does
+ * lend its speech model and its AI, such as Claude Code, when the cloud has no key.
  */
 
 /** Whether there is hands-free here. */
@@ -105,6 +117,8 @@ interface Hands {
   connected(): Promise<void>
   refresh(): Promise<void>
   announced(news: Announcement): void
+  /** The cloud has no key, and asks for the AI of the computer. */
+  asked(ask: VoiceAsk): Promise<void>
   jobChanged(job: VoiceJob): void
   removeJob(id: string): void
 }
@@ -298,6 +312,8 @@ export const useHands = create<Hands>()((set, get) => {
   }): Promise<void> {
     const mine = fresh()
     warmSpeech()
+    // What goes wrong here is told when there is something to turn into text.
+    void warmComputer().catch(() => undefined)
     void readNames()
     let { text, job } = first
     // Opening a microphone can take a moment.
@@ -332,6 +348,7 @@ export const useHands = create<Hands>()((set, get) => {
           client: CLIENT,
           heard,
           job,
+          helper: isWebVersion && useHome.getState().window !== null,
           ...place(),
           ...lent?.now(),
         })
@@ -505,6 +522,22 @@ export const useHands = create<Hands>()((set, get) => {
           },
         },
       })
+    },
+
+    async asked({ id, client, call, data }) {
+      if (!isWebVersion || client !== CLIENT) return
+      const api = getClient()
+      let answer: { result?: { text: string }; error?: string }
+      try {
+        const text =
+          call === 'ai'
+            ? await askAi(data.instruction ?? '', data.text ?? '')
+            : await textOf(api.mediaUrl(`/v1/media/${encodeURIComponent(data.media_id ?? '')}`))
+        answer = { result: { text } }
+      } catch (e) {
+        answer = { error: (e instanceof Error && e.message) || 'That did not work' }
+      }
+      await api.answerVoice(id, answer).catch(() => undefined)
     },
 
     jobChanged(job) {

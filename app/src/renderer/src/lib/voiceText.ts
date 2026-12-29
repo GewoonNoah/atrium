@@ -6,6 +6,7 @@ import { getClient } from '@/api/session'
 import { useStore } from '@/store'
 import { bridgeError, transcribe } from './ai'
 import { inCloud } from './cloudKeys'
+import { computerHears } from './helper'
 import { SAMPLE_RATE } from './mic'
 import { isWebVersion } from './web'
 import { leads } from './page'
@@ -99,8 +100,17 @@ export function wavOf(samples: Float32Array): ArrayBuffer {
   return file.buffer
 }
 
+/** The samples in a file of wavOf. */
+export function samplesOfWav(file: ArrayBuffer): Float32Array {
+  const sound = new DataView(file, Math.min(44, file.byteLength))
+  return Float32Array.from(
+    { length: sound.byteLength >> 1 },
+    (_, i) => sound.getInt16(i * 2, true) / 32_768,
+  )
+}
+
 export const NO_EAR =
-  'Atrium cannot hear you here without an AI key in the Cloud. You can type instead.'
+  'Atrium cannot hear you here. Open Atrium on your computer, with the speech model, or save an AI key in the Cloud. You can also type.'
 
 const clean = (text: string): string => (isNoise(text) ? '' : text.trim())
 
@@ -120,9 +130,18 @@ export function warmSpeech(): void {
   if (hereReady()) void window.atrium!.transcribeHere(new Float32Array(0)).catch(() => undefined)
 }
 
-/** Hands-free: whether something can turn what you say into text. In a browser that is the cloud, with your key. */
+/**
+ * Hands-free: whether something can turn what you say into text. In a browser that is the cloud, with
+ * your key, or else your computer.
+ */
 export const canHear = async (): Promise<boolean> =>
-  isWebVersion ? inCloud('ai') : !!window.atrium?.aiHear
+  isWebVersion ? (await inCloud('ai')) || computerHears() : !!window.atrium?.aiHear
+
+/** In a browser: lets the computer load its speech model before someone talks. */
+export async function warmComputer(): Promise<void> {
+  if (!isWebVersion || (await inCloud('ai')) || !(await computerHears())) return
+  await getClient().webWindow('hear', {})
+}
 
 /** Hands-free: what was just said; empty when it was no speech. */
 export async function textOfSaid(samples: Float32Array, language: VoiceLanguage): Promise<string> {
@@ -138,6 +157,11 @@ export async function textOfSaid(samples: Float32Array, language: VoiceLanguage)
     return words(
       (await getClient().aiHear({ model: transcribeModel, language, audio, names })).text,
     )
+  }
+  if (isWebVersion) {
+    // The computer knows the names itself.
+    const audio = base64(new Uint8Array(wavOf(samples)))
+    return clean((await getClient().webWindow<{ text: string }>('hear', { language, audio })).text)
   }
   if (!window.atrium) throw new Error(NO_EAR)
   const text = await window.atrium

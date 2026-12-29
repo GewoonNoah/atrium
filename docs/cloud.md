@@ -85,7 +85,7 @@ While the app shows the chats of the cloud, the keys you save for GIFs and the A
 not on the computer. They work on every device, also in a browser with your computers off.
 
 - [Hands-free](hands-free.md#with-your-chats-in-the-cloud) in the browser uses the key of the AI service: what you say
-  goes there to become text. Its settings are kept in the cloud, encrypted like your messages.
+  goes there to become text. Without a key [your computer](hands-free.md#without-an-ai-key) can do it. Its settings are kept in the cloud, encrypted like your messages.
 - **No device gets a key back.** The cloud searches the GIFs and asks the AI service itself. So what
   you send to that service, also from a mail, passes through the server, which does not keep it.
 - They are sealed there like your chats, and readable for the running server in the same way.

@@ -977,6 +977,8 @@ export type HandsfreePatch = Partial<
 export interface VoiceTurn extends VoicePlace {
   text: string
   client: string
+  /** This browser can ask a computer for its AI (`handsfree.ask`). */
+  helper?: boolean
   /** The last announcement that was said out loud. */
   heard?: number
   /** Makes "this" the work of an agent. */
@@ -998,6 +1000,14 @@ export interface VoiceAnswer {
   /** A chat and a mail to show. */
   open?: string
   open_mail?: string
+}
+
+/** What hands-free in the cloud asks of the browser that talks, without a key of its own (`handsfree.ask`). */
+export interface VoiceAsk {
+  id: string
+  client: string
+  call: 'ai' | 'transcribe'
+  data: { instruction?: string; text?: string; media_id?: string }
 }
 
 /** Something to say without being asked (`handsfree.say`). */

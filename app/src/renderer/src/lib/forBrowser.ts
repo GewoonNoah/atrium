@@ -4,7 +4,8 @@ import { useStore } from '@/store'
 import { ownAddress } from './aiProvider'
 import { previewOf } from './gifs'
 import { downloadGif, gifPreview, hasAi, hasSecret, searchGifs, type Can } from './helper'
-import { hereReady } from './voiceText'
+import { readNames } from './voiceNames'
+import { hereReady, samplesOfWav, textOfSaid, warmSpeech } from './voiceText'
 
 /** A page from before the previews came one by one wants them all at once. */
 async function gifsFor(query: string, later: boolean): Promise<Gif[]> {
@@ -14,8 +15,15 @@ async function gifsFor(query: string, later: boolean): Promise<Gif[]> {
   return gifs.filter((gif) => gif.preview)
 }
 
-/** The other side of lib/helper.ts: what a browser asks of this window. Only in the desktop app. */
-export async function doForBrowser(call: string, data: Record<string, unknown>): Promise<unknown> {
+/**
+ * The other side of lib/helper.ts: what a browser asks of this window. Only in the desktop app. `id`
+ * is that of the question, to get the file that came with it.
+ */
+export async function doForBrowser(
+  call: string,
+  data: Record<string, unknown>,
+  id: string,
+): Promise<unknown> {
   if (!window.atrium) throw new Error('This only works in the desktop app')
   switch (call) {
     case 'can': {
@@ -29,6 +37,7 @@ export async function doForBrowser(call: string, data: Record<string, unknown>):
         ai,
         giphy,
         speech: key || hereReady(),
+        hear: key || hereReady(),
         ai_url: ownAddress() ?? aiUrl,
       } satisfies Can
     }
@@ -41,6 +50,16 @@ export async function doForBrowser(call: string, data: Record<string, unknown>):
       const { textOf } = await import('./voiceText')
       const media = encodeURIComponent(String(data.media_id ?? ''))
       return { text: await textOf(getClient().mediaUrl(`/v1/media/${media}`)) }
+    }
+    case 'hear': {
+      void readNames()
+      // Somebody is about to talk.
+      if (data.sound !== true) {
+        warmSpeech()
+        return { text: '' }
+      }
+      const file = await (await getClient().agentAppFile(id)).arrayBuffer()
+      return { text: await textOfSaid(samplesOfWav(file), data.language === 'nl' ? 'nl' : 'en') }
     }
     case 'gifs':
       return gifsFor(String(data.query ?? '').slice(0, 200), data.later === true)

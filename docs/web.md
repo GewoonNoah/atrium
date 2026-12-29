@@ -234,7 +234,8 @@ These only work in the app on the computer, and the computer refuses them when a
 - choosing a model on the computer or Claude Code for AI help. Those programs run on that computer, so you
   choose them there. The browser then uses them through the app, also for **Suggest the rest of your
   message**, which you turn on in each browser by itself. In a browser with chats from the cloud, the cloud
-  does the AI help with the key that is kept there
+  does the AI help with the key that is kept there. Without a key there, your computer does it, also for
+  [hands-free](hands-free.md#without-an-ai-key)
 - AI agents, backups and cleaning up files. Whether agents may send agent messages is one of
   those settings, because it is about the agents on that computer. Hiding agent messages in a chat works here
 - keeping view-once and disappearing messages, and showing who typed but sent nothing, unless your chats
@@ -242,7 +243,8 @@ These only work in the app on the computer, and the computer refuses them when a
 - [hands-free](hands-free.md#with-your-chats-in-the-cloud), unless your chats are in the cloud or on an always-on
   Atrium. On a computer it also reads mail and starts agents, so a browser that is signed in could otherwise do
   that too. With the cloud it is about the chats there, without mail, agents, the page for a phone and its
-  notifications. A page cannot use the speech model or a shortcut from other apps, and may only use the
+  notifications. A page has no speech model of its own, but can use the
+  one of your computer while that is on. It has no shortcut from other apps, and may only use the
   microphone and the voice after you touched it, so it does not start by itself
 - searching all mail on the computer, and how the pages of web mailboxes stay awake
 - letting an agent of [T3 Code](t3code.md) work: writing to it, allowing something, starting or stopping it.

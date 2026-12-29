@@ -449,13 +449,17 @@ func (s *Server) newsFromThere(e webaccess.Event) {
 	}
 }
 
-// cloudReach is what hands-free in the cloud works with: there is no window, but the key is there.
+// cloudReach is what hands-free in the cloud works with: there is no window, but the key is there. Without
+// a key the browser that talks can ask a computer (voicehelp.go).
 func (s *Server) cloudReach(h *handsfree.Service, mux http.Handler) handsfree.Reach {
 	return handsfree.Reach{
 		Do: func(ctx context.Context, method, path string, body, out any) error {
 			return doIn(ctx, mux, method, path, body, out)
 		},
 		AI: func(ctx context.Context, instruction, text string) (string, error) {
+			if text, asked, err := s.askVoiceHelper(ctx, "ai", map[string]string{"instruction": instruction, "text": text}); asked || err != nil {
+				return text, err
+			}
 			var out said
 			err := doIn(ctx, mux, http.MethodPost, "/v1/ai/chat", map[string]any{"model": h.AIModels().AIModel, "messages": []map[string]string{
 				{"role": "system", "content": instruction}, {"role": "user", "content": text},
@@ -463,6 +467,9 @@ func (s *Server) cloudReach(h *handsfree.Service, mux http.Handler) handsfree.Re
 			return out.Text, err
 		},
 		Transcribe: func(ctx context.Context, mediaID string) (string, error) {
+			if text, asked, err := s.askVoiceHelper(ctx, "transcribe", map[string]string{"media_id": mediaID}); asked || err != nil {
+				return text, err
+			}
 			var out said
 			err := doIn(ctx, mux, http.MethodPost, "/v1/ai/transcribe", map[string]string{"model": h.AIModels().TranscribeModel, "media_id": mediaID}, &out)
 			return out.Text, err

@@ -204,3 +204,42 @@ func TestTheWindowWorksForTheBrowser(t *testing.T) {
 	}
 	<-answered
 }
+
+// What was said to hands-free goes to the window as a file, and is not in the events that are kept.
+func TestTheWindowHearsForTheBrowser(t *testing.T) {
+	t.Parallel()
+	_, hub, srv := realAPI(t)
+	_, _, ch, stop := hub.Subscribe(0)
+	defer stop()
+	window := func(method, path, body string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, path, bytes.NewReader([]byte(body)))
+		r.Host = "127.0.0.1"
+		r.Header.Set("Authorization", "Bearer a token of the test")
+		w := httptest.NewRecorder()
+		srv.Handler().ServeHTTP(w, r)
+		return w
+	}
+	go func() {
+		for e := range ch {
+			if e.Type != "agent.app" {
+				continue
+			}
+			raw, _ := json.Marshal(e.Data)
+			var in struct {
+				ID, Type string
+				Data     json.RawMessage
+			}
+			_ = json.Unmarshal(raw, &in)
+			if in.Type != "web.hear" || string(in.Data) != `{"language":"nl","sound":true}` {
+				t.Errorf("asked the window: %s", raw)
+			}
+			sound := window("GET", "/v1/agent-app/"+in.ID+"/file", "").Body.String()
+			window("POST", "/v1/agent-app/"+in.ID, `{"result":{"text":"`+sound+`"}}`)
+			return
+		}
+	}()
+	// "aGVhcmQ=" is "heard".
+	if code, out := ask(srv.Remote(), "POST", "/v1/web/window/hear", `{"language":"nl","audio":"aGVhcmQ="}`); code != 200 || !bytes.Contains([]byte(out), []byte(`"heard"`)) {
+		t.Fatalf("%d %s", code, out)
+	}
+}

@@ -5,7 +5,7 @@ import { useStore } from '@/store'
 import { ownAddress, ownHelper, ownReady, useClaude } from './aiProvider'
 import { isLocalService } from './ask'
 import { inCloud, useCloudKeys } from './cloudKeys'
-import { useHome } from './home'
+import { useHome, type MailState } from './home'
 import { isWebVersion } from './web'
 
 /**
@@ -20,6 +20,8 @@ export interface Can {
   giphy: boolean
   /** Speech as text, with the model on that computer or with the AI service. */
   speech: boolean
+  /** The same for what is said to hands-free. Not there in an older Atrium. */
+  hear?: boolean
   /** The address of the AI service. */
   ai_url: string
 }
@@ -98,6 +100,42 @@ export const useSpeech = (enabled: boolean): boolean =>
     false,
     enabled,
   ) ?? false
+
+const FIND_MS = 5000
+
+/** Right after the page opens it is still looking for the computer. */
+function found(): Promise<void> {
+  const looking = (mail: MailState): boolean => mail === 'looking'
+  if (!looking(useHome.getState().mail)) return Promise.resolve()
+  return new Promise((resolve) => {
+    const done = (): void => {
+      clearTimeout(timer)
+      stop()
+      resolve()
+    }
+    const timer = setTimeout(done, FIND_MS)
+    const stop = useHome.subscribe((s) => !looking(s.mail) && done())
+  })
+}
+
+const GOOD_EAR_MS = 60_000
+let goodEar: { of: string; at: number } | null = null
+
+/** In a browser: whether a computer of the person can turn what is said to hands-free into text. */
+export async function computerHears(): Promise<boolean> {
+  if (!isWebVersion) return false
+  await found()
+  const of = useHome.getState().window
+  if (!of) return false
+  // Asked before every turn, so a good answer lasts a while.
+  if (goodEar?.of === of && Date.now() - goodEar.at < GOOD_EAR_MS) return true
+  const hears = (await can())?.hear ?? false
+  goodEar = hears ? { of, at: Date.now() } : null
+  return hears
+}
+
+/** Null until it is known. */
+export const useComputerHears = (): boolean | null => useAnswer(computerHears, false)
 
 /** Where the text goes: to the service, that of the cloud, or in a browser what the computer uses. */
 export function useAiUrl(): string {

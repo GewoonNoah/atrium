@@ -28,6 +28,7 @@ export function SecretRow({
   title,
   hint,
   address,
+  without,
   children,
 }: {
   id: string
@@ -36,6 +37,8 @@ export function SecretRow({
   hint: string
   /** The service that the key is for. */
   address?: string
+  /** What to say when there is no key. */
+  without?: string
   children?: React.ReactNode
 }) {
   const { where, keys } = useCloudKeys()
@@ -125,7 +128,7 @@ export function SecretRow({
           cloud && here ? (
             'This key is only on this computer.'
           ) : (
-            'No key saved. This stays off until you add one.'
+            (without ?? 'No key saved. This stays off until you add one.')
           )
         ) : (
           ' '
@@ -283,6 +286,13 @@ export function ExtrasSettings() {
           : 'Stored encrypted by your operating system and kept for the service address you chose. If you change the address, save the key again. It is never shown again.'
       }
       address={address}
+      without={
+        !isWebVersion
+          ? undefined
+          : ai
+            ? 'No key needed while your computer is on with Atrium open: it does this, with the AI that you chose there.'
+            : 'No key saved. Add one, or choose the AI on your computer, such as Claude Code, and keep Atrium open there.'
+      }
     >
       {!helper && <CheckConnection />}
     </SecretRow>

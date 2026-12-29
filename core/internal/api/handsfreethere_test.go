@@ -2,6 +2,7 @@ package api_test
 
 import (
 	"context"
+	"encoding/json"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -265,5 +266,80 @@ func TestTalkInTheCloud(t *testing.T) {
 	}
 	if again.Config().Lang != handsfree.Dutch || again.AIModels().AIModel != "some-model" {
 		t.Errorf("forgot the settings: %+v", again.Config())
+	}
+}
+
+// Without a key in the cloud the browser that talks asks a computer, and nobody else does.
+func TestTalkInTheCloudWithTheAIOfAComputer(t *testing.T) {
+	t.Parallel()
+	var hub *events.Hub
+	srv := newDemo(t, nil, func(o *api.Options) {
+		hub = o.Hub
+		voice, err := handsfree.New(handsfree.Options{Log: zerolog.Nop(), Dir: t.TempDir(), Faster: pace, Cloud: true, Store: o.Store, Media: o.Media, Hub: o.Hub})
+		if err != nil {
+			t.Fatal(err)
+		}
+		o.AlwaysOn, o.Handsfree = true, voice
+	})
+	ts := httptest.NewServer(srv.Remote())
+	t.Cleanup(ts.Close)
+	if code := call(t, ts, "PATCH", "/v1/handsfree", map[string]any{"lang": "en", "ai": true, "ai_model": "some-model"}, nil); code != 200 {
+		t.Fatal(code)
+	}
+
+	_, _, ch, stop := hub.Subscribe(0)
+	defer stop()
+	asked := make(chan string, 4)
+	go func() {
+		for e := range ch {
+			if e.Type != "handsfree.ask" {
+				continue
+			}
+			raw, _ := json.Marshal(e.Data)
+			var in struct {
+				ID, Client, Call string
+				Data             map[string]string
+			}
+			_ = json.Unmarshal(raw, &in)
+			asked <- in.Client + " " + in.Call + " " + in.Data["text"]
+			call(t, ts, "POST", "/v1/handsfree/answers/"+in.ID, map[string]any{"result": map[string]string{"text": `{"kind":"help"}`}}, nil)
+		}
+	}()
+
+	const odd = "kindly enlighten me concerning your faculties"
+	turn := func(helper bool) string {
+		t.Helper()
+		var a handsfree.Answer
+		if code := call(t, ts, "POST", "/v1/handsfree/turn", map[string]any{"text": odd, "client": "tab-1", "helper": helper}, &a); code != 200 {
+			t.Fatal(code)
+		}
+		return a.Say
+	}
+	without := turn(false)
+	if len(asked) > 0 {
+		t.Errorf("asked a browser that cannot help: %s", <-asked)
+	}
+	if with := turn(true); with == without {
+		t.Errorf("the answer of the computer was not used: %q", with)
+	}
+	select {
+	case got := <-asked:
+		if got != "tab-1 ai "+odd {
+			t.Errorf("asked %q", got)
+		}
+	default:
+		t.Error("asked nobody")
+	}
+	if code := call(t, ts, "POST", "/v1/handsfree/answers/nope", map[string]any{}, nil); code != 404 {
+		t.Errorf("an answer that nobody waits for: %d", code)
+	}
+
+	// With a key the cloud does it itself.
+	if code := call(t, ts, "PUT", "/v1/keys/ai", map[string]any{"value": "k", "url": "https://ai.invalid/v1"}, nil); code != 200 {
+		t.Fatalf("the key: %d", code)
+	}
+	turn(true)
+	if len(asked) > 0 {
+		t.Errorf("asked the browser with a key here: %s", <-asked)
 	}
 }

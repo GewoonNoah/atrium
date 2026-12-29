@@ -344,6 +344,8 @@ export function createHttpClient(
     newHandsfreeKey: () => post<HandsfreeStatus>('/v1/handsfree/key'),
     voiceTurn: (body: VoiceTurn, signal?: AbortSignal) =>
       post<VoiceAnswer>('/v1/handsfree/turn', body, signal),
+    answerVoice: (id: string, body: { result?: { text: string }; error?: string }) =>
+      post<void>(`/v1/handsfree/answers/${enc(id)}`, body),
     voiceNames: () => get<{ names: string[]; share: boolean }>('/v1/handsfree/names'),
     voiceProjects: () =>
       get<{ projects: { id: string; title: string }[] }>('/v1/handsfree/projects'),

@@ -39,6 +39,7 @@ vi.mock('./voiceText', () => ({
   hereReady: () => ready,
   canHear: async () => true,
   warmSpeech: () => undefined,
+  warmComputer: async () => undefined,
   textOfSaid,
 }))
 vi.mock('./speech', async (original) => ({

@@ -19,6 +19,7 @@ import type {
   NewReaction,
   Reminder,
   StreamEvent,
+  VoiceAsk,
   VoiceJob,
 } from '@/api/types'
 import { atriumInUse, busyPlace, showNotice } from '@/lib/front'
@@ -522,6 +523,10 @@ export function createConnectionActions(set: Set, get: Get): ConnectionActions {
       }
       if (event.type === 'handsfree.say') {
         if (leads(state)) useHands.getState().announced(event.data as Announcement)
+        return
+      }
+      if (event.type === 'handsfree.ask') {
+        void useHands.getState().asked(event.data as VoiceAsk)
         return
       }
       if (event.type === 'handsfree.job') {

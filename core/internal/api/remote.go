@@ -305,7 +305,8 @@ var mailRoutes = map[string]bool{
 var webWindow = map[string]time.Duration{
 	"can":         appWait,
 	"ai":          2 * time.Minute,
-	"transcribe":  5 * time.Minute, // a long voice message, on this computer itself
+	"transcribe":  5 * time.Minute,  // a long voice message, on this computer itself
+	"hear":        40 * time.Second, // what was just said to hands-free; the speech model may have to load first
 	"gifs":        appWait,
 	"gif-preview": appWait,
 	"gif":         time.Minute,
@@ -341,15 +342,39 @@ func (s *Server) webRoutes(route func(string, handlerFunc)) {
 			return nil, &apiError{http.StatusNotFound, "not_found", "This Atrium cannot do that"}
 		}
 		var in json.RawMessage
-		if err := decode(w, r, &in); err != nil {
+		var sound []byte
+		var err error
+		if r.PathValue("call") == "hear" {
+			in, sound, err = saidInBrowser(w, r)
+		} else {
+			err = decode(w, r, &in)
+		}
+		if err != nil {
 			return nil, err
 		}
-		out, err := s.askAppFor(r.Context(), wait, "web."+r.PathValue("call"), in, nil)
+		out, err := s.askAppFor(r.Context(), wait, "web."+r.PathValue("call"), in, sound)
 		if err != nil || out == nil {
 			return nil, err
 		}
 		return out, nil
 	})
+}
+
+// saidInBrowser takes the recording out of a call to "hear". The window fetches it as a file, so that it
+// is not in the events, which are kept for a while. Without a recording the window only gets ready.
+func saidInBrowser(w http.ResponseWriter, r *http.Request) (json.RawMessage, []byte, error) {
+	var in struct {
+		Language string `json:"language"`
+		Audio    []byte `json:"audio"`
+	}
+	if err := decodeUpTo(w, r, &in, maxSaid*3/2); err != nil {
+		return nil, nil, err
+	}
+	if len(in.Audio) > maxSaid {
+		return nil, nil, badRequest("That recording is too long.")
+	}
+	data, err := json.Marshal(map[string]any{"language": in.Language, "sound": len(in.Audio) > 0})
+	return data, in.Audio, err
 }
 
 func (s *Server) openToBrowser(pattern string) bool {

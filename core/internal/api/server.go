@@ -198,6 +198,7 @@ type Server struct {
 
 	agentRequests *agent.Requests
 	appCalls      appCallbox
+	voiceCalls    appCallbox
 	beeper        *beeper.Importer
 	mailSent      sendLimit
 	webPlaces     webPlaces

@@ -36,13 +36,18 @@ func (s *Server) handsfreeRoutes(mux *http.ServeMux, route func(string, handlerF
 	// What the client gives to its speech recognition, so it knows who people talk about.
 	route("GET /v1/handsfree/names", func(_ http.ResponseWriter, r *http.Request) (any, error) { return h.Names(r.Context()) })
 	route("POST /v1/handsfree/turn", func(w http.ResponseWriter, r *http.Request) (any, error) {
-		var in handsfree.Turn
+		var in voiceTurn
 		if err := decode(w, r, &in); err != nil {
 			return nil, err
 		}
+		ctx := context.WithoutCancel(r.Context())
+		if in.Helper && s.AlwaysOn {
+			ctx = withHelper(ctx, in.Client)
+		}
 		in.Client = "app:" + in.Client
-		return h.Hear(context.WithoutCancel(r.Context()), in), nil
+		return h.Hear(ctx, in.Turn), nil
 	})
+	route("POST /v1/handsfree/answers/{id}", s.answerVoice)
 	route("GET /v1/handsfree/projects", func(_ http.ResponseWriter, r *http.Request) (any, error) {
 		list, err := h.Projects(r.Context())
 		return map[string]any{"projects": list}, err
@@ -67,11 +72,12 @@ func (s *Server) handsfreeRoutes(mux *http.ServeMux, route func(string, handlerF
 // voiceRoutes are open as well on an always-on Atrium: with them a browser can do by voice what it can
 // do already. The page for a phone, its key, agents and ntfy stay on the computer.
 var voiceRoutes = map[string]bool{
-	"GET /v1/handsfree":       true,
-	"PATCH /v1/handsfree":     true,
-	"POST /v1/handsfree/turn": true,
-	"GET /v1/handsfree/names": true,
-	"GET /v1/handsfree/jobs":  true,
+	"GET /v1/handsfree":               true,
+	"PATCH /v1/handsfree":             true,
+	"POST /v1/handsfree/turn":         true,
+	"POST /v1/handsfree/answers/{id}": true, // see voicehelp.go
+	"GET /v1/handsfree/names":         true,
+	"GET /v1/handsfree/jobs":          true,
 }
 
 // computerReach works with the chats that the app shows, and lets its window do what needs a key.

@@ -35,7 +35,7 @@ export async function doForAgent(call: AgentAppCall, get: Get, set: Set): Promis
   // A browser of the person asks this, through the core, which only passes on what is meant for it.
   if (call.type.startsWith('web.')) {
     const { doForBrowser } = await import('@/lib/forBrowser')
-    return doForBrowser(call.type.slice(4), data)
+    return doForBrowser(call.type.slice(4), data, call.id)
   }
   switch (call.type) {
     // These two come from hands-free in the core, never from an agent.

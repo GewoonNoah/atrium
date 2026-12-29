@@ -25,9 +25,9 @@ A conversation on the way sounds like this:
 | Android, with any earbuds | Tap once before you leave. Then say “Atrium”, or press the button on your earbuds | [An address](#use-it-on-the-way), and Chrome |
 | iPhone or Android, without doing anything | [By itself, when a message comes in](#start-by-itself-at-a-new-message) | An address, and iOS 27 or the Android app MacroDroid |
 | A browser on your computer | Settings, Hands-free, **On this computer, in a browser** | Chrome or Edge, no AI key |
-| Atrium in the browser, on any computer or phone | **More** (⋯), Settings, Hands-free, or <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>Space</kbd> in the page | [Your chats in the cloud](#with-your-chats-in-the-cloud), and an AI key there |
+| Atrium in the browser, on any computer or phone | **More** (⋯), Settings, Hands-free, or <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>Space</kbd> in the page | [Your chats in the cloud](#with-your-chats-in-the-cloud), and [your computer on or an AI key](#without-an-ai-key) to hear you |
 
-Your computer has to be on and awake, with Atrium running (in the tray is fine): your messages and your agents live there. Only Atrium in the browser with your chats in the cloud does without.
+Your computer has to be on and awake, with Atrium running (in the tray is fine): your messages and your agents live there. Only Atrium in the browser with your chats in the cloud and an AI key there does without.
 
 ## What you can say
 
@@ -103,13 +103,25 @@ With [Atrium in the cloud](cloud.md), or an [always-on Atrium](always-on.md) of 
 - *Send this to Tom* also works from a chat in the cloud to one on your computer, and the other way round. The text then goes as a new message. Photos and files do not cross over: Atrium says so.
 - When the cloud cannot be reached, Atrium tells you, and sends nothing from your computer instead.
 
-**In the browser** the cloud does it itself, so your computers can be off. Turn it on in Settings, Hands-free, and allow the microphone. Keep the page open: a phone stops it when the screen locks.
+**In the browser** the cloud does it itself, with an AI key so that your computers can be off, or without one with the help of your computer. Turn it on in Settings, Hands-free, and allow the microphone. Keep the page open: a phone stops it when the screen locks.
 
-- It needs an [AI key in the cloud](cloud.md#keys-and-settings) to hear you. Without one you can type, and Atrium still says the answers.
+- To hear you it needs an [AI key in the cloud](cloud.md#keys-and-settings), or [your computer](#without-an-ai-key). Without either you can type, and Atrium still says the answers.
 - It is about the chats in the cloud. Those of a computer that show beside them, and your mail, are only in the app.
 - It has no agents, phone page or notifications of its own, and does not start by itself.
 - It talks with the voices of your device. Voices that send the text to the maker of the browser are left out, so with none in your language another one talks, and without any you only read the answers.
 - A browser that shows the chats of a computer does not have it. See [web.md](web.md#what-a-browser-cannot-do).
+
+### Without an AI key
+
+Your computer can do what the key is for, also when you talk to Atrium in the browser of your phone. In the app on that computer:
+
+1. In Settings, Hands-free, download the [speech model](#at-your-computer). It turns what you say into text.
+2. In Settings, AI and speech, choose **Claude Code** under **What to use**, or a model on this computer. It works out commands that Atrium does not know, once you turn on **Understand more with AI** in the browser. Claude Code cannot turn speech into text, so it does not replace the speech model.
+3. In Settings, Cloud and browser, turn on **Open this computer elsewhere**.
+
+The computer has to be on and awake, with Atrium running. What you say goes from the browser to that computer over the [encrypted connection](web.md), and not through the cloud. A sentence that Atrium does not know does come from the cloud, which has your chats. The first sentence can take a few seconds longer, while the speech model loads. With a key in the cloud, the cloud always uses that.
+
+[On the way](#use-it-on-the-way), with Siri or the page on Android, you need no key either: those talk to your computer, and Apple or Google hears you.
 
 ## Agents in T3 Code
 
@@ -219,6 +231,6 @@ What leaves your computer, and to whom, is in [privacy.md](privacy.md). In short
 | The wrong person | Say “no, I mean” with the name. Atrium remembers it. See [names](#names) |
 | Your phone does not start by itself | Check that **Say new messages out loud** is on, that the chat may notify you, and that the message is still unread. News older than ten minutes starts nothing |
 | T3 Code cannot be started | Open T3 Code on your computer |
-| The browser does not hear you | Save an AI key in Settings, AI and speech while the browser shows the cloud, and allow the microphone for the page |
+| The browser does not hear you | Open Atrium on your computer, [with the speech model](#without-an-ai-key), or save an AI key in Settings, AI and speech while the browser shows the cloud. Allow the microphone for the page |
 
 Mind the traffic. Laws on phones and earbuds on a bike differ, and a message can always wait.
