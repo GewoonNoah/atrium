@@ -67,6 +67,9 @@ test('the installers are tried when they or the updater change', () => {
   assert.equal(jobs('app/scripts/try-mac.sh'), 'app smoke installers')
   assert.equal(jobs('scripts/background.sh'), 'workflows installers')
   assert.equal(jobs('app/scripts/msi.cjs'), 'app smoke installers')
+  // Only the installers run these on macOS.
+  assert.equal(jobs('app/scripts/smoke.mjs'), 'app smoke installers')
+  assert.equal(jobs('app/scripts/drive.mjs'), 'app smoke installers')
   assert.equal(jobs('.github/actions/app/action.yml'), 'workflows app smoke installers')
   assert.equal(jobs('.github/actions/go/action.yml'), 'workflows core smoke image installers')
   assert.equal(jobs('core/scripts/build-signal.sh'), 'core smoke installers')

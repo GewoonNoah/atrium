@@ -115,7 +115,11 @@ try {
   })
 
   await step('the reply arrives', async () => {
-    await page.waitFor(`document.body.innerText.includes('automatic demo reply')`, 15_000)
+    // In the chat itself: the list of chats can show it a moment earlier.
+    await page.waitFor(
+      `[...document.querySelectorAll('.thread [data-message]')].some(m => m.innerText.includes('automatic demo reply'))`,
+      15_000,
+    )
   })
 
   await step('message actions appear on focus and hover', async () => {
@@ -127,14 +131,22 @@ try {
       `document.querySelector('[data-message]:focus ${more}')?.checkVisibility({ visibilityProperty: true })`,
     )
     const reply = `${messages}.findLast(m => m.innerText.includes('automatic demo reply'))`
-    const { x, y } = await page.evaluate(`(() => {
-      const box = ${reply}.getBoundingClientRect()
-      return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
-    })()`)
-    await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y })
-    await page.waitFor(
-      `document.querySelector('[data-message]:hover ${more}')?.checkVisibility({ visibilityProperty: true })`,
-    )
+    // A new message still moves while the chat scrolls to it, so point at where it is now.
+    const shown = `(() => {
+      const row = ${reply}
+      return row?.matches(':hover') &&
+        row.querySelector('${more}')?.checkVisibility({ visibilityProperty: true })
+    })()`
+    const end = Date.now() + 10_000
+    while (!(await page.evaluate(`!!${shown}`))) {
+      assert(Date.now() < end, 'The actions of the reply did not appear on hover')
+      const point = await page.evaluate(`(() => {
+        const box = ${reply}?.getBoundingClientRect()
+        return box && { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+      })()`)
+      if (point) await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...point })
+      await page.sleep(50)
+    }
   })
 
   await step('Esc closes the chat and keeps the draft', async () => {
