@@ -139,7 +139,7 @@ async function shared(request) {
 
 self.addEventListener('push', (event) => event.waitUntil(notify(event)))
 
-/** The last one of each chat. */
+/** The last one of each tag. */
 const latest = new Map()
 let count = 0
 
@@ -150,7 +150,7 @@ async function notify(event) {
   } catch {
     // Something else than Atrium sent it. A browser wants to see a notification all the same.
   }
-  if (note.read === true) return void tidy(String(note.chat || note.mail))
+  if (note.read === true) return tidy(String(note.chat || note.mail))
   const open = await mainWindows()
   // Whoever is busy in Atrium sees the message there. Mostly this Atrium knows that and sends nothing
   // (core/internal/push/shown.go). Safari takes the permission away from a
@@ -166,7 +166,9 @@ async function notify(event) {
     .match('/lock', { cacheName: 'atrium-lock' })
     .then((r) => r?.text())
     .catch(() => undefined)
-  const tag = chat || mail || calendar || 'atrium'
+  // Each message has its own (src/shared/noticeTag.ts). An older Atrium names none: one for each chat.
+  const tag =
+    (chat && note.message ? `${chat}#${note.message}` : chat) || mail || calendar || 'atrium'
   const mine = (count += 1)
   latest.set(tag, mine)
   // Safari puts it next to the one before.
@@ -177,12 +179,11 @@ async function notify(event) {
         iconOf(note).catch(() => undefined),
         photoOf(note.photo).catch(() => undefined),
       ])
-  // A newer one of this chat did not have to wait for a photo.
+  // A newer one did not have to wait for a photo, or the chat was read in the meantime.
   if (!safari && latest.get(tag) !== mine) return
   await self.registration.showNotification(quiet ? 'Atrium' : String(note.title || 'Atrium'), {
     body: quiet || String(note.body || 'New message'),
-    // One for each chat, with all that is unread in it: a newer one takes the place of the one
-    // before, and does make a sound.
+    // A newer one with this tag takes the place of the one before, and does make a sound.
     tag,
     ...(icon && { icon }),
     ...(image && { image }),
@@ -220,15 +221,18 @@ function inUse(client) {
 }
 
 /**
- * The chat or mail was read on another screen. Its notification goes a moment after this push was handled:
- * Chrome looks then whether there is one, and may otherwise put up one of its own.
+ * The chat or mail was read on another screen. Its notifications go a moment after this push was handled:
+ * Chrome looks then whether there is one, and may otherwise put up one of its own. What comes in that
+ * moment is new, and stays.
  */
-function tidy(tag) {
-  const mine = (count += 1)
-  latest.set(tag, mine)
-  setTimeout(async () => {
-    const shown = await self.registration.getNotifications({ tag })
-    if (latest.get(tag) === mine) for (const one of shown) one.close()
+async function tidy(of) {
+  const under = (tag) => tag === of || tag.startsWith(`${of}#`)
+  const now = (count += 1)
+  // Those that still wait for a photo do not come any more.
+  for (const tag of latest.keys()) if (under(tag)) latest.set(tag, now)
+  const shown = (await self.registration.getNotifications()).filter((one) => under(one.tag))
+  setTimeout(() => {
+    for (const one of shown) if (!(latest.get(one.tag) > now)) one.close()
   }, 1000)
 }
 

@@ -26,7 +26,7 @@ func testThePhotoThatSomebodySent(t *testing.T) {
 		t.Fatal(err)
 	}
 	w.Photo = func(id string) ([]byte, error) {
-		if id != "beach" {
+		if !strings.HasPrefix(id, "beach") {
 			return nil, store.ErrNotFound
 		}
 		return file.Bytes(), nil
@@ -47,20 +47,24 @@ func testThePhotoThatSomebodySent(t *testing.T) {
 	}
 	w.add(w.phone.device("phone", false))
 	send("beach", "image")
-	w.expect(note{Title: "Friends · WhatsApp", Body: "New message", Chat: w.bob.ID, Network: "whatsapp"})
+	w.expect(note{Title: "Friends · WhatsApp", Body: "New message", Chat: w.bob.ID, Message: "beach", Network: "whatsapp"})
 	if len(left) > 0 {
 		t.Fatal("a photo left for a browser that shows no text")
 	}
 
-	// It stays when a text comes after it.
+	// It goes with its own message, not with the text after it.
 	w.add(w.phone.device("phone", true))
+	send("beach2", "image")
 	w.says("Look!")
-	for end := time.Now().Add(10 * time.Second); len(w.phone.notes()) == 0; time.Sleep(5 * time.Millisecond) {
+	for end := time.Now().Add(10 * time.Second); len(w.phone.notes()) < 2; time.Sleep(5 * time.Millisecond) {
 		if time.Now().After(end) {
 			t.Fatal("nothing came")
 		}
 	}
 	got := w.phone.notes()[0]
+	if text := w.phone.notes()[1]; text.Photo != "" {
+		t.Errorf("got %+v", text)
+	}
 	place, key, _ := strings.Cut(got.Photo, ".")
 	if place != "place" || len(left) != 1 {
 		t.Fatalf("got %+v, %d left", got, len(left))
@@ -85,9 +89,15 @@ func TestWhichPhoto(t *testing.T) {
 	}
 	once := msg("image", "/v1/media/once", "")
 	once.Kind = model.KindViewOnce
-	list := []*model.Message{once, msg("file", "/v1/media/file", ""), msg("image", "", model.MediaOnDemand), {}, msg("sticker", "/v1/media/new", ""), msg("image", "/v1/media/old", "")}
-	if got := pictureID(list); got != "new" {
-		t.Errorf("got %q", got)
+	for want, list := range map[string][]*model.Message{
+		"":    {once, msg("file", "/v1/media/file", ""), msg("image", "", model.MediaOnDemand), {}},
+		"new": {msg("sticker", "/v1/media/new", ""), msg("image", "/v1/media/new", "")},
+	} {
+		for _, m := range list {
+			if got := pictureID(m); got != want {
+				t.Errorf("got %q, want %q", got, want)
+			}
+		}
 	}
 	for address, want := range map[string]bool{
 		"https://fcm.googleapis.com/a": true, "https://wns2-am3p.notify.windows.com/a": true,

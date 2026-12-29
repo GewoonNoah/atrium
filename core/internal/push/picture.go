@@ -25,25 +25,23 @@ func (d Device) showsPictures() bool {
 	return err == nil && !strings.HasSuffix(u.Hostname(), ".apple.com") && !strings.HasSuffix(u.Hostname(), ".mozilla.com")
 }
 
-// pictureID is the newest photo or sticker of these messages that is stored here, or empty.
-func pictureID(list []*model.Message) string {
-	for _, m := range list {
-		if m.Kind == model.KindViewOnce {
-			continue
-		}
-		for _, a := range m.Attachments {
-			if id, ok := strings.CutPrefix(a.URL, "/v1/media/"); ok && id != "" && a.State == "" && (a.Kind == "image" || a.Kind == "sticker") {
-				return id
-			}
+// pictureID is the photo or sticker of a message when it is stored here, or empty.
+func pictureID(m *model.Message) string {
+	if m.Kind == model.KindViewOnce {
+		return ""
+	}
+	for _, a := range m.Attachments {
+		if id, ok := strings.CutPrefix(a.URL, "/v1/media/"); ok && id != "" && a.State == "" && (a.Kind == "image" || a.Kind == "sticker") {
+			return id
 		}
 	}
 	return ""
 }
 
-// leave seals the photo of these messages, puts it where the browser can get it and says where, with
+// leave seals the photo of a message, puts it where the browser can get it and says where, with
 // the key: "name.key". Empty is no photo.
-func (s *Service) leave(ctx context.Context, list []*model.Message) string {
-	id := pictureID(list)
+func (s *Service) leave(ctx context.Context, m *model.Message) string {
+	id := pictureID(m)
 	if id == "" || s.Photo == nil || s.Leave == nil {
 		return ""
 	}

@@ -22,12 +22,12 @@ func testWhatThePageShowedItself(t *testing.T) {
 
 	// Another browser showed it: this one still has to tell.
 	w.Shown("https://fcm.googleapis.com/fcm/send/other", []string{says("two")})
-	w.expect(note{Title: "Friends (2) · WhatsApp", Body: "Bob: seen in Atrium\ntwo", Chat: w.bob.ID, Network: "whatsapp"})
+	w.expect(w.told("Bob: two", 0))
 
 	// Somebody who left after the first one hears of the second.
 	w.Shown(d.Endpoint, []string{says("three")})
 	says("four")
-	w.expect(note{Title: "Friends (4) · WhatsApp", Body: "Bob: seen in Atrium\ntwo\nthree\nfour", Chat: w.bob.ID, Network: "whatsapp"})
+	w.expect(w.told("Bob: four", 0))
 }
 
 func TestMailThatThePageShowedItself(t *testing.T) {

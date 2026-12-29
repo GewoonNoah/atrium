@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { nativeImage, Notification } from 'electron'
 import type { NotifyPayload } from '../shared/ipc'
+import { isUnder } from '../shared/noticeTag'
 import { truncate } from './util/text'
 
 const MAX_ICON = 1_000_000
@@ -64,7 +65,7 @@ export function toast(p: NotifyPayload, photo: string, icon: string | undefined)
   )
 }
 
-/** The notifications of the computer: at most one for each chat. */
+/** The notifications of the computer: at most one for each tag. */
 export class Notifications {
   private readonly shown = new Map<string, Notification>()
   /** Those that a newer one came for, or whose chat was read, and that can still be on the screen. */
@@ -100,7 +101,10 @@ export class Notifications {
           this.show({ ...p, tag, photo: undefined }, onClick)
       })
     notification.on('click', () => {
-      if (this.shown.get(tag) === notification) this.shown.delete(tag)
+      if (this.shown.get(tag) === notification) {
+        this.shown.delete(tag)
+        this.remove(id)
+      }
       onClick()
     })
     this.shown.delete(tag)
@@ -113,10 +117,13 @@ export class Notifications {
     notification.show()
   }
 
-  clear(tag: string): void {
-    this.close(tag)
-    this.shown.delete(tag)
-    this.remove(this.idOf(tag))
+  /** Takes away the one with this tag, and for a chat also those of its messages. */
+  clear(of: string): void {
+    for (const tag of [...this.shown.keys()].filter((t) => isUnder(t, of))) {
+      this.close(tag)
+      this.shown.delete(tag)
+      this.remove(this.idOf(tag))
+    }
   }
 
   /** Takes away the photos of the last time, or of now when Atrium stops. */

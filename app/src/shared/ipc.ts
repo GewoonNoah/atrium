@@ -58,7 +58,7 @@ export interface NotifyPayload {
   body: string
   /** What a click opens. */
   chatId: string
-  /** One that is shown with the same tag makes place for this one. Without it, that is the chat. */
+  /** One that is shown with the same tag makes place for this one (noticeTag.ts). Without it, that is the chat. */
   tag?: string
   /** A picture as a PNG data address, such as the photo of who wrote. */
   icon?: string
@@ -460,7 +460,7 @@ export interface AtriumBridge {
   /** The language of the tray, the Mac menu and native dialogs. */
   setLanguage(language: Language): void
   notify(payload: NotifyPayload): void
-  /** Takes the notification of a chat away. Not in an older desktop shell. */
+  /** Takes a notification away, or all those of a chat. Not in an older desktop shell. */
   clearNotification?(tag: string): void
   /** Puts text on the clipboard. The web page itself can only do that while its window is in front. */
   copyText(text: string): void

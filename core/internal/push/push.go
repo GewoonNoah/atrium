@@ -42,7 +42,7 @@ const (
 )
 
 // settle is how long to wait before sending. What is read on another screen in the meantime needs
-// no notification, and a burst of messages in one chat becomes one.
+// no notification.
 const settle = 3 * time.Second
 
 // Device is a browser that gets notifications.
@@ -104,6 +104,9 @@ type note struct {
 	Title string `json:"title,omitempty"`
 	Body  string `json:"body,omitempty"`
 	Chat  string `json:"chat,omitempty"`
+	// Message is the message of that chat that it is about, so that each has its own notification. Empty
+	// is about the chat itself: that somebody calls, and then that the call was missed.
+	Message string `json:"message,omitempty"`
 	// Mail is what to open instead of a chat: "mail:" with a message, or "mailbox:" with a mailbox.
 	Mail string `json:"mail,omitempty"`
 	// IDs are the unread messages that Mail is about when it is a mailbox. Without them the page cannot
@@ -120,13 +123,21 @@ type note struct {
 	Icon string `json:"icon,omitempty"`
 	// Photo says where the photo that somebody sent is, with its key (picture.go).
 	Photo string `json:"photo,omitempty"`
-	// Read takes the notification of the chat or mail away; there is nothing to show then.
+	// Read takes the notifications of the chat or mail away; there is nothing to show then.
 	Read bool `json:"read,omitempty"`
 	// Loose is about something that does not count as unread, such as a call that rings.
 	Loose bool `json:"loose,omitempty"`
 
 	// until is when it is no news any more; zero is after keep.
 	until time.Time
+}
+
+// topic is what a newer notification takes the place of. sw.js makes its tag the same way.
+func (n note) topic() string {
+	if n.Message != "" {
+		return n.Chat + "#" + n.Message
+	}
+	return cmp.Or(n.Chat, n.Mail, n.Event)
 }
 
 // plain is what goes to the browser. Text that takes too much room loses its end: a notification
@@ -179,13 +190,12 @@ type Service struct {
 	slots chan struct{}
 
 	mu      sync.Mutex
-	waiting map[string]*waiting // by chat
-	piles   map[string]*pile    // by chat
-	letters map[string]*letters // by mailbox
-	told    map[string]bool     // chats that may have a notification now
-	mails   []*toldMail         // the same for mail, oldest first
-	shown   []shown             // what pages showed themselves, oldest first
-	looking bool                // it will look soon which of those were read
+	waiting map[string][]*waiting // by chat, oldest first
+	letters map[string]*letters   // by mailbox
+	told    map[string]bool       // chats that may have a notification now
+	mails   []*toldMail           // the same for mail, oldest first
+	shown   []shown               // what pages showed themselves, oldest first
+	looking bool                  // it will look soon which of those were read
 	key     *signer
 	known   []string
 	knownAt time.Time
@@ -197,17 +207,18 @@ type waiting struct {
 	call   *calls.Call // what rings, when msg is about that
 }
 
-// pile is what a chat gave a notification about since it was last read. A chat has one notification,
-// which shows the last of these. Only the ids: what is deleted or edited meanwhile shows that way.
-type pile struct {
-	ids   []string // oldest first, at most lines
-	count int
+// id is what a page calls it that showed it itself.
+func (w *waiting) id() string {
+	if w.call != nil {
+		return w.call.Info().ID
+	}
+	return w.msg.ID
 }
 
 // Start makes the service ready; it stops with ctx.
 func (s *Service) Start(ctx context.Context) {
-	s.ctx, s.slots, s.waiting = ctx, make(chan struct{}, atOnce), map[string]*waiting{}
-	s.letters, s.piles, s.told = map[string]*letters{}, map[string]*pile{}, map[string]bool{}
+	s.ctx, s.slots, s.waiting = ctx, make(chan struct{}, atOnce), map[string][]*waiting{}
+	s.letters, s.told = map[string]*letters{}, map[string]bool{}
 	if s.HTTP == nil {
 		s.HTTP = &http.Client{Timeout: 20 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	}
@@ -337,7 +348,7 @@ func (s *Service) Test(ctx context.Context, endpoint string) error {
 	if d == nil {
 		return store.ErrNotFound
 	}
-	return s.send(ctx, *d, note{Title: "Atrium", Body: wordsIn(d.Lang).works}, "test")
+	return s.send(ctx, *d, note{Title: "Atrium", Body: wordsIn(d.Lang).works})
 }
 
 // Incoming hears of every new message of somebody else (store.OnIncoming).
@@ -345,26 +356,21 @@ func (s *Service) Incoming(m *model.Message, c *model.Chat) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if c.UnreadCount <= 1 { // everything before this one was read
-		delete(s.piles, c.ID)
+		s.waiting[c.ID] = slices.DeleteFunc(s.waiting[c.ID], func(w *waiting) bool { return w.unread })
 	}
 	if !Wanted(m, c, time.Now()) {
 		return
 	}
-	p := s.piles[c.ID]
-	if p == nil {
-		p = &pile{}
-		s.piles[c.ID] = p
+	s.wait(&waiting{msg: m, unread: c.UnreadCount > 0})
+}
+
+// wait keeps it for a moment, with what else comes in that chat, so that they go in their order. With mu.
+func (s *Service) wait(w *waiting) {
+	id := w.msg.ChatID
+	s.waiting[id] = append(s.waiting[id], w)
+	if len(s.waiting[id]) == 1 {
+		time.AfterFunc(settle, func() { s.tell(id) })
 	}
-	p.count++
-	p.ids = append(p.ids, m.ID)
-	p.ids = p.ids[max(0, len(p.ids)-lines):]
-	if w := s.waiting[c.ID]; w != nil {
-		w.msg, w.call = m, nil
-		w.unread = w.unread || c.UnreadCount > 0
-		return
-	}
-	s.waiting[c.ID] = &waiting{msg: m, unread: c.UnreadCount > 0}
-	time.AfterFunc(settle, func() { s.tell(c.ID) })
 }
 
 // Ringing tells of a call that comes in, so somebody without an open Atrium can still take it.
@@ -380,10 +386,7 @@ func (s *Service) Ringing(c *calls.Call) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.waiting[chat.ID] == nil {
-		s.waiting[chat.ID] = &waiting{msg: m, call: c}
-		time.AfterFunc(settle, func() { s.tell(chat.ID) })
-	}
+	s.wait(&waiting{msg: m, call: c})
 }
 
 // Wanted says whether a message is one to notify about. The app decides the same way for its own
@@ -404,62 +407,81 @@ func Wanted(m *model.Message, c *model.Chat, now time.Time) bool {
 	return !c.MentionsOnly || c.Mentions > 0
 }
 
+// tell sends what came in a chat, with a notification for each message.
 func (s *Service) tell(chatID string) {
 	s.mu.Lock()
-	w := s.waiting[chatID]
+	list := s.waiting[chatID]
 	delete(s.waiting, chatID)
-	var p pile
-	if at := s.piles[chatID]; at != nil {
-		p = pile{slices.Clone(at.ids), at.count}
-	}
 	s.mu.Unlock()
-	if w == nil || s.ctx.Err() != nil || !s.On() {
+	if len(list) == 0 || s.ctx.Err() != nil || !s.On() {
 		return
-	}
-	if w.call != nil && w.call.Info().State != calls.Ringing && w.msg.Call != nil && w.msg.Call.Result == "" {
-		return // answered or given up in the meantime
 	}
 	ctx, cancel := context.WithTimeout(s.ctx, time.Minute)
 	defer cancel()
-	list, err := s.devices(ctx)
-	id := w.msg.ID
-	if w.call != nil {
-		id = w.call.Info().ID
-	}
-	if list = s.notShown(list, id); err != nil || len(list) == 0 {
+	devices, err := s.devices(ctx)
+	if err != nil {
 		return
 	}
-	if w.unread {
+	list = slices.DeleteFunc(list, func(w *waiting) bool {
+		if w.call != nil && w.call.Info().State != calls.Ringing {
+			return true // answered or given up in the meantime
+		}
+		return len(s.notShown(slices.Clone(devices), w.id())) == 0
+	})
+	if len(list) == 0 {
+		return
+	}
+	if slices.ContainsFunc(list, func(w *waiting) bool { return w.unread }) {
 		s.mu.Lock()
 		s.told[chatID] = true // before looking: it can be read from here on
 		s.mu.Unlock()
 	}
 	chat, err := s.Store.GetChat(ctx, chatID)
-	if err != nil || w.unread && chat.UnreadCount == 0 {
+	if err != nil || chat.UnreadCount == 0 { // read on another screen already
 		s.mu.Lock()
 		delete(s.told, chatID)
 		s.mu.Unlock()
-		return // read on another screen already
 	}
-	if w.msg.Alert == nil && s.labelQuiet(ctx, chat) {
+	if err != nil {
 		return
 	}
-	news := news{chat: chat, via: s.via(ctx, chat), last: w.msg, count: p.count}
-	if w.call == nil {
-		for _, id := range slices.Backward(p.ids) {
-			if m, err := s.Store.GetMessage(ctx, id); err == nil && !m.Deleted {
-				news.list = append(news.list, m)
-			} else {
-				news.count--
-			}
+	quiet, via := s.labelQuiet(ctx, chat), s.via(ctx, chat)
+	var all []func(Device) *note
+	for _, w := range list {
+		if w.unread && chat.UnreadCount == 0 || w.msg.Alert == nil && quiet {
+			continue
 		}
-		if len(news.list) == 0 {
-			return // taken back in the meantime
+		if show := s.show(ctx, chat, via, w); show != nil {
+			all = append(all, show)
 		}
 	}
+	s.toAll(ctx, devices, func(d Device) (notes []note) {
+		for _, show := range all {
+			if n := show(d); n != nil {
+				notes = append(notes, *n)
+			}
+		}
+		return notes
+	})
+}
+
+// show makes the notification of one message or call for each browser: nil for one that showed it itself.
+func (s *Service) show(ctx context.Context, chat *model.Chat, via string, w *waiting) func(Device) *note {
+	news := news{chat: chat, via: via, msg: w.msg}
+	if w.call == nil {
+		m, err := s.Store.GetMessage(ctx, w.msg.ID) // it can be edited by now
+		if err != nil || m.Deleted {
+			return nil // taken back in the meantime
+		}
+		m.Alert = w.msg.Alert
+		news.msg = m
+	}
 	photo := s.photo(chat, w.msg)
-	sent := sync.OnceValue(func() string { return s.leave(ctx, news.list) }) // one for all browsers
-	s.toAll(ctx, list, chatID, func(d Device) *note {
+	sent := sync.OnceValue(func() string { return s.leave(ctx, news.msg) }) // one for all browsers
+	return func(d Device) *note {
+		if len(s.notShown([]Device{d}, w.id())) == 0 {
+			return nil
+		}
 		n := news.note(d.Preview, wordsIn(d.Lang))
 		n.Loose = !w.unread
 		if d.Preview && d.showsPictures() {
@@ -469,7 +491,7 @@ func (s *Service) tell(chatID string) {
 			n.Icon = media.Face(photo, maxPlain-len(plain)-len(`,"icon":""`))
 		}
 		return &n
-	})
+	}
 }
 
 // via names the network of a chat, and the account too when there are more on that network, as viaName
@@ -507,8 +529,8 @@ func (s *Service) photo(c *model.Chat, m *model.Message) []byte {
 	return nil
 }
 
-// toAll sends to every browser that is still signed in what it is to show. nil is nothing.
-func (s *Service) toAll(ctx context.Context, list []Device, topic string, show func(Device) *note) {
+// toAll sends to every browser that is still signed in what it is to show, one after another.
+func (s *Service) toAll(ctx context.Context, list []Device, show func(Device) []note) {
 	sessions, err := s.sessions(ctx)
 	if err != nil {
 		s.Log.Debug().Err(err).Msg("Notifications: could not see which browsers are signed in")
@@ -519,17 +541,20 @@ func (s *Service) toAll(ctx context.Context, list []Device, topic string, show f
 			_ = s.Remove(ctx, d.Endpoint)
 			continue
 		}
-		n := show(d)
-		if n == nil {
+		notes := show(d)
+		if len(notes) == 0 {
 			continue
 		}
 		s.slots <- struct{}{}
 		go func() {
 			defer func() { <-s.slots }()
-			ctx, cancel := context.WithTimeout(s.ctx, time.Minute)
-			defer cancel()
-			if err := s.send(ctx, d, *n, topic); err != nil {
-				s.Log.Debug().Err(err).Msg("A notification was not sent")
+			for _, n := range notes {
+				ctx, cancel := context.WithTimeout(s.ctx, time.Minute)
+				err := s.send(ctx, d, n)
+				cancel()
+				if err != nil {
+					s.Log.Debug().Err(err).Msg("A notification was not sent")
+				}
 			}
 		}()
 	}
@@ -589,7 +614,7 @@ func clip(s string, most int) string {
 	return string([]rune(s)[:most]) + "…"
 }
 
-func (s *Service) send(ctx context.Context, d Device, n note, topic string) error {
+func (s *Service) send(ctx context.Context, d Device, n note) error {
 	to, err := d.check()
 	if err != nil {
 		return err
@@ -608,9 +633,9 @@ func (s *Service) send(ctx context.Context, d Device, n note, topic string) erro
 	if err != nil {
 		return err
 	}
-	// A newer message of the same chat takes the place of one that a phone did not get yet. The
+	// A newer one with the same topic takes the place of one that a phone did not get yet. The
 	// name says nothing about the chat to whoever runs the push service.
-	name := sha256.Sum256([]byte(d.Keys.Auth + topic))
+	name := sha256.Sum256([]byte(d.Keys.Auth + n.topic()))
 	ttl := keep
 	if !n.until.IsZero() {
 		ttl = max(0, min(keep, time.Until(n.until)))

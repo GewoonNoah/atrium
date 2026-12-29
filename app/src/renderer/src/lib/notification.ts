@@ -45,35 +45,23 @@ export function sentPhoto(message: Message): string | undefined {
 }
 
 /**
- * The title of a notification: the chat, how many messages, and the way it came in, such as
- * "Sanne (3) · WhatsApp · Work". A long name is cut, so that the network still shows.
+ * The title of a notification: the chat and the way it came in, such as "Sanne · WhatsApp · Work".
+ * A long name is cut, so that the network still shows.
  */
-export function notificationTitle(chat: Chat, via: string, count = 1, word = ''): string {
+export function notificationTitle(chat: Chat, via: string, word = ''): string {
   const signs = [...displayName(chat.title).trim()]
   const name = signs.length > 50 ? `${signs.slice(0, 50).join('')}…` : signs.join('')
-  return [count > 1 ? `${name} (${count})` : name, via, word].filter(Boolean).join(' · ')
-}
-
-/** Who wrote a line in a notification. */
-export interface Writer {
-  id: string
-  name: string
-  /** It writes as the chat itself, so the title says it already. */
-  isChat: boolean
-}
-
-/** Who wrote a message, for a chat where the title does not tell. */
-export function writerOf(message: Message, chat: Chat): Writer | undefined {
-  const name = displayName(message.sender.name).trim()
-  if (chat.kind === 'dm' || !name) return undefined
-  return { id: message.sender.id, name, isChat: name === displayName(chat.title).trim() }
+  return [name, via, word].filter(Boolean).join(' · ')
 }
 
 /** The body of a notification. In a group it starts with who wrote, since the title is the group. */
 export function notificationText(message: Message, chat: Chat, preview: boolean): string {
   const text = summary(message, preview)
-  const writer = writerOf(message, chat)
-  return writer && !writer.isChat ? `${writer.name}: ${text}` : text
+  const name = displayName(message.sender.name).trim()
+  // Without a name, or when it writes as the chat itself, the title says enough.
+  if (chat.kind === 'dm' || message.call || !name || name === displayName(chat.title).trim())
+    return text
+  return `${name}: ${text}`
 }
 
 /** The body of the notification about a reaction to your message. */

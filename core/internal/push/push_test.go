@@ -217,6 +217,11 @@ func (w *world) says(text string) {
 	}
 }
 
+// told is the notification of what Bob said last, or of the one that many before it.
+func (w *world) told(body string, before int) note {
+	return note{Title: "Friends · WhatsApp", Body: body, Chat: w.bob.ID, Message: "m" + string(rune('a'+w.n-before)), Network: "whatsapp"}
+}
+
 func (w *world) expect(want ...note) {
 	w.t.Helper()
 	time.Sleep(3 * settle) // what is wanted, and nothing more
@@ -266,7 +271,7 @@ func testAMessageThatCouldNotBeReadAtFirst(t *testing.T) {
 	line("late", time.Now())
 	w.expect()
 	fill("late", "Dinner?")
-	w.expect(note{Title: "Friends · WhatsApp", Body: "Bob: Dinner?", Chat: w.bob.ID, Network: "whatsapp"})
+	w.expect(note{Title: "Friends · WhatsApp", Body: "Bob: Dinner?", Chat: w.bob.ID, Message: "late", Network: "whatsapp"})
 
 	line("old", time.Now().Add(-time.Hour))
 	fill("old", "Lunch?")
@@ -286,11 +291,19 @@ func testNotifications(t *testing.T) {
 
 	w.add(w.phone.device("phone", true))
 	w.says("Hello")
-	w.expect(note{Title: "Friends · WhatsApp", Body: "Bob: Hello", Chat: chat, Network: "whatsapp"})
+	w.expect(w.told("Bob: Hello", 0))
 	w.says("one")
 	w.says("two")
 	w.says("three")
-	w.expect(note{Title: "Friends (4) · WhatsApp", Body: "Bob: Hello\none\ntwo\nthree", Chat: chat, Network: "whatsapp"})
+	w.expect(w.told("Bob: one", 2), w.told("Bob: two", 1), w.told("Bob: three", 0))
+
+	// What was read before the next one came does not come with it.
+	w.says("read")
+	if _, err := w.Store.MarkChatRead(ctx, chat); err != nil {
+		t.Fatal(err)
+	}
+	w.says("not read")
+	w.expect(w.told("Bob: not read", 0))
 
 	w.says("read at once")
 	if _, err := w.Store.MarkChatRead(ctx, chat); err != nil {
@@ -300,13 +313,13 @@ func testNotifications(t *testing.T) {
 
 	w.add(w.phone.device("phone", false))
 	w.says("secret")
-	w.expect(note{Title: "Friends · WhatsApp", Body: "New message", Chat: chat, Network: "whatsapp"})
+	w.expect(w.told("New message", 0))
 
 	dutch := w.phone.device("phone", false)
 	dutch.Lang = "nl"
 	w.add(dutch)
 	w.says("secret")
-	w.expect(note{Title: "Friends · WhatsApp", Body: "2 nieuwe berichten", Chat: chat, Network: "whatsapp"})
+	w.expect(w.told("Nieuw bericht", 0))
 	w.add(w.phone.device("phone", false))
 
 	forever := int64(-1)
@@ -319,10 +332,12 @@ func testNotifications(t *testing.T) {
 		t.Fatal(err)
 	}
 	w.says("er is een storing")
-	w.expect(note{Title: "Friends · WhatsApp", Body: "3 new messages", Chat: chat, Network: "whatsapp"})
+	w.expect(w.told("New message", 0))
 	w.add(w.phone.device("phone", true))
 	w.says("weer een storing")
-	w.expect(note{Title: "Friends (4) · WhatsApp · storing", Body: "Bob: secret\nsecret\ner is een storing\nweer een storing", Chat: chat, Network: "whatsapp"})
+	last := w.told("Bob: weer een storing", 0)
+	last.Title += " · storing"
+	w.expect(last)
 }
 
 func TestABrowserThatWasSignedOutHearsNothing(t *testing.T) {
@@ -541,10 +556,7 @@ func testWhichAccountAndWhoseFace(t *testing.T) {
 	photo := w.photo(&chat, &model.Message{})
 	// The longest text still goes, with the photo that fits next to it.
 	for _, text := range []string{"Hi", strings.Repeat("🎉<&", 100)} {
-		n := news{chat: &chat, via: "WhatsApp", last: &model.Message{}, count: 4}
-		for range lines {
-			n.list = append(n.list, &model.Message{Text: text, Sender: model.Sender{Name: strings.Repeat("é", 60)}})
-		}
+		n := news{chat: &chat, via: "WhatsApp", msg: &model.Message{Text: text, Sender: model.Sender{Name: strings.Repeat("é", 60)}}}
 		out := n.note(true, wordsIn("en"))
 		plain, err := out.plain()
 		if err != nil {
@@ -603,22 +615,26 @@ func testATakenBackMessageGivesNothing(t *testing.T) {
 	w.expect()
 }
 
-func TestNameOncePerSender(t *testing.T) {
-	from := func(id, name, text string) *model.Message {
-		return &model.Message{Text: text, Sender: model.Sender{ID: id, Name: name}}
-	}
-	call := from("1", "Bob", "")
-	call.Call = &model.CallRecord{Result: model.CallMissed}
-	for want, list := range map[string][]*model.Message{
-		"Ann: a\nBob: b\nc":             {from("1", "Bob", "c"), from("1", "Bob", "b"), from("2", "Ann", "a")},
-		"Bob: a\nAnn: b\nBob: c":        {from("1", "Bob", "c"), from("2", "Ann", "b"), from("1", "Bob", "a")},
-		"Bob: a\nBob: b":                {from("1", "Bob", "b"), from("3", "Bob", "a")}, // two people
-		"a\nBob: b\nFriends: c":         {from("9", "Friends", "c"), from("1", "Bob", "b"), from("9", "Friends", "a")},
-		"Bob: a\n📞 Missed call\nBob: b": {from("1", "Bob", "b"), call, from("1", "Bob", "a")},
+func TestWhoWrote(t *testing.T) {
+	call := &model.CallRecord{Result: model.CallMissed}
+	for want, n := range map[string]news{
+		"Bob: a":        {chat: &model.Chat{Title: "Friends", Kind: "group"}, msg: &model.Message{Text: "a", Sender: model.Sender{Name: "Bob"}}},
+		"b":             {chat: &model.Chat{Title: "Friends", Kind: "group"}, msg: &model.Message{Text: "b", Sender: model.Sender{Name: "Friends"}}},
+		"c":             {chat: &model.Chat{Title: "Bob", Kind: "dm"}, msg: &model.Message{Text: "c", Sender: model.Sender{Name: "Bobby"}}},
+		"📞 Missed call": {chat: &model.Chat{Title: "Friends", Kind: "group"}, msg: &model.Message{Call: call, Sender: model.Sender{Name: "Bob"}}},
 	} {
-		n := news{chat: &model.Chat{Title: "Friends", Kind: "group"}, last: list[0], list: list, count: len(list)}
 		if got := n.note(true, wordsIn("en")).Body; got != want {
 			t.Errorf("got %q, want %q", got, want)
 		}
+	}
+}
+
+func TestEachMessageHasItsOwnPlace(t *testing.T) {
+	topics := map[string]bool{}
+	for _, n := range []note{{Chat: "c"}, {Chat: "c", Message: "1"}, {Chat: "c", Message: "2"}, {Mail: "mail:1"}, {Chat: "c", Read: true}} {
+		topics[n.topic()] = true
+	}
+	if len(topics) != 4 { // reading is about the chat
+		t.Errorf("got %v", topics)
 	}
 }

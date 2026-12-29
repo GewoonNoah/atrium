@@ -8,13 +8,10 @@ import (
 	"github.com/IAMichan/atrium/core/internal/model"
 )
 
-// lines is how many messages of a chat its notification shows.
-const lines = 4
-
 // words are the texts that Atrium itself puts in a notification. The other texts are translated in
 // the app, but it is closed when these are shown.
 type words struct {
-	one, more, works, call, missed, mail, mails            string
+	one, works, call, missed, mail, mails                  string
 	photo, photos, video, gif, sticker, voice, audio, file string
 	place, contact                                         string
 	event, join                                            string
@@ -22,7 +19,7 @@ type words struct {
 
 var languages = map[string]words{
 	"en": {
-		one: "New message", more: "%d new messages", works: "Notifications work on this device.",
+		one: "New message", works: "Notifications work on this device.",
 		call: "Incoming call", missed: "Missed call", mail: "New mail", mails: "%d new mails",
 		photo: "Photo", photos: "%d photos", video: "Video", gif: "GIF", sticker: "Sticker",
 		voice: "Voice message", audio: "Audio", file: "File",
@@ -30,7 +27,7 @@ var languages = map[string]words{
 		event: "An event is about to start", join: "Join",
 	},
 	"nl": {
-		one: "Nieuw bericht", more: "%d nieuwe berichten", works: "Meldingen werken op dit apparaat.",
+		one: "Nieuw bericht", works: "Meldingen werken op dit apparaat.",
 		call: "Inkomende oproep", missed: "Gemiste oproep", mail: "Nieuwe mail", mails: "%d nieuwe mails",
 		photo: "Foto", photos: "%d foto’s", video: "Video", gif: "Gif", sticker: "Sticker",
 		voice: "Spraakbericht", audio: "Audio", file: "Bestand",
@@ -38,7 +35,7 @@ var languages = map[string]words{
 		event: "Er begint zo een afspraak", join: "Deelnemen",
 	},
 	"de": {
-		one: "Neue Nachricht", more: "%d neue Nachrichten", works: "Benachrichtigungen funktionieren auf diesem Gerät.",
+		one: "Neue Nachricht", works: "Benachrichtigungen funktionieren auf diesem Gerät.",
 		call: "Eingehender Anruf", missed: "Verpasster Anruf", mail: "Neue E-Mail", mails: "%d neue E-Mails",
 		photo: "Foto", photos: "%d Fotos", video: "Video", gif: "GIF", sticker: "Sticker",
 		voice: "Sprachnachricht", audio: "Audio", file: "Datei",
@@ -46,7 +43,7 @@ var languages = map[string]words{
 		event: "Gleich beginnt ein Termin", join: "Teilnehmen",
 	},
 	"fr": {
-		one: "Nouveau message", more: "%d nouveaux messages", works: "Les notifications fonctionnent sur cet appareil.",
+		one: "Nouveau message", works: "Les notifications fonctionnent sur cet appareil.",
 		call: "Appel entrant", missed: "Appel manqué", mail: "Nouvel e-mail", mails: "%d nouveaux e-mails",
 		photo: "Photo", photos: "%d photos", video: "Vidéo", gif: "GIF", sticker: "Sticker",
 		voice: "Message vocal", audio: "Audio", file: "Fichier",
@@ -54,7 +51,7 @@ var languages = map[string]words{
 		event: "Un événement va commencer", join: "Rejoindre",
 	},
 	"es": {
-		one: "Nuevo mensaje", more: "%d mensajes nuevos", works: "Las notificaciones funcionan en este dispositivo.",
+		one: "Nuevo mensaje", works: "Las notificaciones funcionan en este dispositivo.",
 		call: "Llamada entrante", missed: "Llamada perdida", mail: "Correo nuevo", mails: "%d correos nuevos",
 		photo: "Foto", photos: "%d fotos", video: "Vídeo", gif: "GIF", sticker: "Sticker",
 		voice: "Mensaje de voz", audio: "Audio", file: "Archivo",
@@ -70,71 +67,38 @@ func wordsIn(lang string) words {
 	return languages["en"]
 }
 
-// news is what the notification of a chat is about.
+// news is what a notification of a chat is about: one message, or a call that rings.
 type news struct {
 	chat *model.Chat
 	via  string
-	// last is what came in now. list has the messages to show, newest first; none for a call that rings.
-	last  *model.Message
-	list  []*model.Message
-	count int
+	msg  *model.Message
 }
 
 // note is what a browser shows. The app writes its own notifications the same way
 // (app/src/renderer/src/lib/notification.ts).
 func (n news) note(preview bool, t words) note {
 	title := clip(n.chat.Title, 50) // short, so that the network after it still shows
-	if preview && len(n.list) > 0 && n.count > 1 {
-		title += fmt.Sprintf(" (%d)", n.count)
-	}
 	if n.via != "" {
 		title += " · " + n.via
 	}
-	if a := n.last.Alert; a != nil && a.Word != "" && preview {
+	if a := n.msg.Alert; a != nil && a.Word != "" && preview {
 		title += " · " + clip(a.Word, 40)
 	}
 	out := note{Title: title, Chat: n.chat.ID, Network: n.chat.Network}
-	switch {
-	case len(n.list) == 0:
-		out.Body = "📞 " + t.call
-	case !preview && n.count > 1:
-		out.Body = fmt.Sprintf(t.more, n.count)
-	case !preview && n.last.Call == nil:
+	if n.msg.Call != nil { // that a call was missed takes the place of that it rings
+		out.Body = summary(n.msg, t)
+		return out
+	}
+	out.Message = n.msg.ID
+	if !preview {
 		out.Body = t.one
-	default:
-		// The newest at the bottom, as in the chat. The older ones get about one line on the screen,
-		// so that they do not push it out of the notification.
-		body := make([]string, 0, len(n.list))
-		var above *model.Message
-		for i, m := range slices.Backward(n.list) {
-			most := 300
-			if i > 0 {
-				most = 40
-			}
-			body = append(body, n.line(m, above, most, t))
-			above = m
-		}
-		out.Body = strings.Join(body, "\n")
+		return out
+	}
+	out.Body = clip(summary(n.msg, t), 300)
+	if name := n.msg.Sender.Name; n.chat.Kind != "dm" && name != "" && name != n.chat.Title { // else the title says it
+		out.Body = clip(name, 40) + ": " + out.Body
 	}
 	return out
-}
-
-// line is a message with who wrote it, unless the line above it says that already.
-func (n news) line(m, above *model.Message, most int, t words) string {
-	text := clip(summary(m, t), most)
-	name := m.Sender.Name
-	// That somebody calls is not what somebody wrote.
-	if m.Call != nil || n.chat.Kind == "dm" || name == "" {
-		return text
-	}
-	if above == nil || above.Call != nil || above.Sender.Name == "" {
-		if name == n.chat.Title { // the title says it
-			return text
-		}
-	} else if above.Sender.ID == m.Sender.ID && above.Sender.Name == name {
-		return text
-	}
-	return clip(name, 40) + ": " + text
 }
 
 // summary is a message in one line, also when it has no text.

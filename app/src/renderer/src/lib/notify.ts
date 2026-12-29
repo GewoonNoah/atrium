@@ -1,10 +1,11 @@
 import type { NotifyPayload } from '@shared/ipc'
+import { isUnder } from '@shared/noticeTag'
 import { getClient } from '@/api/session'
 import { isLocked } from './appLock'
 import { dropNotice } from './notices'
 import { noticeIcon, noticePhoto, type Face } from './noticeIcon'
 
-/** The last one of each chat, so that one that waited for its photo does not replace a newer one. */
+/** Those that wait for their photo, by tag: a newer one or a chat that was read makes them stop. */
 const latest = new Map<string, number>()
 let count = 0
 
@@ -28,14 +29,17 @@ export function notify(
         : { ...payload, ...(icon && { icon }), ...(photo && { photo }) },
     )
   const mine = (count += 1)
-  latest.set(tag, mine)
+  latest.delete(tag)
   if (!window.atrium || !face || isLocked()) return show()
+  latest.set(tag, mine)
   const src = face.url && getClient().mediaUrl(face.url, 64)
   void Promise.all([
     noticeIcon(face, src),
     sent ? noticePhoto(getClient().mediaUrl(sent, 1024)) : undefined,
   ]).then(([icon, photo]) => {
-    if (latest.get(tag) === mine) show(icon, photo)
+    if (latest.get(tag) !== mine) return
+    latest.delete(tag)
+    show(icon, photo)
   })
 }
 
@@ -52,15 +56,15 @@ export async function clearRead(isRead: (chat: string) => boolean): Promise<void
   }
 }
 
-/** Takes the notification of a chat away, on this computer or in this browser. */
+/** Takes a notification away, or all those of a chat, on this computer or in this browser. */
 export function clearNotification(tag: string): void {
-  latest.delete(tag)
+  for (const one of [...latest.keys()]) if (isUnder(one, tag)) latest.delete(one)
   dropNotice(tag)
   if (window.atrium) return window.atrium.clearNotification?.(tag)
   const workers = navigator.serviceWorker as ServiceWorkerContainer | undefined
   void workers
     ?.getRegistration()
-    .then((r) => r?.getNotifications({ tag }))
-    .then((list) => list?.forEach((n) => n.close()))
+    .then((r) => r?.getNotifications())
+    .then((list) => list?.forEach((n) => isUnder(n.tag, tag) && n.close()))
     .catch(() => undefined)
 }

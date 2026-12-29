@@ -15,8 +15,8 @@ func (d Device) takesReads() bool {
 	return d.Reads && err == nil && !strings.HasSuffix(u.Hostname(), ".apple.com") && !strings.HasSuffix(u.Hostname(), ".mozilla.com")
 }
 
-// Read hears that a chat has nothing unread (store.OnRead), and takes its notification away in the
-// browsers that got one. It is called often, so it only looks at what was told.
+// Read hears that a chat has nothing unread (store.OnRead), and takes its notifications away in the
+// browsers that got them. It is called often, so it only looks at what was told.
 func (s *Service) Read(chatID string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -39,16 +39,15 @@ func (s *Service) tellRead(chatID string) {
 	}
 	if chat, err := s.Store.GetChat(ctx, chatID); err == nil && chat.UnreadCount > 0 {
 		s.mu.Lock()
-		s.told[chatID] = true // something new came, and takes the place of the notification
+		s.told[chatID] = true // something new came: that goes with the others once it is read
 		s.mu.Unlock()
 		return
 	}
-	// With the topic of the chat it also takes the place of a message that a phone did not get yet.
-	s.toAll(ctx, list, chatID, func(d Device) *note {
+	s.toAll(ctx, list, func(d Device) []note {
 		if !d.takesReads() {
 			return nil
 		}
-		return &note{Chat: chatID, Read: true}
+		return []note{{Chat: chatID, Read: true}}
 	})
 }
 
@@ -128,11 +127,11 @@ func (s *Service) tellMailRead() {
 		if at < 0 {
 			continue
 		}
-		s.toAll(ctx, devices, m.topic, func(d Device) *note {
+		s.toAll(ctx, devices, func(d Device) []note {
 			if !d.Mail || !d.takesReads() {
 				return nil
 			}
-			return &note{Mail: m.topic, Read: true}
+			return []note{{Mail: m.topic, Read: true}}
 		})
 	}
 }

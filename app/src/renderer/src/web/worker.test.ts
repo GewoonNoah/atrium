@@ -18,17 +18,23 @@ const page = (answer?: boolean, focused = true) => ({
     answer === undefined ? undefined : port?.postMessage(answer),
 })
 
+interface Shown {
+  tag: string
+  close: () => void
+}
+
 async function push(
   clients: unknown[],
   userAgent = CHROME,
   note: object = { title: 'Sanne', body: 'Hi', chat: 'c1' },
+  there: Shown[] = [],
 ): Promise<(type: string, event: object) => void> {
   const on = new Map<string, (event: unknown) => void>()
   const self = {
     addEventListener: (type: string, fn: (event: unknown) => void) => on.set(type, fn),
     navigator: { userAgent },
     clients: { matchAll: async () => clients, openWindow },
-    registration: { showNotification, getNotifications: async () => [] },
+    registration: { showNotification, getNotifications: async () => there },
   }
   const caches = { match: async () => undefined }
   runInNewContext(code, { self, caches, URL, MessageChannel, setTimeout, clearTimeout })
@@ -59,6 +65,32 @@ describe('a push message while Atrium is open', () => {
   it('always shows something in Safari, which takes the permission away otherwise', async () => {
     await push([page(true)], SAFARI)
     expect(showNotification).toHaveBeenCalledOnce()
+  })
+})
+
+describe('the messages of a chat', () => {
+  beforeEach(() => showNotification.mockClear())
+
+  it('have a place each, and one for the chat with an older Atrium', async () => {
+    for (const message of ['m1', 'm2', undefined])
+      await push([], CHROME, { title: 'Sanne', body: 'Hi', chat: 'c1', message })
+    const tags = showNotification.mock.calls.map(
+      (call) => (call as unknown as [string, Shown])[1].tag,
+    )
+    expect(tags).toEqual(['c1#m1', 'c1#m2', 'c1'])
+  })
+
+  it('all go away once it was read', async () => {
+    vi.useFakeTimers()
+    const there = ['c1', 'c1#m1', 'c1#m2', 'c10#m1', 'mail:1'].map((tag) => ({
+      tag,
+      close: vi.fn(),
+    }))
+    await push([], CHROME, { chat: 'c1', read: true }, there)
+    vi.advanceTimersByTime(1000)
+    vi.useRealTimers()
+    expect(there.map((n) => n.close.mock.calls.length)).toEqual([1, 1, 1, 0, 0])
+    expect(showNotification).not.toHaveBeenCalled()
   })
 })
 

@@ -1,14 +1,13 @@
 import { useEffect } from 'react'
 import { clearNotification, clearRead } from '@/lib/notify'
 import { leads } from '@/lib/page'
-import { dropPile } from '@/lib/piles'
 import { isWebVersion } from '@/lib/web'
 import { useStore } from '@/store'
 
 /** After this long without a change the list of chats is as it is on the computer. */
 const QUIET_MS = 1500
 
-/** Takes the notification of a chat away once that chat is read, here or on another screen. */
+/** Takes the notifications of a chat away once that chat is read, here or on another screen. */
 export function useReadNotifications(): void {
   useEffect(
     () =>
@@ -19,7 +18,6 @@ export function useReadNotifications(): void {
           const was = before.chats[id]
           if (chat === was || !chat || !was || chat.unread_count > 0 || was.unread_count === 0)
             continue
-          dropPile(id)
           clearNotification(id)
         }
       }),

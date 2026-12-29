@@ -25,9 +25,8 @@ func testReadingTakesTheNotificationAway(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	hello := note{Title: "Friends · WhatsApp", Body: "Bob: Hello", Chat: w.bob.ID, Network: "whatsapp"}
 	w.says("Hello")
-	w.expect(hello)
+	w.expect(w.told("Bob: Hello", 0))
 	read()
 	read()
 	w.expect(note{Chat: w.bob.ID, Read: true})
@@ -36,10 +35,10 @@ func testReadingTakesTheNotificationAway(t *testing.T) {
 
 	// What comes right after it stays, and goes when that is read.
 	w.says("Hello")
-	w.expect(hello)
+	w.expect(w.told("Bob: Hello", 0))
 	read()
 	w.says("Hello")
-	w.expect(hello)
+	w.expect(w.told("Bob: Hello", 0))
 	read()
 	w.expect(note{Chat: w.bob.ID, Read: true})
 
@@ -47,7 +46,7 @@ func testReadingTakesTheNotificationAway(t *testing.T) {
 	d.Reads = false
 	w.add(d)
 	w.says("Hello")
-	w.expect(hello)
+	w.expect(w.told("Bob: Hello", 0))
 	read()
 	w.expect()
 

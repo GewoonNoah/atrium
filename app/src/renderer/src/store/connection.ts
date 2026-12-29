@@ -23,19 +23,12 @@ import type {
 } from '@/api/types'
 import { atriumInUse, busyPlace, showNotice } from '@/lib/front'
 import { isPane, leads, startPlace } from '@/lib/page'
-import { notify as notifyComputer } from '@/lib/notify'
+import { noticeTag } from '@shared/noticeTag'
+import { clearNotification, notify as notifyComputer } from '@/lib/notify'
 import { wasShown } from '@/lib/shown'
 import { codeToCopy, shouldNotify } from '@/lib/chats'
 import { networkInfo } from '@/lib/networks'
-import {
-  notificationText,
-  notificationTitle,
-  reactionText,
-  sentPhoto,
-  summary,
-  writerOf,
-} from '@/lib/notification'
-import { amendPile, pilePhoto, pileText, pileUp } from '@/lib/piles'
+import { notificationText, notificationTitle, reactionText, sentPhoto } from '@/lib/notification'
 import { announceMessage } from '@/lib/arrivals'
 import { isQuiet } from '@/lib/prefs'
 import { td } from '@/lib/i18n'
@@ -269,9 +262,9 @@ export function createConnectionActions(set: Set, get: Get): ConnectionActions {
   }
 
   /**
-   * Shows a notification, when the settings and the chat allow it. A chat has one: a
-   * message comes below the ones that are not read yet, and so does a reaction. Whoever is busy in Atrium gets
-   * it there, without a sound, unless that chat is open.
+   * Shows a notification, when the settings and the chat allow it. Each message and
+   * each reaction has its own. Whoever is busy in Atrium gets it there, without a sound, unless that
+   * chat is open.
    */
   function notify(message: Message, chat: Chat, isNew: boolean, reaction?: NewReaction): void {
     const state = get()
@@ -298,19 +291,13 @@ export function createConnectionActions(set: Set, get: Get): ConnectionActions {
     const text = reaction
       ? reactionText(reaction, chat, preview)
       : notificationText(message, chat, preview)
-    const count = reaction
-      ? 1
-      : pileUp(chat.id, {
-          id: message.id,
-          text: summary(message, preview),
-          writer: writerOf(message, chat),
-          photo: sentPhoto(message),
-        })
-    const body = !preview && count > 1 ? `${count} new messages` : text
+    const about = reaction ? `${message.id}#${reaction.name}` : message.id
     const payload = {
-      title: notificationTitle(chat, via, preview ? count : 1, preview ? message.alert?.word : ''),
-      body: preview ? pileText(chat.id, reaction && text) : body,
+      title: notificationTitle(chat, via, preview ? message.alert?.word : ''),
+      body: [...text].length > 300 ? `${[...text].slice(0, 300).join('')}…` : text,
       chatId: chat.id,
+      // That a call was missed takes the place of that it rings (features/Calls.tsx).
+      tag: message.call ? chat.id : noticeTag(chat.id, about),
     }
     const face = {
       name: chat.title,
@@ -318,8 +305,8 @@ export function createConnectionActions(set: Set, get: Get): ConnectionActions {
       url: chat.avatar_url || message.sender.avatar_url,
       network: chat.network,
     }
-    if (place) return showNotice(place, { ...payload, tag: chat.id, key, face })
-    notifyComputer(payload, undefined, face, preview && !reaction ? pilePhoto(chat.id) : undefined)
+    if (place) return showNotice(place, { ...payload, key, face })
+    notifyComputer(payload, undefined, face, preview && !reaction ? sentPhoto(message) : undefined)
   }
 
   function onCoreStatus(status: CoreStatus): void {
@@ -574,10 +561,7 @@ export function createConnectionActions(set: Set, get: Get): ConnectionActions {
               (!!message.client_txn_id && m.client_txn_id === message.client_txn_id),
           )
         const chat = state.chats[message.chat_id]
-        if (known && chat) {
-          const text = summary(message, state.prefs.notificationPreview)
-          amendPile(chat.id, message.id, message.deleted ? null : text)
-        }
+        if (known && message.deleted) clearNotification(noticeTag(message.chat_id, message.id))
         const key = message.agent ? conversationKeyOfChat(state, message.chat_id) : null
         const folded = !!key && !!state.prefs.chats[key]?.hideAgents
         if (chat && !folded) notify(message, chat, !known)

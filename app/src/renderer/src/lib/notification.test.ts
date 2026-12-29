@@ -59,11 +59,11 @@ describe('what a message without text says', () => {
 })
 
 describe('notificationTitle', () => {
-  it('says how many and which network', () => {
+  it('says which network', () => {
     const c = chat('d', { kind: 'dm', title: 'Sanne' })
     expect(notificationTitle(c, 'WhatsApp')).toBe('Sanne · WhatsApp')
-    expect(notificationTitle(c, 'WhatsApp · Work', 3, 'outage')).toBe(
-      'Sanne (3) · WhatsApp · Work · outage',
+    expect(notificationTitle(c, 'WhatsApp · Work', 'outage')).toBe(
+      'Sanne · WhatsApp · Work · outage',
     )
     const long = notificationTitle({ ...c, title: 'x'.repeat(80) }, 'Signal')
     expect(long).toBe(`${'x'.repeat(50)}… · Signal`)

@@ -117,9 +117,8 @@ func (s *Service) tellEvents(ctx context.Context) error {
 		return err
 	}
 	for _, m := range messages {
-		s.toAll(ctx, m.to, "event:"+m.event.ID, func(d Device) *note {
-			n := m.event.note(d)
-			return &n
+		s.toAll(ctx, m.to, func(d Device) []note {
+			return []note{m.event.note(d)}
 		})
 	}
 	return nil

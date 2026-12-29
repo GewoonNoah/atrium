@@ -75,10 +75,10 @@ func (s *Service) tellMail(boxID string) {
 	if len(w.list) == 1 {
 		ids = nil // it is in the topic
 	}
-	s.toAll(ctx, devices, topic, func(d Device) *note {
+	s.toAll(ctx, devices, func(d Device) []note {
 		n := w.note(d.Preview, wordsIn(d.Lang))
 		n.Mail, n.IDs = topic, ids
-		return &n
+		return []note{n}
 	})
 }
 

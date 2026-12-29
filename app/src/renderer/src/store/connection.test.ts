@@ -3,7 +3,6 @@ import type { AtriumClient } from '@/api/http'
 import { setClient } from '@/api/session'
 import type { Chat, ChatFilter, Message, StreamEvent } from '@/api/types'
 import { useNotices } from '@/lib/notices'
-import { dropPile } from '@/lib/piles'
 import { onShown } from '@/lib/shown'
 import { chat as fullChat, message } from '@/testing/fixtures'
 import type { AppState } from './types'
@@ -180,6 +179,7 @@ describe('loadAll', () => {
 describe('handleEvent', () => {
   const notify = vi.fn()
   const copyText = vi.fn()
+  const clearNotification = vi.fn()
   const event = (type: string, data: unknown): void =>
     useStore.getState().handleEvent({ seq: 1, type, data })
   /** A notification waits for the photo that goes on it. */
@@ -189,10 +189,10 @@ describe('handleEvent', () => {
 
   beforeEach(() => {
     vi.stubGlobal('document', { hasFocus: () => false })
-    vi.stubGlobal('atrium', { notify, copyText })
+    vi.stubGlobal('atrium', { notify, copyText, clearNotification })
     notify.mockClear()
     copyText.mockClear()
-    dropPile('c1')
+    clearNotification.mockClear()
     useStore.setState({ chats: { c1: fullChat('c1', { title: 'Sanne' }) } })
     setPrefs({})
   })
@@ -235,6 +235,7 @@ describe('handleEvent', () => {
       title: 'Sanne · WhatsApp',
       body: '👍 Reacted to “Hello”',
       chatId: 'c1',
+      tag: 'c1#m1#Sanne',
     })
   })
 
@@ -276,23 +277,27 @@ describe('handleEvent', () => {
     expect(notify).toHaveBeenCalledTimes(2)
   })
 
-  it('has one notification for a chat, with what is not read yet', async () => {
+  it('has a notification for each message, which goes when that is taken back', async () => {
     const say = (id: string, text: string): void =>
       event('message.upserted', message(id, { text, timestamp: Date.now() }))
     say('p1', 'one')
     say('p2', 'two')
     await drawn()
     expect(notify.mock.calls).toEqual([
-      [{ title: 'Sanne (2) · WhatsApp', body: 'one\ntwo', chatId: 'c1' }],
+      [{ title: 'Sanne · WhatsApp', body: 'one', chatId: 'c1', tag: 'c1#p1' }],
+      [{ title: 'Sanne · WhatsApp', body: 'two', chatId: 'c1', tag: 'c1#p2' }],
     ])
     setPrefs({ notificationPreview: false })
     say('p3', 'secret')
     await drawn()
     expect(notify).toHaveBeenLastCalledWith({
       title: 'Sanne · WhatsApp',
-      body: '3 new messages',
+      body: 'New message',
       chatId: 'c1',
+      tag: 'c1#p3',
     })
+    event('message.upserted', message('p2', { text: '', deleted: true, timestamp: Date.now() }))
+    expect(clearNotification.mock.calls).toEqual([['c1#p2']])
   })
 
   it('copies a sign-in code once, and only when that is on', () => {

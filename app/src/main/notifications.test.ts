@@ -59,6 +59,17 @@ describe('Notifications', () => {
     vi.unstubAllEnvs()
   })
 
+  it('takes away all messages of a chat that was read, and no others', () => {
+    vi.stubEnv('OMARCHY_PATH', '')
+    const all = new Notifications(folder)
+    for (const tag of ['c#m1', 'c#m2', 'c2#m1', 'reminder:c'])
+      all.show({ ...note('c'), tag }, () => undefined)
+    expect(new Set(made.map((n) => n.options.id)).size).toBe(4)
+    all.clear('c')
+    expect(made.map((n) => vi.mocked(n.close).mock.calls.length)).toEqual([1, 1, 0, 0])
+    vi.unstubAllEnvs()
+  })
+
   it('leaves those of Omarchy clickable, which stay on the screen after they were closed', () => {
     const real = process.platform
     Object.defineProperty(process, 'platform', { value: 'linux' })

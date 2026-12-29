@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useLock } from './appLock'
-import { useNotices } from './notices'
+import { dropNotice, useNotices } from './notices'
 
 const page = Object.assign(new EventTarget(), {
   visibilityState: 'visible',
@@ -83,13 +83,17 @@ describe('followFront', () => {
     expect(atriumInUse()).toBe(false)
   })
 
-  it('shows one notice for each chat, and none behind the lock', () => {
+  it('shows one notice for each message, and none behind the lock', () => {
     page.focused = true
     move(3)
-    const notice = { title: 'Sanne', body: 'Hi', chatId: 'c1', tag: 'c1' }
+    const notice = { title: 'Sanne', body: 'Hi', chatId: 'c1', tag: 'c1#m1' }
     showNotice({ id: null, open: [] }, notice)
     showNotice({ id: null, open: [] }, { ...notice, body: 'Hello?' })
-    expect(useNotices.getState().list.map((n) => n.body)).toEqual(['Hello?'])
+    showNotice({ id: null, open: [] }, { ...notice, body: 'More', tag: 'c1#m2' })
+    showNotice({ id: null, open: [] }, { ...notice, body: 'Other', tag: 'c10#m1' })
+    expect(useNotices.getState().list.map((n) => n.body)).toEqual(['Other', 'More', 'Hello?'])
+    dropNotice('c1')
+    expect(useNotices.getState().list.map((n) => n.body)).toEqual(['Other'])
     useLock.setState({ locked: true })
     expect(useNotices.getState().list).toEqual([])
     expect(atriumInUse()).toBe(false)

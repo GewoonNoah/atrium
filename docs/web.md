@@ -254,9 +254,9 @@ iPhone or iPad they only work from the home screen: Share, **Add to Home Screen*
   without touching anything, you get the normal notification. The page tells your Atrium what it showed, so that one sends nothing to
   this browser; that also works for Atrium in the cloud, once it has this version. A browser cannot see the mouse on its own tabs and
   address bar: there it counts as elsewhere, while the app knows its whole window.
-- Each chat has one notification, with its last four unread messages and how many there are. The newest
-  is at the bottom, and somebody who sends more in a row in a group is named once. The title also names the network, and the account when you have more on that network, such
-  as “Sanne (3) · WhatsApp · Work”. A sticker, photo or voice message is called what it is.
+- Each message has its own notification, also when more come in one chat. In a group it starts with who wrote. The title also names
+  the network, and the account when you have more on that network, such as “Sanne · WhatsApp · Work”. A phone or computer
+  can still put those of Atrium in one group by itself. A sticker, photo or voice message is called what it is.
 - The picture is the profile photo with the logo of the network. An iPhone or iPad always shows the icon
   of Atrium there: Safari does not let a web app choose another one.
 - A photo or sticker that somebody sends is in the notification: hold it, or pull it open, to see it large. This
@@ -266,8 +266,8 @@ iPhone or iPad they only work from the home screen: Share, **Add to Home Screen*
   key and leaves it on the sync server; the key is only in the sealed push message. The server keeps it
   in memory for at most 12 hours, never on its disk, and cannot open it. View-once photos never go there,
   and without **Show message text** none do. An older sync server does not have this: then there is no photo.
-- When you read a chat, here, in the app or on your phone, its notification goes away within a few seconds, also
-  when Atrium is closed there. Safari and Firefox do not allow that while Atrium is closed: there it goes away when
+- When you read a chat, here, in the app or on your phone, all its notifications go away within a few seconds, also
+  when Atrium is closed there. Safari and Firefox do not allow that while Atrium is closed: there they go away when
   you open Atrium.
 - Notifications of mail go away in the same way, once you read, move or delete that mail here, in the app or in another
   mail program. One about more mails goes when none of them is unread any more. Your Atrium has to know that the mail was read:
