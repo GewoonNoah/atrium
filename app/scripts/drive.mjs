@@ -208,7 +208,9 @@ export async function attach(port, timeout = 20_000, ended = () => '') {
         type: text ? 'keyDown' : 'rawKeyDown',
         text,
       })
-      await send('Input.dispatchKeyEvent', { ...event, type: 'keyUp' })
+      // When the key closes the frame that had the focus, such as Escape in a mail, there is
+      // sometimes nobody left to answer this.
+      await Promise.race([send('Input.dispatchKeyEvent', { ...event, type: 'keyUp' }), sleep(1000)])
     },
     /** Fixed size, so screenshots do not depend on the screen. */
     size: (width, height, scale = 1) =>

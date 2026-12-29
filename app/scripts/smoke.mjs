@@ -11,7 +11,9 @@ import { launch } from './drive.mjs'
 
 const started = Date.now()
 const results = []
+let current = 'the start of the app'
 const step = async (name, fn) => {
+  current = name
   try {
     await fn()
     results.push({ name, ok: true })
@@ -59,7 +61,7 @@ function startAgent({ command, args }) {
 
 // A hung app must not hang CI.
 const watchdog = setTimeout(() => {
-  console.error('FAIL  smoke test took longer than four minutes')
+  console.error(`FAIL  smoke test took longer than four minutes, at: ${current}`)
   process.exit(1)
 }, 240_000)
 
