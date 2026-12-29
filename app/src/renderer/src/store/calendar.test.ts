@@ -54,6 +54,19 @@ describe('changes that are on their way', () => {
     expect(useCalendar.getState().waiting).toEqual({})
   })
 
+  it('shows a change at once that waits for another event', async () => {
+    const { save } = useCalendar.getState()
+    const first = save(draft(at(28, 11)), event())
+    const second = save(draft(at(28, 13)), event({ id: 'e2' }), false, first)
+    expect(useCalendar.getState().waiting.e2?.start).toBe(at(28, 13))
+    await vi.waitFor(() => expect(change).toHaveBeenCalledOnce())
+    open[0]!()
+    await first
+    await vi.waitFor(() => expect(change).toHaveBeenCalledTimes(2))
+    open[1]!()
+    expect(await second).toBe(true)
+  })
+
   it('locks what gets another id from the core', async () => {
     const { save } = useCalendar.getState()
     const all = [

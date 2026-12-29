@@ -13,10 +13,11 @@ import {
 } from '@/lib/monthLayout'
 import { linesIn } from '@/lib/textLines'
 import { addDays, formatClock } from '@/lib/time'
-import { useStore } from '@/store'
 import { useCalendar } from '@/store/calendar'
 import { useEventColor } from './colors'
+import { clickEvent, dragToDay } from './drag'
 import { hintOf, MergedMark } from './merge'
+import { useMarks } from './Picked'
 import { titleOf } from './text'
 
 const weekday = new Intl.DateTimeFormat('en-GB', { weekday: 'short' })
@@ -83,9 +84,6 @@ function sizesFor({ narrow, font, family, column }: Page): Sizes {
     least: 104,
   }
 }
-
-const show = (event: CalendarItem): void =>
-  useStore.getState().openDialog({ type: 'calendar-event', event })
 
 /**
  * The weeks under each other, as far as you scroll. A week is as high as what is in it, and a month
@@ -259,6 +257,7 @@ const Week = memo(function Week(props: {
 }) {
   const { part, layout, today, look } = props
   const colorOf = useEventColor()
+  const marksOf = useMarks()
   const now = Date.now()
   const phone = usePhone()
   /** The column of the first day. */
@@ -295,6 +294,7 @@ const Week = memo(function Week(props: {
         return (
           <div
             key={d}
+            data-day={d}
             className={`cal-cell${d === today ? ' today' : ''}${isWeekend(d) ? ' weekend' : ''}`}
             style={{ gridColumn: first + i }}
           >
@@ -312,10 +312,11 @@ const Week = memo(function Week(props: {
                 <button
                   key={e.id}
                   type="button"
-                  className={`cal-bar cal-item${timed ? ' big' : ''}${past(e)}`}
+                  className={`cal-bar cal-item${timed ? ' big' : ''}${past(e)}${marksOf(e)}`}
                   style={{ ...colorOf(e), height, '--lines': lines } as React.CSSProperties}
                   title={hintOf(e)}
-                  onClick={() => show(e)}
+                  onPointerDown={(p) => dragToDay(p, e)}
+                  onClick={(c) => clickEvent(c, e)}
                 >
                   <bdi>{titleOf(e)}</bdi>
                   {timed ? (
@@ -336,14 +337,15 @@ const Week = memo(function Week(props: {
         <button
           key={b.event.id}
           type="button"
-          className={`cal-bar cal-item cal-long${b.before ? ' before' : ''}${b.after ? ' after' : ''}${past(b.event)}`}
+          className={`cal-bar cal-item cal-long${b.before ? ' before' : ''}${b.after ? ' after' : ''}${past(b.event)}${marksOf(b.event)}`}
           style={{
             ...colorOf(b.event),
             gridColumn: `${b.from + first} / span ${b.days}`,
             marginTop: `calc(var(--head) + ${b.row} * (var(--small) + var(--gap)))`,
           }}
           title={hintOf(b.event)}
-          onClick={() => show(b.event)}
+          onPointerDown={(p) => dragToDay(p, b.event)}
+          onClick={(c) => clickEvent(c, b.event)}
         >
           <bdi>{titleOf(b.event)}</bdi>
           <MergedMark event={b.event} />

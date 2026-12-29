@@ -497,6 +497,7 @@
 
 /* ---- The top ---- */
 .cal-main {
+  position: relative;
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -1285,8 +1286,69 @@
   --ink: var(--on-event, var(--on-accent));
 }
 
-.cal-event.held {
+:is(.cal-event, .cal-bar, .cal-agenda li button).held {
   opacity: 0.35;
+}
+
+/* Chosen with Shift, to move together. It has to show on every color. */
+:is(.cal-event, .cal-bar, .cal-agenda li button).picked {
+  outline: 2px solid var(--text);
+  outline-offset: -2px;
+}
+
+/* The day where it lands. */
+:is(.cal-cell, .cal-column, .cal-agenda section)[data-drop] {
+  background-color: var(--accent-soft);
+}
+
+.cal-mini-days button[data-drop]::before {
+  background: var(--accent-soft);
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
+.cal-ghost {
+  position: fixed;
+  z-index: 40;
+  inset: 0 auto auto 0;
+  display: grid;
+  max-width: 240px;
+  padding: 5px 10px;
+  border-radius: var(--r-md);
+  background: var(--event, var(--accent));
+  box-shadow: var(--shadow-pop);
+  color: var(--on-event, var(--on-accent));
+  font-size: var(--fs-sm);
+  pointer-events: none;
+}
+
+.cal-ghost span {
+  font-size: var(--fs-xs);
+  opacity: 0.85;
+}
+
+.cal-picked {
+  position: absolute;
+  z-index: 5;
+  bottom: var(--space-5);
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  max-width: calc(100% - 2 * var(--space-4));
+  padding: 6px 8px 6px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-pill);
+  background: var(--bg);
+  box-shadow: var(--shadow-pop);
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+  translate: -50%;
+}
+
+.cal-picked span {
+  overflow: hidden;
+  color: var(--muted);
+  text-overflow: ellipsis;
 }
 
 .cal-grip {
@@ -1324,8 +1386,8 @@
   pointer-events: none;
 }
 
-.cal-hours.holding,
-.cal-hours.holding * {
+.cal-dragging,
+.cal-dragging * {
   cursor: grabbing;
   user-select: none;
 }

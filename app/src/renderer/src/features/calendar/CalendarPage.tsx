@@ -10,7 +10,15 @@ import {
   Search,
   SlidersHorizontal,
 } from 'lucide-react'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  type PointerEvent,
+  type RefObject,
+} from 'react'
 import { Tick } from '@/components/Tick'
 import type { CalendarOverview } from '@/api/calendar'
 import { getClient } from '@/api/session'
@@ -36,6 +44,7 @@ import { hasMod, isTypingTarget } from '@/lib/keys'
 import { isWebVersion } from '@/lib/web'
 import { useStore } from '@/store'
 import { useCalendar, useCanConnect } from '@/store/calendar'
+import { usePicked } from '@/store/calendarPicked'
 import { usePanels } from '@/store/calendarPanels'
 import { Segmented } from '../settings-parts/kit'
 import { CalendarOptions } from './CalendarOptions'
@@ -48,6 +57,7 @@ import { MonthGrid } from './MonthGrid'
 import { newEvent } from './newEvent'
 import { openNextEvent } from './nextEvent'
 import { NextUp } from './NextUp'
+import { DragGhost, PickedBar } from './Picked'
 import { RequestsButton } from './Requests'
 import { useCalendarLook } from './useLook'
 import { WeekStrip } from './WeekStrip'
@@ -153,6 +163,9 @@ export function CalendarPage() {
     () => mergeEvents(shownItems(months, waiting, calendars ?? [], since, until), choices),
     [months, waiting, calendars, since, until, choices],
   )
+  // What was chosen is only about what is on the page.
+  useEffect(() => usePicked.getState().keep(events), [events])
+  useEffect(() => () => usePicked.getState().clear(), [])
   const same = useMemo(() => {
     const seen = events.filter((e) => {
       const [begins, ends] = spanOf(e)
@@ -464,7 +477,7 @@ export function CalendarPage() {
           <WeekStrip at={at} days={days} today={today} first={look.week.first} onGo={go} />
         )}
         <MergeQuestion groups={same} />
-        <div ref={body} className="cal-body">
+        <div ref={body} className="cal-body" onPointerDownCapture={besidePicked}>
           {view === 'month' ? (
             <MonthGrid at={at} today={today} events={events} look={look} />
           ) : view === 'list' ? (
@@ -480,6 +493,8 @@ export function CalendarPage() {
             />
           )}
         </div>
+        <PickedBar />
+        <DragGhost />
         {phone && (
           <Dock
             today={today}
@@ -491,6 +506,16 @@ export function CalendarPage() {
       </section>
     </main>
   )
+}
+
+/** While events are chosen, a click beside them lets them go and makes no new event. */
+function besidePicked(e: PointerEvent): void {
+  const { events, clear } = usePicked.getState()
+  const target = e.target as Element
+  if (!events.length || e.button !== 0 || target.closest('button')) return
+  if (!target.closest('[data-day]')) return
+  e.stopPropagation()
+  if (!e.shiftKey) clear()
 }
 
 /** The buttons of a phone, under the thumb: today, what is shown, requests, search and a new event. */

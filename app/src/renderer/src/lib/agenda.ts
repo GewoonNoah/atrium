@@ -103,6 +103,20 @@ export function spanOf(e: CalendarItem): [start: number, end: number] {
   return e.day ? [dayOf(e.day), addDays(dayOf(e.last_day || e.day), 1)] : [e.start, e.end]
 }
 
+/** When an event is, as a change of it says that. */
+export type Moment = Pick<CalendarItem, 'start' | 'end' | 'day' | 'last_day'>
+
+/** So many days on, at the same time on the clock, and then so many minutes. Whole days only go by days. */
+export function shiftedBy(e: CalendarItem, days: number, minutes = 0): Moment {
+  if (e.day) {
+    const [start, end] = spanOf(e).map((at) => addDays(at, days)) as [number, number]
+    return { start, end, day: dayKey(start), last_day: dayKey(addDays(end, -1)) }
+  }
+  const d = new Date(addDays(e.start, days))
+  const start = d.setMinutes(d.getMinutes() + minutes)
+  return { start, end: start + e.end - e.start }
+}
+
 export function isOn(e: CalendarItem, day: number): boolean {
   const [start, end] = spanOf(e)
   return start < addDays(day, 1) && (end > day || (end === start && start >= day))

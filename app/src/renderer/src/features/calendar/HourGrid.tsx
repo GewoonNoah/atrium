@@ -6,21 +6,26 @@ import { usePan } from '@/hooks/usePan'
 import {
   dayKey,
   daysOf,
+  isLong,
   isWeekend,
   placeBars,
   placeDay,
+  shiftedBy,
   weekNumber,
   type Placed,
 } from '@/lib/agenda'
 import type { CalendarLook } from '@/lib/calendarLook'
-import { addDays, formatClock } from '@/lib/time'
+import { addDays, dayDiff, formatClock, startOfDay } from '@/lib/time'
 import { useStore } from '@/store'
 import { useCalendar } from '@/store/calendar'
+import { groupOf, letGo, usePicked } from '@/store/calendarPicked'
 import { useEventColor } from './colors'
+import { clickEvent, dragToDay, follow, markDrop, miniDayAt } from './drag'
 import { acrossStyle, BarBody, EventBody } from './EventBox'
-import { moveEvent } from './move'
+import { moveEvent, moveGroup } from './move'
 import { hintOf } from './merge'
 import { Pages } from './Pages'
+import { useMarks } from './Picked'
 import { titleOf } from './text'
 
 const weekday = new Intl.DateTimeFormat('en-GB', { weekday: 'short' })
@@ -34,9 +39,6 @@ const percent = (minutes: number): string => `${(minutes / DAY_MINUTES) * 100}%`
 
 /** A time on the clock of a day. */
 const clockOf = (day: number, minutes: number): number => new Date(day).setHours(0, minutes, 0, 0)
-
-const show = (event: CalendarItem): void =>
-  useStore.getState().openDialog({ type: 'calendar-event', event })
 
 const fresh = (day: number, from: number, to: number): void =>
   useStore.getState().openDialog({
@@ -54,12 +56,11 @@ interface Props {
   onPan?: (days: number) => void
 }
 
-/** An event that the mouse has hold of, in minutes on the clock of a day. */
+/** An event that the mouse has hold of, and when it would be. */
 interface Held {
   event: CalendarItem
-  day: number
-  top: number
-  height: number
+  start: number
+  end: number
 }
 type Grab = (e: PointerEvent, p: Placed, day: number, end: boolean) => void
 
@@ -91,7 +92,7 @@ export function HourGrid({ days, today, events, writable, look, onPan }: Props) 
     el.scrollTop = (el.scrollHeight / 24) * hour - 10
   }, [])
 
-  const [held, setHeld] = useState<Held | null>(null)
+  const [held, setHeld] = useState<Held[] | null>(null)
   const drop = useRef<(() => void) | null>(null)
   useEffect(() => () => drop.current?.(), [])
 
@@ -106,51 +107,53 @@ export function HourGrid({ days, today, events, writable, look, onPan }: Props) 
       return ((y - box.top) / box.height) * DAY_MINUTES
     }
     const snap = (minutes: number): number => Math.round(minutes / STEP) * STEP
-    const length = (event.end - event.start) / 60_000
-    const grip = minuteAt(e.clientY) - p.top
-    let to: Held | null = null
-    const move = (m: globalThis.PointerEvent): void => {
-      if (!to && Math.hypot(m.clientX - e.clientX, m.clientY - e.clientY) < 5) return
-      const at = minuteAt(m.clientY)
+    const began = minutesOf(event.start)
+    const grip = minuteAt(e.clientY)
+    const group = atEnd ? [event] : groupOf(event, e.shiftKey)
+    const ids = new Set(group.map((g) => g.id))
+    let by = { days: 0, minutes: 0 }
+    let until = event.end
+    const move = (x: number, y: number): void => {
       if (atEnd) {
-        const height = Math.min(snap(at), DAY_MINUTES) - p.top
-        to = { event, day, top: p.top, height: Math.max(STEP, height) }
-      } else {
-        const found = columns.findIndex((c) => m.clientX < c.getBoundingClientRect().right)
-        const top = Math.max(0, Math.min(snap(at - grip), DAY_MINUTES - STEP))
-        to = { event, day: days[found < 0 ? days.length - 1 : found]!, top, height: length }
+        until = clockOf(day, Math.max(began + STEP, Math.min(snap(minuteAt(y)), DAY_MINUTES)))
+        usePicked.setState({ held: ids })
+        return setHeld([{ event, start: event.start, end: until }])
       }
-      setHeld(to)
+      const mini = miniDayAt(x, y)
+      markDrop(mini)
+      if (mini) {
+        by = { days: dayDiff(day, Number(mini.dataset.day)), minutes: 0 }
+        const ghost = { event, count: group.length, x, y, day: Number(mini.dataset.day) }
+        usePicked.setState({ held: ids, ghost })
+        return setHeld([])
+      }
+      const found = columns.findIndex((c) => x < c.getBoundingClientRect().right)
+      const to = days[found < 0 ? days.length - 1 : found]!
+      const went = minuteAt(y) - grip
+      // Straight to another day it keeps its own time, also when that is not on a quarter.
+      const top = Math.max(0, Math.min(snap(began + went), DAY_MINUTES - STEP))
+      by = { days: dayDiff(day, to), minutes: Math.abs(went) < STEP / 2 ? 0 : top - began }
+      usePicked.setState({ held: ids, ghost: null })
+      setHeld(
+        group
+          .filter((g) => !isLong(g))
+          .map((g) => ({ event: g, ...shiftedBy(g, by.days, by.minutes) })),
+      )
     }
-    const end = (): void => {
-      window.removeEventListener('pointermove', move)
-      window.removeEventListener('pointerup', up)
-      window.removeEventListener('pointercancel', end)
-      window.removeEventListener('keydown', onKey, true)
-      drop.current = null
-      setHeld(null)
-    }
-    const up = (): void => {
-      end()
-      if (!to) return
-      // Letting go is a click as well, which would open the event.
-      const quiet = (c: MouseEvent): void => c.stopPropagation()
-      window.addEventListener('click', quiet, { capture: true, once: true })
-      setTimeout(() => window.removeEventListener('click', quiet, true))
-      const start = atEnd ? event.start : clockOf(to.day, to.top)
-      const stop = atEnd ? clockOf(day, to.top + to.height) : start + length * 60_000
-      if (start !== event.start || stop !== event.end) moveEvent(event, start, stop)
-    }
-    const onKey = (k: KeyboardEvent): void => {
-      if (k.key !== 'Escape') return
-      k.stopPropagation()
-      end()
-    }
-    window.addEventListener('pointermove', move)
-    window.addEventListener('pointerup', up)
-    window.addEventListener('pointercancel', end)
-    window.addEventListener('keydown', onKey, true)
-    drop.current = end
+    drop.current = follow(e, {
+      move,
+      drop: () => {
+        if (atEnd) {
+          if (until !== event.end) moveEvent(event, { start: event.start, end: until })
+        } else if (by.days || by.minutes) moveGroup(group, by.days, by.minutes)
+      },
+      end: () => {
+        drop.current = null
+        markDrop(null)
+        letGo()
+        setHeld(null)
+      },
+    })
   }
 
   const column = (d: number): Omit<ColumnProps, 'now'> => ({
@@ -166,7 +169,7 @@ export function HourGrid({ days, today, events, writable, look, onPan }: Props) 
   return (
     <div
       ref={root}
-      className={`cal-hours${held ? ' holding' : ''}${few ? ' few' : ''}${narrow ? ' narrow' : ''}`}
+      className={`cal-hours${few ? ' few' : ''}${narrow ? ' narrow' : ''}`}
       style={{ '--days': days.length, '--cal-hour': `${look.hour}px` } as React.CSSProperties}
     >
       <div className="cal-days-head">
@@ -179,6 +182,7 @@ export function HourGrid({ days, today, events, writable, look, onPan }: Props) 
               <button
                 key={d}
                 type="button"
+                data-day={d}
                 className={d === today ? 'today' : isWeekend(d) ? 'weekend' : ''}
                 aria-label={full.format(d)}
                 aria-current={d === today ? 'date' : undefined}
@@ -240,18 +244,20 @@ export function HourGrid({ days, today, events, writable, look, onPan }: Props) 
 function Bars({ days, events }: { days: number[]; events: CalendarItem[] }) {
   const bars = useMemo(() => placeBars(events, days), [events, days])
   const colorOf = useEventColor()
+  const marksOf = useMarks()
   return bars.map((b) => (
     <button
       key={b.event.id}
       type="button"
-      className={`cal-bar${b.before ? ' before' : ''}${b.after ? ' after' : ''}`}
+      className={`cal-bar${b.before ? ' before' : ''}${b.after ? ' after' : ''}${marksOf(b.event)}`}
       style={{
         ...colorOf(b.event),
         gridRow: b.row + 1,
         gridColumn: `${b.from + 1} / span ${b.days}`,
       }}
       title={hintOf(b.event)}
-      onClick={() => show(b.event)}
+      onPointerDown={(e) => dragToDay(e, b.event)}
+      onClick={(e) => clickEvent(e, b.event)}
     >
       <BarBody bar={b} />
     </button>
@@ -266,7 +272,7 @@ interface ColumnProps {
   writable: boolean
   look: CalendarLook
   narrow: boolean
-  held: Held | null
+  held: Held[] | null
   onGrab: Grab
 }
 
@@ -278,6 +284,7 @@ function TodayColumn(props: Omit<ColumnProps, 'now'>) {
 function DayColumn({ day, now, events, writable, look, narrow, held, onGrab }: ColumnProps) {
   const placed = useMemo(() => placeDay(events, day), [events, day])
   const colorOf = useEventColor()
+  const marksOf = useMarks()
   const column = useRef<HTMLDivElement>(null)
   /** What is being drawn with the mouse, in minutes. */
   const [drawn, setDrawn] = useState<{ from: number; to: number } | null>(null)
@@ -326,6 +333,7 @@ function DayColumn({ day, now, events, writable, look, narrow, held, onGrab }: C
   return (
     <div
       ref={column}
+      data-day={day}
       className={`cal-column${now !== null ? ' today' : ''}${isWeekend(day) ? ' weekend' : ''}`}
       role="group"
       aria-label={full.format(day)}
@@ -365,7 +373,7 @@ function DayColumn({ day, now, events, writable, look, narrow, held, onGrab }: C
         <button
           key={p.event.id}
           type="button"
-          className={classOf(p, day, look, now, held?.event.id === p.event.id)}
+          className={classOf(p, day, look, now) + marksOf(p.event)}
           style={{
             ...colorOf(p.event),
             ...acrossStyle(p),
@@ -374,7 +382,7 @@ function DayColumn({ day, now, events, writable, look, narrow, held, onGrab }: C
           }}
           onPointerDown={(e) => onGrab(e, p, day, false)}
           title={hintOf(p.event)}
-          onClick={() => show(p.event)}
+          onClick={(e) => clickEvent(e, p.event)}
         >
           <EventBody event={p.event} height={(p.height / 60) * look.hour} narrow={narrow} />
           {p.event.can_edit && p.event.end <= addDays(day, 1) && (
@@ -390,17 +398,22 @@ function DayColumn({ day, now, events, writable, look, narrow, held, onGrab }: C
           {`${formatClock(clockOf(day, drawn.from))} to ${formatClock(clockOf(day, drawn.to))}`}
         </div>
       )}
-      {held?.day === day && (
-        <div
-          className="cal-event cal-held"
-          style={{ ...colorOf(held.event), top: percent(held.top), height: percent(held.height) }}
-        >
-          <b className="truncate">{titleOf(held.event)}</b>
-          <span>
-            {`${formatClock(clockOf(day, held.top))} to ${formatClock(clockOf(day, held.top + held.height))}`}
-          </span>
-        </div>
-      )}
+      {held
+        ?.filter((h) => startOfDay(h.start) === day)
+        .map((h) => (
+          <div
+            key={h.event.id}
+            className="cal-event cal-held"
+            style={{
+              ...colorOf(h.event),
+              top: percent(minutesOf(h.start)),
+              height: percent(Math.max(STEP, (h.end - h.start) / 60_000)),
+            }}
+          >
+            <b className="truncate">{titleOf(h.event)}</b>
+            <span>{`${formatClock(h.start)} to ${formatClock(h.end)}`}</span>
+          </div>
+        ))}
       {now !== null && dayKey(now) === dayKey(day) && (
         <div className="cal-now" style={{ top: percent(minutesOf(now)) }} aria-hidden="true" />
       )}
@@ -410,13 +423,7 @@ function DayColumn({ day, now, events, writable, look, narrow, held, onGrab }: C
 
 const minutesOf = (at: number): number => new Date(at).getHours() * 60 + new Date(at).getMinutes()
 
-function classOf(
-  p: Placed,
-  day: number,
-  look: CalendarLook,
-  now: number | null,
-  held: boolean,
-): string {
+function classOf(p: Placed, day: number, look: CalendarLook, now: number | null): string {
   const at = now ?? Date.now()
   // On a low hour the time goes beside the title.
   const height = (p.height / 60) * look.hour
@@ -427,7 +434,6 @@ function classOf(
     look.dimPast && p.event.end <= at && 'past',
     now !== null && p.event.start <= at && at < p.event.end && 'now',
     p.event.can_edit && p.event.start >= day && 'free',
-    held && 'held',
   ]
     .filter(Boolean)
     .join(' ')

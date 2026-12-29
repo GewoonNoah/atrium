@@ -52,9 +52,15 @@ interface CalendarState {
   toggle(ids: readonly string[], visible: boolean): Promise<void>
   /**
    * Gives whether it was saved. A merged event changes in every calendar that allows it. With `series`
-   * every time of an event that repeats changes, or the event starts to repeat.
+   * every time of an event that repeats changes, or the event starts to repeat. It shows at once, and
+   * goes to the calendar once `after` is done.
    */
-  save(draft: CalendarDraft, event?: CalendarItem, series?: boolean): Promise<boolean>
+  save(
+    draft: CalendarDraft,
+    event?: CalendarItem,
+    series?: boolean,
+    after?: Promise<unknown>,
+  ): Promise<boolean>
   remove(event: CalendarItem, series: boolean): void
 }
 
@@ -213,12 +219,14 @@ export const useCalendar = create<CalendarState>((set, get) => {
     item: CalendarItem | null,
     run: () => Promise<void>,
     failed: { text: string; label?: string; retry?: () => void },
+    after?: Promise<unknown>,
   ): Promise<boolean> => {
     set((s) => ({ waiting: { ...s.waiting, [id]: item } }))
     const before = queue.get(id)
     const work = async (): Promise<boolean> => {
       let ok = true
       await before
+      await after
       try {
         await run()
       } catch (error) {
@@ -333,12 +341,17 @@ export const useCalendar = create<CalendarState>((set, get) => {
         })
     },
 
-    async save(draft, event, series = false) {
+    async save(draft, event, series = false, after) {
       if (event?.merged) {
         const copies = event.merged.filter((e) => e.can_edit)
         // A copy of only this one time does not start to repeat because the others do.
         const saved = copies.map((e) =>
-          get().save(draftForCopy(e, event, draft), e, series && (e.repeats || !event.repeats)),
+          get().save(
+            draftForCopy(e, event, draft),
+            e,
+            series && (e.repeats || !event.repeats),
+            after,
+          ),
         )
         return (await Promise.all(saved)).every(Boolean)
       }
@@ -360,6 +373,7 @@ export const useCalendar = create<CalendarState>((set, get) => {
               ...(series && { series }),
             }),
         },
+        after,
       )
     },
 

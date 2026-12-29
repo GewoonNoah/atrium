@@ -74,6 +74,7 @@ export function MiniMonth(props: {
           <button
             key={d}
             type="button"
+            data-day={d}
             className={[
               dayKey(d).slice(0, 7) !== dayKey(shown).slice(0, 7) && 'other',
               on.has(d) && 'on',

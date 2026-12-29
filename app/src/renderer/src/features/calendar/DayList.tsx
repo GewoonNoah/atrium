@@ -3,9 +3,10 @@ import { isOn } from '@/lib/agenda'
 import { dayDiff } from '@/lib/time'
 import { MapPin, Repeat, Video } from 'lucide-react'
 import { useNow } from '@/hooks/useNow'
-import { useStore } from '@/store'
 import { useEventColor } from './colors'
+import { clickEvent, dragToDay } from './drag'
 import { MergedMark, useCalendarNames } from './merge'
+import { useMarks } from './Picked'
 import { timesOn, titleOf } from './text'
 
 const weekday = new Intl.DateTimeFormat('en-GB', { weekday: 'long' })
@@ -27,6 +28,7 @@ export function DayList(props: {
   const now = useNow()
   const names = useCalendarNames()
   const colorOf = useEventColor()
+  const marksOf = useMarks()
   const full = days
     .map((day) => ({ day, list: events.filter((e) => isOn(e, day)) }))
     .filter((d) => d.list.length > 0)
@@ -40,7 +42,7 @@ export function DayList(props: {
   return (
     <div className="cal-agenda scroll">
       {full.map(({ day, list }) => (
-        <section key={day}>
+        <section key={day} data-day={day}>
           <h2 className={day === today ? 'today' : ''}>
             <b>{new Date(day).getDate()}</b>
             <span>{nameOf(day, today)}</span>
@@ -53,11 +55,10 @@ export function DayList(props: {
                 <li key={e.id}>
                   <button
                     type="button"
-                    className={dimPast && !e.day && e.end <= now ? 'past' : ''}
+                    className={`${dimPast && !e.day && e.end <= now ? 'past' : ''}${marksOf(e)}`}
                     style={colorOf(e)}
-                    onClick={() =>
-                      useStore.getState().openDialog({ type: 'calendar-event', event: e })
-                    }
+                    onPointerDown={(p) => dragToDay(p, e)}
+                    onClick={(c) => clickEvent(c, e)}
                   >
                     <time>
                       {first}

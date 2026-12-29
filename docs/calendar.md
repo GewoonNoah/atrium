@@ -92,9 +92,14 @@ passwords to other programs.
   for a mail, and for the chat when you have one with a contact that has that address. Click a name for a card
   with that person's latest mail and address ([mail](mail.md)). **Mail the other guests**
   writes to all of them, and **Send to a chat** puts the event in the message field of a chat. You send it yourself.
-- **Move.** Drag an event to another time or day, or drag its lower edge to make it longer or shorter.
+- **Move.** Drag an event to another day, in the days, the week, the month and the list, or onto a day in the small
+  month at the side. Beside the hours it also goes to another time, and its lower edge makes it longer or shorter.
   <kbd>Esc</kbd> lets go, and **Undo** puts it back. An event with guests opens first, so that nobody gets a
   message by accident.
+- **Move more at once.** Hold <kbd>Shift</kbd> and click the events, then drag one of them: the others go as many days
+  along, and beside the hours as much time too. Atrium asks once when guests are invited or an event repeats; of a series
+  only that one time moves. <kbd>Esc</kbd> or a click beside them lets them go. This and dragging need a mouse or
+  trackpad.
 - **The same event twice.** When an event is in more than one of the calendars you see, with the same title,
   start and end, Atrium asks whether to merge them. **Merge** counts for that title, also the next times it is
   there. **Always merge** counts for everything that is the same in those calendars. **Keep apart** leaves them.

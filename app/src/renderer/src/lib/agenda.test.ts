@@ -12,6 +12,7 @@ import {
   movedBy,
   placeBars,
   placeDay,
+  shiftedBy,
   shownItems,
   startOfWeek,
   weekNumber,
@@ -226,5 +227,24 @@ describe('the hours around an event', () => {
     expect(around(at(28, 0, 15), at(28, 1))).toEqual([0, 2])
     expect(around(at(28, 23), at(29, 1))).toEqual([22, 24])
     expect(around(at(28, 9), at(28, 17))).toEqual([8, 13])
+  })
+})
+
+describe('moving to another day', () => {
+  it('keeps the time on the clock and the length', () => {
+    const e = event('a', at(28, 10, 10), at(28, 11))
+    expect(shiftedBy(e, 4)).toEqual({ start: at(32, 10, 10), end: at(32, 11) })
+    expect(shiftedBy(e, -1, 65)).toEqual({ start: at(27, 11, 15), end: at(27, 12, 5) })
+    // Summer time begins on 29 March 2026.
+    const march = (day: number, hour: number): number => new Date(2026, 2, day, hour).getTime()
+    const moved = shiftedBy(event('b', march(28, 9), march(28, 10)), 1)
+    expect(moved).toEqual({ start: march(29, 9), end: march(29, 10) })
+  })
+
+  it('moves whole days by days only', () => {
+    expect(shiftedBy(whole('w', '2026-12-30', '2026-12-31'), 1, 90)).toEqual({
+      ...{ start: at(31), end: at(33) },
+      ...{ day: '2026-12-31', last_day: '2027-01-01' },
+    })
   })
 })

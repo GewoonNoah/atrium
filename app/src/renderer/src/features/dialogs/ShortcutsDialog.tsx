@@ -92,6 +92,7 @@ export function ShortcutsDialog() {
     { label: 'Search the calendar', keys: '/' },
     { label: 'Find free time', keys: 'F' },
     { label: 'Show or hide the calendars', keys: 'B' },
+    { label: 'Select events to move together', keys: `${showCombo('shift')} + click` },
     { label: 'Edit the open event', keys: 'E' },
     { label: 'Join the open event', keys: 'J' },
     { label: 'Delete the open event', keys: showCombo('delete') },
