@@ -48,6 +48,7 @@ const WARM_AGAIN_MS = 2 * 60_000
 
 type Kind = 'to' | 'cc' | 'bcc'
 const KINDS: Kind[] = ['to', 'cc', 'bcc']
+const MOVE_TO: Record<Kind, string> = { to: 'Move to To', cc: 'Move to Cc', bcc: 'Move to Bcc' }
 
 /** Mail read only to know who someone writes to. Once per run of Atrium is enough. */
 let history: MailMessage[] | null = null
@@ -466,6 +467,16 @@ function Form({ draft: d }: { draft: MailDraft }) {
               setError(null)
               setTyped((t) => ({ ...t, [kind]: text }))
             }}
+            moves={KINDS.filter((k) => k !== kind).map((k) => ({
+              label: MOVE_TO[k],
+              run: (p) => {
+                setCopies(true)
+                change({
+                  [kind]: d[kind].filter((x) => x.email !== p.email),
+                  [k]: addPeople(d[k], [p]),
+                })
+              },
+            }))}
           />
         ))}
         <div className="mail-field">

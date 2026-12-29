@@ -1,8 +1,10 @@
-import { X } from 'lucide-react'
-import { useId, useState, type ClipboardEvent, type KeyboardEvent } from 'react'
+import { ArrowRight, Copy, Pencil, X } from 'lucide-react'
+import { useId, useRef, useState, type ClipboardEvent, type KeyboardEvent } from 'react'
 import type { MailAddress } from '@/api/mail'
 import { isComposing } from '@/lib/keys'
 import { addPeople, formatAddress, matchPeople, parseAddresses, personName } from '@/lib/mail'
+import { copyText } from '../messageActions'
+import { Floating } from '../thread-parts/Floating'
 import { MailFace } from './MailFace'
 
 interface Props {
@@ -14,12 +16,25 @@ interface Props {
   autoFocus?: boolean
   onChange: (people: MailAddress[]) => void
   onText: (text: string) => void
+  /** The other fields that somebody can go to. */
+  moves?: { label: string; run: (person: MailAddress) => void }[]
 }
 
-export function AddressField({ label, people, text, known, autoFocus, onChange, onText }: Props) {
+export function AddressField({
+  label,
+  people,
+  text,
+  known,
+  autoFocus,
+  onChange,
+  onText,
+  moves = [],
+}: Props) {
   const id = useId()
   const [focused, setFocused] = useState(false)
   const [active, setActive] = useState(0)
+  const [menu, setMenu] = useState<{ el: HTMLElement; person: MailAddress } | null>(null)
+  const input = useRef<HTMLInputElement>(null)
   const found = focused ? matchPeople(known, text, people) : []
   const chosen = found[Math.min(active, found.length - 1)]
 
@@ -34,6 +49,16 @@ export function AddressField({ label, people, text, known, autoFocus, onChange, 
     if (more.length === 0) return false
     add(more, rest)
     return true
+  }
+
+  const without = (p: MailAddress): MailAddress[] => people.filter((x) => x.email !== p.email)
+  /** Puts somebody back as text, after what was still being typed. */
+  const edit = (p: MailAddress): void => {
+    const { people: more, rest } = parseAddresses(text)
+    onChange(addPeople(without(p), more))
+    onText(rest ? `${rest}, ${formatAddress(p)}` : formatAddress(p))
+    // The menu gives the focus back to a button that is gone by then.
+    requestAnimationFrame(() => input.current?.focus())
   }
 
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>): void => {
@@ -75,17 +100,53 @@ export function AddressField({ label, people, text, known, autoFocus, onChange, 
       <label htmlFor={id}>{label}</label>
       {people.map((p) => (
         <span key={p.email} className="mail-chip" title={formatAddress(p)}>
-          <bdi className="truncate">{personName(p)}</bdi>
+          <button
+            type="button"
+            className="mail-chip-name truncate"
+            aria-haspopup="true"
+            aria-expanded={menu?.person === p}
+            onClick={(e) => setMenu(menu?.person === p ? null : { el: e.currentTarget, person: p })}
+          >
+            <bdi>{personName(p)}</bdi>
+          </button>
           <button
             type="button"
             aria-label={`Remove ${personName(p)}`}
-            onClick={() => onChange(people.filter((x) => x.email !== p.email))}
+            onClick={() => onChange(without(p))}
           >
             <X size={12} />
           </button>
         </span>
       ))}
+      {menu && (
+        <Floating
+          anchor={{ el: menu.el }}
+          label={formatAddress(menu.person)}
+          className="float-menu"
+          onClose={() => setMenu(null)}
+        >
+          {[
+            { label: 'Edit address', icon: Pencil, run: edit },
+            ...moves.map((m) => ({ ...m, icon: ArrowRight })),
+            { label: 'Copy address', icon: Copy, run: (p: MailAddress) => copyText(p.email) },
+            { label: 'Remove', icon: X, run: (p: MailAddress) => onChange(without(p)) },
+          ].map(({ label, icon: Icon, run }) => (
+            <button
+              key={label}
+              type="button"
+              className="menu-item"
+              onClick={() => {
+                setMenu(null)
+                run(menu.person)
+              }}
+            >
+              <Icon size={15} aria-hidden="true" /> <span>{label}</span>
+            </button>
+          ))}
+        </Floating>
+      )}
       <input
+        ref={input}
         id={id}
         type="text"
         role="combobox"

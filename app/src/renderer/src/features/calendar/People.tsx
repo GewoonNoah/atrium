@@ -8,6 +8,7 @@ import { personName } from '@/lib/mail'
 import { useStore } from '@/store'
 import { closeDialog } from '../dialogs/kit'
 import { MailFace } from '../mail/MailFace'
+import { PersonButton } from '../mail/PersonCard'
 
 const SAID = {
   yes: { label: 'Says yes', icon: Check },
@@ -50,7 +51,13 @@ export function People({ people, own }: { people: CalendarPerson[]; own: Readonl
             </span>
             <span className="cal-person" title={p.email}>
               <span className="truncate">
-                <bdi>{me ? 'You' : p.name ? personName(who) : name}</bdi>
+                {mail && !me && !p.room && p.email ? (
+                  <PersonButton who={who} onLeave={closeDialog}>
+                    <bdi>{personName(who)}</bdi>
+                  </PersonButton>
+                ) : (
+                  <bdi>{me ? 'You' : p.name ? personName(who) : name}</bdi>
+                )}
               </span>
               {sub && <small className="truncate">{sub}</small>}
             </span>

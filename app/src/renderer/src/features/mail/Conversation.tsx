@@ -1,15 +1,16 @@
 import { ChevronRight, Paperclip } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { getClient } from '@/api/session'
-import type { MailPart } from '@/api/mail'
+import type { MailAddress, MailPart } from '@/api/mail'
 import { useNow } from '@/hooks/useNow'
-import { personName } from '@/lib/mail'
+import { formatAddress, personName } from '@/lib/mail'
 import { plainText } from '@/lib/richtext'
 import { formatRelative } from '@/lib/time'
 import { useStore } from '@/store'
 import { ownText } from '@/lib/mailText'
 import { MailFace } from './MailFace'
 import { MailFrame } from './MailFrame'
+import { PersonButton } from './PersonCard'
 
 /** The other mails of the conversation, the oldest first. Empty while they are not known. */
 export function useConversation(id: string, ready: boolean): MailPart[] {
@@ -34,7 +35,15 @@ export function useConversation(id: string, ready: boolean): MailPart[] {
 /** So many of the newest stay in sight; the ones before them are one line. */
 const SHOWN = 2
 
-export function Conversation({ id, parts }: { id: string; parts: MailPart[] }) {
+export function Conversation({
+  id,
+  parts,
+  onAbout,
+}: {
+  id: string
+  parts: MailPart[]
+  onAbout: (who: MailAddress) => void
+}) {
   const [all, setAll] = useState(false)
   const at = parts.findIndex((p) => p.id === id)
   const before = at < 0 ? [] : parts.slice(0, at)
@@ -50,7 +59,7 @@ export function Conversation({ id, parts }: { id: string; parts: MailPart[] }) {
         </button>
       )}
       {before.slice(hidden).map((p) => (
-        <Part key={p.id} p={p} />
+        <Part key={p.id} p={p} onAbout={onAbout} />
       ))}
       {newest && (
         <button
@@ -71,7 +80,7 @@ export function Conversation({ id, parts }: { id: string; parts: MailPart[] }) {
   )
 }
 
-function Part({ p }: { p: MailPart }) {
+function Part({ p, onAbout }: { p: MailPart; onAbout: (who: MailAddress) => void }) {
   const now = useNow()
   const [open, setOpen] = useState(false)
   const body = useStore((s) => s.mail.bodies[p.id])
@@ -97,6 +106,11 @@ function Part({ p }: { p: MailPart }) {
       </button>
       {open && (
         <div className={`mail-talk-text${body?.has_html ? ' formatted' : ''}`}>
+          <p className="mail-talk-from">
+            <PersonButton who={p.from} mail={p} onAbout={() => onAbout(p.from)}>
+              <bdi>{formatAddress(p.from)}</bdi>
+            </PersonButton>
+          </p>
           {body?.has_html ? (
             // As its sender made it, like the open mail. A new frame for every address.
             <MailFrame

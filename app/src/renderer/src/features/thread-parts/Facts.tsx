@@ -5,6 +5,7 @@ import { factsIn, type Fact } from '@/lib/facts'
 import type { Words } from '@/lib/richtext'
 import { useStore } from '@/store'
 import { MomentCard, type MomentOf } from '../calendar/MomentCard'
+import { PersonCard } from '../mail/PersonCard'
 
 function copy(text: string): void {
   const { showToast } = useStore.getState()
@@ -23,16 +24,18 @@ function titleFrom(message: string, part: string): string {
 
 function FactLink({ fact, text, about }: { fact: Fact; text: string; about: () => MomentOf }) {
   const [open, setOpen] = useState<HTMLElement | null>(null)
-  if (fact.type === 'email') {
+  const mail = useStore((s) => s.mail.boxes.length > 0)
+  // Without a mailbox here the mail program of the computer is the one to write with.
+  if (fact.type === 'email' && !mail) {
     return (
       <a className="fact" href={`mailto:${fact.value}`} target="_blank" rel="noreferrer">
         {text}
       </a>
     )
   }
-  const when = fact.type === 'when'
+  const card = fact.type === 'when' || fact.type === 'email'
   const act = (el: HTMLElement): void => {
-    if (fact.type !== 'when') return copy(fact.value)
+    if (!card) return copy(fact.value)
     setOpen(open ? null : el)
   }
   const onKeyDown = (event: KeyboardEvent<HTMLElement>): void => {
@@ -47,9 +50,15 @@ function FactLink({ fact, text, about }: { fact: Fact; text: string; about: () =
         role="button"
         tabIndex={0}
         className="fact"
-        title={when ? 'Put in your calendar, and more' : 'Click to copy'}
-        aria-haspopup={when || undefined}
-        aria-expanded={when ? !!open : undefined}
+        title={
+          fact.type === 'when'
+            ? 'Put in your calendar, and more'
+            : fact.type === 'email'
+              ? `About ${fact.value}`
+              : 'Click to copy'
+        }
+        aria-haspopup={card || undefined}
+        aria-expanded={card ? !!open : undefined}
         onClick={(event) => act(event.currentTarget)}
         onKeyDown={onKeyDown}
       >
@@ -62,6 +71,9 @@ function FactLink({ fact, text, about }: { fact: Fact; text: string; about: () =
           anchor={{ el: open }}
           onClose={() => setOpen(null)}
         />
+      )}
+      {open && fact.type === 'email' && (
+        <PersonCard who={{ email: fact.value }} anchor={open} onClose={() => setOpen(null)} />
       )}
     </>
   )

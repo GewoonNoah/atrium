@@ -17,12 +17,14 @@ const MAILS = 3
 
 interface About {
   who: MailAddress
-  /** The mail that the name is in. */
-  mail: MailMessage
+  /** The open mail that the name is in. Not there in a chat or the calendar. */
+  mail?: MailMessage
   /** False when the mail server could not confirm that the mail is from this person. */
   verified?: boolean
   /** Shows everything about this person beside the mail. */
-  onAbout: () => void
+  onAbout?: () => void
+  /** Closes what the name is in, such as a dialog, before going somewhere else. */
+  onLeave?: () => void
 }
 
 /** A name or address in a mail. A click shows a card of that person. */
@@ -50,11 +52,12 @@ export function PersonButton({
   )
 }
 
-function PersonCard({
+export function PersonCard({
   who,
   mail,
   verified,
   onAbout,
+  onLeave,
   anchor,
   onClose,
 }: About & { anchor: HTMLElement; onClose: () => void }) {
@@ -62,11 +65,13 @@ function PersonCard({
   const networks = useStore((s) => s.networks)
   const { person } = useMailPerson(who.email)
   const { talks } = useChatsWith(who)
-  const { startMail, adoptMail, openMessageMail, openConversation } = useStore.getState()
-  const mails = person?.messages.filter((m) => m.id !== mail.id).slice(0, MAILS) ?? []
+  const { startMail, adoptMail, openMessageMail, openMailLink, openConversation } =
+    useStore.getState()
+  const mails = person?.messages.filter((m) => m.id !== mail?.id).slice(0, MAILS) ?? []
   /** Everything here goes somewhere else, so the card closes first. */
   const go = (action: () => void) => (): void => {
     onClose()
+    onLeave?.()
     action()
   }
   return (
@@ -99,7 +104,7 @@ function PersonCard({
         className="btn primary"
         data-autofocus
         // From the mailbox that this mail is in, not the one that was used last.
-        onClick={go(() => startMail({ mailboxId: mail.mailbox_id, to: [who] }))}
+        onClick={go(() => startMail({ mailboxId: mail?.mailbox_id, to: [who] }))}
       >
         <PenLine size={15} aria-hidden="true" /> New mail
       </button>
@@ -124,10 +129,12 @@ function PersonCard({
         <Search size={15} aria-hidden="true" />
         <span className="truncate">All mail from this person</span>
       </button>
-      <button type="button" className="menu-item" onClick={go(onAbout)}>
-        <PanelRight size={15} aria-hidden="true" />
-        <span className="truncate">About this person</span>
-      </button>
+      {onAbout && (
+        <button type="button" className="menu-item" onClick={go(onAbout)}>
+          <PanelRight size={15} aria-hidden="true" />
+          <span className="truncate">About this person</span>
+        </button>
+      )}
       {mails.length > 0 && (
         <section>
           <h3 className="section-label">Latest mail</h3>
@@ -138,7 +145,8 @@ function PersonCard({
               className="menu-item"
               onClick={go(() => {
                 adoptMail([m])
-                openMessageMail(m.id)
+                if (mail) openMessageMail(m.id)
+                else openMailLink(`mail:${m.id}`)
               })}
             >
               <span className="truncate">{m.subject || 'No subject'}</span>

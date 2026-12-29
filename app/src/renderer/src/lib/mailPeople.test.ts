@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Contact } from '@/api/types'
-import { contactsOf, faceOf, isLinked, linkPerson, sameNameContacts } from './mailPeople'
+import { contactsOf, emailsOf, faceOf, isLinked, linkPerson, sameNameContacts } from './mailPeople'
 
 let stored: string | null = null
 vi.stubGlobal('localStorage', {
@@ -33,6 +33,14 @@ it('only offers people with the same full name, and remembers every yes', () => 
   expect(ids(contactsOf('sanne@example.com', more))).toEqual(['2', '3'])
   linkPerson('sanne@example.com', null)
   expect(contactsOf('sanne@example.com', more)).toEqual([])
+})
+
+it('gives the addresses of a contact, each once', () => {
+  expect(emailsOf(list[0]!)).toEqual(['noor@example.com'])
+  linkPerson('noor@example.com', '1')
+  linkPerson('Noor@studio.example', '1')
+  expect(emailsOf(list[0]!)).toEqual(['noor@example.com', 'noor@studio.example'])
+  expect(emailsOf(list[1]!)).toEqual([])
 })
 
 it('finds somebody who has their company in their name', () => {

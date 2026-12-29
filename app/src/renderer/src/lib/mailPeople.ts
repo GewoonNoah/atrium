@@ -66,6 +66,18 @@ export function contactsOf(email: string, contacts: readonly Contact[]): Contact
   )
 }
 
+/** The addresses of a contact: those a network knows, and those that somebody linked. */
+export function emailsOf(contact: Contact): string[] {
+  const known = contact.identities.flatMap((i) => {
+    const email = [i.handle, i.remote_id].find((v) => v && isEmail(v))
+    return email ? [email.toLowerCase()] : []
+  })
+  const linked = Object.entries(links()).flatMap(([email, ids]) =>
+    ids.includes(contact.id) ? [email] : [],
+  )
+  return [...new Set([...known, ...linked])]
+}
+
 const same = (name: string): string =>
   name
     .normalize('NFD')

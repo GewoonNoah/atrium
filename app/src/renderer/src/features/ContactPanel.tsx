@@ -36,6 +36,7 @@ import { openPersonChat, unblock } from './chatActions'
 import { useMembers } from './members'
 import { copyText } from './messageActions'
 import { ChatPreferences } from './thread-parts/ChatPreferences'
+import { ContactMail } from './mail/ContactMail'
 import { GroupLink, GroupTopic } from './thread-parts/GroupInfo'
 import { GroupPhoto } from './thread-parts/GroupPhoto'
 
@@ -167,6 +168,7 @@ export function ContactPanel({
           </button>
         </section>
       )}
+      {dm && contact && <ContactMail contact={contact} />}
       {dm && contact && suggestion && <Suggestion suggestion={suggestion} contact={contact} />}
       {group && primary && <Members key={primary.id} chat={primary} conversation={conversation} />}
       <SharedMedia chatIds={conversation.chatIds} />

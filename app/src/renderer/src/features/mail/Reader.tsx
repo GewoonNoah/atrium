@@ -179,11 +179,11 @@ export function Reader({ id }: { id: string }) {
               ))}
           </header>
           <InsightLines m={m} insight={insight} images={images} />
-          <InviteCard state={invite} />
+          <InviteCard state={invite} m={m} />
           {body?.has_html && !invite.invite && <MailMoments m={m} body={body} />}
           <AiNote help={help} />
           <ReadyNote id={id} />
-          <Conversation key={id} id={id} parts={parts} />
+          <Conversation key={id} id={id} parts={parts} onAbout={showPerson} />
           {body?.remote_images && !images && (
             <div className="mail-notice">
               <span>

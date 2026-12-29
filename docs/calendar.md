@@ -70,7 +70,8 @@ passwords to other programs.
   how it repeats, alerts, labels, whether it is private or not sure yet, the linked task of Calendar by Infaris,
   and when it was made and changed. What a calendar does not say is not there.
 - **Guests.** An event names who is invited, what they answered and what you did. Next to a guest is a button
-  for a mail, and for the chat when you have one with a contact that has that address. **Mail the other guests**
+  for a mail, and for the chat when you have one with a contact that has that address. Click a name for a card
+  with that person's latest mail and address ([mail](mail.md)). **Mail the other guests**
   writes to all of them, and **Send to a chat** puts the event in the message field of a chat. You send it yourself.
 - **Move.** Drag an event to another time or day, or drag its lower edge to make it longer or shorter.
   <kbd>Esc</kbd> lets go, and **Undo** puts it back. An event with guests opens first, so that nobody gets a

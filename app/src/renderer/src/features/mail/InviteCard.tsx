@@ -12,7 +12,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ApiError } from '@/api/client'
 import { getClient } from '@/api/session'
 import type { CalendarItem } from '@/api/calendar'
-import type { MailAnswer, MailBody, MailInvite } from '@/api/mail'
+import type { MailAnswer, MailBody, MailInvite, MailMessage } from '@/api/mail'
 import { useNow } from '@/hooks/useNow'
 import { eventOfInvite, shownItems } from '@/lib/agenda'
 import { bridgeError } from '@/lib/ai'
@@ -36,6 +36,7 @@ import { useCalendar } from '@/store/calendar'
 import { errorMessage } from '../dialogs/kit'
 import { forgetInvite, keepInvite } from './invites'
 import { saveMailFile } from './openFile'
+import { PersonButton } from './PersonCard'
 import { canOpenEvent, openEvent, showEvent, showInCalendar } from '@/lib/calendar'
 
 const isCalendar = (a: { type: string; name: string }): boolean =>
@@ -75,7 +76,7 @@ export function useInvite(body: MailBody | undefined): InviteState {
 }
 
 /** An invitation above the text of the mail. Everything in it was written by the sender. */
-export function InviteCard({ state }: { state: InviteState }) {
+export function InviteCard({ state, m }: { state: InviteState; m: MailMessage }) {
   const now = useNow()
   const { invite: i, problem, offline, load } = state
   if (problem)
@@ -89,10 +90,20 @@ export function InviteCard({ state }: { state: InviteState }) {
         )}
       </p>
     )
-  return i && <Card i={i} state={state} now={now} />
+  return i && <Card i={i} m={m} state={state} now={now} />
 }
 
-function Card({ i, state, now }: { i: MailInvite; state: InviteState; now: number }) {
+function Card({
+  i,
+  m,
+  state,
+  now,
+}: {
+  i: MailInvite
+  m: MailMessage
+  state: InviteState
+  now: number
+}) {
   const at = (i.day ? dayOf(i.day) : i.start) || null
   const { connected, event } = useInCalendar(i, at)
   const leaf = dayLeaf(i)
@@ -146,11 +157,13 @@ function Card({ i, state, now }: { i: MailInvite; state: InviteState; now: numbe
         {i.organizer && (
           <p>
             <UserRound size={14} aria-hidden="true" />
-            <span dir="auto">
-              {(i.guests ?? 0) > 1
-                ? `${formatAddress(i.organizer)}, with ${i.guests} guests`
-                : formatAddress(i.organizer)}
-            </span>
+            <PersonButton who={i.organizer} mail={m}>
+              <bdi>
+                {(i.guests ?? 0) > 1
+                  ? `${formatAddress(i.organizer)}, with ${i.guests} guests`
+                  : formatAddress(i.organizer)}
+              </bdi>
+            </PersonButton>
           </p>
         )}
         {i.warning && (

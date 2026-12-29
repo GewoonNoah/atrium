@@ -1111,6 +1111,20 @@ button.mail-file:hover:not(:disabled) {
   cursor: default;
 }
 
+/* The name opens a menu; the cross beside it takes somebody out. */
+.mail-chip .mail-chip-name {
+  display: block;
+  width: auto;
+  height: 100%;
+  color: inherit;
+}
+
+.mail-chip .mail-chip-name:is(:hover, [aria-expanded='true']) {
+  background: none;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
 .mail-chip button {
   position: relative;
   display: flex;
@@ -2405,6 +2419,12 @@ button.mail-file:hover:not(:disabled) {
   user-select: text;
 }
 
+.mail-talk-from {
+  margin: 0 0 8px;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
 /* An earlier mail stays small above the open one, and scrolls by itself. */
 .mail-talk-text.formatted {
   padding: 2px 10px 10px;
@@ -2605,6 +2625,34 @@ button.mail-file:hover:not(:disabled) {
   margin-top: 6px;
 }
 
+/* ---- Mail in the details of a chat ---- */
+.contact-mail {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.contact-mail-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  width: 100%;
+  margin-bottom: 4px;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+.contact-mail-head .btn {
+  flex-shrink: 0;
+  color: var(--text);
+}
+
+.contact-mail > .link-btn {
+  padding: 4px 0;
+  font-size: var(--fs-sm);
+}
+
 /* ---- The card of a person, from a name or address in a mail ---- */
 .person-link {
   max-width: 100%;
@@ -2618,7 +2666,9 @@ button.mail-file:hover:not(:disabled) {
   text-underline-offset: 3px;
 }
 
+/* Also over a dialog, such as that of an event. */
 .float.person-card {
+  z-index: 55;
   width: 300px;
   max-width: calc(100vw - 16px);
   max-height: calc(100vh - 16px);
