@@ -103,6 +103,8 @@ type Mailbox struct {
 	// LogoDark is the logo for dark themes; empty when Logo is good there too.
 	LogoDark string `json:"logo_dark,omitempty"`
 	Position int    `json:"position"`
+	// Group is the name of the group it is in, in the list of mailboxes; empty is none.
+	Group string `json:"group,omitempty"`
 
 	Username string  `json:"username,omitempty"`
 	IMAP     *Server `json:"imap,omitempty"`
@@ -147,6 +149,7 @@ type Patch struct {
 	Color    *string `json:"color"`
 	Logo     *[]byte `json:"logo,omitempty"` // a PNG, JPEG or GIF; empty takes it away
 	Position *int    `json:"position"`
+	Group    *string `json:"group,omitempty"` // empty takes it out of its group
 	Notify   *bool   `json:"notify"`
 	Password *string `json:"password"`
 }

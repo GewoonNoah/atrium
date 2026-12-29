@@ -1,21 +1,21 @@
 import { CalendarCheck, ChevronRight, Mails, PenLine } from 'lucide-react'
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import type { Mailbox } from '@/api/mail'
 import { ALL_INBOXES, inAtrium } from '@/lib/mail'
+import { boxBlocks } from '@/lib/mailGroups'
 import { useStore } from '@/store'
 import { ALL_TOGETHER, useFolders } from '@/store/mailFolders'
-import { ContextMenu } from '../RowMenu'
 import { Folders, PinnedFolders } from './FolderTree'
 import {
-  BoxMenu,
+  BoxGroup,
   BoxRow,
   Count,
-  moveBox,
+  ListMenu,
   PlaceRow,
   Places,
   ReadyRow,
   Together,
   Unfinished,
+  type BoxMenuFor,
 } from './Mailboxes'
 
 /** Where the overview was scrolled to, for who comes back from a folder. */
@@ -29,7 +29,7 @@ export function BoxOverview() {
   const boxes = useStore((s) => s.mail.boxes)
   const total = boxes.reduce((n, b) => n + b.unread, 0)
   const page = useRef<HTMLElement>(null)
-  const [menu, setMenu] = useState<{ box: Mailbox; x: number; y: number } | null>(null)
+  const [menu, setMenu] = useState<(BoxMenuFor & { x: number; y: number }) | null>(null)
   useLayoutEffect(() => {
     const el = page.current
     if (!el) return
@@ -60,9 +60,23 @@ export function BoxOverview() {
             <span className="truncate">All inboxes</span>
             <Count n={total} />
           </button>
-          {boxes.map((box) => (
-            <BoxRow key={box.id} box={box} onMenu={(x, y) => setMenu({ box, x, y })} />
-          ))}
+          {boxBlocks(boxes).map((block) => {
+            const rows = (shown: typeof boxes): ReactNode =>
+              shown.map((box) => (
+                <BoxRow key={box.id} box={box} onMenu={(x, y) => setMenu({ box, x, y })} />
+              ))
+            if (!block.group) return rows(block.boxes)
+            return (
+              <BoxGroup
+                key={`group:${block.group}`}
+                group={block.group}
+                boxes={block.boxes}
+                onMenu={(x, y) => setMenu({ group: block.group, x, y })}
+              >
+                {rows}
+              </BoxGroup>
+            )
+          })}
         </div>
         <PinnedFolders />
         <Unfinished />
@@ -85,22 +99,7 @@ export function BoxOverview() {
           </div>
         </section>
       </div>
-      {menu && (
-        <ContextMenu
-          x={menu.x}
-          y={menu.y}
-          label={`Actions for ${menu.box.name}`}
-          onClose={() => setMenu(null)}
-        >
-          <BoxMenu
-            box={menu.box}
-            at={boxes.findIndex((b) => b.id === menu.box.id)}
-            count={boxes.length}
-            onMove={moveBox}
-            close={() => setMenu(null)}
-          />
-        </ContextMenu>
-      )}
+      {menu && <ListMenu menu={menu} onClose={() => setMenu(null)} />}
     </nav>
   )
 }

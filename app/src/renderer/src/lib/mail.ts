@@ -1,3 +1,4 @@
+import { groupBoxes } from './mailGroups'
 import type {
   Mailbox,
   MailAddress,
@@ -87,7 +88,7 @@ export function viewQuery(v: MailView): MailQuery {
 }
 
 export const sortBoxes = (boxes: Mailbox[]): Mailbox[] =>
-  [...boxes].sort((a, b) => a.position - b.position || a.id.localeCompare(b.id))
+  groupBoxes([...boxes].sort((a, b) => a.position - b.position || a.id.localeCompare(b.id)))
 
 /** A colour for every mailbox, also when the person picked none. */
 export function boxColor(box: Pick<Mailbox, 'id' | 'color'>): string {

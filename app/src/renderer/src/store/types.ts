@@ -154,6 +154,8 @@ export type DialogState =
   /** With `ask` it is an AI agent that wants this mailbox. `instead` is a web mailbox to replace. */
   | { type: 'mail-add'; ask?: AgentRequest; instead?: string; email?: string }
   | { type: 'mail-edit'; id: string }
+  /** A group of mailboxes: the one to change, or a new one that starts with a mailbox. */
+  | { type: 'mail-group'; group?: string; mailbox?: string }
   | { type: 'mail-signin'; id: string }
   | {
       type: 'mail-when'

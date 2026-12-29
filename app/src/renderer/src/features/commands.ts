@@ -732,6 +732,16 @@ export function appCommands(s: AppState, now = Date.now()): Command[] {
       keywords: 'email outlook gmail imap account',
       run: () => s.openDialog({ type: 'mail-add' }),
     },
+    ...(s.mail.boxes.length > 0
+      ? [
+          {
+            id: 'mail-group',
+            label: 'New group of mailboxes…',
+            keywords: 'email mailbox group',
+            run: () => s.openDialog({ type: 'mail-group' }),
+          },
+        ]
+      : []),
     ...s.mail.boxes.map<Command>((b) => ({
       id: `mailbox-${b.id}`,
       label: `Open mailbox ${b.name}`,

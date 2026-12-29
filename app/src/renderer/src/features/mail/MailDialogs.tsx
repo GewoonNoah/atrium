@@ -8,6 +8,7 @@ import { SampleOnly } from '../Sample'
 import { AddMailbox } from './AddMailbox'
 import { EditMailbox } from './EditMailbox'
 import { FolderDialog } from './FolderDialog'
+import { GroupDialog } from './GroupDialog'
 import { MailDocument } from './MailDocument'
 import { ShareDialog } from './ShareDialog'
 import { SignInMailbox } from './SignInMailbox'
@@ -31,6 +32,8 @@ export function MailDialogs() {
       return <AddMailbox ask={dialog.ask} insteadId={dialog.instead} email={dialog.email} />
     case 'mail-edit':
       return <EditMailbox id={dialog.id} />
+    case 'mail-group':
+      return <GroupDialog group={dialog.group} mailbox={dialog.mailbox} />
     case 'mail-signin':
       return <SignInMailbox key={dialog.id} id={dialog.id} />
     case 'mail-when':

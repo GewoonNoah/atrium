@@ -584,7 +584,7 @@ func checkError(err error, side, provider string) error {
 	return invalid("%s (%s mail)", sentence(err), side)
 }
 
-// Update changes the name, sender, colour, logo, place, notifications or password.
+// Update changes the name, sender, colour, logo, place, group, notifications or password.
 func (s *Service) Update(ctx context.Context, id string, p Patch) (*Mailbox, error) {
 	m, err := s.db.mailbox(ctx, id)
 	if err != nil {
@@ -623,6 +623,11 @@ func (s *Service) Update(ctx context.Context, id string, p Patch) (*Mailbox, err
 	if p.Notify != nil {
 		m.Notify = *p.Notify
 	}
+	if p.Group != nil {
+		if m.Group, err = cleanName(*p.Group); err != nil {
+			return nil, err
+		}
+	}
 	if p.Password != nil && m.Provider == ProviderMicrosoft {
 		return nil, invalid("This mailbox has no password; sign in at Microsoft again")
 	}
@@ -638,7 +643,7 @@ func (s *Service) Update(ctx context.Context, id string, p Patch) (*Mailbox, err
 			return nil, err
 		}
 	}
-	if _, err = s.db.w.ExecContext(ctx, `UPDATE mailboxes SET name = ?, sender = ?, color = ?, logo = ?, logo_dark = ?, notify = ?, secret_in = ? WHERE id = ?`, m.Name, m.Sender, m.Color, m.Logo, m.LogoDark, m.Notify, m.SecretIn, id); err != nil {
+	if _, err = s.db.w.ExecContext(ctx, `UPDATE mailboxes SET name = ?, sender = ?, color = ?, logo = ?, logo_dark = ?, notify = ?, in_group = ?, secret_in = ? WHERE id = ?`, m.Name, m.Sender, m.Color, m.Logo, m.LogoDark, m.Notify, m.Group, m.SecretIn, id); err != nil {
 		return nil, err
 	}
 	if p.Position != nil {

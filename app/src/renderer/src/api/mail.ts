@@ -26,6 +26,8 @@ export interface Mailbox {
   /** The logo for dark themes. Without one `logo` is good there too. */
   logo_dark?: string
   position: number
+  /** The group it is in, in the list of mailboxes. */
+  group?: string
   username?: string
   imap?: MailServer
   smtp?: MailServer
@@ -62,6 +64,8 @@ export interface MailboxPatch {
   logo?: string
   /** The place in the list, from 0. */
   position?: number
+  /** Empty takes it out of its group. */
+  group?: string
   notify?: boolean
   password?: string
 }

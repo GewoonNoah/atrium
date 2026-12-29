@@ -161,6 +161,9 @@ func (d *mailboxDomain) scan(context.Context) (map[string]map[string]json.RawMes
 		if m.Color != "" {
 			f["color"] = jb(m.Color)
 		}
+		if m.Group != "" {
+			f["group"] = jb(m.Group)
+		}
 		// Always there, so that none is not the same as a computer that does not know it yet. After an
 		// update this computer made it from the name; what the account already has goes first.
 		if m.Kind != mail.KindWeb {
@@ -331,6 +334,11 @@ func (d *mailboxDomain) read(it item, n mail.Synced) (out mail.Synced, ok map[st
 	} else if v, good := exact[string](raw); good && v != "" && mail.ColorOK(v) {
 		n.Color, ok["color"] = v, true
 	}
+	if raw := it.vals["group"]; raw == nil {
+		n.Group, ok["group"] = "", true
+	} else if v, good := exact[string](raw); good && v != "" && mail.GroupOK(v) {
+		n.Group, ok["group"] = v, true
+	}
 	if v, good := exact[mail.Logo](it.vals["logo"]); good && mail.LogoOK(v) {
 		n.Logo, ok["logo"] = &v, true
 	}
@@ -375,7 +383,7 @@ func (d *mailboxDomain) add(ctx context.Context, it item) ([]string, error) {
 }
 
 func (d *mailboxDomain) change(ctx context.Context, have mail.Mailbox, it item) ([]string, error) {
-	now := mail.Synced{Key: it.key, Email: have.Email, Name: have.Name, Sender: have.Sender, Color: have.Color, Notify: have.Notify, Place: have.Place(), SessionOf: have.SessionOf}
+	now := mail.Synced{Key: it.key, Email: have.Email, Name: have.Name, Sender: have.Sender, Color: have.Color, Notify: have.Notify, Group: have.Group, Place: have.Place(), SessionOf: have.SessionOf}
 	n, ok := d.read(it, now)
 	if !n.Place.Equal(now.Place) {
 		if err := mail.CheckSynced(n); err != nil {
@@ -411,8 +419,8 @@ func (d *mailboxDomain) change(ctx context.Context, have mail.Mailbox, it item) 
 			return nil, err
 		}
 	}
-	if n.Name != now.Name || n.Sender != now.Sender || n.Color != now.Color || n.Notify != now.Notify {
-		p := mail.Patch{Name: &n.Name, Color: &n.Color, Notify: &n.Notify}
+	if n.Name != now.Name || n.Sender != now.Sender || n.Color != now.Color || n.Notify != now.Notify || n.Group != now.Group {
+		p := mail.Patch{Name: &n.Name, Color: &n.Color, Notify: &n.Notify, Group: &n.Group}
 		if have.Kind != mail.KindWeb {
 			p.Sender = &n.Sender
 		}
@@ -853,7 +861,7 @@ func (w *mailWatch) changed(data any) bool {
 		return false
 	}
 	now := strings.Join([]string{
-		string(jb(m.Place())), m.Email, m.Name, m.Sender, m.Color, m.Logo, m.LogoDark, m.SessionOf,
+		string(jb(m.Place())), m.Email, m.Name, m.Sender, m.Color, m.Logo, m.LogoDark, m.SessionOf, m.Group,
 		fmt.Sprint(m.Position, m.Notify, m.State == mail.StateNeedsPassword, w.e.Mail.Connection(m.ID)),
 	}, "\x00")
 	if w.last[m.ID] == now {

@@ -1580,8 +1580,8 @@ export function createMailActions(set: SetState, get: Get): MailActions {
       if (change.position !== undefined) {
         const box = before.find((b) => b.id === id)
         const rest = before.filter((b) => b.id !== id)
-        if (box) rest.splice(change.position, 0, box)
-        patch({ boxes: rest.map((b, i) => ({ ...b, position: i + 1 })) })
+        if (box) rest.splice(change.position, 0, { ...box, group: change.group ?? box.group })
+        patch({ boxes: sortBoxes(rest.map((b, i) => ({ ...b, position: i + 1 }))) })
       }
       try {
         putBox(await getClient().mail.change(id, change))

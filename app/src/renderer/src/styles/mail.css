@@ -195,6 +195,32 @@ img.box-mark {
   bottom: -2px;
 }
 
+/* A group of mailboxes. */
+.box-group {
+  margin-top: 1px;
+  border-radius: var(--r-md);
+}
+
+.box-group.dropping > .box-group-name {
+  background: var(--hover);
+}
+
+.box-group-in {
+  padding-inline-start: 14px;
+}
+
+.box-group-name .box-chevron {
+  opacity: 1;
+}
+
+.mail-group-pick > .truncate {
+  min-width: 0;
+}
+
+.mail-group-pick > .dlg-meta {
+  margin-inline-start: auto;
+}
+
 .box-folders {
   margin: 1px 0 6px;
   padding: 0;
@@ -3076,6 +3102,10 @@ button.mail-file:hover:not(:disabled) {
     position: relative;
     justify-content: center;
     padding: 4px;
+  }
+
+  .mail-boxes .box-group-in {
+    padding: 0;
   }
 
   .mail-boxes .box-row > .status-dot {

@@ -80,6 +80,7 @@ type Synced struct {
 	Color     string
 	Logo      *Logo // nil: the other computer did not say
 	Notify    bool
+	Group     string
 	Place     Place
 	SessionOf string // the id on this computer
 }
@@ -95,10 +96,10 @@ func (n Synced) box() (Mailbox, error) {
 	if err != nil {
 		return m, err
 	}
-	if m.Email != n.Email || m.Key() != n.Key || !m.Place().Equal(n.Place) || len(m.URL) > maxWebAddress || !NameOK(n.Name) || m.Sender != n.Sender || !ColorOK(n.Color) || n.Logo != nil && !LogoOK(*n.Logo) {
+	if m.Email != n.Email || m.Key() != n.Key || !m.Place().Equal(n.Place) || len(m.URL) > maxWebAddress || !NameOK(n.Name) || m.Sender != n.Sender || !ColorOK(n.Color) || !GroupOK(n.Group) || n.Logo != nil && !LogoOK(*n.Logo) {
 		return m, invalid("This mailbox from another computer does not look right")
 	}
-	m.Color, m.Notify = n.Color, n.Notify
+	m.Color, m.Notify, m.Group = n.Color, n.Notify, n.Group
 	if n.Logo != nil {
 		m.Logo, m.LogoDark = n.Logo.Light, n.Logo.Dark
 	}
@@ -119,6 +120,9 @@ func NameOK(name string) bool {
 
 // SenderOK is the same for the name that others see; none is fine.
 func SenderOK(name string) bool { return name == "" || NameOK(name) }
+
+// GroupOK is the same for the name of a group; none is fine.
+func GroupOK(name string) bool { return name == "" || NameOK(name) }
 
 // ColorOK is the same for a colour; none is fine.
 func ColorOK(c string) bool { return c == "" || color.MatchString(c) }
@@ -180,9 +184,9 @@ func (s *Service) AddSynced(ctx context.Context, n Synced, replace string) (*Mai
 		} else if err := tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(position), 0) + 1 FROM mailboxes`).Scan(&m.Position); err != nil {
 			return err
 		}
-		_, err := tx.ExecContext(ctx, `INSERT INTO mailboxes (id, kind, provider, name, sender, email, color, logo, logo_dark, position, username, imap, smtp, url, session_of, notify, secret_in)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			m.ID, m.Kind, m.Provider, m.Name, m.Sender, m.Email, m.Color, m.Logo, m.LogoDark, m.Position, m.Username, serverJSON(m.IMAP), serverJSON(m.SMTP), m.URL, m.SessionOf, m.Notify, m.SecretIn)
+		_, err := tx.ExecContext(ctx, `INSERT INTO mailboxes (id, kind, provider, name, sender, email, color, logo, logo_dark, position, in_group, username, imap, smtp, url, session_of, notify, secret_in)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			m.ID, m.Kind, m.Provider, m.Name, m.Sender, m.Email, m.Color, m.Logo, m.LogoDark, m.Position, m.Group, m.Username, serverJSON(m.IMAP), serverJSON(m.SMTP), m.URL, m.SessionOf, m.Notify, m.SecretIn)
 		if err != nil || old == nil {
 			return err
 		}

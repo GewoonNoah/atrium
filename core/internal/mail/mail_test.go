@@ -701,6 +701,53 @@ func TestAPasswordWithoutKeychainGoesInAPrivateFile(t *testing.T) {
 	}
 }
 
+func TestGroupsOfMailboxes(t *testing.T) {
+	s := open(t, t.TempDir())
+	ids := map[string]string{}
+	for _, name := range []string{"a", "b", "c", "d"} {
+		m, err := s.Add(t.Context(), New{Provider: ProviderOutlook, Email: name + "@org.example", Name: name})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids[name] = m.ID
+	}
+	change := func(name string, p Patch) {
+		t.Helper()
+		if _, err := s.Update(t.Context(), ids[name], p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	order := func(want string) {
+		t.Helper()
+		list, err := s.Mailboxes(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := ""
+		for _, m := range list {
+			got += m.Name + m.Group + " "
+		}
+		if strings.TrimSpace(got) != want {
+			t.Errorf("%q, not %q", got, want)
+		}
+	}
+	work, none, first := " Work ", "", 0
+	change("b", Patch{Group: &work})
+	change("d", Patch{Group: &work})
+	order("a bWork dWork c")
+	change("d", Patch{Position: &first})
+	order("dWork bWork a c") // the rest of the group goes along
+	change("b", Patch{Name: &[]string{"B"}[0]})
+	order("dWork BWork a c")
+	change("d", Patch{Group: &none})
+	order("d a BWork c")
+	for _, bad := range []string{strings.Repeat("x", 61), "two\nlines"} {
+		if _, err := s.Update(t.Context(), ids["a"], Patch{Group: &bad}); err == nil {
+			t.Errorf("%q was accepted", bad)
+		}
+	}
+}
+
 func TestWebMailboxes(t *testing.T) {
 	s := open(t, t.TempDir())
 	add := func(n New) (*Mailbox, error) { return s.Add(t.Context(), n) }

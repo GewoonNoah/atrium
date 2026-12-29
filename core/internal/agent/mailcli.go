@@ -39,7 +39,8 @@ Settings, AI and speech. What you may do with mail is set there too.
         providers: microsoft, outlook, outlook-live, gmail, gmail-web, imap (with --imap host:port --smtp host:port)
         a shared mailbox: add microsoft info@example.com --session-of me@example.com
   atriumd mail set <mailbox> [--name N] [--sender "Alex Vos"] [--color #2563eb] [--logo file.png]
-        [--position 0] [--notify on|off]
+        [--position 0] [--group Work] [--notify on|off]
+        a new name makes a new group; --group "" takes the mailbox out of its group
         only you see the name, others see the sender; --logo "" takes the logo away
   atriumd mail reconnect|remove <mailbox>
 ` + mailUsageExtra + `
@@ -97,8 +98,8 @@ func (c *mailCLI) dump(v any) error {
 }
 
 type cliBox struct {
-	ID, Name, Email, Kind, State, Error string
-	Unread                              int
+	ID, Name, Email, Kind, State, Error, Group string
+	Unread                                     int
 }
 
 func (c *mailCLI) boxes(ctx context.Context) ([]cliBox, error) {
@@ -290,6 +291,9 @@ func (c *mailCLI) showBoxes(ctx context.Context) error {
 		state := b.State
 		if b.Error != "" {
 			state += ": " + b.Error
+		}
+		if b.Group != "" {
+			state += ", in group " + b.Group
 		}
 		fmt.Fprintf(w, "%s\t%s\t%s\t%d unread\t%s\n", b.ID, plain(b.Name), b.Email, b.Unread, plain(state))
 	}
@@ -563,6 +567,7 @@ func (c *mailCLI) set(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("set", flag.ContinueOnError)
 	name, color, notify, position := fs.String("name", "", ""), fs.String("color", "", ""), fs.String("notify", "", ""), fs.Int("position", 0, "")
 	logo, sender := fs.String("logo", "", ""), fs.String("sender", "", "")
+	group := fs.String("group", "", "")
 	words, err := parse(fs, args)
 	if err != nil {
 		return err
@@ -587,6 +592,8 @@ func (c *mailCLI) set(ctx context.Context, args []string) error {
 			in["logo"] = *logo
 		case "position":
 			in["position"] = *position
+		case "group":
+			in["group"] = *group
 		case "notify":
 			if *notify != "on" && *notify != "off" {
 				err = errors.New("--notify is on or off")
@@ -598,7 +605,7 @@ func (c *mailCLI) set(ctx context.Context, args []string) error {
 		return err
 	}
 	if len(in) == 1 {
-		return errors.New("say what to change: --name, --sender, --color, --logo, --position or --notify")
+		return errors.New("say what to change: --name, --sender, --color, --logo, --position, --group or --notify")
 	}
 	return c.done(c.call(ctx, "update_mailbox", in, nil))
 }

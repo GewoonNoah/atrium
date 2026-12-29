@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -64,6 +65,18 @@ func TestTheUserApprovesASignature(t *testing.T) {
 	}
 	if text, failed := c.mail("update_mailbox", map[string]any{"mailbox_id": "mdemo-work", "name": "Job"}, nil); failed {
 		t.Errorf("another name: %s", text)
+	}
+	// So does the group it is in: only the person sees that.
+	if text, failed := c.mail("update_mailbox", map[string]any{"mailbox_id": "mdemo-work", "group": "Office"}, nil); failed {
+		t.Errorf("a group: %s", text)
+	}
+	var list struct{ Mailboxes []mail.Mailbox }
+	if text, failed := c.mail("list_mailboxes", nil, &list); failed || !slices.ContainsFunc(list.Mailboxes, func(m mail.Mailbox) bool { return m.ID == "mdemo-work" && m.Group == "Office" }) {
+		t.Errorf("the group in the list: %s", text)
+	}
+	list.Mailboxes = nil
+	if text, failed := c.mail("update_mailbox", map[string]any{"mailbox_id": "mdemo-work", "group": ""}, nil); failed || strings.Contains(text, "Office") {
+		t.Errorf("out of the group: %s", text)
 	}
 }
 

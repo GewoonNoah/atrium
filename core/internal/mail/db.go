@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"slices"
 	"strings"
 
 	"github.com/IAMichan/atrium/core/internal/dbidle"
@@ -179,7 +180,7 @@ func serverFrom(raw string) *Server {
 
 // The unread count of an IMAP mailbox is that of its inbox, without what is snoozed and with what
 // came back.
-const mailboxCols = `m.id, m.kind, m.provider, m.name, m.email, m.color, m.logo, COALESCE(m.logo_dark, ''), m.sender, m.position, m.username, m.imap, m.smtp, m.url,
+const mailboxCols = `m.id, m.kind, m.provider, m.name, m.email, m.color, m.logo, COALESCE(m.logo_dark, ''), m.sender, m.position, m.in_group, m.username, m.imap, m.smtp, m.url,
 	m.session_of, m.notify, m.secret_in,
 	MAX(0, CASE m.kind WHEN 'web' THEN m.web_unread + ` + webSnoozeDelta + ` ELSE COALESCE((SELECT unread FROM folders WHERE mailbox_id = m.id AND role = 'inbox'), 0) + ` + snoozeDelta + ` END), m.web_unread`
 
@@ -190,12 +191,13 @@ type scanner interface{ Scan(...any) error }
 func scanMailbox(row scanner) (Mailbox, error) {
 	var m Mailbox
 	var imapRaw, smtpRaw string
-	err := row.Scan(&m.ID, &m.Kind, &m.Provider, &m.Name, &m.Email, &m.Color, &m.Logo, &m.LogoDark, &m.Sender, &m.Position, &m.Username, &imapRaw, &smtpRaw, &m.URL,
+	err := row.Scan(&m.ID, &m.Kind, &m.Provider, &m.Name, &m.Email, &m.Color, &m.Logo, &m.LogoDark, &m.Sender, &m.Position, &m.Group, &m.Username, &imapRaw, &smtpRaw, &m.URL,
 		&m.SessionOf, &m.Notify, &m.SecretIn, &m.Unread, &m.PageUnread)
 	m.IMAP, m.SMTP = serverFrom(imapRaw), serverFrom(smtpRaw)
 	return m, err
 }
 
+// mailboxes gives them in the order of the person, with those of one group together.
 func (d *db) mailboxes(ctx context.Context) ([]Mailbox, error) {
 	rows, err := d.r.QueryContext(ctx, `SELECT `+mailboxCols+` FROM mailboxes m ORDER BY m.position, m.id`)
 	if err != nil {
@@ -210,7 +212,25 @@ func (d *db) mailboxes(ctx context.Context) ([]Mailbox, error) {
 		}
 		out = append(out, m)
 	}
-	return out, rows.Err()
+	return byGroup(out), rows.Err()
+}
+
+// byGroup puts the mailboxes of a group after each other, where the first of them is.
+func byGroup(list []Mailbox) []Mailbox {
+	first := map[string]int{}
+	for i, m := range list {
+		if _, ok := first[m.Group]; !ok {
+			first[m.Group] = i
+		}
+	}
+	at := make(map[string]int, len(list))
+	for i, m := range list {
+		if at[m.ID] = i; m.Group != "" {
+			at[m.ID] = first[m.Group]
+		}
+	}
+	slices.SortStableFunc(list, func(a, b Mailbox) int { return at[a.ID] - at[b.ID] })
+	return list
 }
 
 func (d *db) mailbox(ctx context.Context, id string) (Mailbox, error) {

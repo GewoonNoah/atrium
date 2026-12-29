@@ -68,6 +68,7 @@ type mailInput struct {
 	Logo      *string    `json:"logo"`
 	Position  *int       `json:"position"`
 	Notify    *bool      `json:"notify"`
+	Group     *string    `json:"group"`
 	Mailboxes []mail.New `json:"mailboxes"`
 }
 
@@ -280,7 +281,7 @@ const maxReads = 20
 
 var mailTools = []tool{
 	managed(mailTool("list_mailboxes", "List mailboxes",
-		"The mailboxes in Atrium with their unread count and state, and in \"allowed\" what you may do with mail: off, read, ask (sending needs a yes from the user) or full. \"not_shared\" is how many mailboxes the user keeps from you.",
+		"The mailboxes in Atrium in the order of the list, with their unread count, state and the group they are in, and in \"allowed\" what you may do with mail: off, read, ask (sending needs a yes from the user) or full. \"not_shared\" is how many mailboxes the user keeps from you.",
 		object(nil, nil), hints(true, false),
 		func(ctx context.Context, c *client, _ mailInput) (any, error) {
 			return withoutLogos(c.call(ctx, "GET", "/mail/mailboxes", nil))
@@ -513,21 +514,22 @@ var mailTools = []tool{
 			return c.call(ctx, "POST", "/mail/requests", map[string]any{"action": ActionMailAdd, "mailboxes": in.Mailboxes})
 		})),
 	managed(mailTool("update_mailbox", "Change a mailbox",
-		"Changes the name, sender, color, logo, place in the list or notifications of a mailbox. Only the user sees these, except the sender: that is the name that people who get mail from it see. Change that only when the user asked for it.",
+		"Changes the name, sender, color, logo, place in the list, group or notifications of a mailbox. Only the user sees these, except the sender: that is the name that people who get mail from it see. Change that only when the user asked for it. Groups are made here too: a group is there as long as a mailbox is in it. To make or rename one, give each of its mailboxes the same group.",
 		object([]string{"mailbox_id"}, props{
 			"mailbox_id": typed("string", mailboxHelp),
 			"name":       typed("string", "What the user sees in Atrium. At most 60 characters."),
 			"sender":     typed("string", "The name that others see as the sender, such as the full name of the user. At most 60 characters; empty for only the address. Not for a mailbox of kind web."),
 			"color":      typed("string", "Such as #2563eb; empty for none."),
 			"logo":       typed("string", "The full path of a PNG, JPEG or GIF of at most 5 MB, such as the logo of the company; a square one works best. It is shown instead of the letters. Empty for none."),
-			"position":   typed("integer", "The place in the list, from 0."),
+			"position":   typed("integer", "The place in the list, from 0. The mailboxes of a group always stay together, where the first of them is."),
+			"group":      typed("string", "The name of the group in the list to put it in, such as Work; exactly as list_mailboxes has it for a group that is there. A new name makes a new group. At most 60 characters; empty takes it out of its group."),
 			"notify":     typed("boolean", "Whether new mail makes a notification."),
 		}), hints(false, false),
 		func(ctx context.Context, c *client, in mailInput) (any, error) {
 			if in.MailboxID == "" {
 				return nil, errors.New("mailbox_id is missing")
 			}
-			p := mail.Patch{Name: in.Name, Sender: in.Sender, Color: in.Color, Position: in.Position, Notify: in.Notify}
+			p := mail.Patch{Name: in.Name, Sender: in.Sender, Color: in.Color, Position: in.Position, Notify: in.Notify, Group: in.Group}
 			if in.Logo != nil {
 				data, err := readLogo(c, *in.Logo)
 				if err != nil {

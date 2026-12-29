@@ -3,6 +3,7 @@ import {
   ArrowUp,
   BellRing,
   CalendarCheck,
+  ChevronLeft,
   ChevronRight,
   Clock,
   ExternalLink,
@@ -10,6 +11,7 @@ import {
   Filter,
   Folder,
   FolderPlus,
+  Layers,
   LogOut,
   Mails,
   MoreHorizontal,
@@ -22,6 +24,7 @@ import {
   Signature,
   Sparkles,
   Undo2,
+  Ungroup,
   Zap,
   type LucideIcon,
 } from 'lucide-react'
@@ -33,7 +36,9 @@ import {
   useState,
   type CSSProperties,
   type DragEvent,
+  type KeyboardEvent,
   type MouseEvent,
+  type ReactNode,
 } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { getClient } from '@/api/session'
@@ -43,6 +48,7 @@ import { td } from '@/lib/i18n'
 import { ALL_INBOXES, folderName, inAtrium, pageLabel, TOGETHER } from '@/lib/mail'
 import { isReadyAnswer } from '@/lib/mailAnswers'
 import { inboxHasFolders } from '@/lib/mailFolders'
+import { boxBlocks, groupNames, stepBox, stepGroup, type BoxMove } from '@/lib/mailGroups'
 import type { MailPageId } from '@/store/mail'
 import { showMailKey } from '@/lib/mailKeys'
 import { useStore } from '@/store'
@@ -55,6 +61,7 @@ import { fasterWay } from './faster'
 import { isWebVersion } from '@/lib/web'
 import { countText, ROLE_ICONS } from './folderIcons'
 import { Folders, PinnedFolders } from './FolderTree'
+import { groupFold, putInGroup } from './GroupDialog'
 import { useAnswers } from './ready'
 
 export function Count({ n }: { n: number }) {
@@ -71,14 +78,20 @@ export function Count({ n }: { n: number }) {
 const onChevron = (e: MouseEvent): boolean =>
   e.target instanceof Element && !!e.target.closest('.box-chevron')
 
-export function moveBox(id: string, at: number): void {
-  const { mail, patchMailbox, showToast } = useStore.getState()
+const failed = (e: unknown): void =>
+  useStore.getState().showToast(errorMessage(e), { tone: 'error' })
+
+/** Puts a mailbox at a place in the list, in a group or, with an empty name, in none. */
+function placeBox(id: string, position: number, group: string): void {
+  const { mail, patchMailbox } = useStore.getState()
   const from = mail.boxes.findIndex((b) => b.id === id)
-  if (from < 0 || at < 0 || at >= mail.boxes.length || at === from) return
-  patchMailbox(id, { position: at }).catch((e: unknown) =>
-    showToast(errorMessage(e), { tone: 'error' }),
-  )
+  const box = mail.boxes[from]
+  if (!box || (position === from && group === (box.group ?? ''))) return
+  patchMailbox(id, { position, group }).catch(failed)
 }
+
+/** What a menu is open for: a mailbox or a group. */
+export type BoxMenuFor = { box: Mailbox } | { group: string }
 
 /** The side bar of mail. A phone has BoxOverview in its place. */
 export function Mailboxes() {
@@ -94,8 +107,9 @@ export function Mailboxes() {
   const role = useStore((s) => (s.mail.page ? undefined : s.mail.view.role))
   const hotkeys = useStore((s) => s.prefs.hotkeys)
   const { openMail, startMail } = useStore.getState()
-  const [drag, setDrag] = useState<{ id: string; at: number } | null>(null)
-  const [menu, setMenu] = useState<{ box: Mailbox; x: number; y: number } | null>(null)
+  // `group` is where it lands: that of the row under the pointer.
+  const [drag, setDrag] = useState<{ id: string; at: number; group: string } | null>(null)
+  const [menu, setMenu] = useState<(BoxMenuFor & { x: number; y: number }) | null>(null)
   const total = boxes.reduce((n, b) => n + b.unread, 0)
 
   // The open folder has the mark, not its mailbox as well.
@@ -126,19 +140,64 @@ export function Mailboxes() {
   const allOpen = isOpen(ALL_TOGETHER)
   // While mail is dragged its mailbox shows its folders, to drop it in one.
   const target = useFolders((s) => s.drag?.mailbox)
-  const over = (event: DragEvent<HTMLElement>, index: number): void => {
+  const over = (event: DragEvent<HTMLElement>, index: number, group: string): void => {
     if (!drag) return
     event.preventDefault()
     const box = event.currentTarget.getBoundingClientRect()
     const at = event.clientY > box.top + box.height / 2 ? index + 1 : index
-    if (at !== drag.at) setDrag({ ...drag, at })
+    if (at !== drag.at || group !== drag.group) setDrag({ ...drag, at, group })
+  }
+  /** On the name of a group it goes in there, as the last one. */
+  const overGroup = (event: DragEvent<HTMLElement>, end: number, group: string): void => {
+    if (!drag) return
+    event.preventDefault()
+    if (end !== drag.at || group !== drag.group) setDrag({ ...drag, at: end, group })
   }
   const drop = (): void => {
     if (!drag) return
     const from = boxes.findIndex((b) => b.id === drag.id)
-    moveBox(drag.id, drag.at > from ? drag.at - 1 : drag.at)
+    placeBox(drag.id, drag.at > from ? drag.at - 1 : drag.at, drag.group)
     setDrag(null)
   }
+
+  /** `last`: of its group, or by itself. */
+  const item = (box: Mailbox, i: number, group: string, last: boolean): ReactNode => (
+    <div
+      key={box.id}
+      className={`box-item${drag?.id === box.id ? ' dragging' : ''}${
+        drag?.at === i && drag.group === group ? ' drop-before' : ''
+      }${drag?.at === i + 1 && drag.group === group && last ? ' drop-after' : ''}`}
+      onDragOver={(e) => over(e, i, group)}
+    >
+      <BoxRow
+        box={box}
+        open={compact ? here === box.id : isOpen(box.id)}
+        current={
+          here === box.id && (compact || !isOpen(box.id) || ((inPage || !place[1]) && !inFolder))
+        }
+        onPress={(chevron, go) => {
+          // Small windows have no folders here, so there is nothing to close.
+          if (compact) return go()
+          press(
+            box.id,
+            // With folders in it the inbox has a row of its own to go to.
+            chevron || (!searching && !inPage && (!place[1] || inFolder)),
+            go,
+          )
+        }}
+        onDrag={(e) => {
+          e.dataTransfer.effectAllowed = 'move'
+          e.dataTransfer.setData('text/x-atrium-mailbox', box.id)
+          setDrag({ id: box.id, at: i, group })
+        }}
+        onMenu={(x, y) => setMenu({ box, x, y })}
+      />
+      {!compact && ((isOpen(box.id) && !inPage) || target === box.id) && inAtrium(box) && (
+        <Folders mailbox={box.id} current={place[0] === box.id ? place[1] : null} />
+      )}
+      {!compact && isOpen(box.id) && (inPage || !inAtrium(box)) && <WebFolders box={box} />}
+    </div>
+  )
 
   return (
     <nav className="mail-boxes" aria-label="Mailboxes">
@@ -182,66 +241,131 @@ export function Mailboxes() {
         <ReadyRow />
         {!compact && <PinnedFolders />}
         <div onDrop={drop} onDragEnd={() => setDrag(null)}>
-          {boxes.map((box, i) => (
-            <div
-              key={box.id}
-              className={`box-item${drag?.id === box.id ? ' dragging' : ''}${
-                drag?.at === i ? ' drop-before' : ''
-              }${drag?.at === boxes.length && i === boxes.length - 1 ? ' drop-after' : ''}`}
-              onDragOver={(e) => over(e, i)}
-            >
-              <BoxRow
-                box={box}
-                open={compact ? here === box.id : isOpen(box.id)}
-                current={
-                  here === box.id &&
-                  (compact || !isOpen(box.id) || ((inPage || !place[1]) && !inFolder))
-                }
-                onPress={(chevron, go) => {
-                  // Small windows have no folders here, so there is nothing to close.
-                  if (compact) return go()
-                  press(
-                    box.id,
-                    // With folders in it the inbox has a row of its own to go to.
-                    chevron || (!searching && !inPage && (!place[1] || inFolder)),
-                    go,
-                  )
-                }}
-                onDrag={(e) => {
-                  e.dataTransfer.effectAllowed = 'move'
-                  e.dataTransfer.setData('text/x-atrium-mailbox', box.id)
-                  setDrag({ id: box.id, at: i })
-                }}
-                onMenu={(x, y) => setMenu({ box, x, y })}
-              />
-              {!compact && ((isOpen(box.id) && !inPage) || target === box.id) && inAtrium(box) && (
-                <Folders mailbox={box.id} current={place[0] === box.id ? place[1] : null} />
-              )}
-              {!compact && isOpen(box.id) && (inPage || !inAtrium(box)) && <WebFolders box={box} />}
-            </div>
-          ))}
+          {boxBlocks(boxes).map((block) => {
+            const first = block.boxes[0]
+            if (!first) return null
+            const start = boxes.indexOf(first)
+            const end = start + block.boxes.length
+            // Between two mailboxes in no group the line of the lower one is enough.
+            const ends = !!block.group || !boxes[end] || !!boxes[end].group
+            const rows = (shown: readonly Mailbox[]): ReactNode =>
+              shown.map((box) =>
+                item(box, boxes.indexOf(box), block.group, box === block.boxes.at(-1) && ends),
+              )
+            if (!block.group) return rows(block.boxes)
+            return (
+              <BoxGroup
+                key={groupFold(block.group)}
+                group={block.group}
+                boxes={block.boxes}
+                here={here}
+                dropping={!!drag && drag.group === block.group}
+                onDragOver={(e) => overGroup(e, end, block.group)}
+                onMenu={(x, y) => setMenu({ group: block.group, x, y })}
+              >
+                {rows}
+              </BoxGroup>
+            )
+          })}
         </div>
         <Unfinished />
       </div>
       <Places full={boxes.some((b) => b.kind === 'imap')} />
-      {menu && (
-        <ContextMenu
-          x={menu.x}
-          y={menu.y}
-          label={`Actions for ${menu.box.name}`}
-          onClose={() => setMenu(null)}
-        >
-          <BoxMenu
-            box={menu.box}
-            at={boxes.findIndex((b) => b.id === menu.box.id)}
-            count={boxes.length}
-            onMove={moveBox}
-            close={() => setMenu(null)}
-          />
-        </ContextMenu>
-      )}
+      {menu && <ListMenu menu={menu} onClose={() => setMenu(null)} />}
     </nav>
   )
+}
+
+/** The menu of a mailbox or a group in the list. */
+export function ListMenu({
+  menu,
+  onClose,
+}: {
+  menu: BoxMenuFor & { x: number; y: number }
+  onClose: () => void
+}) {
+  return (
+    <ContextMenu
+      x={menu.x}
+      y={menu.y}
+      label={`Actions for ${'box' in menu ? menu.box.name : menu.group}`}
+      onClose={onClose}
+    >
+      {'box' in menu ? (
+        <BoxMenu box={menu.box} close={onClose} />
+      ) : (
+        <GroupMenu group={menu.group} close={onClose} />
+      )}
+    </ContextMenu>
+  )
+}
+
+/** The name of a group with its mailboxes below it, which it can hide. */
+export function BoxGroup({
+  group,
+  boxes,
+  here,
+  dropping,
+  onDragOver,
+  onMenu,
+  children,
+}: {
+  group: string
+  boxes: readonly Mailbox[]
+  /** The mailbox on the screen. It keeps its row in a closed group, so the mark is never gone. */
+  here?: string | null
+  dropping?: boolean
+  onDragOver?: (event: DragEvent<HTMLElement>) => void
+  onMenu: (x: number, y: number) => void
+  children: (shown: readonly Mailbox[]) => ReactNode
+}) {
+  const id = groupFold(group)
+  const open = useFolders((s) => !s.folded.includes(id))
+  const warn = useStore((s) => boxes.some((b) => boxProblem(b, s.mail.web[b.id])))
+  const list = useId()
+  const shown = open ? boxes : boxes.filter((b) => b.id === here)
+  return (
+    <div className={`box-group${dropping ? ' dropping' : ''}`}>
+      <button
+        className="box-row box-group-name"
+        title={group}
+        aria-expanded={open}
+        aria-controls={list}
+        onDragOver={onDragOver}
+        onClick={() => useFolders.getState().toggleFold(id)}
+        onContextMenu={(e) => {
+          e.preventDefault()
+          onMenu(e.clientX, e.clientY)
+        }}
+        onKeyDown={(e) => menuKey(e, onMenu)}
+      >
+        <span className="box-icon">
+          <Layers size={16} aria-hidden="true" />
+        </span>
+        <span className="truncate">
+          <bdi>{group}</bdi>
+        </span>
+        {!open && warn && <span className="status-dot warn" role="img" aria-label="Needs you" />}
+        <ChevronRight
+          className={`box-chevron${open ? ' open' : ''}`}
+          size={13}
+          aria-hidden="true"
+        />
+        {!open && <Count n={boxes.reduce((n, b) => n + b.unread, 0)} />}
+      </button>
+      <div className="box-group-in" id={list} role="group" aria-label={group}>
+        {children(shown)}
+      </div>
+    </div>
+  )
+}
+
+/** The keys that open the menu of a row. */
+function menuKey(e: KeyboardEvent<HTMLElement>, onMenu: (x: number, y: number) => void): void {
+  if (e.key !== 'ContextMenu' && !(e.key === 'F10' && e.shiftKey)) return
+  e.preventDefault()
+  const at = e.currentTarget.getBoundingClientRect()
+  onMenu(at.left + 40, at.bottom)
 }
 
 /** The same folder of all mailboxes in one list. */
@@ -341,6 +465,7 @@ export function Places({ full, all = false }: { full: boolean; all?: boolean }) 
       ] as const
     }),
   )
+  const some = useStore((s) => s.mail.boxes.length > 0)
   const here = useStore((s) => s.mail.page)
   const opened = useFolders((s) => s.places)
   const list = useId()
@@ -389,6 +514,17 @@ export function Places({ full, all = false }: { full: boolean; all?: boolean }) 
             {show('rules') && <PlaceRow page="rules" icon={Filter} label="Rules" />}
             {show('texts') && <PlaceRow page="texts" icon={Signature} label="Templates" />}
           </>
+        )}
+        {open && some && (
+          <button
+            className="box-row mail-place"
+            onClick={() => useStore.getState().openDialog({ type: 'mail-group' })}
+          >
+            <span className="box-icon">
+              <Layers size={16} aria-hidden="true" />
+            </span>
+            <span className="truncate">New group</span>
+          </button>
         )}
         {open && !isWebVersion && (
           <button
@@ -491,12 +627,7 @@ export function BoxRow({
         e.preventDefault()
         onMenu(e.clientX, e.clientY)
       }}
-      onKeyDown={(e) => {
-        if (e.key !== 'ContextMenu' && !(e.key === 'F10' && e.shiftKey)) return
-        e.preventDefault()
-        const at = e.currentTarget.getBoundingClientRect()
-        onMenu(at.left + 40, at.bottom)
-      }}
+      onKeyDown={(e) => menuKey(e, onMenu)}
     >
       <BoxMark box={box} />
       <span className="box-name">
@@ -659,33 +790,112 @@ export function Unfinished() {
   )
 }
 
-export function BoxMenu({
-  box,
-  at,
-  count,
-  onMove,
+/** A row of a menu, which closes it. */
+function MenuRow({
+  icon: Icon,
+  label,
+  run,
   close,
+  disabled,
+  children,
 }: {
-  box: Mailbox
-  at: number
-  count: number
-  onMove: (id: string, at: number) => void
-  close: () => void
+  icon: LucideIcon
+  label: ReactNode
+  run: () => void
+  close?: () => void
+  disabled?: boolean
+  children?: ReactNode
 }) {
-  const { openDialog, showToast, mail } = useStore.getState()
-  const item = (Icon: LucideIcon, label: string, run: () => void, disabled = false) => (
+  return (
     <button
       type="button"
       className="menu-item"
       disabled={disabled}
       onClick={() => {
-        close()
+        close?.()
         run()
       }}
     >
-      <Icon size={15} aria-hidden="true" /> <span>{label}</span>
+      <Icon size={15} aria-hidden="true" /> <span className="truncate">{label}</span>
+      {children}
     </button>
   )
+}
+
+/** Up and down, for a mailbox or a group. */
+function MoveRows({
+  up,
+  down,
+  close,
+}: Record<'up' | 'down', BoxMove | null> & { close: () => void }) {
+  const go = (move: BoxMove | null) => (): void => {
+    if (move) useStore.getState().patchMailbox(move.id, { position: move.position }).catch(failed)
+  }
+  return (
+    <>
+      <div className="menu-sep" role="separator" />
+      <MenuRow icon={ArrowUp} label="Move up" run={go(up)} close={close} disabled={!up} />
+      <MenuRow icon={ArrowDown} label="Move down" run={go(down)} close={close} disabled={!down} />
+    </>
+  )
+}
+
+function GroupMenu({ group, close }: { group: string; close: () => void }) {
+  const boxes = useStore((s) => s.mail.boxes)
+  return (
+    <>
+      <MenuRow
+        icon={Pencil}
+        label="Edit group…"
+        run={() => useStore.getState().openDialog({ type: 'mail-group', group })}
+        close={close}
+      />
+      <MenuRow
+        icon={Ungroup}
+        label="Ungroup"
+        run={() =>
+          void putInGroup(
+            boxes.filter((b) => b.group === group).map((b) => b.id),
+            '',
+          ).catch(failed)
+        }
+        close={close}
+      />
+      <MoveRows up={stepGroup(boxes, group, -1)} down={stepGroup(boxes, group, 1)} close={close} />
+    </>
+  )
+}
+
+function BoxMenu({ box, close }: { box: Mailbox; close: () => void }) {
+  const [grouping, setGrouping] = useState(false)
+  const boxes = useStore((s) => s.mail.boxes)
+  const { openDialog, showToast } = useStore.getState()
+  const item = (icon: LucideIcon, label: string, run: () => void) => (
+    <MenuRow icon={icon} label={label} run={run} close={close} />
+  )
+  if (grouping)
+    return (
+      <>
+        <button type="button" className="menu-item menu-back" onClick={() => setGrouping(false)}>
+          <ChevronLeft size={15} aria-hidden="true" />
+          <span>Group</span>
+        </button>
+        {groupNames(boxes)
+          .filter((group) => group !== box.group)
+          .map((group) => (
+            <MenuRow
+              key={group}
+              icon={Layers}
+              label={<bdi>{group}</bdi>}
+              run={() => void putInGroup([box.id], group).catch(failed)}
+              close={close}
+            />
+          ))}
+        {item(Plus, 'New group…', () => openDialog({ type: 'mail-group', mailbox: box.id }))}
+        {box.group &&
+          item(Ungroup, 'Remove from group', () => void putInGroup([box.id], '').catch(failed))}
+      </>
+    )
   return (
     <>
       {item(Pencil, 'Edit mailbox…', () => openDialog({ type: 'mail-edit', id: box.id }))}
@@ -702,14 +912,15 @@ export function BoxMenu({
       {box.kind === 'imap' &&
         item(FolderPlus, 'New folder…', () => openDialog({ type: 'mail-folder', mailbox: box.id }))}
       {!isWebVersion &&
-        fasterWay(box, mail.boxes) &&
+        fasterWay(box, boxes) &&
         item(Zap, 'Faster, in Atrium itself…', () =>
           openDialog({ type: 'mail-add', instead: box.id }),
         )}
       {item(Signature, 'Signature…', () => useStore.getState().openMailPage('texts'))}
-      <div className="menu-sep" role="separator" />
-      {item(ArrowUp, 'Move up', () => onMove(box.id, at - 1), at <= 0)}
-      {item(ArrowDown, 'Move down', () => onMove(box.id, at + 1), at >= count - 1)}
+      <MenuRow icon={Layers} label="Group" run={() => setGrouping(true)}>
+        <ChevronRight size={14} className="menu-more" aria-hidden="true" />
+      </MenuRow>
+      <MoveRows up={stepBox(boxes, box.id, -1)} down={stepBox(boxes, box.id, 1)} close={close} />
     </>
   )
 }

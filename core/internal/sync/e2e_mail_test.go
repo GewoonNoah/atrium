@@ -155,6 +155,46 @@ func square(t *testing.T, size int, c color.Color) []byte {
 	return b.Bytes()
 }
 
+func TestTheGroupOfAMailboxTravels(t *testing.T) {
+	const one, two, three = "one@org.example", "two@org.example", "three@org.example"
+	a, b := newComputer(t, "alpha"), newComputer(t, "beta")
+	for _, email := range []string{one, two, three} {
+		a.add(web(boxes.ProviderOutlook, email, email[:3]))
+	}
+	a.update(one, boxes.Patch{Group: ptr("Office")})
+	pair(t, a, b)
+	alike := func(when string, groups ...string) {
+		t.Helper()
+		for i, email := range []string{one, two, three} {
+			if x, y := a.box(email).Group, b.box(email).Group; x != groups[i] || y != groups[i] {
+				t.Fatalf("%s: %s is in %q and %q, not %q", when, email, x, y, groups[i])
+			}
+		}
+	}
+	alike("a new computer", "Office", "", "")
+	b.update(three, boxes.Patch{Group: ptr("Office")})
+	settle(b.device, a.device)
+	alike("one more", "Office", "", "Office")
+	order := func(c *computer) (out string) {
+		list, err := c.mail.Mailboxes(c.ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range list {
+			out += m.Name + " "
+		}
+		return out
+	}
+	if x, y := order(a), order(b); x != "one thr two " || y != x {
+		t.Errorf("order: %q and %q", x, y)
+	}
+	a.update(one, boxes.Patch{Group: ptr("")})
+	settle(a.device, b.device)
+	alike("out of it", "", "", "Office")
+	a.quiet()
+	b.quiet()
+}
+
 func TestTheLogoOfAMailboxTravels(t *testing.T) {
 	red, blue := square(t, 200, color.RGBA{200, 0, 0, 255}), square(t, 200, color.RGBA{0, 0, 200, 255})
 	// Black on white: that one has another picture for dark themes.

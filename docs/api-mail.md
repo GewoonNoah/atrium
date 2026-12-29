@@ -26,7 +26,7 @@ A route that changes something and has nothing to give back answers `204`, or `{
 | `POST /v1/mail/microsoft/sign-ins` | `{email, name?, sender?}` or `{mailbox_id}` | `{id, url, state}`. Open `url` in the browser of the person; the core waits ten minutes on a port of this computer. With `mailbox_id` it is a new sign-in for that mailbox. |
 | `GET /v1/mail/microsoft/sign-ins/{id}` | | The same, with `state` `waiting`, `done` (and `mailbox`) or `failed` (and `error`) |
 | `DELETE /v1/mail/microsoft/sign-ins/{id}` | | Stops waiting |
-| `PATCH /v1/mail/mailboxes/{id}` | `{name?, sender?, color?, logo?, position?, notify?, password?}` | `Mailbox` |
+| `PATCH /v1/mail/mailboxes/{id}` | `{name?, sender?, color?, logo?, position?, group?, notify?, password?}` | `Mailbox` |
 | `DELETE /v1/mail/mailboxes/{id}` | | Forgets the mailbox here, with its planned mail, rules and snoozes. On the server nothing changes. |
 | `POST /v1/mail/mailboxes/{id}/reconnect` | | `Mailbox` |
 | `PUT /v1/mail/mailboxes/{id}/unread` | `{unread}` | Only for a web mailbox: the count that its page shows |
@@ -39,6 +39,7 @@ A route that changes something and has nothing to give back answers `204`, or `{
 
 - `provider` is `microsoft`, `gmail`, `imap`, `outlook`, `outlook-live`, `gmail-web` or `owa`. `kind` is `web` for the last four and `imap` for the others.
 - `name` is what the person sees. `sender` is the name that others see on a mail, empty for only the address; a web mailbox has none.
+- `group` is the name of the group that the mailbox is in, at most 60 characters; empty takes it out. A group is there as long as a mailbox is in it, so to rename one, change it for each of its mailboxes. The list keeps the mailboxes of a group together, where the first of them is, and `position` counts in that order.
 - `logo` in a change is a PNG, JPEG or GIF of at most 5 MB in base64, or empty to take it away. In a `Mailbox` it is a small square PNG as a data address. It syncs to the other computers of the Atrium account. `logo_dark` is the same for dark themes; without it `logo` is good there too. A new mailbox gets its logo a little later, with a `mail.mailbox` event, when the site of its domain has one.
 - A server is `{host, port, security}`, with `tls`, `starttls`, or `none` for a server on this computer.
 - `state` is `connecting`, `connected`, `needs_password`, `offline` or `web`; `error` says why.
