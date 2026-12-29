@@ -1,30 +1,25 @@
 import {
   Archive,
   Clock,
-  ExternalLink,
-  Forward,
   Mail,
   MailOpen,
   MoreHorizontal,
   Paperclip,
-  Reply,
   Star,
-  Trash2,
   type LucideIcon,
 } from 'lucide-react'
 import { memo, type KeyboardEvent, type MouseEvent } from 'react'
 import { useFaceSize } from '@/hooks/useFaceSize'
 import { useNow } from '@/hooks/useNow'
-import { pageDoesMore, pageLabel, personName, placeOf, writesHere } from '@/lib/mail'
+import { personName, placeOf } from '@/lib/mail'
 import { showMailKey, type MailKey } from '@/lib/mailKeys'
 import { mailRowKey } from '@/lib/mixed'
 import { formatRelative } from '@/lib/time'
 import { useStore } from '@/store'
-import { mailBeside, readsHere } from '@/store/selectors'
+import { mailBeside } from '@/store/selectors'
 import { useSwipeActions } from '../SwipeActions'
 import { BoxTag } from './BoxMark'
-import { answerMail } from './compose'
-import { mailSwipe, toggleStar, toggleUnread } from './keys'
+import { mailSwipe, toggleUnread } from './keys'
 import { askSnooze } from './later'
 import { MailFace } from './MailFace'
 
@@ -180,79 +175,5 @@ function Tool({ icon: Icon, label, action, onClick }: ActionProps) {
     >
       <Icon size={15} />
     </button>
-  )
-}
-
-function Item({ icon: Icon, label, action, onClick }: ActionProps) {
-  const keys = showMailKey(
-    action,
-    useStore((s) => s.prefs.hotkeys),
-  )
-  return (
-    <button type="button" className="menu-item" onClick={onClick}>
-      <Icon size={15} aria-hidden="true" />
-      <span className="truncate">{label}</span>
-      {keys && <span className="hint keys">{keys}</span>}
-    </button>
-  )
-}
-
-/** What can be done with a mail between the chats. */
-export function InboxMailMenu({ id, close }: { id: string; close: () => void }) {
-  const m = useStore((s) => s.mail.messages[id])
-  const box = useStore((s) => s.mail.boxes.find((b) => b.id === m?.mailbox_id))
-  const here = useStore((s) => readsHere(s, id))
-  if (!m) return null
-  const { moveMail, openInboxMail, openInPage } = useStore.getState()
-  // The answer is written beside the list, with the mail behind it, or in the page of Gmail.
-  const answer = (kind: 'reply' | 'forward'): void => {
-    if (!m.web || writesHere(box)) openInboxMail(id)
-    void answerMail(id, kind)
-  }
-  const item = (action: MailKey, icon: LucideIcon, label: string, run: () => void) => (
-    <Item
-      icon={icon}
-      label={label}
-      action={action}
-      onClick={() => {
-        close()
-        run()
-      }}
-    />
-  )
-  return (
-    <>
-      {here && (
-        <>
-          {item('reply', Reply, 'Reply', () => answer('reply'))}
-          {item('forward', Forward, 'Forward', () => answer('forward'))}
-          <div className="menu-sep" role="separator" />
-        </>
-      )}
-      {m.web && (
-        <button
-          type="button"
-          className="menu-item"
-          onClick={() => {
-            close()
-            openInPage(id)
-          }}
-        >
-          <ExternalLink size={15} aria-hidden="true" />
-          <span className="truncate">{pageLabel(box)}</span>
-        </button>
-      )}
-      {item(
-        'unread',
-        m.unread ? MailOpen : Mail,
-        m.unread ? 'Mark as read' : 'Mark as unread',
-        () => toggleUnread([id]),
-      )}
-      {(!m.web || pageDoesMore(box)) &&
-        item('star', Star, m.starred ? 'Remove the star' : 'Add a star', () => toggleStar([id]))}
-      {item('snooze', Clock, 'Snooze', () => askSnooze([id]))}
-      {item('archive', Archive, 'Archive', () => void moveMail([id], { role: 'archive' }))}
-      {item('trash', Trash2, 'Move to the trash', () => void moveMail([id], { role: 'trash' }))}
-    </>
   )
 }

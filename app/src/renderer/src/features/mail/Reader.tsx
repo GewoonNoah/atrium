@@ -29,14 +29,7 @@ import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 import { getClient } from '@/api/session'
 import type { MailAddress, MailAttachment, MailBody, MailMessage } from '@/api/mail'
 import { Popover } from '@/components/Popover'
-import {
-  formatAddress,
-  messageFolder,
-  pageDoesMore,
-  pageLabel,
-  personName,
-  webMailOf,
-} from '@/lib/mail'
+import { formatAddress, pageDoesMore, pageLabel, personName, webMailOf } from '@/lib/mail'
 import { useDarkPage } from '@/hooks/useDarkPage'
 import { isReadyAnswer } from '@/lib/mailAnswers'
 import { showMailKey, type MailKey } from '@/lib/mailKeys'
@@ -56,6 +49,7 @@ import { MoveMenu } from './MoveMenu'
 import { canShow, MAX_PREVIEW, openMailFile, PREVIEW, saveMailFile } from './openFile'
 import { prepareAnswer, useAnswers } from './ready'
 import { RemindMenu } from './RemindMenu'
+import { useMailRole } from './role'
 import { PersonButton } from './PersonCard'
 import { Sender } from './Sender'
 import { shareMail, shareMailFile } from './share'
@@ -342,12 +336,7 @@ function Toolbar({
   onOriginal: () => void
   onAbout: () => void
 }) {
-  const folder = useStore((s) => messageFolder(m, s.mail.folders[m.mailbox_id]))
-  const role = useStore((s) => {
-    // The list says where web mail is: what was thrown away has a way back.
-    const { role: listed } = s.mail.view
-    return folder?.role ?? (m.web && m.folder && !s.mail.page ? listed : undefined)
-  })
+  const { folder, role } = useMailRole(m)
   const { moveMail, closeMessageMail, loadMailFolders, snoozeMail, openDialog, openInPage } =
     useStore.getState()
   const web = page !== null

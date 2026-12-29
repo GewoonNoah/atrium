@@ -93,7 +93,8 @@ import { useStore } from '@/store'
 import { mixedMail, mixedMore, mixedView } from '@/store/selectors'
 import { groupCount } from './CommunitiesPage'
 import { InboxEdge } from './InboxEdge'
-import { InboxMailMenu, InboxMailRow } from './mail/InboxMailRow'
+import { InboxMailRow } from './mail/InboxMailRow'
+import { MailMenu } from './mail/MailMenu'
 import { NetworkMenu } from './NetworkMenu'
 import { writeNext } from './commands'
 import { chatActionLook, chatActionWord, hasOwnWindow, runChatAction } from './chatActions'
@@ -570,7 +571,7 @@ export function Inbox() {
           onClose={() => setMenu(null)}
         >
           {'mail' in menu.about ? (
-            <InboxMailMenu id={menu.about.mail} close={() => setMenu(null)} />
+            <MailMenu inInbox ids={[menu.about.mail]} close={() => setMenu(null)} />
           ) : (
             <ChatMenu inList conversation={menu.about} close={() => setMenu(null)} />
           )}

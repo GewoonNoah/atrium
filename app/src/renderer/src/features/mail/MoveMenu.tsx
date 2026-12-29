@@ -37,12 +37,13 @@ export function MoveMenu({
         </button>
       )}
     >
-      {(close) => <Choices ids={ids} mailbox={mailbox} from={from} close={close} />}
+      {(close) => <FolderChoices ids={ids} mailbox={mailbox} from={from} close={close} />}
     </Popover>
   )
 }
 
-function Choices({
+/** The folders of a mailbox to put mail in. */
+export function FolderChoices({
   ids,
   mailbox,
   from,

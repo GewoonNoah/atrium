@@ -39,7 +39,6 @@ import {
   pageLabel,
   personName,
   viewKey,
-  webMailOf,
   type MailFilter,
 } from '@/lib/mail'
 import { folderLabel } from '@/lib/mailFolders'
@@ -56,7 +55,10 @@ import { toggleUnread } from './keys'
 import { useSwipeActions } from '../SwipeActions'
 import { mailSwipe } from './keys'
 import { askSnooze } from './later'
+import { MailMenu } from './MailMenu'
 import { MoveMenu } from './MoveMenu'
+import { mailboxOf } from './role'
+import { ContextMenu } from '../RowMenu'
 import { MailFace } from './MailFace'
 import { signInAtBox } from './signIn'
 
@@ -84,6 +86,11 @@ export function MailList() {
     s.mail.refreshProblem?.key === folderKey ? s.mail.refreshProblem.message : null,
   )
   const [asked, setAsked] = useState(false)
+  const [menu, setMenu] = useState<{ ids: readonly string[]; x: number; y: number } | null>(null)
+  const onMenu = useCallback((id: string, x: number, y: number) => {
+    const { selected } = useStore.getState().mail
+    setMenu({ ids: selected.includes(id) ? selected : [id], x, y })
+  }, [])
   const checking = reading || asked
   const compactMail = useCompactMail()
   const cursorId = useStore((s) => s.mail.cursorId)
@@ -287,12 +294,28 @@ export function MailList() {
             onScroll={onScroll}
           >
             {ids.map((id) => (
-              <Row key={id} id={id} tabbable={id === focusId} mixed={!view.mailbox} />
+              <Row
+                key={id}
+                id={id}
+                tabbable={id === focusId}
+                mixed={!view.mailbox}
+                onMenu={onMenu}
+              />
             ))}
             <End key="end" />
           </Virtualizer>
         )}
       </div>
+      {menu && (
+        <ContextMenu
+          x={menu.x}
+          y={menu.y}
+          label="Actions for this mail"
+          onClose={() => setMenu(null)}
+        >
+          <MailMenu ids={menu.ids} close={() => setMenu(null)} />
+        </ContextMenu>
+      )}
     </section>
   )
 }
@@ -546,15 +569,6 @@ function ServerSearch() {
   )
 }
 
-/** The mailbox of these mails, or null when they are of several or Atrium cannot move them there. */
-function mailboxOf(ids: readonly string[]): string | null {
-  const { messages, boxes: all } = useStore.getState().mail
-  const boxes = new Set(ids.map((id) => messages[id]?.mailbox_id))
-  const [first] = boxes
-  if (boxes.size !== 1 || !first) return null
-  return !ids.some(webMailOf) || pageDoesMore(all.find((b) => b.id === first)) ? first : null
-}
-
 /** What hangs on the pointer while mail is dragged. */
 function dragLabel(text: string): HTMLElement {
   const el = document.createElement('div')
@@ -661,9 +675,10 @@ interface RowProps {
   tabbable: boolean
   /** Mail of several mailboxes together: show which one. */
   mixed: boolean
+  onMenu: (id: string, x: number, y: number) => void
 }
 
-const Row = memo(function Row({ id, tabbable, mixed }: RowProps) {
+const Row = memo(function Row({ id, tabbable, mixed, onMenu }: RowProps) {
   const m = useStore((s) => s.mail.messages[id])
   const box = useStore((s) => s.mail.boxes.find((b) => b.id === m?.mailbox_id))
   const [active, cursor, selected] = useStore(
@@ -693,14 +708,26 @@ const Row = memo(function Row({ id, tabbable, mixed }: RowProps) {
       s.selectMail(id, event.shiftKey)
     else s.openMessageMail(id)
   }
-  const onKeyDown = (event: KeyboardEvent): void => {
+  const onKeyDown = (event: KeyboardEvent<HTMLElement>): void => {
+    if (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey)) {
+      event.preventDefault()
+      const at = event.currentTarget.getBoundingClientRect()
+      return onMenu(id, at.left + 48, at.top + at.height / 2)
+    }
     if (event.key !== ' ') return
     event.preventDefault()
     useStore.getState().selectMail(id)
   }
 
   return (
-    <div {...fingers.props} className={`row-wrap mail-row-wrap${compact ? ' mail-compact' : ''}`}>
+    <div
+      {...fingers.props}
+      className={`row-wrap mail-row-wrap${compact ? ' mail-compact' : ''}`}
+      onContextMenu={(event) => {
+        event.preventDefault()
+        onMenu(id, event.clientX, event.clientY)
+      }}
+    >
       {fingers.buttons}
       <button
         className={`row mail-row${active ? ' active' : ''}${cursor ? ' cursor' : ''}${

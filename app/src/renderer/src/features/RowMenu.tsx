@@ -451,12 +451,20 @@ function MenuAtMouse({ x, y, label, onClose, children }: ContextProps) {
   useLayoutEffect(() => {
     const el = ref.current
     if (!el) return
-    const { width, height } = el.getBoundingClientRect()
-    const safe = safeArea()
-    setAt({
-      left: Math.max(safe.left + 8, Math.min(x, window.innerWidth - safe.right - width - 8)),
-      top: Math.max(safe.top + 8, Math.min(y, window.innerHeight - safe.bottom - height - 8)),
-    })
+    const place = (): void => {
+      // Not its rectangle: that is smaller while it comes up.
+      const { offsetWidth: width, offsetHeight: height } = el
+      const safe = safeArea()
+      setAt({
+        left: Math.max(safe.left + 8, Math.min(x, window.innerWidth - safe.right - width - 8)),
+        top: Math.max(safe.top + 8, Math.min(y, window.innerHeight - safe.bottom - height - 8)),
+      })
+    }
+    place()
+    // Another part of the menu, such as the folders, can be larger.
+    const watch = new ResizeObserver(place)
+    watch.observe(el)
+    return () => watch.disconnect()
   }, [x, y])
 
   useEffect(() => {
