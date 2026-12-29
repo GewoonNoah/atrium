@@ -17,6 +17,16 @@ export function passwordStore(env: Env, argv: readonly string[]): string | null 
   return 'gnome-libsecret'
 }
 
+/** Window managers that place, move and close the windows themselves. */
+const TILING =
+  /^(hyprland|sway|swayfx|i3|niri|river|qtile|bspwm|awesome|dwm|dwl|xmonad|herbstluftwm|leftwm|mangowc)$/i
+
+/** Whether the system does all that a title bar is for, so that one in Atrium is only an empty strip. */
+export function managesWindows(platform: string, env: Env): boolean {
+  if (platform !== 'linux') return false
+  return (env.XDG_CURRENT_DESKTOP ?? '').split(':').some((name) => TILING.test(name))
+}
+
 /** Says that Atrium wrote the entry, and so may change it. */
 const MARK = 'X-Atrium-Entry=AppImage'
 /** The name of the entry in the .deb too, and what the window calls itself. */

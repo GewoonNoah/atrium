@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer, webFrame, type IpcRendererEvent } from 'ele
 import type { Language } from '../shared/languages'
 import {
   IPC,
+  NO_TITLE_BAR,
   type AtriumBridge,
   type CoreStatus,
   type LoginWindowParams,
@@ -23,6 +24,7 @@ function subscribe<T>(channel: string, listener: (value: T) => void): () => void
 
 const bridge: AtriumBridge = {
   platform: process.platform,
+  titleBar: !process.argv.includes(NO_TITLE_BAR),
   getAppVersion: () => ipcRenderer.invoke(IPC.getAppVersion),
   getConnection: () => ipcRenderer.invoke(IPC.getConnection),
   restartCore: () => ipcRenderer.invoke(IPC.restartCore),

@@ -39,8 +39,8 @@ followFront(leads(useStore.getState()), () => {
 })
 if (!isPane && !useStore.getState().soloKey)
   startSplit({ handsfree: () => useHands.getState().toggle(), reload: () => void reloadPage() })
-// The title bar is part of the page around a pane.
-if (window.atrium && !isPane) document.documentElement.dataset.chrome = 'desktop'
+// The title bar is part of the page around a pane, and some systems have their own.
+if (window.atrium?.titleBar && !isPane) document.documentElement.dataset.chrome = 'desktop'
 
 const root = document.getElementById('root')
 if (!root) throw new Error('Missing #root')

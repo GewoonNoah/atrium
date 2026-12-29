@@ -440,6 +440,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- On Hyprland, Sway and other systems that manage the windows themselves, Atrium no longer has an empty bar at the top, below the title bar of the system.
 - With more than 1000 contacts you can merge people from the contact details again. Everybody in your groups counts as a contact, and those could push out the people you have a chat with: then the accounts and **Merge with another contact** were missing. Suggestions to merge now also start with people you have a chat with.
 - Messages of bots look better, such as those of GitHub in Slack: tables show as tables, lists as lists, and the fields and the line at the bottom stand by themselves instead of in one long sentence. The list of chats shows bold text in bold, leaves out signs such as `**` and the addresses of links, and says who wrote the last message instead of showing a code.
 - When you called somebody on WhatsApp, they could see and hear you while your screen stayed on “Ringing…”, without their picture and sound. Atrium now tells WhatsApp what a phone tells it too, and shows the picture of the other person as soon as it is there. Pictures that lie on their side are turned the right way.
