@@ -1,0 +1,91 @@
+/*
+ * On Windows and Linux the system draws its window buttons over the page, at the top right. In a
+ * window with room for it the page goes on to the top edge, and what is at the top right keeps
+ * clear of them. With a banner, a split screen or a window that shows its name the bar stays, and
+ * in a narrow window too: there every column can be the one at the right.
+ */
+:root[data-controls='right'] {
+  /* How much the buttons take. A browser that does not tell gets the width of Windows. */
+  --controls: calc(
+    100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, calc(100vw - 140px))
+  );
+}
+
+@media (min-width: 1001px) {
+  :root[data-controls='right'] {
+    & .titlebar:empty:has(+ .shell:not(.solo)) {
+      position: absolute;
+      inset: 0 0 auto;
+      background: none;
+      pointer-events: none;
+    }
+
+    /* These start below the bar, so it has to look like one again. */
+    &:has(.lightbox, .call[data-size='large']) .titlebar {
+      z-index: 60;
+      background: var(--rail) !important;
+    }
+
+    & .titlebar:empty + .shell:not(.solo) {
+      & .rail {
+        padding-top: 16px;
+      }
+
+      & > .thread:last-child > .chat-head,
+      & .mail-web > header,
+      & .cal-head {
+        padding-right: calc(var(--controls) + 14px);
+      }
+
+      & .mail-reader:last-child {
+        container: mail-reader / inline-size;
+
+        & > :is(.mail-tools, .mail-compose-head) {
+          padding-right: calc(var(--controls) + 14px);
+
+          /* A wide list leaves no room for the buttons of both. */
+          @container mail-reader (max-width: 600px) {
+            box-sizing: content-box;
+            padding-top: var(--titlebar);
+            padding-right: 14px;
+          }
+        }
+      }
+
+      /* No heading of one line here. A border stays where it is while the page scrolls. */
+      & > main:not(.thread, .mail, .settings, .cal-page),
+      & > :is(.panel, .side-panel),
+      & .settings-body,
+      & .mail-sender,
+      & .mail-page {
+        border-top: var(--titlebar) solid transparent;
+      }
+
+      /* The window moves by its headings, and what you can click in them still works. */
+      & :is(.chat-head, .mail-tools, .mail-compose-head, .cal-head) {
+        -webkit-app-region: drag;
+      }
+
+      &
+        :is(
+          .rail,
+          .inbox-head,
+          .chat-head,
+          .mail-tools,
+          .mail-compose-head,
+          .mail-web > header,
+          .mail-boxes,
+          .cal-side,
+          .cal-head,
+          .settings > nav
+        )
+        :is(button, a, input, select, textarea, label, [role='button']) {
+        -webkit-app-region: no-drag;
+      }
+    }
+
+    & :is(.float, .dialog, .dlg, .toast, .call) {
+      -webkit-app-region: no-drag;
+    }
+  }
+}

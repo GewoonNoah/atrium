@@ -421,7 +421,6 @@ export type ThemeMode = 'system' | 'light' | 'dark'
 /** All "#rrggbb". */
 export interface WindowColors {
   page: string
-  bar: string
   symbols: string
 }
 

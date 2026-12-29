@@ -440,6 +440,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- On Windows and Linux there is no empty bar above your chats any more. The page goes on to the top of the window, with the window buttons in the heading of the chat, the mail or the calendar. You move the window by that heading. In a narrow window, with a split screen and in a window that shows its name, the bar stays.
 - On Hyprland, Sway and other systems that manage the windows themselves, Atrium no longer has an empty bar at the top, below the title bar of the system.
 - With more than 1000 contacts you can merge people from the contact details again. Everybody in your groups counts as a contact, and those could push out the people you have a chat with: then the accounts and **Merge with another contact** were missing. Suggestions to merge now also start with people you have a chat with.
 - Messages of bots look better, such as those of GitHub in Slack: tables show as tables, lists as lists, and the fields and the line at the bottom stand by themselves instead of in one long sentence. The list of chats shows bold text in bold, leaves out signs such as `**` and the addresses of links, and says who wrote the last message instead of showing a code.
