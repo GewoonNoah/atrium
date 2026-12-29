@@ -156,10 +156,11 @@ export function ContactPanel({
         </section>
       )}
       <ChatPreferences conversation={conversation} withLabels />
-      {dm && contact && (
+      {dm && conversation.contactId && (
         <section>
           <h3 className="section-label">Accounts</h3>
-          <Identities contact={contact} chats={conversation.chats} />
+          {/* With very many contacts, not all of them are loaded. Merging works without. */}
+          {contact && <Identities contact={contact} chats={conversation.chats} />}
           <button
             className="link-btn panel-merge"
             onClick={() => openDialog({ type: 'merge', key: conversation.key })}

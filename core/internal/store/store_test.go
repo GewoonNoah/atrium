@@ -226,6 +226,26 @@ func TestSuggestsAcrossAccountsOfOneNetwork(t *testing.T) {
 	}
 }
 
+// Everybody in a group is a contact. They must not push out the people the user writes with.
+func TestPeopleWithAChatComeBeforeOthers(t *testing.T) {
+	s, ctx := open(t), context.Background()
+	for i := range 60 {
+		for _, network := range []string{"whatsapp", "slack"} {
+			id := fmt.Sprintf("member%d", i)
+			must[string](t)(s.UpsertIdentity(ctx, IdentityInput{Network: network, RemoteID: id, Name: fmt.Sprintf("Anna Member%d", i)}))
+		}
+	}
+	one, two := dm(t, s, "linkedin", "zoe-1", "Zoe Young"), dm(t, s, "whatsapp", "zoe-2", "Zoe Young")
+	got := must[[]*model.Contact](t)(s.ListContacts(ctx, "", 3))
+	if len(got) != 3 || got[0].DisplayName != "Anna Member0" || got[1].DisplayName != "Zoe Young" || got[2].DisplayName != "Zoe Young" {
+		t.Errorf("contacts: %+v", got)
+	}
+	first := must[[]model.MergeSuggestion](t)(s.Suggestions(ctx))[0].ContactIDs
+	if first != [2]string{one.ContactID, two.ContactID} && first != [2]string{two.ContactID, one.ContactID} {
+		t.Errorf("suggested %v first", first)
+	}
+}
+
 // Earlier versions stored the ID that LinkedIn, Slack and Bluesky use themselves as a handle.
 func TestInternalIDIsNoHandle(t *testing.T) {
 	s, ctx := open(t), context.Background()

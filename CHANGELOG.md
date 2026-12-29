@@ -437,6 +437,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- With more than 1000 contacts you can merge people from the contact details again. Everybody in your groups counts as a contact, and those could push out the people you have a chat with: then the accounts and **Merge with another contact** were missing. Suggestions to merge now also start with people you have a chat with.
 - Signing in to Slack on the website works again. It stopped at **Launching** with the name of your workspace, and also did not go on after **use Slack in your browser**.
 - Connecting an account now goes on when you leave the page while the sign-in window is open or Atrium is still connecting. Before, that stopped it without a word and the account never came. Atrium tells you when it is connected, or what went wrong.
 - <kbd>Esc</kbd> now also closes an open mail after you clicked in its text, as it does with a chat.
