@@ -395,7 +395,7 @@ func TestMovingWebMailAndGettingItsFiles(t *testing.T) {
 		t.Errorf("a picture: %d %q", res.StatusCode, body)
 	}
 	var saved struct{ Path string }
-	folder := t.TempDir()
+	folder := downloadDir(t)
 	if text, failed := c.mail("download_mail_file", map[string]any{"id": ids[0], "folder": folder}, &saved); failed {
 		t.Fatalf("download: %s", text)
 	}

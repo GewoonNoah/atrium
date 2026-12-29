@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/IAMichan/atrium/core/internal/agent"
+	"github.com/IAMichan/atrium/core/internal/tempdir"
 )
 
 func allow(t *testing.T, ts *httptest.Server, level string) {
@@ -159,7 +160,7 @@ func TestAnAgentWithFullAccessWritesMessages(t *testing.T) {
 	if err := json.Unmarshal([]byte(text), &withFile); err != nil || len(withFile.Attachments) != 1 {
 		t.Fatalf("send_file: %q", text)
 	}
-	folder := t.TempDir()
+	folder := downloadDir(t)
 	for _, want := range []string{"note.txt", "note (2).txt"} { // a second download never replaces the first
 		var saved struct{ Path string }
 		c.must("download_file", map[string]any{"media_id": withFile.Attachments[0].ID, "name": "note.txt", "folder": folder}, &saved)
@@ -498,4 +499,22 @@ func listen(t *testing.T, ts *httptest.Server) <-chan streamEvent {
 		}
 	}()
 	return out
+}
+
+// downloadDir gives a new folder in the download folder of agents, without links in its name.
+func downloadDir(t *testing.T) string {
+	t.Helper()
+	base, err := tempdir.Private("atrium-agent")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir, err := os.MkdirTemp(base, "test-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	if dir, err = filepath.EvalSymlinks(dir); err != nil {
+		t.Fatal(err)
+	}
+	return dir
 }

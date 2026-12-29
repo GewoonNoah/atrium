@@ -13,6 +13,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Turning on Atrium in the cloud from a browser now asks you to sign in again when you signed in there more than 15 minutes ago. Whoever gets hold of an open browser can then no longer get at what your account syncs that way. The app on your computer still turns it on at any time.
 - The sync server stays within its memory when somebody asks for much and does not read it, small records count for the room they really take, and asking to approve a device no longer tells whether an account exists.
 - On macOS and Linux the databases with your chats, mail, calendars and settings that sync are now readable only by you, each by itself. Until now only the folder around them kept other people on the computer out.
+- AI agents can now only save downloads and chat exports in `atrium-agent` in the temporary files. They could create a new file in any folder without asking you, also with read access. `atriumd mail file` saves there too.
 - AI agents can no longer send files from the folder of the Atrium app itself, such as the sign-ins of web mailboxes, or the saved sign-ins of GitHub CLI, Google Cloud, Claude Code and Codex.
 - Photos and files of disappearing messages, removed chats and removed accounts now also go from your computer, and removing a mailbox removes its words from the search index.
 - The log no longer has phone numbers, names or tokens that the networks put in it.

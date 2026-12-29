@@ -141,7 +141,7 @@ var (
 	reminderID  = need(text("reminder_id", "The id from list_reminders."))
 	scheduledID = need(text("scheduled_id", "The id from list_scheduled."))
 	replyTo     = text("reply_to", "Optional: the id of a message in this chat to answer.")
-	folder      = text("folder", "Optional: the folder to save in. Without it a folder in the temporary files is used.")
+	folder      = text("folder", "Optional: a folder inside the download folder, atrium-agent in the temporary files. Without it the file goes in the download folder. Other places are refused.")
 )
 
 // --- accounts ----------------------------------------------------------------

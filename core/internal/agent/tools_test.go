@@ -95,7 +95,7 @@ func TestSavedFilesHaveASafeName(t *testing.T) {
 	if got := safeName(strings.Repeat("é", 300) + ".pdf"); len(got) > 150 || !strings.HasSuffix(got, ".pdf") {
 		t.Errorf("a long name became %q", got)
 	}
-	dir := t.TempDir()
+	dir := downloads(t)
 	if _, err := save(failing{}, dir, "a.txt"); err == nil {
 		t.Error("half a file counts as saved")
 	}

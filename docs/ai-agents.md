@@ -279,6 +279,6 @@ The program is a small one that comes with Atrium (`core/cmd/atrium-agent`), cop
 
 An agent cannot send files from places for keys and passwords, such as `.ssh` and the profiles of browsers, or from the data folder of Atrium. The question shows the name and size of a file, and a photo itself. This helps against an agent that is misled by a message; a program that can copy your files can get around it.
 
-Files that an agent downloads go to the folder it names, or to `atrium-agent` in the temporary files. They are not removed by Atrium.
+Files that an agent downloads or exports go to `atrium-agent` in the temporary files, or to a folder inside it. An agent cannot save anywhere else, so that a message cannot talk it into putting a file where programs start or where another agent reads its instructions. Move the file yourself when you want it elsewhere. They are not removed by Atrium.
 
 If Atrium restarts, open requests are forgotten and the agent has to ask again.

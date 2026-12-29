@@ -263,15 +263,37 @@ func (c *client) save(from io.Reader, folder, name string) (any, error) {
 	return save(from, folder, name)
 }
 
+// downloadFolder gives the folder to save in: the one for downloads, or a folder in it. An agent
+// names it, also one that only reads, and a new file elsewhere can steer the computer or another
+// agent, such as one in the folder of programs that start by themselves. Links and ".." are followed
+// before the check.
+func downloadFolder(folder string) (string, error) {
+	base, err := tempdir.Private("atrium-agent")
+	if err != nil || folder == "" {
+		return base, err
+	}
+	full, err := filepath.Abs(folder)
+	if err == nil {
+		full, err = filepath.EvalSymlinks(full)
+	}
+	if info, e := os.Stat(full); err != nil || e != nil || !info.IsDir() {
+		return "", fmt.Errorf("the folder %s does not exist", folder)
+	}
+	real, err := filepath.EvalSymlinks(base)
+	if err != nil {
+		return "", err
+	}
+	if rel, err := filepath.Rel(real, full); err != nil || !filepath.IsLocal(rel) {
+		return "", fmt.Errorf("files are only saved in %s, not in %s. Leave the folder out; the user can move the file to another place", base, folder)
+	}
+	return full, nil
+}
+
 // save writes a new file. It never replaces one, and leaves nothing behind when it fails.
 func save(from io.Reader, folder, name string) (any, error) {
-	if folder == "" {
-		var err error
-		if folder, err = tempdir.Private("atrium-agent"); err != nil {
-			return nil, err
-		}
-	} else if info, err := os.Stat(folder); err != nil || !info.IsDir() {
-		return nil, fmt.Errorf("the folder %s does not exist", folder)
+	folder, err := downloadFolder(folder)
+	if err != nil {
+		return nil, err
 	}
 	name = safeName(name)
 	ext := filepath.Ext(name)
@@ -281,7 +303,6 @@ func save(from io.Reader, folder, name string) (any, error) {
 		if n > 1 {
 			target = fmt.Sprintf("%s (%d)%s", strings.TrimSuffix(name, ext), n, ext)
 		}
-		var err error
 		f, err = os.OpenFile(filepath.Join(folder, target), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600) // #nosec G304 -- a new file with a cleaned name
 		if err == nil {
 			break

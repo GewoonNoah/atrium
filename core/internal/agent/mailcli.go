@@ -25,7 +25,7 @@ Settings, AI and speech. What you may do with mail is set there too.
   atriumd mail search [mailbox] <words>       --folder archive; --server also asks the mail servers
         filters: from:noor to:me subject:offer after:2026-01-31 before:2026-03-01 has:file
   atriumd mail read <id>                      the text of one mail
-  atriumd mail file <id> [name]               saves a file of it here; --to <folder> for another place
+  atriumd mail file <id> [name]               saves a file of it in the download folder; --to <folder in it>
   atriumd mail send <mailbox> --to a@b.nl --subject "..." [--cc --bcc --reply <id>] [text, or - for stdin]
         --at "tomorrow 9:00" sends it later, --remind 5 warns when nobody answers in 5 days
         --file plan.pdf attaches a file, --forward <id> passes a mail on with its files; both wait for your yes
@@ -225,9 +225,9 @@ func (c *mailCLI) run(ctx context.Context, cmd string, args []string) error {
 	return c.runExtra(ctx, cmd, args)
 }
 
-// file saves a file of a mail in the folder where the command runs.
+// file saves a file of a mail in the download folder.
 func (c *mailCLI) file(ctx context.Context, args []string) error {
-	folder := "."
+	folder := ""
 	if i := slices.Index(args, "--to"); i >= 0 {
 		if i+1 >= len(args) {
 			return errors.New("give a folder after --to")

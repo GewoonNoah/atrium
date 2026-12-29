@@ -356,7 +356,7 @@ var mailTools = []tool{
 		object([]string{"id"}, props{
 			"id":     typed("string", "The id from list_mail."),
 			"name":   typed("string", "The name of the file, from read_mail. Not needed when there is only one."),
-			"folder": typed("string", "An existing folder to put it in. By default a folder for temporary files."),
+			"folder": typed("string", "An existing folder inside the download folder, atrium-agent in the temporary files. By default the download folder. Other places are refused."),
 		}), hints(true, false),
 		func(ctx context.Context, c *client, in mailInput) (any, error) {
 			if in.ID == "" {
