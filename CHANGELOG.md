@@ -42,6 +42,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- The Status page can show the stories of one network: choose **WhatsApp** or **Instagram** above them, with how many people have something new there. The viewer and **Mark all as seen** then keep to that network too.
 - The calendar looks and works like the one of Apple: 2 days beside each other, events that lie on each other with a bar in their colour, a red line for now, and on a phone a week to swipe, round buttons at the bottom and days that move along with your finger ([docs/calendar.md](docs/calendar.md#use-it)).
 - A notification before an event starts, 10 minutes ahead unless you choose something else, with a button to join the meeting ([docs/calendar.md](docs/calendar.md#use-it)).
 - Connect the calendar along with the account: after you connect Microsoft Teams, or add a mailbox of Microsoft, Gmail, iCloud, Fastmail and some others, Atrium offers its calendar too, with the address filled in ([docs/calendar.md](docs/calendar.md#connect-a-calendar)).

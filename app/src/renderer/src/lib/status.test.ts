@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { chat, message } from '@/testing/fixtures'
 import { unreadBadgeTotal } from './chats'
 import { buildConversations } from './merge'
-import { groupStatuses, newerSeen, STATUS_TTL_MS, statusChatIds } from './status'
+import { groupStatuses, newerSeen, STATUS_TTL_MS, statusChatIds, statusNetworks } from './status'
 
 const NOW = 10 * STATUS_TTL_MS
 const update = (id: string, who: string, ago: number, patch = {}) =>
@@ -62,6 +62,26 @@ describe('groupStatuses', () => {
       update('3', 'a', 1, { kind: 'system' }),
     ]
     expect(groupStatuses(items, {}, NOW)).toEqual([])
+  })
+})
+
+describe('statusNetworks', () => {
+  it('counts the people with something new, and keeps a network where all is seen', () => {
+    const groups = groupStatuses(
+      [
+        update('a', 'noor', 10),
+        update('b', 'noor', 20),
+        update('c', 'kai', 30),
+        update('d', 'sanne', 40, { network: 'instagram' }),
+      ],
+      { sanne: NOW },
+      NOW,
+    )
+    expect(statusNetworks(groups)).toEqual([
+      { id: 'instagram', fresh: 0 },
+      { id: 'whatsapp', fresh: 2 },
+    ])
+    expect(statusNetworks([])).toEqual([])
   })
 })
 

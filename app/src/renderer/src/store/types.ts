@@ -304,6 +304,8 @@ export interface UiState {
   statusSeen: Record<string, number>
   /** New stories are being fetched. */
   statusBusy: boolean
+  /** The network whose updates the Status page shows, or null for all. */
+  statusNetwork: NetworkID | null
   /** The import of all older messages, per network; null until someone looks at it. */
   history: HistoryImport[] | null
   /** Goes up when the rules or the words that notify changed. */
@@ -496,6 +498,8 @@ export interface Actions {
   readStatuses(): Promise<void>
   /** Remembers until when the updates of people were looked at. The core tells the networks. */
   seeStatuses(seen: Record<string, number>): void
+  /** Shows the updates of one network on the Status page, or of all with null. */
+  setStatusNetwork(network: NetworkID | null): void
   /** Takes over what was looked at elsewhere, such as on the phone. */
   adoptStatusSeen(seen: Record<string, number>): void
 

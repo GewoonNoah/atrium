@@ -35,7 +35,10 @@ function keep(seen: Record<string, number>): void {
 export function createStatusActions(
   set: Set,
   get: Get,
-): Pick<Actions, 'loadStatuses' | 'readStatuses' | 'seeStatuses' | 'adoptStatusSeen'> {
+): Pick<
+  Actions,
+  'loadStatuses' | 'readStatuses' | 'seeStatuses' | 'adoptStatusSeen' | 'setStatusNetwork'
+> {
   let loading: Promise<void> | undefined
   const refresh = async (): Promise<void> => {
     // Instagram only tells when it is asked. What is here already shows in the meantime, and
@@ -45,6 +48,8 @@ export function createStatusActions(
   }
 
   return {
+    setStatusNetwork: (statusNetwork) => set({ statusNetwork }),
+
     loadStatuses() {
       if (loading) return loading
       set({ statusBusy: true })
