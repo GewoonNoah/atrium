@@ -434,8 +434,13 @@ export interface ShareSource {
   picture: string
 }
 
+/** Given to the page when the system manages the windows, so it draws no title bar. */
+export const NO_TITLE_BAR = '--atrium-no-title-bar'
+
 export interface AtriumBridge {
   platform: string
+  /** False where the system manages the windows, such as on Hyprland. */
+  titleBar: boolean
   getAppVersion(): Promise<string>
   getConnection(): Promise<CoreConnection>
   restartCore(): Promise<void>

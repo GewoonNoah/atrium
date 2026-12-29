@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import { app, BrowserWindow, nativeTheme, screen, webContents, type WebContents } from 'electron'
 import { READER_ORIGIN } from '../shared/csp'
-import { IPC, type WindowColors } from '../shared/ipc'
+import { IPC, NO_TITLE_BAR, type WindowColors } from '../shared/ipc'
 import { loadImage } from './assets'
 import { readJson, writeJsonSync } from './jsonFile'
 import { APP_ORIGIN } from './protocol'
@@ -10,6 +10,7 @@ import { guardPage } from './pageGuard'
 import { reveal } from './reveal'
 import { lockDownNavigation } from './security'
 import { fitBounds, nextRequest, parseBounds, type SavedBounds } from './util/bounds'
+import { managesWindows } from './util/linux'
 import {
   MAX_PAGE_WINDOWS,
   pageQuery,
@@ -21,6 +22,7 @@ import {
 
 const isMac = process.platform === 'darwin'
 const TITLEBAR_HEIGHT = 36
+const hasTitleBar = !managesWindows(process.platform, process.env)
 const SAVE_DELAY_MS = 400
 /** Where each next conversation window lands, so they do not hide one another. */
 const CASCADE = 28
@@ -236,7 +238,8 @@ export class Windows {
     if (isMac) return
     const { background, ...overlay } = chrome()
     for (const win of this.all()) {
-      win.setTitleBarOverlay(overlay)
+      // Throws for a window that was made without one.
+      if (hasTitleBar) win.setTitleBarOverlay(overlay)
       win.setBackgroundColor(background)
     }
   }
@@ -292,10 +295,11 @@ export class Windows {
       icon: isMac ? undefined : loadImage('icon.png'),
       backgroundColor: background,
       titleBarStyle: isMac ? 'hiddenInset' : 'hidden',
-      titleBarOverlay: isMac ? undefined : overlay,
+      titleBarOverlay: isMac || !hasTitleBar ? undefined : overlay,
       trafficLightPosition: { x: 14, y: 11 },
       webPreferences: {
         preload: join(__dirname, '../preload/index.js'),
+        additionalArguments: hasTitleBar ? [] : [NO_TITLE_BAR],
         contextIsolation: true,
         nodeIntegration: false,
         sandbox: true,

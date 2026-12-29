@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { entryPlaces, menuEntry, passwordStore, writesEntry } from './linux'
+import { entryPlaces, managesWindows, menuEntry, passwordStore, writesEntry } from './linux'
 
 describe('passwordStore', () => {
   it('names the keyring where Chromium does not find it', () => {
@@ -13,6 +13,17 @@ describe('passwordStore', () => {
     expect(passwordStore({ XDG_CURRENT_DESKTOP: 'KDE' }, [])).toBeNull()
     expect(passwordStore({}, ['atrium', '--password-store=basic'])).toBeNull()
   })
+})
+
+it('leaves the title bar out only where the system manages the windows', () => {
+  const on = (desktop?: string, platform = 'linux'): boolean =>
+    managesWindows(platform, { XDG_CURRENT_DESKTOP: desktop })
+  expect(on('Hyprland')).toBe(true)
+  expect(on('sway:wlroots')).toBe(true)
+  expect(on('ubuntu:GNOME')).toBe(false)
+  expect(on('KDE')).toBe(false)
+  expect(on()).toBe(false)
+  expect(on('Hyprland', 'win32')).toBe(false)
 })
 
 describe('the menu entry of an AppImage', () => {
