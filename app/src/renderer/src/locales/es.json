@@ -4673,6 +4673,7 @@
   "Something went wrong with {0}. ({1}). Open {2} itself, then press Reconnect here.": "Algo ha fallado con {0}. ({1}). Abre {2} y luego pulsa aquí Volver a conectar.",
   "In a web mailbox that only works in its own page. From here you can archive, trash, move to a folder, star, or mark as read or unread": "En un buzón web eso solo funciona en su propia página. Desde aquí puedes archivar, mover a la papelera o a una carpeta, poner una estrella o marcar como leído o no leído",
   "Upper or lower case, with or without dashes.": "Mayúsculas o minúsculas, con o sin guiones.",
+  "Atrium could not choose the folder “{0}” for sure in the page of {1}. Nothing was moved.": "Atrium no pudo elegir con seguridad la carpeta «{0}» en la página de {1}. No se ha movido nada.",
   "There is no folder “{0}” in {1}. Nothing was moved.": "No hay ninguna carpeta «{0}» en {1}. No se ha movido nada.",
   "{0} did not show that mail. List or search again.": "{0} no ha mostrado ese correo. Vuelve a cargar la lista o a buscar.",
   "Atrium did not find that folder in {0}.": "Atrium no ha encontrado esa carpeta en {0}.",

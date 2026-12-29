@@ -658,7 +658,9 @@
           draw()
         }
         // The window that asks for a folder: the rows are inside each other, one gets the tabindex when
-        // it is chosen, and the button only works after that. The folder of the mail itself is off.
+        // it is pressed, and the button only works after that. The folder of the mail itself is off.
+        // Like the real one, the focus is what chooses a folder: a press only moves the focus there,
+        // which a hidden page does not hear about.
         function askFolder(key) {
           let chosen = null
           const shut = () => dialog.remove()
@@ -701,12 +703,16 @@
             }
             e.onclick = (event) => {
               event.stopPropagation()
-              if (!f || f === open) return
               dialog.querySelectorAll('[role=treeitem]').forEach((x) => (x.tabIndex = -1))
               e.tabIndex = 0
+              e.focus()
+            }
+            e.addEventListener('focusin', (event) => {
+              event.stopPropagation()
+              if (!f || f === open) return
               chosen = f
               setTimeout(() => (go.disabled = false), 100)
-            }
+            })
             return e
           }
           const flat = (level, names) => () => names.map((f) => row(level, f, f))

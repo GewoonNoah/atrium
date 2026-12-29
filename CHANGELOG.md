@@ -444,6 +444,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- Moving a mail of Outlook on the web to a folder works again, also to a folder inside another one such as **Inbox > Board**. Atrium stopped with “could not choose the folder for sure”, because Outlook did not notice the choice while its page was hidden.
 - On Windows and Linux there is no empty bar above your chats any more. The page goes on to the top of the window, with the window buttons in the heading of the chat, the mail or the calendar. You move the window by that heading. In a narrow window, with a split screen and in a window that shows its name, the bar stays.
 - On Hyprland, Sway and other systems that manage the windows themselves, Atrium no longer has an empty bar at the top, below the title bar of the system.
 - With more than 1000 contacts you can merge people from the contact details again. Everybody in your groups counts as a contact, and those could push out the people you have a chat with: then the accounts and **Merge with another contact** were missing. Suggestions to merge now also start with people you have a chat with.

@@ -4673,6 +4673,7 @@
   "Something went wrong with {0}. ({1}). Open {2} itself, then press Reconnect here.": "Er ging iets mis met {0}. ({1}). Open {2} zelf en druk daarna hier op Opnieuw verbinden.",
   "In a web mailbox that only works in its own page. From here you can archive, trash, move to a folder, star, or mark as read or unread": "In een webmailbox kan dat alleen op de eigen pagina. Hier kun je archiveren, weggooien, naar een map verplaatsen, een ster geven of markeren als gelezen of ongelezen",
   "Upper or lower case, with or without dashes.": "Hoofdletters of kleine letters, met of zonder streepjes.",
+  "Atrium could not choose the folder “{0}” for sure in the page of {1}. Nothing was moved.": "Atrium kon de map “{0}” niet met zekerheid kiezen op de pagina van {1}. Er is niets verplaatst.",
   "There is no folder “{0}” in {1}. Nothing was moved.": "Er is geen map “{0}” in {1}. Er is niets verplaatst.",
   "{0} did not show that mail. List or search again.": "{0} toonde die mail niet. Haal de lijst opnieuw op of zoek nog eens.",
   "Atrium did not find that folder in {0}.": "Atrium vond die map niet in {0}.",

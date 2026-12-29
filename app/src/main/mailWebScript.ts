@@ -652,18 +652,22 @@ return {
       })),
     }
   },
-  /** Chooses a folder there, or shows what is inside it. Showing never chooses. */
+  /**
+   * Chooses a folder there, or shows what is inside it. Outlook chooses the folder that gets the
+   * focus, and only that. So showing must not give it, and a page that is hidden, where nothing
+   * hears about the focus, has to be told.
+   */
   moveRow(index, title, how) {
     const dialog = folderDialog()
     const el = dialog && folderRows(dialog)[Number(index)]
     if (!el || folderTitle(el).slice(0, 300) !== title) return false
     if (how === 'expand') {
-      el.focus()
       sendKey(el, 'ArrowRight', 39)
       return true
     }
     // A row holds the rows inside it, so press its name.
     press(el.querySelector('[title]:not(button)') || el)
+    if (!document.hasFocus()) el.dispatchEvent(new FocusEvent('focusin', { bubbles: true, composed: true }))
     return true
   },
   moveButton(pattern) {

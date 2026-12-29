@@ -1172,6 +1172,12 @@ const testData = jobPart(
       assert(inbox.includes(some[0]), 'it is not back')
       await page.run('data', 'move', { key: some[1].key, near: { path: to }, to })
       assert(nested.Halden.includes(some[1]), 'it left the folder that it was in already')
+      // From another folder, where the inbox can be chosen as well: opening it must not do that.
+      const years = 'Postvak IN > Customers > Years'
+      await page.run('data', 'move', { key: some[1].key, near: { path: to }, to: years })
+      assert(nested.Years.includes(some[1]), 'it is not in the other folder')
+      await page.run('data', 'move', { key: some[1].key, near: { path: years }, to })
+      assert(nested.Halden.includes(some[1]), 'it is not back in the first folder')
       const all = () => JSON.stringify([inbox, nested, sent].map((l) => JSON.stringify(l).length))
       const before = all()
       const vague = { key: near[5].key, to: 'Halden' }
